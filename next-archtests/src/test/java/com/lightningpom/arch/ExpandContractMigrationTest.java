@@ -12,7 +12,9 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -60,6 +62,9 @@ class ExpandContractMigrationTest {
     private static final Map<String, Integer> HISTORIC_DESTRUCTIVE_FLOOR = Map.of("sqlite", 28, "mysql", 2);
 
     private static final Pattern NAME = Pattern.compile("V(\\d+)__([A-Za-z0-9_]+)\\.sql");
+
+    /** The first SQLite/MySQL slice the PostgreSQL tree carries as an increment rather than in its terminal baseline. */
+    private static final int POSTGRESQL_PARITY_FLOOR = 150;
 
     /**
      * The statements that make old instances wrong: a table, column or index that stops existing, a rename, a
@@ -147,6 +152,57 @@ class ExpandContractMigrationTest {
     }
 
     @Test
+    void postgresqlCarriesEverySliceAboveTheParityFloor() throws IOException {
+        List<Migration> sqlite = scan("sqlite");
+        List<Migration> postgres = scan("postgresql");
+        Set<Integer> exempt = postgresqlExemptions();
+        List<String> failures = new ArrayList<>();
+        for (Migration migration : sqlite) {
+            if (migration.version() < POSTGRESQL_PARITY_FLOOR) {
+                continue;
+            }
+            String slice = migration.name().substring(migration.name().indexOf("__") + 2);
+            slice = slice.substring(0, slice.length() - ".sql".length());
+            boolean carried = false;
+            for (Migration candidate : postgres) {
+                String content = RepoTree.read(candidate.file());
+                if (candidate.name().contains(slice) || content.matches("(?s).*\\bV" + migration.version() + "\\b.*")) {
+                    carried = true;
+                    break;
+                }
+            }
+            if (!carried && !exempt.contains(migration.version())) {
+                failures.add("V" + migration.version() + "__" + slice + " has no PostgreSQL increment naming it"
+                        + " and no row in next-archtests/postgresql-parity-exemptions.tsv");
+            }
+        }
+        assertTrue(failures.isEmpty(), "PostgreSQL parity failed:\n  " + String.join("\n  ", failures));
+
+        List<Integer> versions =
+                postgres.stream().map(Migration::version).sorted().toList();
+        int highest = versions.getLast();
+        for (int version = 1; version <= highest; version++) {
+            assertTrue(
+                    versions.contains(version),
+                    "PostgreSQL migrations skip V" + version + "; the terminal baseline and its increments must be"
+                            + " contiguous");
+        }
+        long numbered = 0;
+        for (Migration migration : postgres) {
+            if (migration.version() > 1
+                    && Pattern.compile("\\bV\\d{3}\\b")
+                            .matcher(RepoTree.read(migration.file()))
+                            .find()) {
+                numbered++;
+            }
+        }
+        assertTrue(
+                numbered >= 5,
+                "only " + numbered + " PostgreSQL increments name a SQLite/MySQL version; the parity scan has lost"
+                        + " its witness");
+    }
+
+    @Test
     void theGrammarStillSeesTheHistoryItWasSizedOn() throws IOException {
         for (String dialect : List.of("sqlite", "mysql")) {
             long destructive = scan(dialect).stream()
@@ -160,6 +216,29 @@ class ExpandContractMigrationTest {
                             + " in " + dialect + " where it was sized on " + HISTORIC_DESTRUCTIVE_FLOOR.get(dialect)
                             + ": either history moved, or the grammar stopped seeing it");
         }
+    }
+
+    /**
+     * The reviewed exceptions: a SQLite/MySQL slice that is intentionally not carried as a PostgreSQL increment,
+     * with the reason in the second column. Empty today; new rows must be schema-neutral or already covered by
+     * the terminal baseline.
+     */
+    private static Set<Integer> postgresqlExemptions() throws IOException {
+        Path file = RepoTree.root().resolve("next-archtests/postgresql-parity-exemptions.tsv");
+        Set<Integer> out = new TreeSet<>();
+        if (!Files.exists(file)) {
+            return out;
+        }
+        for (String line : RepoTree.read(file).split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                continue;
+            }
+            String[] columns = line.split("\t", -1);
+            assertEquals(2, columns.length, "exemption row is not two columns: " + line);
+            out.add(Integer.parseInt(columns[0].trim().replaceFirst("^V", "")));
+        }
+        return out;
     }
 
     private static Map<String, List<String>> namesByDialect() throws IOException {

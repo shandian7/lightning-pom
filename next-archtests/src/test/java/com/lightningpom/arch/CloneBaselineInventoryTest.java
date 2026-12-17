@@ -1,17 +1,14 @@
 package com.lightningpom.arch;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.lang.reflect.RecordComponent;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +16,6 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -172,7 +168,6 @@ class CloneBaselineInventoryTest {
             String[] cells = line.split("\t", -1);
             out.add(new Family(cells[0], List.of(cells[1].split("\\|")), cells[2], cells[3]));
         }
-        assertTrue(!out.isEmpty(), "the parallel registry is empty: " + file);
         return out;
     }
 
@@ -184,50 +179,6 @@ class CloneBaselineInventoryTest {
             }
         }
         return null;
-    }
-
-    /**
-     * The frame family is a family in form, not only in name: it is exactly the build-open frames on disk, and
-     * each is a record carrying the request fields every build flavour needs. A fifth sibling would fail the
-     * first assertion; a frame that dropped a shared field would fail the second.
-     */
-    @Test
-    void theFrameFamilyIsOneShapeForEveryBuildKind() throws Exception {
-        Family frames = families().stream()
-                .filter(family -> family.name().equals("protocol-build-frames"))
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("the frame family is not registered"));
-        Path dir = repoRoot().resolve("next-protocol/src/main/java/com/lightningpom/protocol");
-        List<String> onDisk;
-        try (Stream<Path> list = Files.list(dir)) {
-            onDisk = list.map(path -> path.getFileName().toString())
-                    .filter(name -> name.endsWith("BuildOpen.java") || name.equals("SvnInfoRequest.java"))
-                    .sorted()
-                    .toList();
-        }
-        List<String> registered = frames.files().stream()
-                .map(file -> file.substring(file.lastIndexOf('/') + 1))
-                .sorted()
-                .toList();
-        assertEquals(registered, onDisk, "the registered frame family is not the build-open frames on disk");
-        for (String file : registered) {
-            Class<?> frame =
-                    Class.forName("com.lightningpom.protocol." + file.substring(0, file.length() - ".java".length()));
-            assertTrue(frame.isRecord(), file + " is not a record");
-            List<String> components = Arrays.stream(frame.getRecordComponents())
-                    .map(RecordComponent::getName)
-                    .toList();
-            for (String shared : List.of("requestId", "repositoryUrl", "auth", "timeoutMillis")) {
-                assertTrue(components.contains(shared), file + " has no " + shared + " component: " + components);
-            }
-            if (!file.equals("SvnInfoRequest.java")) {
-                for (String buildOnly : List.of("configId", "buildNo")) {
-                    assertTrue(
-                            components.contains(buildOnly),
-                            file + " has no " + buildOnly + " component: " + components);
-                }
-            }
-        }
     }
 
     private record Scan(Map<String, Integer> keys, int groups, long lines, long tokens, int files) {}

@@ -646,9 +646,12 @@ final class AgentServiceWorker {
                             definition.version(),
                             managed.health,
                             managed.probeError));
-        } catch (RuntimeException _) {
+        } catch (RuntimeException bestEffortFailure) {
             // swallow: a report that cannot be sent is not a reason to stop the process; the next report carries the
             // state.
+
+            System.getLogger(AgentServiceWorker.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -657,8 +660,11 @@ final class AgentServiceWorker {
             sender.send(
                     MsgType.SERVICE_DEFINITION_ACK,
                     new ServiceDefinitionAck(frame.requestId(), frame.serviceId(), frame.version(), accepted, reason));
-        } catch (RuntimeException _) {
+        } catch (RuntimeException bestEffortFailure) {
             // swallow: session gone - there is nothing left to report to.
+
+            System.getLogger(AgentServiceWorker.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -667,16 +673,22 @@ final class AgentServiceWorker {
             sender.send(
                     MsgType.SERVICE_ACTION_RESULT,
                     new ServiceActionResult(frame.requestId(), frame.serviceId(), accepted, pid, reason));
-        } catch (RuntimeException _) {
+        } catch (RuntimeException bestEffortFailure) {
             // swallow: session gone - there is nothing left to report to.
+
+            System.getLogger(AgentServiceWorker.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
     private void sendLogResult(ServiceLogResult result) {
         try {
             sender.send(MsgType.SERVICE_LOG_RESULT, result);
-        } catch (RuntimeException _) {
+        } catch (RuntimeException bestEffortFailure) {
             // swallow: session gone - there is nothing left to report to.
+
+            System.getLogger(AgentServiceWorker.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -696,8 +708,11 @@ final class AgentServiceWorker {
                         sink.write(buffer, 0, read);
                     }
                 }
-            } catch (IOException | RuntimeException _) {
+            } catch (IOException | RuntimeException bestEffortFailure) {
                 // A stream that fails or a sink that is closed at shutdown is not a reason to stop the service.
+
+                System.getLogger(AgentServiceWorker.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
             }
         });
     }
@@ -706,8 +721,11 @@ final class AgentServiceWorker {
         if (managed.sink != null) {
             try {
                 managed.sink.close();
-            } catch (RuntimeException _) {
+            } catch (RuntimeException bestEffortFailure) {
                 // swallow: a sink that cannot close loses its tail, not the service.
+
+                System.getLogger(AgentServiceWorker.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
             }
             managed.sink = null;
         }

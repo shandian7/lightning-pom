@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiModelView, AiProviderView, Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { AiModels } from './AiModels';
 
 function answered(status: number, body: unknown): Response {
@@ -105,12 +106,13 @@ const report: Reporter = (owner) => {
 
 function renderModels(platformAdmin: boolean, owner: boolean) {
   return render(
-    <AiModels
-      report={report}
-      platformAdmin={platformAdmin}
-      canManageTenantModels={owner}
-      onChanged={async () => {}}
-    />,
+    <FailureReporterProvider report={report}>
+      <AiModels
+        platformAdmin={platformAdmin}
+        canManageTenantModels={owner}
+        onChanged={async () => {}}
+      />
+    </FailureReporterProvider>,
   );
 }
 

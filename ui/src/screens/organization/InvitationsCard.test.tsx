@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InvitationsCard } from './InvitationsCard';
 import type { Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 
 /**
  * The invitation card is the only screen that ever shows a one-shot secret, and the only one whose list once
@@ -70,7 +71,11 @@ describe('the pending invitation list', () => {
     };
     const { report, slots } = reporter();
 
-    render(<InvitationsCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <InvitationsCard />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('new-operator');
     expect(screen.getByTitle('7')).toBeTruthy();
@@ -92,7 +97,11 @@ describe('the pending invitation list', () => {
     const { report, slots } = reporter();
     const user = userEvent.setup();
 
-    render(<InvitationsCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <InvitationsCard />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('FORBIDDEN');
     expect(slots.get('org-invitations')?.mock.calls.at(-1)?.[0]).toBeNull();
@@ -129,7 +138,11 @@ describe('creating an invitation', () => {
     };
     const { report } = reporter();
 
-    render(<InvitationsCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <InvitationsCard />
+      </FailureReporterProvider>,
+    );
     await waitFor(() => expect(screen.queryByText('待接受的邀请')).toBeTruthy());
 
     await user.click(screen.getByRole('button', { name: '发起邀请' }));
@@ -168,7 +181,11 @@ describe('revoking an invitation', () => {
     };
     const { report } = reporter();
 
-    render(<InvitationsCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <InvitationsCard />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('new-operator');
 
     await user.click(screen.getByRole('button', { name: /撤\s*销/ }));

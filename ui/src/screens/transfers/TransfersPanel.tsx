@@ -18,7 +18,7 @@ import {
 } from '../../api/api';
 import { when } from '../../utils/time';
 import { PageBar } from '../../components/PageBar';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { IdentifierText } from '../../components/IdentifierText';
 import { escalatedFailure } from '../../components/failurePolicy';
@@ -34,12 +34,12 @@ import { PullCard, PushCard } from './PushPullCards';
  * natural home; the old top-level screen had to make the operator pick a machine before it could show
  * anything, which was a picker in search of a page.
  */
-export function TransfersPanel(props: { agentId: string; report: Reporter }) {
+export function TransfersPanel(props: { agentId: string }) {
   const { agentId } = props;
-  const onLedgerFailure = props.report('transfers-ledger');
-  const onPushFailure = props.report('transfers-push');
-  const onPullFailure = props.report('transfers-pull');
-  const onCancelFailure = props.report('transfers-cancel');
+  const onLedgerFailure = useReport('transfers-ledger');
+  const onPushFailure = useReport('transfers-push');
+  const onPullFailure = useReport('transfers-pull');
+  const onCancelFailure = useReport('transfers-cancel');
 
   const [rowPage, setRowPage] = useState<Page<TransferRow> | null>(null);
   const [readFailures, setReadFailures] = useState<{ ledger?: Failure }>({});

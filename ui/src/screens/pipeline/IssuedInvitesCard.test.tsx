@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Reporter } from '../../components/FailureAlert';
 import {
   listMyCrossTenantInvites,
   revokeCrossTenantInvite,
@@ -48,8 +47,7 @@ function harness(options: { records?: IssuedInviteView[]; failMine?: boolean } =
       throw new Error(`unrouted fetch: ${text}`);
     }),
   );
-  const report: Reporter = () => vi.fn();
-  render(<IssuedInvitesCard report={report} />);
+  render(<IssuedInvitesCard />);
   return calls;
 }
 

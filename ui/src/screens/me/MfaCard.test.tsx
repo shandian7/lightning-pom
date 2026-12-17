@@ -1,8 +1,9 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MfaCard } from './MfaCard';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import type { Reporter } from '../../components/FailureAlert';
+import { MfaCard } from './MfaCard';
 
 function answered(status: number, body: object): Response {
   return new Response(JSON.stringify(body), { status });
@@ -39,6 +40,14 @@ function reporter() {
 
 const NOT_ENROLLED = { enrolled: false, pending: false, required: false };
 
+function renderCard(report: Reporter) {
+  return render(
+    <FailureReporterProvider report={report}>
+      <MfaCard />
+    </FailureReporterProvider>,
+  );
+}
+
 describe('the second-factor card in my account', () => {
   it('does not offer to disable a factor the roles require', async () => {
     handler = async (url) => {
@@ -49,7 +58,7 @@ describe('the second-factor card in my account', () => {
     };
     const { report } = reporter();
 
-    render(<MfaCard report={report} />);
+    renderCard(report);
 
     await screen.findByText('已开启');
     expect(screen.getByText('部署策略要求开启')).toBeTruthy();
@@ -83,7 +92,7 @@ describe('the second-factor card in my account', () => {
     };
     const { report } = reporter();
 
-    render(<MfaCard report={report} />);
+    renderCard(report);
 
     await screen.findByText('未开启');
     expect(enrollCalls).toBe(0);
@@ -111,7 +120,7 @@ describe('the second-factor card in my account', () => {
     };
     const { report, slots } = reporter();
 
-    render(<MfaCard report={report} />);
+    renderCard(report);
 
     await screen.findByText('没读到二次验证状态');
     // A refusal this card can show itself stays here; only session-level refusals reach the shell.
@@ -133,7 +142,7 @@ describe('the second-factor card in my account', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<MfaCard report={report} />);
+    renderCard(report);
 
     await screen.findByText('FORBIDDEN');
     await user.click(screen.getByRole('button', { name: /重\s*试/ }));

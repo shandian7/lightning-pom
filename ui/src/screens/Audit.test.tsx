@@ -1,10 +1,12 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuditScreen } from './Audit';
 import { ChainCard } from './audit/ChainCard';
 import type { Failure } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 
 /**
  * The two gaps this screen used to leave: the machine-facing watch reading, and the forward end of the
@@ -14,6 +16,10 @@ import type { Reporter } from '../components/FailureAlert';
 
 function answered(status: number, body: object): Response {
   return new Response(JSON.stringify(body), { status });
+}
+
+function renderWith(report: Reporter, element: ReactElement) {
+  return render(<FailureReporterProvider report={report}>{element}</FailureReporterProvider>);
 }
 
 type Handler = (url: string) => Promise<Response>;
@@ -137,7 +143,7 @@ describe('the audit and operations screen', () => {
     const { report } = reporter();
     const user = userEvent.setup({ delay: 0 });
 
-    render(<AuditScreen report={report} />);
+    renderWith(report, <AuditScreen />);
 
     await screen.findByText('tail-event');
     expect(screen.getByRole('tab', { name: '审计链' }).getAttribute('aria-selected')).toBe('true');
@@ -174,7 +180,7 @@ describe('the audit and operations screen', () => {
     };
     const { report } = reporter();
 
-    render(<AuditScreen report={report} />);
+    renderWith(report, <AuditScreen />);
     await screen.findByText('成员');
 
     await userEvent.setup({ delay: 0 }).click(screen.getByText('监控面'));
@@ -200,7 +206,7 @@ describe('the audit and operations screen', () => {
     const { report } = reporter();
     window.history.replaceState({}, '', '/#/audit/chain');
 
-    render(<AuditScreen report={report} />);
+    renderWith(report, <AuditScreen />);
 
     await screen.findByText('没读到审计链');
     expect(screen.queryByText('这个租户的链上还没有事件')).toBeNull();
@@ -247,7 +253,7 @@ describe('the audit and operations screen', () => {
     const { report } = reporter();
     window.history.replaceState({}, '', '/#/audit/chain');
 
-    render(<AuditScreen report={report} />);
+    renderWith(report, <AuditScreen />);
     await screen.findByText('tail-event');
 
     await userEvent.setup({ delay: 0 }).click(screen.getByText('链头在前'));
@@ -298,7 +304,7 @@ describe('the audit and operations screen', () => {
     const { report } = reporter();
     const user = userEvent.setup({ delay: 0 });
 
-    render(<ChainCard report={report} />);
+    renderWith(report, <ChainCard />);
 
     await screen.findByText('第 1 段 / 共 3 段');
     await user.click(screen.getByRole('button', { name: /更早的 50 条/ }));
@@ -360,7 +366,7 @@ describe('the audit and operations screen', () => {
     const { report } = reporter();
     const user = userEvent.setup({ delay: 0 });
 
-    render(<ChainCard report={report} />);
+    renderWith(report, <ChainCard />);
     await screen.findByText('tail-event');
 
     await user.click(screen.getByText('链头在前'));
@@ -396,7 +402,7 @@ describe('the audit and operations screen', () => {
     };
     const { report } = reporter();
 
-    render(<ChainCard report={report} />);
+    renderWith(report, <ChainCard />);
 
     expect(await screen.findByText('这个账号在当前租户里做不了这件事')).toBeTruthy();
     await userEvent.setup({ delay: 0 }).click(screen.getByRole('button', { name: /重\s*试/ }));
@@ -419,7 +425,7 @@ describe('the audit and operations screen', () => {
     const { report } = reporter();
     window.history.replaceState({}, '', '/#/audit/ops');
 
-    render(<AuditScreen report={report} />);
+    renderWith(report, <AuditScreen />);
 
     expect(await screen.findByText('这个账号在当前租户里做不了这件事')).toBeTruthy();
     expect(screen.queryByText('成员')).toBeNull();

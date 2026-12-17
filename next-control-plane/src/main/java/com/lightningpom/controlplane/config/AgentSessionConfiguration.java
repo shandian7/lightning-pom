@@ -131,8 +131,11 @@ public class AgentSessionConfiguration {
                         ack.result(),
                         ack.descendantsExited(),
                         clock.instant());
-            } catch (IllegalArgumentException _) {
+            } catch (IllegalArgumentException bestEffortFailure) {
                 // Pipeline runs have their own stage-run acknowledgement consumer.
+
+                System.getLogger(AgentSessionConfiguration.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
             }
         });
     }

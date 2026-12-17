@@ -84,6 +84,9 @@ public final class HandshakeFailureNotice {
             sink.accept(message);
         } catch (RuntimeException brokenSink) {
             // swallow: nothing to report to - the sink is the reporting channel.
+
+            System.getLogger(HandshakeFailureNotice.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", brokenSink);
         }
     }
 

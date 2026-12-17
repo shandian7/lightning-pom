@@ -19,7 +19,6 @@ import type { Principal } from '../api/api';
 import type { RailStatus } from '../hooks/useRailStatus';
 import { t } from '../i18n/i18n';
 import type { Tab } from '../tabs';
-import type { Reporter } from './FailureAlert';
 import { ConsoleMenu } from './ConsoleMenu';
 import { MeCard } from './MeCard';
 import { TenantSwitcher } from './TenantSwitcher';
@@ -46,7 +45,6 @@ export function RailPane(props: {
   visible: (tab: Tab) => boolean;
   compact: boolean;
   tenant: string;
-  report: Reporter;
   onTenantChanged: () => Promise<void>;
   who: Principal;
   onSignOut: () => Promise<void>;
@@ -247,7 +245,6 @@ export function RailPane(props: {
         <TenantSwitcher
           tenant={props.tenant}
           compact={collapsed}
-          report={props.report}
           onTenantChanged={props.onTenantChanged}
         />
         <ConsoleMenu

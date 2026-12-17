@@ -14,7 +14,7 @@ import {
 } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { disableMfa, isFailure, readOwnMfa, type MfaStatus } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
@@ -27,9 +27,9 @@ import { useReadFailure } from '../../hooks/useReadFailure';
  * <p>Enrollment starts only after the operator asks for it. Disabling requires a current code, and the button is
  * not offered only when an explicit deployment policy requires the factor.
  */
-export function MfaCard(props: { report: Reporter }) {
-  const onReadFailure = props.report('mfa-status');
-  const onWrite = props.report('mfa-write');
+export function MfaCard() {
+  const onReadFailure = useReport('mfa-status');
+  const onWrite = useReport('mfa-write');
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(true);
@@ -142,7 +142,7 @@ export function MfaCard(props: { report: Reporter }) {
               </Form>
             )
           ) : (
-            <MfaEnrollmentPanel report={props.report} onEnrolled={reload} autoStart={false} />
+            <MfaEnrollmentPanel onEnrolled={reload} autoStart={false} />
           )}
         </Flex>
       )}

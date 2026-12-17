@@ -37,7 +37,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import tools.jackson.core.JacksonException;
@@ -47,7 +46,7 @@ import tools.jackson.databind.ObjectMapper;
  * Manages v2 graph stage instance expansion (matrix, repeat/while loops, multi-agent script fan-out),
  * per-instance failure thresholds, retries, and rollup into the parent aggregate stage row.
  */
-final class PipelineGraphInstanceManager {
+final class PipelineGraphInstanceManager implements GraphInstanceAdvancer.Support {
 
     interface Host {
         void driveRun(PipelineRun run);
@@ -74,13 +73,12 @@ final class PipelineGraphInstanceManager {
                 PipelineRun run,
                 PipelineStageSnapshot definition,
                 String targetKey,
-                PipelineExecutor.Resolved resolved,
+                Resolved resolved,
                 int attempt,
                 Instant now,
                 PipelineStageExecution execution);
 
-        PipelineExecutor.Resolved resolveGraph(
-                PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing);
+        Resolved resolveGraph(PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing);
 
         Map<String, Object> graphParameters(PipelineRun run);
 
@@ -113,6 +111,7 @@ final class PipelineGraphInstanceManager {
     private final PipelineCancellationDispatcher cancellations;
     private final PipelineStagePlanner planner;
     private final Host host;
+    private final GraphInstanceAdvancer advancer;
 
     PipelineGraphInstanceManager(
             PipelineStore store,
@@ -131,6 +130,7 @@ final class PipelineGraphInstanceManager {
         this.cancellations = cancellations;
         this.planner = planner;
         this.host = host;
+        this.advancer = new GraphInstanceAdvancer(store, unitOfWork, this);
     }
 
     boolean isGraphInstanceStage(PipelineStageSnapshot definition) {
@@ -139,6 +139,21 @@ final class PipelineGraphInstanceManager {
                 || (definition.kind() == PipelineStageKind.SCRIPT
                         && definition.config().agentId() == null
                         && !definition.config().agentIds().isEmpty());
+    }
+
+    @Override
+    public PipelineStageSnapshot definition(PipelineDefinitionSnapshot snapshot, String stageKey) {
+        return host.definition(snapshot, stageKey);
+    }
+
+    @Override
+    public Map<String, Object> readJsonMap(String json) {
+        return host.readJsonMap(json);
+    }
+
+    @Override
+    public Resolved resolveGraph(PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing) {
+        return host.resolveGraph(run, definition, existing);
     }
 
     void createGraphInstanceStage(
@@ -205,7 +220,7 @@ final class PipelineGraphInstanceManager {
         List<PipelineStageRun> createdAttempts = new ArrayList<>();
         for (PipelineInstanceSpec spec : plan.instances()) {
             PipelineStageSnapshot instanceDefinition = instanceDefinition(definition, spec);
-            PipelineExecutor.Resolved resolved;
+            Resolved resolved;
             try {
                 resolved = host.resolveGraph(run, instanceDefinition, aggregates);
             } catch (PipelineExecutor.ReferenceGoneException failure) {
@@ -350,8 +365,7 @@ final class PipelineGraphInstanceManager {
                     .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
                             && stage.execution().parentStageRunId() == null
                             && !stage.id().equals(parent.id()))
-                    .mapToLong(stage ->
-                            stage.execution().outputsJson().getBytes(StandardCharsets.UTF_8).length)
+                    .mapToLong(stage -> stage.execution().outputsJson().getBytes(StandardCharsets.UTF_8).length)
                     .sum();
             String outputs = aggregateInstanceOutputs(definition, children, existingOutputBytes);
             String code = null;
@@ -385,184 +399,12 @@ final class PipelineGraphInstanceManager {
 
     boolean advanceGraphLoops(
             PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> rows, Instant now) {
-        boolean changed = false;
-        for (PipelineStageRun parent : rows) {
-            if (parent.rowRole() != PipelineStageRowRole.AGGREGATE
-                    || parent.execution().parentStageRunId() != null
-                    || parent.isTerminal()) {
-                continue;
-            }
-            PipelineStageSnapshot definition = host.definition(snapshot, parent.stageKey());
-            PipelineRepeat repeat =
-                    definition == null ? null : definition.orchestration().repeat();
-            if (repeat == null || repeat.mode() != PipelineRepeat.Mode.WHILE) {
-                continue;
-            }
-            PipelineInstancePlan plan = readInstancePlan(parent);
-            if (plan.complete()) {
-                continue;
-            }
-            List<PipelineStageRun> children = rows.stream()
-                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                            && parent.id().equals(stage.execution().parentStageRunId()))
-                    .toList();
-            if (children.stream().anyMatch(stage -> !stage.isTerminal())) {
-                continue;
-            }
-            Map<String, Map<String, Object>> outputs = new HashMap<>();
-            children.forEach(child -> outputs.put(
-                    child.execution().instanceKey(),
-                    host.readJsonMap(child.execution().outputsJson())));
-            int nextIndex = plan.instances().stream()
-                            .mapToInt(PipelineInstanceSpec::instanceIndex)
-                            .max()
-                            .orElse(-1)
-                    + 1;
-            Optional<PipelineInstanceSpec> next = PipelineInstancePlanner.nextWhile(
-                    definition,
-                    plan,
-                    plan.instances(),
-                    outputs,
-                    nextIndex,
-                    instanceEnvironment(run, snapshot, definition));
-            long runInstances = rows.stream()
-                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                            && stage.execution().parentStageRunId() != null)
-                    .count();
-            if (next.isPresent() && runInstances >= 500) {
-                store.updateStageAggregate(
-                        run.tenantId(),
-                        parent.id(),
-                        PipelineStageStatus.FAILED,
-                        "PIPELINE_LIMIT_EXCEEDED",
-                        "run instance expansion exceeds 500",
-                        null,
-                        parent.currentAttempt(),
-                        null,
-                        null,
-                        parent.execution().outputsJson(),
-                        now,
-                        now);
-                changed = true;
-                continue;
-            }
-            if (next.isPresent()) {
-                createGraphInstanceRows(run, parent, definition, List.of(next.orElseThrow()), now);
-                plan = new PipelineInstancePlan(plan.bases(), append(plan.instances(), next.orElseThrow()), false);
-                store.setStageInstancePlan(run.tenantId(), parent.id(), writeInstancePlan(plan), now);
-                changed = true;
-                continue;
-            }
-            List<PipelineInstanceSpec> skipped = new ArrayList<>();
-            for (PipelineInstanceSpec base : plan.bases()) {
-                int last = plan.instances().stream()
-                        .filter(spec -> spec.baseKey().equals(base.baseKey()))
-                        .mapToInt(PipelineInstanceSpec::repeatIndex)
-                        .max()
-                        .orElse(-1);
-                for (int index = last + 1; index < repeat.maxIterations(); index++) {
-                    skipped.add(PipelineInstancePlanner.skipped(
-                            base, plan.instances().size() + skipped.size(), index, null));
-                }
-            }
-            if (plan.instances().size() + skipped.size() > 100 || runInstances + skipped.size() > 500) {
-                store.updateStageAggregate(
-                        run.tenantId(),
-                        parent.id(),
-                        PipelineStageStatus.FAILED,
-                        "PIPELINE_LIMIT_EXCEEDED",
-                        "loop expansion exceeds the stage or run instance limit",
-                        null,
-                        parent.currentAttempt(),
-                        null,
-                        null,
-                        parent.execution().outputsJson(),
-                        now,
-                        now);
-                changed = true;
-                continue;
-            }
-            if (!skipped.isEmpty()) {
-                createSkippedGraphInstances(run, parent, definition, skipped, now);
-            }
-            plan = new PipelineInstancePlan(plan.bases(), append(plan.instances(), skipped), true);
-            store.setStageInstancePlan(run.tenantId(), parent.id(), writeInstancePlan(plan), now);
-            changed = true;
-        }
-        return changed;
+        return advancer.advanceGraphLoops(run, snapshot, rows, now);
     }
 
     boolean startDueGraphInstanceRetries(
             PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> rows, Instant now) {
-        boolean changed = false;
-        for (PipelineStageRun aggregate : rows) {
-            if (aggregate.rowRole() != PipelineStageRowRole.AGGREGATE
-                    || aggregate.execution().parentStageRunId() == null
-                    || aggregate.status() != PipelineStageStatus.QUEUED
-                    || aggregate.nextRetryAt() == null
-                    || now.isBefore(aggregate.nextRetryAt())) {
-                continue;
-            }
-            PipelineStageRun parent = rows.stream()
-                    .filter(stage -> stage.id().equals(aggregate.execution().parentStageRunId()))
-                    .findFirst()
-                    .orElse(null);
-            PipelineStageSnapshot definition = host.definition(snapshot, aggregate.stageKey());
-            if (parent == null || definition == null) {
-                continue;
-            }
-            PipelineInstancePlan plan = readInstancePlan(parent);
-            PipelineInstanceSpec spec = plan.instances().stream()
-                    .filter(item ->
-                            item.instanceKey().equals(aggregate.execution().instanceKey()))
-                    .findFirst()
-                    .orElse(null);
-            if (spec == null) {
-                continue;
-            }
-            PipelineStageSnapshot attemptDefinition = instanceDefinition(definition, spec);
-            PipelineExecutor.Resolved resolved;
-            try {
-                resolved = host.resolveGraph(run, attemptDefinition, topLevelAggregates(rows));
-            } catch (PipelineExecutor.ReferenceGoneException failure) {
-                store.updateStageAggregate(
-                        run.tenantId(),
-                        aggregate.id(),
-                        PipelineStageStatus.FAILED,
-                        "REFERENCE_GONE",
-                        PipelineExecutor.bounded(failure.getMessage()),
-                        null,
-                        aggregate.currentAttempt(),
-                        null,
-                        "REFERENCE_GONE",
-                        aggregate.execution().outputsJson(),
-                        now,
-                        now);
-                changed = true;
-                continue;
-            }
-            int attempt = aggregate.currentAttempt() + 1;
-            PipelineStageRun row =
-                    graphInstanceAttempt(run, attemptDefinition, aggregate, spec, resolved, attempt, now);
-            unitOfWork.run(() -> {
-                store.createStage(row, run.fencingToken());
-                store.updateStageAggregate(
-                        run.tenantId(),
-                        aggregate.id(),
-                        PipelineStageStatus.QUEUED,
-                        null,
-                        null,
-                        null,
-                        attempt,
-                        null,
-                        aggregate.execution().lastFailureCode(),
-                        aggregate.execution().outputsJson(),
-                        null,
-                        now);
-            });
-            changed = true;
-        }
-        return changed;
+        return advancer.startDueGraphInstanceRetries(run, snapshot, rows, now);
     }
 
     void restartGraphInstanceStage(
@@ -589,7 +431,7 @@ final class PipelineGraphInstanceManager {
                 continue;
             }
             PipelineStageSnapshot definition = instanceDefinition(ready.definition(), spec);
-            PipelineExecutor.Resolved resolved;
+            Resolved resolved;
             try {
                 resolved = host.resolveGraph(run, definition, aggregates);
             } catch (PipelineExecutor.ReferenceGoneException failure) {
@@ -690,7 +532,8 @@ final class PipelineGraphInstanceManager {
         }
     }
 
-    private PipelineInstancePlanner.Environment instanceEnvironment(
+    @Override
+    public PipelineInstancePlanner.Environment instanceEnvironment(
             PipelineRun run, PipelineDefinitionSnapshot snapshot, PipelineStageSnapshot stage) {
         Map<String, PipelineStageSnapshot> definitions = new LinkedHashMap<>();
         snapshot.stages().forEach(definition -> definitions.put(definition.stageKey(), definition));
@@ -727,7 +570,8 @@ final class PipelineGraphInstanceManager {
                 host.expressionTimeout());
     }
 
-    private PipelineStageSnapshot instanceDefinition(PipelineStageSnapshot definition, PipelineInstanceSpec spec) {
+    @Override
+    public PipelineStageSnapshot instanceDefinition(PipelineStageSnapshot definition, PipelineInstanceSpec spec) {
         return spec.targetKey().isEmpty() ? definition : scriptTargetDefinition(definition, spec.targetKey());
     }
 
@@ -831,12 +675,13 @@ final class PipelineGraphInstanceManager {
                 execution);
     }
 
-    private PipelineStageRun graphInstanceAttempt(
+    @Override
+    public PipelineStageRun graphInstanceAttempt(
             PipelineRun run,
             PipelineStageSnapshot definition,
             PipelineStageRun aggregate,
             PipelineInstanceSpec spec,
-            PipelineExecutor.Resolved resolved,
+            Resolved resolved,
             int attempt,
             Instant now) {
         PipelineStageExecution execution = new PipelineStageExecution(
@@ -1061,7 +906,8 @@ final class PipelineGraphInstanceManager {
         return matrix == null ? PipelineMatrix.Collect.LIST : matrix.collect();
     }
 
-    private void createGraphInstanceRows(
+    @Override
+    public void createGraphInstanceRows(
             PipelineRun run,
             PipelineStageRun parent,
             PipelineStageSnapshot definition,
@@ -1071,7 +917,7 @@ final class PipelineGraphInstanceManager {
         List<PipelineStageRun> attempts = new ArrayList<>();
         for (PipelineInstanceSpec spec : specs) {
             PipelineStageSnapshot instanceDefinition = instanceDefinition(definition, spec);
-            PipelineExecutor.Resolved resolved;
+            Resolved resolved;
             try {
                 resolved = host.resolveGraph(
                         run, instanceDefinition, topLevelAggregates(store.stages(run.tenantId(), run.id())));
@@ -1108,7 +954,8 @@ final class PipelineGraphInstanceManager {
         }
     }
 
-    private void createSkippedGraphInstances(
+    @Override
+    public void createSkippedGraphInstances(
             PipelineRun run,
             PipelineStageRun parent,
             PipelineStageSnapshot definition,
@@ -1132,14 +979,16 @@ final class PipelineGraphInstanceManager {
         });
     }
 
-    private List<PipelineStageRun> topLevelAggregates(List<PipelineStageRun> rows) {
+    @Override
+    public List<PipelineStageRun> topLevelAggregates(List<PipelineStageRun> rows) {
         return rows.stream()
                 .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
                         && stage.execution().parentStageRunId() == null)
                 .toList();
     }
 
-    private PipelineInstancePlan readInstancePlan(PipelineStageRun parent) {
+    @Override
+    public PipelineInstancePlan readInstancePlan(PipelineStageRun parent) {
         try {
             return mapper.readValue(parent.execution().matrixValuesJson(), PipelineInstancePlan.class);
         } catch (JacksonException failure) {
@@ -1147,24 +996,12 @@ final class PipelineGraphInstanceManager {
         }
     }
 
-    private String writeInstancePlan(PipelineInstancePlan plan) {
+    @Override
+    public String writeInstancePlan(PipelineInstancePlan plan) {
         try {
             return mapper.writeValueAsString(plan);
         } catch (JacksonException failure) {
             throw new IllegalStateException("pipeline instance plan cannot be serialized", failure);
         }
-    }
-
-    private static List<PipelineInstanceSpec> append(List<PipelineInstanceSpec> values, PipelineInstanceSpec value) {
-        List<PipelineInstanceSpec> result = new ArrayList<>(values);
-        result.add(value);
-        return List.copyOf(result);
-    }
-
-    private static List<PipelineInstanceSpec> append(
-            List<PipelineInstanceSpec> values, List<PipelineInstanceSpec> additions) {
-        List<PipelineInstanceSpec> result = new ArrayList<>(values);
-        result.addAll(additions);
-        return List.copyOf(result);
     }
 }

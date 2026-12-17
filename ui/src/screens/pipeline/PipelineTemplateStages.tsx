@@ -1,32 +1,22 @@
 import { DragOutlined, PlusOutlined } from '@ant-design/icons';
-import {
-  Alert,
-  App as AntApp,
-  Button,
-  Card,
-  Collapse,
-  Input,
-  Modal,
-  Space,
-  Typography,
-} from 'antd';
+import { Alert, App as AntApp, Button, Collapse, Input, Modal, Space, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import {
   createPipelineTemplate,
   isFailure,
   updatePipelineTemplate,
   type PipelineStageConfig,
-  type PipelineStageKind,
   type PipelineStageWrite,
   type PipelineTemplateView,
   type PipelineTemplateWrite,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReporter } from '../../components/FailureReporter';
 import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { useModalDrag } from '../../hooks/useModalDrag';
 import { t } from '../../i18n/i18n';
-import { StageDeleteButton, StageEditorFields, stageKindOptions } from './StageEditorFields';
+import { StageCard, StageEditorFields, stageKindOptions } from './StageEditorFields';
+import { configForKind, newStage } from './stageConfigDefaults';
 import {
   StageConfigEditor,
   StageOrchestrationEditor,
@@ -51,49 +41,6 @@ function templateDraft(initial: PipelineTemplateView | null) {
   };
 }
 
-/** The same per-kind defaults the pipeline editor seeds, so switching a template stage's kind does not
- *  leave a shape that only fails on save. */
-function emptyConfig(kind: PipelineStageKind, references: References): PipelineStageConfig {
-  if (kind === 'BUILD') return { buildConfigId: references.builds[0]?.id };
-  if (kind === 'SCRIPT') {
-    return {
-      scriptId: references.scripts[0]?.id,
-      agentId: references.agents[0]?.id,
-      variables: {},
-      secretRefs: {},
-      environment: {},
-    };
-  }
-  if (kind === 'RELEASE') return { upstreamStageKey: undefined, targets: [] };
-  if (kind === 'PIPELINE') return {};
-  if (kind === 'APPROVAL') {
-    return {
-      approverIds: [],
-      approvalTimeoutSeconds: 3600,
-      approvalTimeoutAction: 'FAIL',
-    };
-  }
-  return {
-    channelId: references.channels[0]?.id,
-    templateId: 'PIPELINE_RUN_RESULT',
-    variables: {},
-  };
-}
-
-function newStage(): PipelineStageWrite {
-  return {
-    stageKey: `stage-${crypto.randomUUID().slice(0, 8)}`,
-    kind: 'BUILD',
-    positionIndex: 0,
-    configVersion: 1,
-    config: { buildConfigId: undefined },
-    failurePolicy: 'STOP',
-    runIf: 'ON_SUCCESS',
-    timeoutSeconds: 2100,
-    enabled: true,
-  };
-}
-
 /**
  * The template editor: a structured stage list built from the same editors a pipeline uses, replacing the
  * single JSON textarea that asked an operator to hand-write an array of stage objects. Raw JSON stays one
@@ -104,9 +51,8 @@ export function PipelineTemplateEditorDialog(props: {
   references: References;
   onCancel: () => void;
   onSaved: () => void;
-  report: Reporter;
 }) {
-  const writeFailure = useLocalWriteFailure(props.report, 'pipeline-templates-write');
+  const writeFailure = useLocalWriteFailure(useReporter(), 'pipeline-templates-write');
   const { message } = AntApp.useApp();
   const initialDraft = useRef(templateDraft(props.initial));
   const initialSnapshot = useRef(JSON.stringify(initialDraft.current)).current;
@@ -231,60 +177,45 @@ export function PipelineTemplateEditorDialog(props: {
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />
-        {stages.map((stage, index) => {
-          const dependentCount = stages.filter(
-            (row) =>
-              row.stageKey !== stage.stageKey &&
-              (row.dependsOn ?? []).some((dependency) => dependency.stageKey === stage.stageKey),
-          ).length;
-          return (
-            <Card
-              key={`${stage.stageKey}-${stage.kind}`}
-              data-stage-editor-key={stage.stageKey}
-              size="small"
-              title={`${index + 1}. ${stage.stageKey || t('pipelines.stageUnnamed')}`}
-              extra={
-                <StageDeleteButton
-                  stage={stage}
-                  dependentCount={dependentCount}
-                  onDelete={() => removeStage(index)}
-                />
+        {stages.map((stage, index) => (
+          <StageCard
+            key={`${stage.stageKey}-${stage.kind}`}
+            stage={stage}
+            stages={stages}
+            index={index}
+            onDelete={() => removeStage(index)}
+          >
+            <StageEditorFields
+              stage={{ ...stage, timeoutSeconds: stage.timeoutSeconds ?? 2100 }}
+              index={index}
+              kindOptions={kindOptions}
+              updateStage={updateStage}
+              onKindChange={(kind) =>
+                updateStage(index, {
+                  kind,
+                  config: configForKind(kind, props.references) as PipelineStageConfig,
+                })
               }
-            >
-              <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-                <StageEditorFields
-                  stage={{ ...stage, timeoutSeconds: stage.timeoutSeconds ?? 2100 }}
-                  index={index}
-                  kindOptions={kindOptions}
-                  updateStage={updateStage}
-                  onKindChange={(kind) =>
-                    updateStage(index, {
-                      kind,
-                      config: emptyConfig(kind, props.references) as PipelineStageConfig,
-                    })
-                  }
-                />
-                <StageConfigEditor
-                  stage={stage}
-                  index={index}
-                  stages={stages}
-                  references={props.references}
-                  updateConfig={updateConfig}
-                  updateStage={updateStage}
-                />
-                {formatVersion === 2 ? (
-                  <StageOrchestrationEditor
-                    stage={stage}
-                    index={index}
-                    stages={stages}
-                    references={props.references}
-                    updateStage={updateStage}
-                  />
-                ) : null}
-              </Space>
-            </Card>
-          );
-        })}
+            />
+            <StageConfigEditor
+              stage={stage}
+              index={index}
+              stages={stages}
+              references={props.references}
+              updateConfig={updateConfig}
+              updateStage={updateStage}
+            />
+            {formatVersion === 2 ? (
+              <StageOrchestrationEditor
+                stage={stage}
+                index={index}
+                stages={stages}
+                references={props.references}
+                updateStage={updateStage}
+              />
+            ) : null}
+          </StageCard>
+        ))}
         <Button icon={<PlusOutlined />} onClick={() => setStages((rows) => [...rows, newStage()])}>
           {t('pipelines.addStage')}
         </Button>

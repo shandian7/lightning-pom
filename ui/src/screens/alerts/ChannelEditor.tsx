@@ -1,5 +1,5 @@
-import { Alert, Button, Drawer, Form, Input, InputNumber, Select, Space, Switch } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { Alert, Form, Input, InputNumber, Select, Switch } from 'antd';
+import { useCallback, useState } from 'react';
 import {
   createAlertChannel,
   isFailure,
@@ -7,114 +7,37 @@ import {
   updateAlertChannel,
 } from '../../api/api';
 import type { AlertChannelView } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
-import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
-import { useDirtyClose } from '../../hooks/useDirtyClose';
+import { useReporter } from '../../components/FailureReporter';
+import { useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { t } from '../../i18n/i18n';
-
-type ChannelValues = {
-  name: string;
-  kind: 'EMAIL' | 'WEBHOOK';
-  provider: 'GENERIC' | 'DINGTALK' | 'WECOM';
-  enabled: boolean;
-  emailHost: string;
-  emailPort: number;
-  emailUsername: string;
-  emailPassword: string;
-  emailFrom: string;
-  emailFromName: string;
-  emailTo: string;
-  emailSecurity: string;
-  webhookUrl: string;
-  signingSecret: string;
-};
-
-function defaultValues(): ChannelValues {
-  return {
-    name: '',
-    kind: 'WEBHOOK',
-    provider: 'GENERIC',
-    enabled: true,
-    emailHost: '',
-    emailPort: 587,
-    emailUsername: '',
-    emailPassword: '',
-    emailFrom: '',
-    emailFromName: '',
-    emailTo: '',
-    emailSecurity: 'STARTTLS',
-    webhookUrl: '',
-    signingSecret: '',
-  };
-}
-
-function storedValues(channel: AlertChannelView): ChannelValues {
-  return {
-    ...defaultValues(),
-    name: channel.name,
-    kind: channel.kind,
-    provider: channel.provider ?? 'GENERIC',
-    enabled: channel.enabled,
-  };
-}
-
-/** The active channel shape is what the write sends; the other shape's hidden inputs are irrelevant. */
-function submittedValues(values: Partial<ChannelValues> | undefined): Partial<ChannelValues> {
-  const common: Partial<ChannelValues> = {
-    name: values?.name,
-    kind: values?.kind,
-    enabled: values?.enabled,
-  };
-  if (values?.kind === 'EMAIL') {
-    return {
-      ...common,
-      emailHost: values.emailHost,
-      emailPort: values.emailPort,
-      emailUsername: values.emailUsername,
-      emailPassword: values.emailPassword,
-      emailFrom: values.emailFrom,
-      emailFromName: values.emailFromName,
-      emailTo: values.emailTo,
-      emailSecurity: values.emailSecurity,
-    };
-  }
-  return {
-    ...common,
-    provider: values?.provider,
-    webhookUrl: values?.webhookUrl,
-    signingSecret: values?.signingSecret,
-  };
-}
+import { EditorDrawer } from './EditorDrawer';
+import {
+  defaultValues,
+  storedValues,
+  submittedValues,
+  type ChannelValues,
+} from './channelEditorModel';
+import { useEditorDraft } from './useEditorDraft';
 
 export function ChannelEditor(props: {
   open: boolean;
   editing: AlertChannelView | null;
-  report: Reporter;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const writeFailure = useLocalWriteFailure(props.report, 'alerts.channel');
+  const writeFailure = useLocalWriteFailure(useReporter(), 'alerts.channel');
   const [form] = Form.useForm<ChannelValues>();
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState<Partial<ChannelValues> | null>(null);
+  const { draft, setDraft, requestClose } = useEditorDraft<ChannelValues>({
+    form,
+    open: props.open,
+    editing: props.editing,
+    buildInitial: () => (props.editing === null ? defaultValues() : storedValues(props.editing)),
+    submitted: submittedValues,
+    clearFailure: writeFailure.clear,
+    onClose: props.onClose,
+  });
   const kind = draft?.kind ?? 'WEBHOOK';
-  const initial = props.editing === null ? defaultValues() : storedValues(props.editing);
-  const dirty =
-    props.open &&
-    draft !== null &&
-    JSON.stringify(submittedValues(draft)) !== JSON.stringify(submittedValues(initial));
-  const requestClose = useDirtyClose(dirty, props.onClose);
-
-  useEffect(() => {
-    if (!props.open) {
-      setDraft(null);
-      return;
-    }
-    form.resetFields();
-    form.setFieldsValue(props.editing === null ? defaultValues() : storedValues(props.editing));
-    writeFailure.clear();
-    setDraft(form.getFieldsValue(true));
-  }, [form, props.editing, props.open, writeFailure.clear]);
 
   const submit = useCallback(async () => {
     const values = await form.validateFields().catch(() => null);
@@ -171,21 +94,15 @@ export function ChannelEditor(props: {
   }, [form, props, writeFailure.note]);
 
   return (
-    <Drawer
+    <EditorDrawer
       title={props.editing === null ? t('alerts.action.createChannel') : t('alerts.action.edit')}
-      size={520}
       open={props.open}
+      busy={busy}
       onClose={requestClose}
-      extra={
-        <Space>
-          <Button onClick={requestClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={busy} onClick={() => void submit()}>
-            {t('alerts.save')}
-          </Button>
-        </Space>
-      }
+      onSubmit={() => void submit()}
+      failure={writeFailure.failure}
+      onClear={writeFailure.clear}
     >
-      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       {props.editing !== null ? (
         // Reads never return the credential fields, so an edit starts blank; without this note the
         // operator cannot tell "not yet typed" from "stored value is empty".
@@ -268,6 +185,6 @@ export function ChannelEditor(props: {
           <Switch />
         </Form.Item>
       </Form>
-    </Drawer>
+    </EditorDrawer>
   );
 }

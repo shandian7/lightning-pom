@@ -4,6 +4,7 @@ import { App as AntApp } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Failure } from '../api/api';
 import type { Reporter } from './FailureAlert';
+import { FailureReporterProvider } from './FailureReporter';
 import { TenantSwitcher } from './TenantSwitcher';
 
 function answered(status: number, body: object): Response {
@@ -67,14 +68,11 @@ describe('the global tenant switcher', () => {
     const user = userEvent.setup();
 
     render(
-      <AntApp>
-        <TenantSwitcher
-          tenant="t-1"
-          compact={false}
-          report={report}
-          onTenantChanged={onTenantChanged}
-        />
-      </AntApp>,
+      <FailureReporterProvider report={report}>
+        <AntApp>
+          <TenantSwitcher tenant="t-1" compact={false} onTenantChanged={onTenantChanged} />
+        </AntApp>
+      </FailureReporterProvider>,
     );
 
     const select = await screen.findByRole('combobox');
@@ -114,14 +112,11 @@ describe('the global tenant switcher', () => {
     const user = userEvent.setup();
 
     render(
-      <AntApp>
-        <TenantSwitcher
-          tenant="t-1"
-          compact={false}
-          report={report}
-          onTenantChanged={vi.fn(async () => {})}
-        />
-      </AntApp>,
+      <FailureReporterProvider report={report}>
+        <AntApp>
+          <TenantSwitcher tenant="t-1" compact={false} onTenantChanged={vi.fn(async () => {})} />
+        </AntApp>
+      </FailureReporterProvider>,
     );
 
     await user.click(await screen.findByRole('combobox'));

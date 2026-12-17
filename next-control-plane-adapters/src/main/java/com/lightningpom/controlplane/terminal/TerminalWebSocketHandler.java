@@ -265,16 +265,22 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
         send(session, Map.of("type", "error", "code", code, "error", message == null ? "" : message));
         try {
             session.close(CloseStatus.NORMAL);
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // the socket is already gone
+
+            System.getLogger(TerminalWebSocketHandler.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
     private void send(WebSocketSession session, Map<String, ?> frame) {
         try {
             session.sendMessage(new TextMessage(mapper.writeValueAsString(frame)));
-        } catch (IOException | RuntimeException _) {
+        } catch (IOException | RuntimeException bestEffortFailure) {
             // a failed send is a closed socket; the state's close path still runs from afterConnectionClosed
+
+            System.getLogger(TerminalWebSocketHandler.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -320,65 +326,11 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
 
         private void run() {
             try {
-                AssetCredentials credentials = cipher.open(asset.secret());
-                TerminalSession opened = TerminalSession.open(asset, credentials, 80, 24);
-                lock.lock();
-                try {
-                    if (closed) {
-                        // The WebSocket went away while the SSH handshake was in flight: close the PTY we
-                        // just acquired and leave no open event behind. The close path already released the
-                        // registry slot.
-                        opened.close();
-                        return;
-                    }
-                    terminal = opened;
-                    openedAt = Instant.now();
-                    // Inside the lock so a close cannot slip between the open event and the flag that tells
-                    // close() there is something to close. Moving the append out would let a concurrent close
-                    // sequence its terminal.close before this terminal.open lands in the chain.
-                    Instant openedAtSnapshot = openedAt;
-                    String clientContext = clientContext(session);
-                    String openDetail = AuditDetails.checked(
-                            clientContext.isEmpty() ? asset.auditDetail() : asset.auditDetail() + " " + clientContext);
-                    unitOfWork.run(() -> audit.append(AuditEvent.of(
-                            caller.tenant(),
-                            caller.id(),
-                            OPEN_ACTION,
-                            AuditTargets.ASSET + asset.id(),
-                            openDetail,
-                            openedAtSnapshot)));
-                    openAudited = true;
-                } finally {
-                    lock.unlock();
+                if (!openSession()) {
+                    return;
                 }
-                send(outbound, Map.of("type", "ready"));
-                Thread.ofVirtual().start(() -> pump(terminal.output()));
-                Thread.ofVirtual().start(() -> pump(terminal.errors()));
                 while (!closed) {
-                    if (terminal.waitForClose(Duration.ofSeconds(1))) {
-                        Integer exit = terminal.exitCode();
-                        send(outbound, Map.of("type", "exit", "code", exit == null ? -1 : exit, "reason", "exit"));
-                        close("exit");
-                        return;
-                    }
-                    // One indexed read a second, the same cost the request path pays per call. It is the only
-                    // thing that notices an eviction on this channel: the socket presents a ticket, not a cookie,
-                    // so without it a revoked operator kept a shell for the four-hour maximum.
-                    if (sessionDigest != null && !sessions.isLive(sessionDigest)) {
-                        send(outbound, Map.of("type", "exit", "code", -1, "reason", "revoked"));
-                        close("revoked");
-                        return;
-                    }
-                    if (isTenantSuspended(caller.tenant())) {
-                        send(outbound, Map.of("type", "exit", "code", -1, "reason", "tenant_suspended"));
-                        close("tenant_suspended");
-                        return;
-                    }
-                    Duration idle = Duration.ofNanos(System.nanoTime() - lastActivity.get());
-                    if (idle.compareTo(idleTimeout) > 0
-                            || Duration.between(openedAt, Instant.now()).compareTo(maxDuration) > 0) {
-                        send(outbound, Map.of("type", "exit", "code", -1, "reason", "timeout"));
-                        close("timeout");
+                    if (stopIfDone()) {
                         return;
                     }
                 }
@@ -399,6 +351,76 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
             }
         }
 
+        /** Opens the SSH terminal, registers the audit event and starts the output pumps; false if already closed. */
+        private boolean openSession() {
+            AssetCredentials credentials = cipher.open(asset.secret());
+            TerminalSession opened = TerminalSession.open(asset, credentials, 80, 24);
+            lock.lock();
+            try {
+                if (closed) {
+                    // The WebSocket went away while the SSH handshake was in flight: close the PTY we
+                    // just acquired and leave no open event behind. The close path already released the
+                    // registry slot.
+                    opened.close();
+                    return false;
+                }
+                terminal = opened;
+                openedAt = Instant.now();
+                // Inside the lock so a close cannot slip between the open event and the flag that tells
+                // close() there is something to close. Moving the append out would let a concurrent close
+                // sequence its terminal.close before this terminal.open lands in the chain.
+                Instant openedAtSnapshot = openedAt;
+                String clientContext = clientContext(session);
+                String openDetail = AuditDetails.checked(
+                        clientContext.isEmpty() ? asset.auditDetail() : asset.auditDetail() + " " + clientContext);
+                unitOfWork.run(() -> audit.append(AuditEvent.of(
+                        caller.tenant(),
+                        caller.id(),
+                        OPEN_ACTION,
+                        AuditTargets.ASSET + asset.id(),
+                        openDetail,
+                        openedAtSnapshot)));
+                openAudited = true;
+            } finally {
+                lock.unlock();
+            }
+            send(outbound, Map.of("type", "ready"));
+            Thread.ofVirtual().start(() -> pump(terminal.output()));
+            Thread.ofVirtual().start(() -> pump(terminal.errors()));
+            return true;
+        }
+
+        /** Checks the terminal process, revoked session, suspended tenant and idle/max deadlines; exits when one fires. */
+        private boolean stopIfDone() {
+            if (terminal.waitForClose(Duration.ofSeconds(1))) {
+                exitWith(terminal.exitCode(), "exit");
+                return true;
+            }
+            // One indexed read a second, the same cost the request path pays per call. It is the only
+            // thing that notices an eviction on this channel: the socket presents a ticket, not a cookie,
+            // so without it a revoked operator kept a shell for the four-hour maximum.
+            if (sessionDigest != null && !sessions.isLive(sessionDigest)) {
+                exitWith(-1, "revoked");
+                return true;
+            }
+            if (isTenantSuspended(caller.tenant())) {
+                exitWith(-1, "tenant_suspended");
+                return true;
+            }
+            Duration idle = Duration.ofNanos(System.nanoTime() - lastActivity.get());
+            if (idle.compareTo(idleTimeout) > 0
+                    || Duration.between(openedAt, Instant.now()).compareTo(maxDuration) > 0) {
+                exitWith(-1, "timeout");
+                return true;
+            }
+            return false;
+        }
+
+        private void exitWith(Integer exitCode, String reason) {
+            send(outbound, Map.of("type", "exit", "code", exitCode == null ? -1 : exitCode, "reason", reason));
+            close(reason);
+        }
+
         private void pump(InputStream stream) {
             byte[] buffer = new byte[8192];
             IncrementalUtf8 decoder = new IncrementalUtf8();
@@ -414,8 +436,11 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
                 if (!rest.isEmpty()) {
                     send(outbound, Map.of("type", "output", "data", rest));
                 }
-            } catch (IOException _) {
+            } catch (IOException bestEffortFailure) {
                 // the channel closed underneath the reader; the wait loop reports the exit
+
+                System.getLogger(TerminalWebSocketHandler.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
             }
         }
 
@@ -509,8 +534,11 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
                         if (outbound.isOpen()) {
                             outbound.close(CloseStatus.NORMAL);
                         }
-                    } catch (IOException _) {
+                    } catch (IOException bestEffortFailure) {
                         // already closed
+
+                        System.getLogger(TerminalWebSocketHandler.class.getName())
+                                .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                     }
                 }
             }

@@ -13,7 +13,7 @@ import {
 } from '../../api/api';
 import { t } from '../../i18n/i18n';
 import { usePermissions } from '../../permissions/PermissionProvider';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { ReadableTable } from '../../components/ReadableTable';
@@ -25,9 +25,9 @@ import { rolePageLabel } from './roleLabels';
  * expanding the row is the "why can this person see that" answer. Writes use the same role CRUD the server
  * already exposes; built-in roles stay read-only, custom ones get the editor.
  */
-export function RolesCard(props: { report: Reporter }) {
-  const onReadFailure = props.report('org-roles');
-  const onWrite = props.report('org-role-write');
+export function RolesCard() {
+  const onReadFailure = useReport('org-roles');
+  const onWrite = useReport('org-role-write');
   const permissions = usePermissions();
   const canWrite = permissions.can('MANAGE_MEMBERSHIP');
   const narrow = Grid.useBreakpoint().md === false;
@@ -231,7 +231,6 @@ export function RolesCard(props: { report: Reporter }) {
           setEditor({ open: false, role: null });
           void reload();
         }}
-        report={props.report}
       />
     </>
   );

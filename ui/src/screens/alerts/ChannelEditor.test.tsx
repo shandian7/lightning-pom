@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AlertChannelView, Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { ChannelEditor } from './ChannelEditor';
 
 const CHANNEL: AlertChannelView = {
@@ -44,14 +45,9 @@ function renderEditor(
   const onClose = props.onClose ?? vi.fn();
   const onSaved = props.onSaved ?? vi.fn();
   const view = render(
-    <ChannelEditor
-      open
-      editing={CHANNEL}
-      report={report}
-      onClose={onClose}
-      onSaved={onSaved}
-      {...props}
-    />,
+    <FailureReporterProvider report={report}>
+      <ChannelEditor open editing={CHANNEL} onClose={onClose} onSaved={onSaved} {...props} />
+    </FailureReporterProvider>,
   );
   return { ...view, onClose, onSaved };
 }

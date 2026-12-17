@@ -15,7 +15,7 @@ import {
   type OpsSummary,
   type UsageView,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import type { HomeData, HomeRead, HomeReadFailures } from './types';
@@ -24,9 +24,9 @@ import type { HomeData, HomeRead, HomeReadFailures } from './types';
  * Owns the six aggregate reads and their refresh lifecycle. Presentation components receive plain data and
  * do not fetch, poll or report failures themselves.
  */
-export function useHomeSummary(windowDays: number, report: Reporter) {
-  const onFailure = report('home');
-  const onLiveFailure = report('home-live');
+export function useHomeSummary(windowDays: number) {
+  const onFailure = useReport('home');
+  const onLiveFailure = useReport('home-live');
 
   const [summary, setSummary] = useState<OpsSummary | null>(null);
   const [usage, setUsage] = useState<UsageView | null>(null);

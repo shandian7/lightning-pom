@@ -14,15 +14,16 @@ import {
   type McpClientView,
   type Page,
 } from '../../api/api';
-import { FailureAlert, type Reporter } from '../../components/FailureAlert';
+import { FailureAlert } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { ReadableTable } from '../../components/ReadableTable';
 import { t } from '../../i18n/i18n';
 import { when } from '../../utils/time';
 
 /** The OWNER-only MCP client registry. The token is shown once, then only its prefix is ever visible. */
-export function McpClientsCard(props: { report: Reporter }) {
-  const onReadFailure = props.report('mcp.clients');
-  const onWriteFailure = props.report('mcp.clients-write');
+export function McpClientsCard() {
+  const onReadFailure = useReport('mcp.clients');
+  const onWriteFailure = useReport('mcp.clients-write');
   const [page, setPage] = useState<Page<McpClientView> | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [pageNo, setPageNo] = useState(1);

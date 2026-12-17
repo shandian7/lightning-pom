@@ -64,8 +64,7 @@ final class PipelineStageLauncher {
 
     /** Resolves one definition against the rows already present; the executor supplies its planner-backed step. */
     interface Resolver {
-        PipelineExecutor.Resolved resolve(
-                PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing);
+        Resolved resolve(PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing);
     }
 
     void createAndStart(
@@ -120,7 +119,7 @@ final class PipelineStageLauncher {
             failStageCreation(run, definition, "REFERENCE_GONE", e);
             return;
         }
-        PipelineExecutor.Resolved resolved;
+        Resolved resolved;
         try {
             resolved = resolver.resolve(run, definition, existing);
         } catch (PipelineExecutor.UpstreamNotBuiltException | IllegalStateException | StageRefInvalidException e) {

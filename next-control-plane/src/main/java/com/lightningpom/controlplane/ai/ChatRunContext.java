@@ -76,6 +76,9 @@ public final class ChatRunContext implements AiStreamControl, AutoCloseable {
             handle.close();
         } catch (Exception ignored) {
             // Cancellation is best effort; the original terminal result must not be replaced by cleanup noise.
+
+            System.getLogger(ChatRunContext.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", ignored);
         }
     }
 }

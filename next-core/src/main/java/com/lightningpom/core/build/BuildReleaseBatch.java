@@ -23,25 +23,15 @@ import java.util.UUID;
  * <p>The driver reads the batch's cancel flag from the store at each step boundary; a cancelled target is
  * terminal evidence with its own delivered counts. The flag is an intent, not a count, so it is not a field
  * here - this record is the aggregate that was written, never the question of what should happen next.
+ *
+ * <p>The 17 flat components are grouped into identity, counts, request and outcome; old accessors delegate.
  */
+@SuppressWarnings("PMD.ExcessiveParameterList")
 public record BuildReleaseBatch(
-        UUID id,
-        TenantId tenant,
-        UUID configId,
-        UUID runId,
-        BuildReleaseBatchStatus status,
-        int targetCount,
-        int succeededCount,
-        int failedCount,
-        UUID preScriptId,
-        UUID postScriptId,
-        String requestedBy,
-        Instant requestedAt,
-        Instant finishedAt,
-        int artifactCount,
-        long artifactBytes,
-        String failureReason,
-        String failureDetail) {
+        ReleaseBatchIdentity identity,
+        ReleaseBatchCounts counts,
+        ReleaseBatchRequest request,
+        ReleaseBatchOutcome outcome) {
 
     /** The platform's code for "every target failed"; the per-target codes stay on the target rows. */
     public static final String TARGETS_FAILED = "TARGETS_FAILED";
@@ -58,93 +48,200 @@ public record BuildReleaseBatch(
     public static final int MAX_DETAIL_CHARS = 256;
 
     public BuildReleaseBatch {
-        Objects.requireNonNull(id, "id");
-        Objects.requireNonNull(tenant, "tenant");
-        Objects.requireNonNull(configId, "configId");
-        Objects.requireNonNull(runId, "runId");
-        Objects.requireNonNull(status, "status");
-        requestedBy = requireRequestedBy(requestedBy);
-        Objects.requireNonNull(requestedAt, "requestedAt");
-        if (targetCount < 1 || targetCount > MAX_TARGETS) {
-            throw new IllegalArgumentException("a release has 1 to " + MAX_TARGETS + " targets, got " + targetCount);
+        Objects.requireNonNull(identity, "identity");
+        Objects.requireNonNull(counts, "counts");
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(identity.id(), "id");
+        Objects.requireNonNull(identity.tenant(), "tenant");
+        Objects.requireNonNull(identity.configId(), "configId");
+        Objects.requireNonNull(identity.runId(), "runId");
+        Objects.requireNonNull(identity.status(), "status");
+        request = new ReleaseBatchRequest(
+                request.preScriptId(),
+                request.postScriptId(),
+                requireRequestedBy(request.requestedBy()),
+                request.requestedAt());
+        Objects.requireNonNull(request.requestedAt(), "requestedAt");
+        if (counts.targetCount() < 1 || counts.targetCount() > MAX_TARGETS) {
+            throw new IllegalArgumentException(
+                    "a release has 1 to " + MAX_TARGETS + " targets, got " + counts.targetCount());
         }
-        if (succeededCount < 0 || failedCount < 0) {
+        if (counts.succeededCount() < 0 || counts.failedCount() < 0) {
             throw new IllegalArgumentException("release counts cannot be negative");
         }
-        if (artifactCount < 0 || artifactBytes < 0) {
+        if (outcome.artifactCount() < 0 || outcome.artifactBytes() < 0) {
             throw new IllegalArgumentException("a release cannot deliver a negative amount");
         }
-        if (status.isTerminal()) {
-            if (finishedAt == null) {
+        if (identity.status().isTerminal()) {
+            if (outcome.finishedAt() == null) {
                 throw new IllegalArgumentException("a terminal release carries its finishing time");
             }
-            int accounted = succeededCount + failedCount;
-            if (accounted > targetCount) {
+            int accounted = counts.succeededCount() + counts.failedCount();
+            if (accounted > counts.targetCount()) {
                 throw new IllegalArgumentException("a terminal release cannot account for more targets than it has: "
-                        + succeededCount + " + " + failedCount + " > " + targetCount);
+                        + counts.succeededCount() + " + " + counts.failedCount() + " > " + counts.targetCount());
             }
-            int cancelled = targetCount - accounted;
-            switch (status) {
+            int cancelled = counts.targetCount() - accounted;
+            switch (identity.status()) {
                 case SUCCEEDED -> {
-                    if (succeededCount != targetCount || failedCount != 0 || cancelled != 0) {
+                    if (counts.succeededCount() != counts.targetCount()
+                            || counts.failedCount() != 0
+                            || cancelled != 0) {
                         throw new IllegalArgumentException("a succeeded release has every target succeeded");
                     }
-                    if (failureReason != null || failureDetail != null) {
+                    if (outcome.failureReason() != null || outcome.failureDetail() != null) {
                         throw new IllegalArgumentException("a succeeded release carries no failure");
                     }
                 }
                 case PARTIAL -> {
-                    if (succeededCount == 0 || failedCount + cancelled == 0) {
+                    if (counts.succeededCount() == 0 || counts.failedCount() + cancelled == 0) {
                         throw new IllegalArgumentException(
                                 "a partial release has at least one success and one target that did not succeed");
                     }
-                    if (failureReason != null || failureDetail != null) {
+                    if (outcome.failureReason() != null || outcome.failureDetail() != null) {
                         throw new IllegalArgumentException("a partial release has no single reason; its targets do");
                     }
                 }
                 case FAILED -> {
-                    if (succeededCount != 0 || failedCount != targetCount) {
+                    if (counts.succeededCount() != 0 || counts.failedCount() != counts.targetCount()) {
                         throw new IllegalArgumentException("a failed release has every target failed");
                     }
-                    if (failureReason == null) {
+                    if (outcome.failureReason() == null) {
                         throw new IllegalArgumentException("a failed release names its reason");
                     }
                 }
                 case CANCELLED -> {
-                    if (succeededCount != 0 || cancelled == 0) {
+                    if (counts.succeededCount() != 0 || cancelled == 0) {
                         throw new IllegalArgumentException(
                                 "a cancelled release stopped before any target succeeded and cancelled at least one");
                     }
-                    if (failureReason != null || failureDetail != null) {
+                    if (outcome.failureReason() != null || outcome.failureDetail() != null) {
                         throw new IllegalArgumentException("a cancelled release carries no failure of its own");
                     }
                 }
             }
         } else {
-            if (finishedAt != null) {
+            if (outcome.finishedAt() != null) {
                 throw new IllegalArgumentException("a running release has no finishing time");
             }
-            if (succeededCount != 0 || failedCount != 0 || artifactCount != 0 || artifactBytes != 0) {
+            if (counts.succeededCount() != 0
+                    || counts.failedCount() != 0
+                    || outcome.artifactCount() != 0
+                    || outcome.artifactBytes() != 0) {
                 throw new IllegalArgumentException("a running release has delivered nothing yet");
             }
-            if (failureReason != null || failureDetail != null) {
+            if (outcome.failureReason() != null || outcome.failureDetail() != null) {
                 throw new IllegalArgumentException("a running release carries no failure");
             }
         }
-        if (failureReason != null) {
-            if (failureReason.isBlank() || failureReason.length() > MAX_REASON_CHARS) {
+        if (outcome.failureReason() != null) {
+            if (outcome.failureReason().isBlank() || outcome.failureReason().length() > MAX_REASON_CHARS) {
                 throw new IllegalArgumentException("a release reason is a code of at most " + MAX_REASON_CHARS
-                        + " characters, got '" + failureReason + "'");
+                        + " characters, got '" + outcome.failureReason() + "'");
             }
         }
-        if (failureDetail != null && failureDetail.length() > MAX_DETAIL_CHARS) {
-            throw new IllegalArgumentException(
-                    "a release detail is at most " + MAX_DETAIL_CHARS + " characters, got " + failureDetail.length());
+        if (outcome.failureDetail() != null && outcome.failureDetail().length() > MAX_DETAIL_CHARS) {
+            throw new IllegalArgumentException("a release detail is at most " + MAX_DETAIL_CHARS + " characters, got "
+                    + outcome.failureDetail().length());
         }
     }
 
+    public BuildReleaseBatch(
+            UUID id,
+            TenantId tenant,
+            UUID configId,
+            UUID runId,
+            BuildReleaseBatchStatus status,
+            int targetCount,
+            int succeededCount,
+            int failedCount,
+            UUID preScriptId,
+            UUID postScriptId,
+            String requestedBy,
+            Instant requestedAt,
+            Instant finishedAt,
+            int artifactCount,
+            long artifactBytes,
+            String failureReason,
+            String failureDetail) {
+        this(
+                new ReleaseBatchIdentity(id, tenant, configId, runId, status),
+                new ReleaseBatchCounts(targetCount, succeededCount, failedCount),
+                new ReleaseBatchRequest(preScriptId, postScriptId, requestedBy, requestedAt),
+                new ReleaseBatchOutcome(artifactCount, artifactBytes, failureReason, failureDetail, finishedAt));
+    }
+
+    public UUID id() {
+        return identity.id();
+    }
+
+    public TenantId tenant() {
+        return identity.tenant();
+    }
+
+    public UUID configId() {
+        return identity.configId();
+    }
+
+    public UUID runId() {
+        return identity.runId();
+    }
+
+    public BuildReleaseBatchStatus status() {
+        return identity.status();
+    }
+
+    public int targetCount() {
+        return counts.targetCount();
+    }
+
+    public int succeededCount() {
+        return counts.succeededCount();
+    }
+
+    public int failedCount() {
+        return counts.failedCount();
+    }
+
+    public UUID preScriptId() {
+        return request.preScriptId();
+    }
+
+    public UUID postScriptId() {
+        return request.postScriptId();
+    }
+
+    public String requestedBy() {
+        return request.requestedBy();
+    }
+
+    public Instant requestedAt() {
+        return request.requestedAt();
+    }
+
+    public Instant finishedAt() {
+        return outcome.finishedAt();
+    }
+
+    public int artifactCount() {
+        return outcome.artifactCount();
+    }
+
+    public long artifactBytes() {
+        return outcome.artifactBytes();
+    }
+
+    public String failureReason() {
+        return outcome.failureReason();
+    }
+
+    public String failureDetail() {
+        return outcome.failureDetail();
+    }
+
     public boolean isTerminal() {
-        return status.isTerminal();
+        return identity.status().isTerminal();
     }
 
     private static String requireRequestedBy(String value) {

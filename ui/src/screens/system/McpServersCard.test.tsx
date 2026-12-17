@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Failure, Page } from '../../api/api';
 import type { McpServerView, McpToolView } from '../../api/mcpServers';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { McpServersCard } from './McpServersCard';
 
 const SERVER: McpServerView = {
@@ -119,7 +120,11 @@ afterEach(() => {
 const report: Reporter = () => (_failure: Failure | null) => {};
 
 function renderCard() {
-  return render(<McpServersCard report={report} />);
+  return render(
+    <FailureReporterProvider report={report}>
+      <McpServersCard />
+    </FailureReporterProvider>,
+  );
 }
 
 async function openTools(user: ReturnType<typeof userEvent.setup>) {

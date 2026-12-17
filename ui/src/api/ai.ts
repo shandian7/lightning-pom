@@ -7,18 +7,10 @@
  * this one boundary to the generated route union; screens never bypass `./api` or construct requests.
  */
 
-import {
-  answered,
-  call,
-  classify,
-  isFailure,
-  jsonOrFail,
-  noContent,
-  takeCsrfKey,
-  write,
-  type Failure,
-} from './core';
+import { answered, classify, isFailure, noContent, takeCsrfKey, write, type Failure } from './core';
 import type { ApiCallPath } from './routes';
+import { readJson, writeJson } from './requests';
+import { streamFailure } from './stream';
 
 const AI_BASE = '/api/v1/ai';
 
@@ -162,37 +154,6 @@ export interface McpToolTraceEvent {
   outputExcerptMasked?: string | null;
   isError?: boolean;
   durationMillis?: number;
-}
-
-async function readJson<T>(path: ApiCallPath): Promise<T | Failure> {
-  const response = await call(path);
-  if (isFailure(response)) {
-    return response;
-  }
-  if (!response.ok) {
-    return classify(response, await answered(response));
-  }
-  const body = await jsonOrFail(response);
-  return isFailure(body) ? body : (body as T);
-}
-
-async function writeJson<T>(
-  method: 'POST' | 'PUT',
-  path: ApiCallPath,
-  payload: unknown,
-): Promise<T | Failure> {
-  const response = await write(method, path, payload);
-  if (isFailure(response)) {
-    return response;
-  }
-  if (!response.ok) {
-    return classify(response, await answered(response));
-  }
-  if (response.status === 204) {
-    return undefined as T;
-  }
-  const body = await jsonOrFail(response);
-  return isFailure(body) ? body : (body as T);
 }
 
 export function listAiProviders(): Promise<AiProviderView[] | Failure> {
@@ -424,26 +385,13 @@ export async function streamAiChat(
       signal,
     });
   } catch (error) {
-    if (caller?.aborted === true) {
-      return null;
-    }
-    if (timedOut()) {
-      return {
-        kind: 'unreachable',
-        code: null,
-        message: { key: 'failure.unreachable' },
-        detail: { key: 'failure.timeoutDetail', params: { timeout: String(timeout) } },
-      };
-    }
-    return {
-      kind: 'unreachable',
-      code: null,
-      message: {
-        text:
-          error instanceof Error && error.message.length > 0 ? error.message : 'AI stream failed',
-      },
-      detail: { key: 'failure.unreachable' },
-    };
+    return streamFailure(error, {
+      aborted: caller?.aborted === true,
+      timedOut: timedOut(),
+      timeoutMillis: timeout,
+      detailKey: 'failure.unreachable',
+      messageFallback: 'AI stream failed',
+    });
   }
 
   if (!response.ok) {
@@ -556,26 +504,13 @@ export async function streamAiChat(
       }
     }
   } catch (error) {
-    if (caller?.aborted === true) {
-      return null;
-    }
-    if (timedOut()) {
-      return {
-        kind: 'unreachable',
-        code: null,
-        message: { key: 'failure.unreachable' },
-        detail: { key: 'failure.timeoutDetail', params: { timeout: String(timeout) } },
-      };
-    }
-    return {
-      kind: 'unreachable',
-      code: null,
-      message: {
-        text:
-          error instanceof Error && error.message.length > 0 ? error.message : 'AI stream failed',
-      },
-      detail: { key: 'ai.stream.interrupted' },
-    };
+    return streamFailure(error, {
+      aborted: caller?.aborted === true,
+      timedOut: timedOut(),
+      timeoutMillis: timeout,
+      detailKey: 'ai.stream.interrupted',
+      messageFallback: 'AI stream failed',
+    });
   }
   return streamError;
 }

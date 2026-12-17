@@ -16,15 +16,22 @@ import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.invite.CrossTenantInviteStore;
 import com.lightningpom.core.pipeline.PipelineAdmissionStore;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
+import com.lightningpom.core.pipeline.PipelineArtifactStore;
 import com.lightningpom.core.pipeline.PipelineChainEnqueuer;
 import com.lightningpom.core.pipeline.PipelineChainStore;
 import com.lightningpom.core.pipeline.PipelineCrossTenantArtifactLinkStore;
 import com.lightningpom.core.pipeline.PipelineCrossTenantRunLinkStore;
+import com.lightningpom.core.pipeline.PipelineDefinitionQueries;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGrantStore;
 import com.lightningpom.core.pipeline.PipelineGraphValidator;
+import com.lightningpom.core.pipeline.PipelineLogStore;
+import com.lightningpom.core.pipeline.PipelineRunQueries;
+import com.lightningpom.core.pipeline.PipelineRunStore;
 import com.lightningpom.core.pipeline.PipelineSimulationStore;
+import com.lightningpom.core.pipeline.PipelineStageQueries;
+import com.lightningpom.core.pipeline.PipelineStageStore;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineSubPipelineCallResolver;
 import com.lightningpom.core.pipeline.PipelineSubRunEventStore;
@@ -152,13 +159,15 @@ public class PipelineConfiguration {
     @Bean
     ManagePipelineChainsUseCase managePipelineChainsUseCase(
             PipelineChainStore chains,
-            PipelineStore definitions,
+            PipelineDefinitionQueries definitions,
+            PipelineRunQueries runs,
             PipelineDefinitionRevisionStore revisions,
             PipelineGrantStore grants,
             PipelineFeatures features,
             AuditRecorder audit,
             UnitOfWork unitOfWork) {
-        return new ManagePipelineChainsUseCase(chains, definitions, revisions, grants, features, audit, unitOfWork);
+        return new ManagePipelineChainsUseCase(
+                chains, definitions, runs, revisions, grants, features, audit, unitOfWork);
     }
 
     @Bean
@@ -228,12 +237,13 @@ public class PipelineConfiguration {
     @Bean
     DecidePipelineApprovalUseCase decidePipelineApprovalUseCase(
             PipelineApprovalStore approvals,
-            PipelineStore runs,
+            PipelineStageStore stages,
+            PipelineRunStore runs,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             @Value("${lightningpom.pipeline.lease-seconds:90}") Duration lease,
             PipelineChainEnqueuer chainEnqueuer) {
-        return new DecidePipelineApprovalUseCase(approvals, runs, audit, unitOfWork, lease, chainEnqueuer);
+        return new DecidePipelineApprovalUseCase(approvals, stages, runs, audit, unitOfWork, lease, chainEnqueuer);
     }
 
     @Bean
@@ -337,7 +347,8 @@ public class PipelineConfiguration {
             UnitOfWork unitOfWork,
             PipelineFeatures features,
             PipelineDefinitionRevisionStore revisionStore) {
-        return new ManagePipelinesUseCase(store, validator, graphValidator, audit, unitOfWork, features, revisionStore);
+        return new ManagePipelinesUseCase(
+                store, store, validator, graphValidator, audit, unitOfWork, features, revisionStore);
     }
 
     private static boolean enabled(Environment environment, String capability) {
@@ -347,7 +358,9 @@ public class PipelineConfiguration {
 
     @Bean
     RunPipelineUseCase runPipelineUseCase(
-            PipelineStore store,
+            PipelineDefinitionQueries definitions,
+            PipelineRunStore runs,
+            PipelineStageStore stages,
             PipelineValidator validator,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
@@ -361,7 +374,9 @@ public class PipelineConfiguration {
             PipelineGrantStore grants,
             PipelineCrossTenantRunLinkStore crossTenantRuns) {
         return new RunPipelineUseCase(new RunPipelineDeps(
-                store,
+                definitions,
+                runs,
+                stages,
                 validator,
                 audit,
                 unitOfWork,
@@ -377,11 +392,12 @@ public class PipelineConfiguration {
 
     @Bean
     RetryPipelineStageUseCase retryPipelineStageUseCase(
-            PipelineStore store,
+            PipelineRunStore runs,
+            PipelineStageStore stages,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             @Value("${lightningpom.pipeline.lease-seconds:90}") Duration lease) {
-        return new RetryPipelineStageUseCase(store, audit, unitOfWork, lease);
+        return new RetryPipelineStageUseCase(runs, stages, audit, unitOfWork, lease);
     }
 
     @Bean
@@ -398,14 +414,18 @@ public class PipelineConfiguration {
 
     @Bean
     ViewPipelineUseCase viewPipelineUseCase(
-            PipelineStore store,
+            PipelineRunQueries runs,
+            PipelineStageQueries stages,
+            PipelineArtifactStore artifacts,
+            PipelineLogStore logs,
             PipelineGrantStore grants,
             PipelineFeatures features,
             AuditRecorder audit,
             Clock clock,
             PipelineCrossTenantRunLinkStore crossTenantRuns,
             UnitOfWork unitOfWork) {
-        return new ViewPipelineUseCase(store, grants, features, audit, clock, crossTenantRuns, unitOfWork);
+        return new ViewPipelineUseCase(
+                runs, stages, artifacts, logs, grants, features, audit, clock, crossTenantRuns, unitOfWork);
     }
 
     @Bean

@@ -9,7 +9,7 @@ import {
   type MetricKind,
   type MetricPointView,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { localeTag } from '../../i18n/i18n';
@@ -38,10 +38,8 @@ const CHART_METRICS = [
  * Empty is a real answer: a window with no samples says so and draws nothing, rather than inventing a flat
  * zero line. The realtime cards are untouched; this is the historical view.
  */
-export function MetricHistoryCard(props: { agent: Agent; report: Reporter }) {
-  // The reporter is a fresh closure each render; the ref keeps the load effect from looping on it.
-  const readReporter = useRef(props.report('agent-metrics'));
-  readReporter.current = props.report('agent-metrics');
+export function MetricHistoryCard(props: { agent: Agent }) {
+  const onReadFailure = useReport('agent-metrics');
   const [windowKey, setWindowKey] = useState<WindowKey>('1h');
   const [history, setHistory] = useState<MetricHistoryView | null>(null);
   const [readFailure, setReadFailure] = useReadFailure();
@@ -64,13 +62,13 @@ export function MetricHistoryCard(props: { agent: Agent; report: Reporter }) {
     setLoading(false);
     if (isFailure(answer)) {
       setReadFailure(answer);
-      readReporter.current(escalatedFailure([answer]));
+      onReadFailure(escalatedFailure([answer]));
       return;
     }
     setReadFailure(null);
-    readReporter.current(null);
+    onReadFailure(null);
     setHistory(answer);
-  }, [props.agent.id, windowKey, setReadFailure]);
+  }, [props.agent.id, windowKey, setReadFailure, onReadFailure]);
 
   useEffect(() => {
     void load();

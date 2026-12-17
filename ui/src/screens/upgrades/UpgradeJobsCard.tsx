@@ -5,8 +5,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { isFailure, listUpgradeJobs, type UpgradeJobView } from '../../api/api';
 import { ReadableTable } from '../../components/ReadableTable';
 import { InlineFailures } from '../../components/InlineFailures';
+import { useReport } from '../../components/FailureReporter';
 import { escalatedFailure } from '../../components/failurePolicy';
-import type { Reporter } from '../../components/FailureAlert';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t, type MessageKey } from '../../i18n/i18n';
 import { when } from '../../utils/time';
@@ -37,12 +37,8 @@ const UPGRADE_STAGES = new Set([
  * card would sit idle on the rows it read at mount and never notice the job that button opened, because the
  * poll only runs once something is already in flight.
  */
-export function UpgradeJobsCard(props: {
-  target: 'PLATFORM' | 'AGENT';
-  report: Reporter;
-  refresh?: number;
-}) {
-  const onFailure = props.report('upgrade-jobs');
+export function UpgradeJobsCard(props: { target: 'PLATFORM' | 'AGENT'; refresh?: number }) {
+  const onFailure = useReport('upgrade-jobs');
   const [rows, setRows] = useState<UpgradeJobView[] | null>(null);
   const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(false);

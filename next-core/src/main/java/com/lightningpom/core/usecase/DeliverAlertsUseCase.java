@@ -62,32 +62,10 @@ public final class DeliverAlertsUseCase {
                 continue;
             }
             AlertChannel channel = found.get();
-            String subject;
-            String body;
-            if (delivery.kind() == AlertDeliveryKind.TEST) {
-                subject = TestAlertChannelUseCase.SUBJECT;
-                body = TestAlertChannelUseCase.BODY;
-            } else {
-                Optional<AlertEvent> event = states.findEvent(tenant, delivery.eventId());
-                Optional<AlertRule> rule = event.flatMap(e -> rules.find(tenant, e.ruleId()));
-                if (event.isEmpty() || rule.isEmpty()) {
-                    dead(delivery, "event or rule no longer exists", now);
-                    attempted++;
-                    continue;
-                }
-                subject = "[LightningPom] " + rule.get().name() + " "
-                        + event.get().state();
-                body = """
-                        规则：%s
-                        对象：%s
-                        当前值：%s
-                        阈值：%s
-                        时间：%s""".formatted(
-                                rule.get().name(),
-                                event.get().targetKey(),
-                                event.get().value(),
-                                event.get().threshold(),
-                                event.get().evaluatedAt());
+            AlertMessage message = composeMessage(tenant, delivery, now);
+            if (message == null) {
+                attempted++;
+                continue;
             }
             AlertChannelConfig config;
             try {
@@ -97,54 +75,88 @@ public final class DeliverAlertsUseCase {
                 attempted++;
                 continue;
             }
-            AlertChannelSender.Delivery result = sender.send(channel, config, subject, body, now);
+            AlertChannelSender.Delivery result = sender.send(channel, config, message.subject(), message.body(), now);
             attempted++;
-            int attempts = delivery.attempts() + 1;
-            if (result.sent()) {
-                deliveries.update(new AlertDelivery(
-                        delivery.id(),
-                        delivery.tenant(),
-                        delivery.eventId(),
-                        delivery.channelId(),
-                        delivery.kind(),
-                        AlertDeliveryStatus.SENT,
-                        attempts,
-                        delivery.resendCount(),
-                        now,
-                        now,
-                        null,
-                        delivery.createdAt()));
-            } else if (attempts >= AlertDeliveryPolicy.MAX_ATTEMPTS || !result.retryable()) {
-                deliveries.update(new AlertDelivery(
-                        delivery.id(),
-                        delivery.tenant(),
-                        delivery.eventId(),
-                        delivery.channelId(),
-                        delivery.kind(),
-                        AlertDeliveryStatus.DEAD,
-                        attempts,
-                        delivery.resendCount(),
-                        now,
-                        now,
-                        result.detail(),
-                        delivery.createdAt()));
-            } else {
-                deliveries.update(new AlertDelivery(
-                        delivery.id(),
-                        delivery.tenant(),
-                        delivery.eventId(),
-                        delivery.channelId(),
-                        delivery.kind(),
-                        AlertDeliveryStatus.PENDING,
-                        attempts,
-                        delivery.resendCount(),
-                        AlertDeliveryPolicy.nextAttempt(attempts, now),
-                        now,
-                        result.detail(),
-                        delivery.createdAt()));
-            }
+            recordDeliveryResult(delivery, result, delivery.attempts() + 1, now);
         }
         return attempted;
+    }
+
+    /** Subject and body for one delivery, or null after marking it dead when its event or rule vanished. */
+    private AlertMessage composeMessage(TenantId tenant, AlertDelivery delivery, Instant now) {
+        if (delivery.kind() == AlertDeliveryKind.TEST) {
+            return new AlertMessage(TestAlertChannelUseCase.SUBJECT, TestAlertChannelUseCase.BODY);
+        }
+        Optional<AlertEvent> event = states.findEvent(tenant, delivery.eventId());
+        Optional<AlertRule> rule = event.flatMap(e -> rules.find(tenant, e.ruleId()));
+        if (event.isEmpty() || rule.isEmpty()) {
+            dead(delivery, "event or rule no longer exists", now);
+            return null;
+        }
+        String subject =
+                "[LightningPom] " + rule.get().name() + " " + event.get().state();
+        String body = """
+                规则：%s
+                对象：%s
+                当前值：%s
+                阈值：%s
+                时间：%s""".formatted(
+                        rule.get().name(),
+                        event.get().targetKey(),
+                        event.get().value(),
+                        event.get().threshold(),
+                        event.get().evaluatedAt());
+        return new AlertMessage(subject, body);
+    }
+
+    private record AlertMessage(String subject, String body) {}
+
+    /** Persists the send outcome as sent, dead (final attempt/non-retryable) or pending with the next backoff. */
+    private void recordDeliveryResult(
+            AlertDelivery delivery, AlertChannelSender.Delivery result, int attempts, Instant now) {
+        if (result.sent()) {
+            deliveries.update(new AlertDelivery(
+                    delivery.id(),
+                    delivery.tenant(),
+                    delivery.eventId(),
+                    delivery.channelId(),
+                    delivery.kind(),
+                    AlertDeliveryStatus.SENT,
+                    attempts,
+                    delivery.resendCount(),
+                    now,
+                    now,
+                    null,
+                    delivery.createdAt()));
+        } else if (attempts >= AlertDeliveryPolicy.MAX_ATTEMPTS || !result.retryable()) {
+            deliveries.update(new AlertDelivery(
+                    delivery.id(),
+                    delivery.tenant(),
+                    delivery.eventId(),
+                    delivery.channelId(),
+                    delivery.kind(),
+                    AlertDeliveryStatus.DEAD,
+                    attempts,
+                    delivery.resendCount(),
+                    now,
+                    now,
+                    result.detail(),
+                    delivery.createdAt()));
+        } else {
+            deliveries.update(new AlertDelivery(
+                    delivery.id(),
+                    delivery.tenant(),
+                    delivery.eventId(),
+                    delivery.channelId(),
+                    delivery.kind(),
+                    AlertDeliveryStatus.PENDING,
+                    attempts,
+                    delivery.resendCount(),
+                    AlertDeliveryPolicy.nextAttempt(attempts, now),
+                    now,
+                    result.detail(),
+                    delivery.createdAt()));
+        }
     }
 
     private void dead(AlertDelivery delivery, String reason, Instant now) {

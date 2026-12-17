@@ -162,9 +162,12 @@ final class DockerClientPool implements AutoCloseable {
             if (client != null) {
                 try {
                     client.close();
-                } catch (IOException | RuntimeException _) {
+                } catch (IOException | RuntimeException bestEffortFailure) {
                     // Closing a client whose socket is already gone is not a failure worth reporting: the
                     // process is on its way out and every route through here has already been answered.
+
+                    System.getLogger(DockerClientPool.class.getName())
+                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                 }
                 client = null;
             }

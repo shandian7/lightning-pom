@@ -114,10 +114,17 @@ class UiContractFreshnessTest {
     @Test
     void theStreamingSurfacesMatchTheConsole() throws IOException {
         Path root = repoRoot();
+        // The chat SSE writer lives in AiChatStreamService since the controller was thinned; read both so the
+        // event vocabulary stays pinned to the code that actually sends it.
         String aiController = Files.readString(
-                root.resolve(
-                        "next-control-plane/src/main/java/com/lightningpom/controlplane/controller/AiController.java"),
-                StandardCharsets.UTF_8);
+                        root.resolve(
+                                "next-control-plane/src/main/java/com/lightningpom/controlplane/controller/AiController.java"),
+                        StandardCharsets.UTF_8)
+                + "\n"
+                + Files.readString(
+                        root.resolve(
+                                "next-control-plane/src/main/java/com/lightningpom/controlplane/ai/AiChatStreamService.java"),
+                        StandardCharsets.UTF_8);
         Set<String> events = new TreeSet<>();
         Matcher sent =
                 Pattern.compile("send(?:Terminal)?\\(emitter,\\s*\"([a-z_]+)\"").matcher(aiController);
@@ -307,22 +314,81 @@ class UiContractFreshnessTest {
      * response half of the contract (M6): the generated module names the fields, and the frontend both
      * checks them at runtime and asserts its own hand-written types against them at compile time.
      */
+    private record FieldDef(boolean unwrapped, String name, String type) {}
+
+    private static List<FieldDef> parseComponents(String params) {
+        List<FieldDef> fields = new ArrayList<>();
+        for (String part : splitFields(params)) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            String[] words = trimmed.split("\\s+");
+            String name = words[words.length - 1];
+            String type = String.join(" ", Arrays.copyOf(words, words.length - 1));
+            boolean unwrapped = trimmed.contains("JsonUnwrapped");
+            if (unwrapped) {
+                type = type.replaceAll("@[A-Za-z0-9_.]*JsonUnwrapped\\s*", "").trim();
+            }
+            fields.add(new FieldDef(unwrapped, name, type));
+        }
+        return fields;
+    }
+
+    private static Map<String, List<FieldDef>> fieldDefinitions(Path root) throws IOException {
+        Map<String, List<FieldDef>> out = new HashMap<>();
+        for (Path dir :
+                List.of(root.resolve("next-core/src/main/java"), root.resolve("next-control-plane/src/main/java"))) {
+            try (Stream<Path> walk = Files.walk(dir)) {
+                for (Path file :
+                        walk.filter(p -> p.toString().endsWith(".java")).toList()) {
+                    Matcher record = RECORD_FIELDS.matcher(Files.readString(file, StandardCharsets.UTF_8));
+                    while (record.find()) {
+                        out.putIfAbsent(record.group(1), parseComponents(record.group(2)));
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    private static List<FieldDef> flattenFields(
+            List<FieldDef> fields, Map<String, List<FieldDef>> definitions, Set<String> visiting) {
+        List<FieldDef> out = new ArrayList<>();
+        for (FieldDef field : fields) {
+            if (!field.unwrapped()) {
+                out.add(field);
+                continue;
+            }
+            String type = field.type().replaceAll("<.*>", "").trim();
+            int dot = type.lastIndexOf('.');
+            String simple = dot >= 0 ? type.substring(dot + 1) : type;
+            List<FieldDef> group = definitions.get(simple);
+            if (group == null) {
+                throw new IllegalStateException("record component " + field.name() + " is @JsonUnwrapped "
+                        + field.type() + " but no record declaration was found for it");
+            }
+            if (!visiting.add(simple)) {
+                throw new IllegalStateException("@JsonUnwrapped cycle through " + simple);
+            }
+            out.addAll(flattenFields(group, definitions, visiting));
+            visiting.remove(simple);
+        }
+        return out;
+    }
+
     private static TreeMap<String, List<String>> recordFields(Path root) throws IOException {
+        Map<String, List<FieldDef>> definitions = fieldDefinitions(root);
         TreeMap<String, List<String>> out = new TreeMap<>();
         Map<String, Path> declaredBy = new HashMap<>();
         for (Path controller : contractRecordSources(root)) {
             String source = Files.readString(controller, StandardCharsets.UTF_8);
             Matcher record = RECORD_FIELDS.matcher(source);
             while (record.find()) {
-                List<String> fields = new ArrayList<>();
-                for (String part : splitFields(record.group(2))) {
-                    String trimmed = part.trim();
-                    if (trimmed.isEmpty()) {
-                        continue;
-                    }
-                    String[] words = trimmed.split("\\s+");
-                    fields.add(words[words.length - 1]);
-                }
+                List<String> fields =
+                        flattenFields(parseComponents(record.group(2)), definitions, new HashSet<>()).stream()
+                                .map(FieldDef::name)
+                                .toList();
                 String name = record.group(1);
                 Path previous = declaredBy.putIfAbsent(name, controller);
                 if (previous != null) {
@@ -362,21 +428,15 @@ class UiContractFreshnessTest {
                 }
             }
         }
+        Map<String, List<FieldDef>> definitions = fieldDefinitions(root);
         TreeMap<String, LinkedHashMap<String, String>> out = new TreeMap<>();
         for (Path controller : contractRecordSources(root)) {
             String source = Files.readString(controller, StandardCharsets.UTF_8);
             Matcher record = RECORD_FIELDS.matcher(source);
             while (record.find()) {
                 LinkedHashMap<String, String> fields = new LinkedHashMap<>();
-                for (String part : splitFields(record.group(2))) {
-                    String trimmed = part.trim();
-                    if (trimmed.isEmpty()) {
-                        continue;
-                    }
-                    String[] words = trimmed.split("\\s+");
-                    String name = words[words.length - 1];
-                    String type = String.join(" ", Arrays.copyOf(words, words.length - 1));
-                    fields.put(name, typeTag(type, enums, records));
+                for (FieldDef field : flattenFields(parseComponents(record.group(2)), definitions, new HashSet<>())) {
+                    fields.put(field.name(), typeTag(field.type(), enums, records));
                 }
                 out.putIfAbsent(record.group(1), fields);
             }
@@ -505,24 +565,22 @@ class UiContractFreshnessTest {
     }
 
     private static TreeMap<String, List<String>> requestBodies(Path root) throws IOException {
-        TreeMap<String, List<String>> out = new TreeMap<>();
-        for (Path controller : controllerSources(root)) {
-            String source = Files.readString(controller, StandardCharsets.UTF_8);
-            Map<String, List<String>> records = new HashMap<>();
+        Map<String, List<FieldDef>> definitions = fieldDefinitions(root);
+        Map<String, List<String>> records = new HashMap<>();
+        for (Path sourceFile : contractRecordSources(root)) {
+            String source = Files.readString(sourceFile, StandardCharsets.UTF_8);
             Matcher record = RECORD_FIELDS.matcher(source);
             while (record.find()) {
-                List<String> fields = new ArrayList<>();
-                for (String part : splitFields(record.group(2))) {
-                    String trimmed = part.trim();
-                    if (trimmed.isEmpty()) {
-                        continue;
-                    }
-                    String[] words = trimmed.split("\\s+");
-                    fields.add(words[words.length - 1]);
-                }
-                records.put(record.group(1), List.copyOf(fields));
+                records.put(
+                        record.group(1),
+                        flattenFields(parseComponents(record.group(2)), definitions, new HashSet<>()).stream()
+                                .map(FieldDef::name)
+                                .toList());
             }
-            Matcher body = REQUEST_BODY.matcher(source);
+        }
+        TreeMap<String, List<String>> out = new TreeMap<>();
+        for (Path controller : controllerSources(root)) {
+            Matcher body = REQUEST_BODY.matcher(Files.readString(controller, StandardCharsets.UTF_8));
             while (body.find()) {
                 List<String> fields = records.get(body.group(1));
                 if (fields != null) {
@@ -570,6 +628,12 @@ class UiContractFreshnessTest {
      */
     private static List<Path> contractRecordSources(Path root) throws IOException {
         List<Path> sources = new ArrayList<>(controllerSources(root));
+        // The pipeline run views moved to their own package so the controller stays a router. The contract
+        // is keyed by simple record name, so the scan follows the declarations to where they live now.
+        Path viewDir = root.resolve("next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/view");
+        try (Stream<Path> files = Files.list(viewDir)) {
+            files.filter(path -> path.toString().endsWith(".java")).sorted().forEach(sources::add);
+        }
         Path errorView =
                 root.resolve("next-control-plane/src/main/java/com/lightningpom/controlplane/error/ErrorView.java");
         assertTrue(

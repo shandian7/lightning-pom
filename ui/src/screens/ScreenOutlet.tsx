@@ -2,7 +2,6 @@ import { Flex, Result, Spin } from 'antd';
 import { lazy, memo, Suspense, type ComponentType } from 'react';
 import type { Principal } from '../api/api';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import type { Reporter } from '../components/FailureAlert';
 import { useTabVisibility } from '../hooks/useTabVisibility';
 import { t } from '../i18n/i18n';
 import { usePermissions } from '../permissions/PermissionProvider';
@@ -56,17 +55,16 @@ const AlertsScreen = lazy(() =>
 /** The props the outlet hands every screen; each screen reads the ones it cares about. */
 type OutletProps = {
   who: Principal;
-  report: Reporter;
   onTenantChanged: () => Promise<void>;
   onSignOut: () => Promise<void>;
 };
 
 /** The "my account" branch is the only one that is not a lazily loaded module - it is two small cards that are already part of the shell. */
-const MeScreen = ({ who, report, onSignOut }: OutletProps) => (
+const MeScreen = ({ who, onSignOut }: OutletProps) => (
   <>
     <WhoCard who={who} onSignOut={() => void onSignOut()} />
-    <MfaCard report={report} />
-    <OidcBindCard report={report} />
+    <MfaCard />
+    <OidcBindCard />
   </>
 );
 
@@ -76,28 +74,27 @@ const MeScreen = ({ who, report, onSignOut }: OutletProps) => (
  * handed the one alert slot the shell owns.
  */
 const SCREENS: Record<Tab, ComponentType<OutletProps>> = {
-  home: ({ report }) => <HomeScreen report={report} />,
-  ai: ({ report }) => <AiScreen report={report} />,
-  mcp: ({ report }) => <McpScreen report={report} />,
-  kb: ({ report }) => <KbScreen report={report} />,
-  agents: ({ report }) => <AgentsScreen report={report} />,
-  assets: ({ report }) => <AssetsScreen report={report} />,
-  scripts: ({ report }) => <ScriptsScreen report={report} />,
-  builds: ({ report }) => <BuildsScreen report={report} />,
-  pipelines: ({ report }) => <PipelinesScreen report={report} />,
-  registries: ({ report }) => <RegistriesScreen report={report} />,
-  alerts: ({ report }) => <AlertsScreen report={report} />,
-  audit: ({ report }) => <AuditScreen report={report} />,
-  system: ({ report }) => <SystemScreen report={report} />,
-  upgrades: ({ report }) => <UpgradesScreen report={report} />,
-  org: ({ report }) => <OrganizationScreen report={report} />,
+  home: () => <HomeScreen />,
+  ai: () => <AiScreen />,
+  mcp: () => <McpScreen />,
+  kb: () => <KbScreen />,
+  agents: () => <AgentsScreen />,
+  assets: () => <AssetsScreen />,
+  scripts: () => <ScriptsScreen />,
+  builds: () => <BuildsScreen />,
+  pipelines: () => <PipelinesScreen />,
+  registries: () => <RegistriesScreen />,
+  alerts: () => <AlertsScreen />,
+  audit: () => <AuditScreen />,
+  system: () => <SystemScreen />,
+  upgrades: () => <UpgradesScreen />,
+  org: () => <OrganizationScreen />,
   me: MeScreen,
 };
 
 type ScreenOutletProps = {
   tab: Tab;
   who: Principal;
-  report: Reporter;
   onTenantChanged: () => Promise<void>;
   onSignOut: () => Promise<void>;
 };
@@ -128,7 +125,6 @@ export const ScreenOutlet = memo(function ScreenOutlet(props: ScreenOutletProps)
           <Screen
             key={props.who.tenant}
             who={props.who}
-            report={props.report}
             onTenantChanged={props.onTenantChanged}
             onSignOut={props.onSignOut}
           />

@@ -8,8 +8,8 @@ import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.build.BuildHookCipher;
 import com.lightningpom.core.build.CronSchedule;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionQueries;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
-import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTrigger;
 import com.lightningpom.core.pipeline.PipelineTriggerConflictException;
 import com.lightningpom.core.pipeline.PipelineTriggerKind;
@@ -34,7 +34,7 @@ public final class ManagePipelineTriggersUseCase {
     public static final String UPDATE = "pipeline.trigger.update";
     public static final String DELETE = "pipeline.trigger.delete";
 
-    private final PipelineStore definitions;
+    private final PipelineDefinitionQueries definitions;
     private final PipelineTriggerStore triggers;
     private final BuildHookCipher cipher;
     private final AuditRecorder audit;
@@ -43,7 +43,7 @@ public final class ManagePipelineTriggersUseCase {
 
     public ManagePipelineTriggersUseCase(
             PipelineTriggerStore triggers,
-            PipelineStore definitions,
+            PipelineDefinitionQueries definitions,
             BuildHookCipher cipher,
             AuditRecorder audit,
             UnitOfWork unitOfWork) {

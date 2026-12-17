@@ -41,7 +41,7 @@ class PipelineCapabilityInventoryTest {
 
     @Test
     void theGrantPageIsWiredToItsApiAndBothLanguages() {
-        String api = RepoTree.read(ROOT.resolve("ui/src/api/pipeline.ts"));
+        String api = pipelineApiSource();
         for (String symbol : List.of(
                 "listPipelineGrants",
                 "createPipelineGrant",
@@ -50,7 +50,7 @@ class PipelineCapabilityInventoryTest {
                 "listPipelineChainEventsForChain",
                 "PipelineGrantView",
                 "PipelineGrantWrite")) {
-            assertTrue(api.contains(symbol), "api/pipeline.ts no longer exports " + symbol);
+            assertTrue(api.contains(symbol), "api/pipeline no longer exports " + symbol);
         }
 
         String pipelines = RepoTree.read(ROOT.resolve("ui/src/screens/Pipelines.tsx"));
@@ -94,9 +94,39 @@ class PipelineCapabilityInventoryTest {
         }
     }
 
+    /** The pipeline API facade plus its per-sub-domain modules; the facade re-exports them. */
+    private static String pipelineApiSource() {
+        StringBuilder out = new StringBuilder(RepoTree.read(ROOT.resolve("ui/src/api/pipeline.ts")));
+        Path dir = ROOT.resolve("ui/src/api/pipeline");
+        if (Files.isDirectory(dir)) {
+            try (var files = Files.list(dir)) {
+                files.filter(path -> path.toString().endsWith(".ts"))
+                        .sorted()
+                        .forEach(path -> out.append('\n').append(RepoTree.read(path)));
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
+        return out.toString();
+    }
+
+    /** The pipelines screen plus every component it delegates to under screens/pipeline. */
+    private static String pipelineConsoleSource() {
+        StringBuilder out = new StringBuilder(RepoTree.read(ROOT.resolve("ui/src/screens/Pipelines.tsx")));
+        Path dir = ROOT.resolve("ui/src/screens/pipeline");
+        try (var files = Files.walk(dir)) {
+            files.filter(path -> path.toString().endsWith(".tsx")).sorted().forEach(path -> {
+                out.append('\n').append(RepoTree.read(path));
+            });
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        return out.toString();
+    }
+
     @Test
     void theConsolePassesDryRunAndMarksTheRun() {
-        String pipelines = RepoTree.read(ROOT.resolve("ui/src/screens/Pipelines.tsx"));
+        String pipelines = pipelineConsoleSource();
         assertTrue(
                 pipelines.contains("startPipeline(id, undefined, undefined, 5, true)"),
                 "the definition list no longer sends dryRun=true");

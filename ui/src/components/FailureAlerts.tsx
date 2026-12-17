@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Failure } from '../api/api';
-import { FailureAlert, type Reporter } from './FailureAlert';
+import { FailureAlert } from './FailureAlert';
+import { useReporter } from './FailureReporter';
 import { ReconnectBanner } from './ReconnectBanner';
 
 /** The one sentence a slot carries, independent of which read happened to report it. */
@@ -21,10 +22,10 @@ function failureKey(answer: Failure): string {
  */
 export function FailureAlerts(props: {
   failures: Record<string, Failure>;
-  report: Reporter;
   /** The console is waiting for the platform to answer; defaults to not waiting, which draws every slot. */
   reconnecting?: boolean;
 }) {
+  const report = useReporter();
   const reconnecting = props.reconnecting ?? false;
   // Closing dismisses the *sentence*, not one owner: several reads can carry the same failure, and clearing
   // only the first owner used to let the next copy resurface one render later. The dismissed keys live for
@@ -42,7 +43,7 @@ export function FailureAlerts(props: {
           failure={answer}
           onClose={() => {
             setDismissed((previous) => new Set(previous).add(failureKey(answer)));
-            props.report(owner)(null);
+            report(owner)(null);
           }}
         />
       ))}

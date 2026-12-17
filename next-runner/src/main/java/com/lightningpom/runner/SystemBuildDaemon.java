@@ -56,9 +56,6 @@ public final class SystemBuildDaemon implements BuildDaemon {
 
     private static final System.Logger LOG = System.getLogger("lightningpom.runner.build");
 
-    private static final String UUID_SHAPE =
-            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
-
     private final Path buildRoot;
 
     /**
@@ -115,6 +112,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
     }
 
     /** Whether this runner can answer a container build; the capability is advertised from this answer. */
+    @Override
     public boolean supportsDocker() {
         return docker != null;
     }
@@ -127,10 +125,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
 
     @Override
     public BuildOutcome run(BuildJob job, Output output, BooleanSupplier cancelled) {
-        if (!job.configId().matches(UUID_SHAPE) || job.buildNo() < 1) {
-            throw new BuildFailedException(
-                    "WORKSPACE_ERROR", "the workspace names are not a UUID and a positive number");
-        }
+        BuildJobValidation.requireWorkspaceNames(job);
         Instant deadline = Instant.now().plusMillis(job.timeoutMillis());
         Path buildDir = buildRoot.resolve(job.configId()).resolve(Long.toString(job.buildNo()));
         Path source = buildDir.resolve("source");
@@ -204,10 +199,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
         if (!svnAvailable) {
             throw new BuildFailedException("SVN_UNAVAILABLE", "this runner has no usable system svn client");
         }
-        if (!job.configId().matches(UUID_SHAPE) || job.buildNo() < 1) {
-            throw new BuildFailedException(
-                    "WORKSPACE_ERROR", "the workspace names are not a UUID and a positive number");
-        }
+        BuildJobValidation.requireWorkspaceNames(job);
         Instant deadline = Instant.now().plusMillis(job.timeoutMillis());
         Path buildDir = buildRoot.resolve(job.configId()).resolve(Long.toString(job.buildNo()));
         Path source = buildDir.resolve("source");
@@ -292,8 +284,11 @@ public final class SystemBuildDaemon implements BuildDaemon {
                         output.line(BuildLogStream.STDOUT, new String(buffer, 0, read));
                     }
                 }
-            } catch (IOException _) {
+            } catch (IOException bestEffortFailure) {
                 // The process died mid-read; the exit code below is the answer.
+
+                System.getLogger(SystemBuildDaemon.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
             }
         });
         try {
@@ -367,8 +362,11 @@ public final class SystemBuildDaemon implements BuildDaemon {
         try (OutputStream stdin = process.getOutputStream()) {
             stdin.write((password + "\n").getBytes(StandardCharsets.UTF_8));
             stdin.flush();
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // The process closed its end first; the exit code below decides.
+
+            System.getLogger(SystemBuildDaemon.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -397,56 +395,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
         }
         List<Path> helpers = new ArrayList<>();
         try {
-            List<String> arguments = new ArrayList<>();
-            arguments.add(svnCommand);
-            arguments.add("info");
-            arguments.add("--show-item");
-            arguments.add("revision");
-            addSvnAuth(arguments, job.username(), job.password(), job.trustAnchor(), probeDir, helpers);
-            if (!"HEAD".equals(job.effectiveRevision())) {
-                arguments.add("--revision");
-                arguments.add(job.effectiveRevision());
-            }
-            arguments.add(job.repositoryUrl());
-            Process process;
-            try {
-                process = startSvn(arguments, probeDir, probeDir, job.privateKey(), helpers);
-            } catch (IOException e) {
-                throw new BuildFailedException("SVN_UNAVAILABLE", "svn could not be started", e);
-            }
-            offerSvnPassword(process, job.password());
-            BoundedCapture capture = new BoundedCapture();
-            Thread drain = Thread.ofVirtual().name("build-svn-info").start(() -> {
-                try (Reader reader = new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8)) {
-                    char[] buffer = new char[8_192];
-                    int read;
-                    while ((read = reader.read(buffer)) >= 0) {
-                        if (read > 0) {
-                            capture.append(buffer, 0, read);
-                        }
-                    }
-                } catch (IOException _) {
-                    // The process died mid-read; the exit code below is the answer.
-                }
-            });
-            try {
-                while (!process.waitFor(200, TimeUnit.MILLISECONDS)) {
-                    if (Instant.now().isAfter(deadline)) {
-                        throw BuildProcesses.timedOut(process, "svn info did not answer before the deadline");
-                    }
-                }
-            } finally {
-                BuildProcesses.awaitDrain(drain);
-                BuildProcesses.closePipes(process);
-            }
-            if (process.exitValue() != 0) {
-                throw svnFailure("svn info", process.exitValue(), capture.text());
-            }
-            String answer = capture.text().trim();
-            if (!answer.matches("[0-9]{1,18}")) {
-                throw new BuildFailedException("SVN_FAILED", "svn info answered no revision");
-            }
-            return answer;
+            return querySvnInfo(job, probeDir, helpers, deadline);
         } catch (IOException e) {
             throw new BuildFailedException("WORKSPACE_ERROR", "the svn poll workspace could not be prepared", e);
         } catch (InterruptedException _) {
@@ -472,6 +421,64 @@ public final class SystemBuildDaemon implements BuildDaemon {
                                 + e.getClass().getSimpleName());
             }
         }
+    }
+
+    /** Runs one bounded {@code svn info --show-item revision} against the polled URL and validates its answer. */
+    private String querySvnInfo(SvnInfoJob job, Path probeDir, List<Path> helpers, Instant deadline)
+            throws IOException, InterruptedException {
+        List<String> arguments = new ArrayList<>();
+        arguments.add(svnCommand);
+        arguments.add("info");
+        arguments.add("--show-item");
+        arguments.add("revision");
+        addSvnAuth(arguments, job.username(), job.password(), job.trustAnchor(), probeDir, helpers);
+        if (!"HEAD".equals(job.effectiveRevision())) {
+            arguments.add("--revision");
+            arguments.add(job.effectiveRevision());
+        }
+        arguments.add(job.repositoryUrl());
+        Process process;
+        try {
+            process = startSvn(arguments, probeDir, probeDir, job.privateKey(), helpers);
+        } catch (IOException e) {
+            throw new BuildFailedException("SVN_UNAVAILABLE", "svn could not be started", e);
+        }
+        offerSvnPassword(process, job.password());
+        BoundedCapture capture = new BoundedCapture();
+        Thread drain = Thread.ofVirtual().name("build-svn-info").start(() -> {
+            try (Reader reader = new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8)) {
+                char[] buffer = new char[8_192];
+                int read;
+                while ((read = reader.read(buffer)) >= 0) {
+                    if (read > 0) {
+                        capture.append(buffer, 0, read);
+                    }
+                }
+            } catch (IOException bestEffortFailure) {
+                // The process died mid-read; the exit code below is the answer.
+
+                System.getLogger(SystemBuildDaemon.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
+            }
+        });
+        try {
+            while (!process.waitFor(200, TimeUnit.MILLISECONDS)) {
+                if (Instant.now().isAfter(deadline)) {
+                    throw BuildProcesses.timedOut(process, "svn info did not answer before the deadline");
+                }
+            }
+        } finally {
+            BuildProcesses.awaitDrain(drain);
+            BuildProcesses.closePipes(process);
+        }
+        if (process.exitValue() != 0) {
+            throw svnFailure("svn info", process.exitValue(), capture.text());
+        }
+        String answer = capture.text().trim();
+        if (!answer.matches("[0-9]{1,18}")) {
+            throw new BuildFailedException("SVN_FAILED", "svn info answered no revision");
+        }
+        return answer;
     }
 
     private String checkedOutRevision(Path source, Instant deadline, BooleanSupplier cancelled)
@@ -564,8 +571,11 @@ public final class SystemBuildDaemon implements BuildDaemon {
                         output.line(BuildLogStream.STDOUT, new String(buffer, 0, read));
                     }
                 }
-            } catch (IOException _) {
+            } catch (IOException bestEffortFailure) {
                 // The clone died mid-read; its exit code below is the answer.
+
+                System.getLogger(SystemBuildDaemon.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
             }
         });
         try {
@@ -652,8 +662,11 @@ public final class SystemBuildDaemon implements BuildDaemon {
                             PosixFilePermission.OWNER_READ,
                             PosixFilePermission.OWNER_WRITE,
                             PosixFilePermission.OWNER_EXECUTE));
-        } catch (UnsupportedOperationException _) {
+        } catch (UnsupportedOperationException bestEffortFailure) {
             // A filesystem without POSIX permissions still runs the script; the secret is in the environment.
+
+            System.getLogger(SystemBuildDaemon.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
         return script;
     }
@@ -668,8 +681,11 @@ public final class SystemBuildDaemon implements BuildDaemon {
         try {
             Files.setPosixFilePermissions(
                     anchor, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-        } catch (UnsupportedOperationException _) {
+        } catch (UnsupportedOperationException bestEffortFailure) {
             // Owner-only is the POSIX shape; elsewhere the file is still in the build's own directory.
+
+            System.getLogger(SystemBuildDaemon.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
         Files.writeString(anchor, pem.endsWith("\n") ? pem : pem + "\n", StandardCharsets.UTF_8);
         return anchor;
@@ -681,9 +697,12 @@ public final class SystemBuildDaemon implements BuildDaemon {
         try {
             Files.setPosixFilePermissions(
                     identity, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-        } catch (UnsupportedOperationException _) {
+        } catch (UnsupportedOperationException bestEffortFailure) {
             // Owner-only is the POSIX shape; elsewhere the file lives in the build's own directory and is
             // removed when the build ends.
+
+            System.getLogger(SystemBuildDaemon.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
         Files.writeString(identity, privateKey.endsWith("\n") ? privateKey : privateKey + "\n", StandardCharsets.UTF_8);
         return identity;

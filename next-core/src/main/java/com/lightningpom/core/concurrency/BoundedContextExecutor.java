@@ -46,6 +46,7 @@ public final class BoundedContextExecutor implements Executor, AutoCloseable {
     }
 
     /** Hands {@code job} to the worker with this submission's context, bounded by the permit cap. */
+    @Override
     public void execute(Runnable job) {
         if (closed.get()) {
             throw new RejectedExecutionException("the context executor is closed");

@@ -402,6 +402,8 @@ class PipelineExecutorChainTest {
         PipelineAdmissionStore admission = admissionStore();
         RunPipelineUseCase starts = new RunPipelineUseCase(new RunPipelineDeps(
                 store,
+                store,
+                store,
                 mock(PipelineValidator.class),
                 audit,
                 unitOfWork,
@@ -451,7 +453,7 @@ class PipelineExecutorChainTest {
         var caller = new com.lightningpom.core.security.Principal(
                 approver.toString(), TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
         new com.lightningpom.core.usecase.DecidePipelineApprovalUseCase(
-                        approvals, store, audit, unitOfWork, Duration.ofSeconds(90))
+                        approvals, store, store, audit, unitOfWork, Duration.ofSeconds(90))
                 .decide(caller, TENANT, run.id(), waiting.id(), true, "approved", AT);
         executor.drive();
 
@@ -542,7 +544,7 @@ class PipelineExecutorChainTest {
                 .orElseThrow();
         PipelineApproval approval = approvals.find(TENANT.value(), waiting.id()).orElseThrow();
         var decisions = new com.lightningpom.core.usecase.DecidePipelineApprovalUseCase(
-                approvals, store, audit, unitOfWork, Duration.ofSeconds(90));
+                approvals, store, store, audit, unitOfWork, Duration.ofSeconds(90));
         var firstCaller = new com.lightningpom.core.security.Principal(
                 firstApprover.toString(), TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
         var secondCaller = new com.lightningpom.core.security.Principal(
@@ -815,6 +817,8 @@ class PipelineExecutorChainTest {
                 "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
         var runs = new RunPipelineUseCase(RunPipelineDeps.minimal(
                 store,
+                store,
+                store,
                 new PipelineValidator(buildConfigs, repositories, scripts, channels, agents, assets),
                 audit,
                 unitOfWork,
@@ -1037,7 +1041,7 @@ class PipelineExecutorChainTest {
         var caller = new com.lightningpom.core.security.Principal(
                 "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
         var retries = new com.lightningpom.core.usecase.RetryPipelineStageUseCase(
-                store, audit, unitOfWork, Duration.ofSeconds(90));
+                store, store, audit, unitOfWork, Duration.ofSeconds(90));
 
         var accepted = retries.retry(caller, TENANT, run.id(), build.id(), null, null, "retry-build-1", AT);
         assertEquals(2, accepted.attempt());
@@ -1084,7 +1088,7 @@ class PipelineExecutorChainTest {
         var caller = new com.lightningpom.core.security.Principal(
                 "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
         var retries = new com.lightningpom.core.usecase.RetryPipelineStageUseCase(
-                store, audit, unitOfWork, Duration.ofSeconds(90));
+                store, store, audit, unitOfWork, Duration.ofSeconds(90));
 
         for (int failure = 0; failure < 2; failure++) {
             executor.drive();
@@ -1172,7 +1176,7 @@ class PipelineExecutorChainTest {
         var caller = new com.lightningpom.core.security.Principal(
                 "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
         var retries = new com.lightningpom.core.usecase.RetryPipelineStageUseCase(
-                store, audit, unitOfWork, Duration.ofSeconds(90));
+                store, store, audit, unitOfWork, Duration.ofSeconds(90));
 
         retries.retry(
                 caller,
@@ -2293,7 +2297,7 @@ class PipelineExecutorChainTest {
         var caller = new com.lightningpom.core.security.Principal(
                 approver.toString(), TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
         var decisions = new com.lightningpom.core.usecase.DecidePipelineApprovalUseCase(
-                approvals, store, audit, unitOfWork, Duration.ofSeconds(90));
+                approvals, store, store, audit, unitOfWork, Duration.ofSeconds(90));
         var rejected = decisions.decideByApprovalId(caller, TENANT, run.id(), approvalId, false, "rejected", AT);
         assertEquals(
                 rejected, decisions.decideByApprovalId(caller, TENANT, run.id(), approvalId, false, "rejected", AT));
@@ -2436,6 +2440,8 @@ class PipelineExecutorChainTest {
         var caller = new com.lightningpom.core.security.Principal(
                 "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
         new RunPipelineUseCase(RunPipelineDeps.minimal(
+                        store,
+                        store,
                         store,
                         new PipelineValidator(buildConfigs, repositories, scripts, channels, agents, assets),
                         audit,
@@ -3705,7 +3711,14 @@ class PipelineExecutorChainTest {
         executor.configureGraph(features, Duration.ofMillis(100));
         subRunEvents = new JdbcPipelineSubRunEventStore(new JdbcTemplate(dataSource));
         subRuns = new RunPipelineUseCase(RunPipelineDeps.minimal(
-                        store, validator, audit, unitOfWork, Duration.ofSeconds(60), Duration.ofSeconds(60))
+                        store,
+                        store,
+                        store,
+                        validator,
+                        audit,
+                        unitOfWork,
+                        Duration.ofSeconds(60),
+                        Duration.ofSeconds(60))
                 .withFeatures(features));
         executor.configureComposition(
                 new JdbcPipelineDefinitionRevisionStore(new JdbcTemplate(dataSource), DatabaseVendor.SQLITE),
@@ -3727,6 +3740,8 @@ class PipelineExecutorChainTest {
         executor.configureGraph(features, Duration.ofMillis(100));
         subRunEvents = new JdbcPipelineSubRunEventStore(jdbc);
         subRuns = new RunPipelineUseCase(new RunPipelineDeps(
+                store,
+                store,
                 store,
                 validator,
                 audit,

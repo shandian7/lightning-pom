@@ -14,10 +14,11 @@ import com.lightningpom.core.pipeline.PipelineApprovalVote;
 import com.lightningpom.core.pipeline.PipelineChainEnqueuer;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineRunStore;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
-import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineStageStore;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
@@ -36,7 +37,8 @@ public final class DecidePipelineApprovalUseCase {
     public static final String APPROVE = "pipeline.approve";
 
     private final PipelineApprovalStore approvals;
-    private final PipelineStore runs;
+    private final PipelineStageStore stages;
+    private final PipelineRunStore runs;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final Duration lease;
@@ -44,21 +46,24 @@ public final class DecidePipelineApprovalUseCase {
 
     public DecidePipelineApprovalUseCase(
             PipelineApprovalStore approvals,
-            PipelineStore runs,
+            PipelineStageStore stages,
+            PipelineRunStore runs,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             Duration lease) {
-        this(approvals, runs, audit, unitOfWork, lease, null);
+        this(approvals, stages, runs, audit, unitOfWork, lease, null);
     }
 
     public DecidePipelineApprovalUseCase(
             PipelineApprovalStore approvals,
-            PipelineStore runs,
+            PipelineStageStore stages,
+            PipelineRunStore runs,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             Duration lease,
             PipelineChainEnqueuer chainEnqueuer) {
         this.approvals = approvals;
+        this.stages = stages;
         this.runs = runs;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
@@ -136,7 +141,7 @@ public final class DecidePipelineApprovalUseCase {
     }
 
     private PipelineApproval requireApproval(TenantId tenant, UUID runId, UUID stageRunId) {
-        PipelineStageRun stage = runs.findStage(tenant.value(), stageRunId)
+        PipelineStageRun stage = stages.findStage(tenant.value(), stageRunId)
                 .orElseThrow(() -> new ApprovalNotPendingException("approval is not pending"));
         PipelineRun run = runs.findRun(tenant.value(), stage.runId())
                 .orElseThrow(() -> new ApprovalNotPendingException("approval run is not active"));
@@ -149,7 +154,7 @@ public final class DecidePipelineApprovalUseCase {
     }
 
     private Pending pending(TenantId tenant, UUID runId, UUID stageRunId) {
-        PipelineStageRun stage = runs.findStage(tenant.value(), stageRunId)
+        PipelineStageRun stage = stages.findStage(tenant.value(), stageRunId)
                 .filter(found -> found.status() == PipelineStageStatus.WAITING_APPROVAL)
                 .orElseThrow(() -> new ApprovalNotPendingException("approval is not pending"));
         PipelineRun run = runs.findRun(tenant.value(), stage.runId())
@@ -216,7 +221,7 @@ public final class DecidePipelineApprovalUseCase {
             PipelineApprovalVote.Decision decision,
             String comment,
             Instant now) {
-        PipelineStageRun stage = runs.findStage(approval.tenantId(), approval.stageRunId())
+        PipelineStageRun stage = stages.findStage(approval.tenantId(), approval.stageRunId())
                 .orElseThrow(() -> new ApprovalNotPendingException("approval stage is missing"));
         PipelineRun run = runs.findRun(approval.tenantId(), stage.runId())
                 .orElseThrow(() -> new ApprovalNotPendingException("approval run is missing"));
@@ -234,7 +239,7 @@ public final class DecidePipelineApprovalUseCase {
     }
 
     private int quorum(PipelineStageRun stage) {
-        PipelineStageSnapshot definition = runs.stageSnapshot(stage.tenantId(), stage.runId(), stage.stageKey());
+        PipelineStageSnapshot definition = stages.stageSnapshot(stage.tenantId(), stage.runId(), stage.stageKey());
         return definition != null && definition.orchestration().approval() != null
                 ? definition.orchestration().approval().quorum()
                 : 1;
@@ -272,7 +277,7 @@ public final class DecidePipelineApprovalUseCase {
                 run.fencingToken())) {
             return false;
         }
-        if (!runs.finishStage(
+        if (!stages.finishStage(
                 run.tenantId(),
                 run.id(),
                 stage.id(),

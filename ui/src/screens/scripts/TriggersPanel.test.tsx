@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { GrantAll } from '../../test/permissions';
 import { TriggersPanel } from './TriggersPanel';
 
@@ -112,7 +113,11 @@ describe('the trigger panel', () => {
     };
     const { report } = reporter();
 
-    render(<TriggersPanel script={SCRIPT} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <TriggersPanel script={SCRIPT} />
+      </FailureReporterProvider>,
+    );
 
     await waitFor(() => expect(screen.getByText('ci')).toBeTruthy());
     expect(screen.getByText('st_abcdef…')).toBeTruthy();
@@ -134,7 +139,11 @@ describe('the trigger panel', () => {
     };
     const { report, slots } = reporter();
 
-    render(<TriggersPanel script={SCRIPT} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <TriggersPanel script={SCRIPT} />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('没读到外部触发器');
     expect(screen.getByText('权限不足')).toBeTruthy();
@@ -175,7 +184,11 @@ describe('the trigger panel', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<TriggersPanel script={SCRIPT} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <TriggersPanel script={SCRIPT} />
+      </FailureReporterProvider>,
+    );
     await waitFor(() => expect(screen.getByText('st_abcdef…')).toBeTruthy());
     await user.click(screen.getByRole('button', { name: /撤\s*销/ }));
     await waitFor(() => expect(document.querySelector('.ant-popconfirm-buttons')).not.toBeNull());
@@ -217,7 +230,9 @@ describe('the trigger panel', () => {
 
     render(
       <GrantAll>
-        <TriggersPanel script={SCRIPT} report={report} />
+        <FailureReporterProvider report={report}>
+          <TriggersPanel script={SCRIPT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await waitFor(() => expect(screen.getByRole('button', { name: /新建触发器/ })).toBeTruthy());

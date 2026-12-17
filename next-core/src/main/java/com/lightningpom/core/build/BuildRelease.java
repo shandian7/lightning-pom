@@ -27,28 +27,15 @@ import java.util.UUID;
  * <p>{@code requestedBy} is the operator whose session asked for the release; it is also the actor the
  * outcome event names, because the orchestration runs after the request has returned and nobody else was
  * there to be named.
+ *
+ * <p>The 20 flat components are grouped into identity, placement, outcome and audit; old accessors delegate.
  */
+@SuppressWarnings("PMD.ExcessiveParameterList")
 public record BuildRelease(
-        UUID id,
-        UUID batchId,
-        TenantId tenant,
-        UUID configId,
-        UUID runId,
-        BuildReleaseStatus status,
-        AgentId targetAgentId,
-        String rootId,
-        String targetPath,
-        boolean replaceExisting,
-        UUID preScriptId,
-        UUID postScriptId,
-        String requestedBy,
-        Instant requestedAt,
-        Instant startedAt,
-        Instant finishedAt,
-        int artifactCount,
-        long artifactBytes,
-        String failureReason,
-        String failureDetail) {
+        BuildReleaseIdentity identity,
+        BuildReleasePlacement placement,
+        BuildReleaseOutcome outcome,
+        BuildReleaseAudit audit) {
 
     /**
      * The platform's reasons a release fails. A reason is a word the console branches on and the operator
@@ -121,61 +108,180 @@ public record BuildRelease(
     private static final String PATH_SEGMENT = "[^/]+";
 
     public BuildRelease {
-        Objects.requireNonNull(id, "id");
-        Objects.requireNonNull(batchId, "batchId");
-        Objects.requireNonNull(tenant, "tenant");
-        Objects.requireNonNull(configId, "configId");
-        Objects.requireNonNull(runId, "runId");
-        Objects.requireNonNull(status, "status");
-        Objects.requireNonNull(targetAgentId, "targetAgentId");
-        rootId = requireRoot(rootId);
-        targetPath = requireTargetPath(targetPath);
-        requestedBy = requireRequestedBy(requestedBy);
-        Objects.requireNonNull(requestedAt, "requestedAt");
-        if (artifactCount < 0 || artifactCount > BuildArtifacts.MAX_ARTIFACTS) {
-            throw new IllegalArgumentException(
-                    "a release delivers 0 to " + BuildArtifacts.MAX_ARTIFACTS + " artifacts, got " + artifactCount);
+        Objects.requireNonNull(identity, "identity");
+        Objects.requireNonNull(placement, "placement");
+        Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(audit, "audit");
+        Objects.requireNonNull(identity.id(), "id");
+        Objects.requireNonNull(identity.batchId(), "batchId");
+        Objects.requireNonNull(identity.tenant(), "tenant");
+        Objects.requireNonNull(identity.configId(), "configId");
+        Objects.requireNonNull(identity.runId(), "runId");
+        Objects.requireNonNull(identity.status(), "status");
+        Objects.requireNonNull(placement.targetAgentId(), "targetAgentId");
+        placement = new BuildReleasePlacement(
+                placement.targetAgentId(),
+                requireRoot(placement.rootId()),
+                requireTargetPath(placement.targetPath()),
+                placement.replaceExisting(),
+                placement.preScriptId(),
+                placement.postScriptId());
+        audit = new BuildReleaseAudit(
+                requireRequestedBy(audit.requestedBy()), audit.requestedAt(), audit.startedAt(), audit.finishedAt());
+        Objects.requireNonNull(audit.requestedAt(), "requestedAt");
+        if (outcome.artifactCount() < 0 || outcome.artifactCount() > BuildArtifacts.MAX_ARTIFACTS) {
+            throw new IllegalArgumentException("a release delivers 0 to " + BuildArtifacts.MAX_ARTIFACTS
+                    + " artifacts, got " + outcome.artifactCount());
         }
-        if (artifactBytes < 0) {
-            throw new IllegalArgumentException("delivered bytes cannot be negative, got " + artifactBytes);
+        if (outcome.artifactBytes() < 0) {
+            throw new IllegalArgumentException("delivered bytes cannot be negative, got " + outcome.artifactBytes());
         }
-        if (status.isTerminal()) {
-            if (finishedAt == null) {
+        if (identity.status().isTerminal()) {
+            if (audit.finishedAt() == null) {
                 throw new IllegalArgumentException("a terminal release carries its finishing time");
             }
         } else {
-            if (finishedAt != null) {
+            if (audit.finishedAt() != null) {
                 throw new IllegalArgumentException("a running release has no finishing time");
             }
-            if (failureReason != null || failureDetail != null) {
+            if (outcome.failureReason() != null || outcome.failureDetail() != null) {
                 throw new IllegalArgumentException("a running release carries no failure");
             }
-            if (artifactCount != 0 || artifactBytes != 0) {
+            if (outcome.artifactCount() != 0 || outcome.artifactBytes() != 0) {
                 throw new IllegalArgumentException("a running release has delivered nothing yet");
             }
         }
-        if (failureReason != null) {
-            if (status != BuildReleaseStatus.FAILED) {
-                throw new IllegalArgumentException("only a failed release carries a reason, not " + status);
+        if (outcome.failureReason() != null) {
+            if (identity.status() != BuildReleaseStatus.FAILED) {
+                throw new IllegalArgumentException("only a failed release carries a reason, not " + identity.status());
             }
-            if (failureReason.isBlank() || failureReason.length() > MAX_REASON_CHARS) {
+            if (outcome.failureReason().isBlank() || outcome.failureReason().length() > MAX_REASON_CHARS) {
                 throw new IllegalArgumentException("a release reason is a code of at most " + MAX_REASON_CHARS
-                        + " characters, got '" + failureReason + "'");
+                        + " characters, got '" + outcome.failureReason() + "'");
             }
         }
-        if (failureDetail != null) {
-            if (status != BuildReleaseStatus.FAILED) {
-                throw new IllegalArgumentException("only a failed release carries a detail, not " + status);
+        if (outcome.failureDetail() != null) {
+            if (identity.status() != BuildReleaseStatus.FAILED) {
+                throw new IllegalArgumentException("only a failed release carries a detail, not " + identity.status());
             }
-            if (failureDetail.length() > MAX_DETAIL_CHARS) {
+            if (outcome.failureDetail().length() > MAX_DETAIL_CHARS) {
                 throw new IllegalArgumentException("a release detail is at most " + MAX_DETAIL_CHARS
-                        + " characters, got " + failureDetail.length());
+                        + " characters, got " + outcome.failureDetail().length());
             }
         }
     }
 
+    public BuildRelease(
+            UUID id,
+            UUID batchId,
+            TenantId tenant,
+            UUID configId,
+            UUID runId,
+            BuildReleaseStatus status,
+            AgentId targetAgentId,
+            String rootId,
+            String targetPath,
+            boolean replaceExisting,
+            UUID preScriptId,
+            UUID postScriptId,
+            String requestedBy,
+            Instant requestedAt,
+            Instant startedAt,
+            Instant finishedAt,
+            int artifactCount,
+            long artifactBytes,
+            String failureReason,
+            String failureDetail) {
+        this(
+                new BuildReleaseIdentity(id, batchId, tenant, configId, runId, status),
+                new BuildReleasePlacement(
+                        targetAgentId, rootId, targetPath, replaceExisting, preScriptId, postScriptId),
+                new BuildReleaseOutcome(artifactCount, artifactBytes, failureReason, failureDetail),
+                new BuildReleaseAudit(requestedBy, requestedAt, startedAt, finishedAt));
+    }
+
+    public UUID id() {
+        return identity.id();
+    }
+
+    public UUID batchId() {
+        return identity.batchId();
+    }
+
+    public TenantId tenant() {
+        return identity.tenant();
+    }
+
+    public UUID configId() {
+        return identity.configId();
+    }
+
+    public UUID runId() {
+        return identity.runId();
+    }
+
+    public BuildReleaseStatus status() {
+        return identity.status();
+    }
+
+    public AgentId targetAgentId() {
+        return placement.targetAgentId();
+    }
+
+    public String rootId() {
+        return placement.rootId();
+    }
+
+    public String targetPath() {
+        return placement.targetPath();
+    }
+
+    public boolean replaceExisting() {
+        return placement.replaceExisting();
+    }
+
+    public UUID preScriptId() {
+        return placement.preScriptId();
+    }
+
+    public UUID postScriptId() {
+        return placement.postScriptId();
+    }
+
+    public String requestedBy() {
+        return audit.requestedBy();
+    }
+
+    public Instant requestedAt() {
+        return audit.requestedAt();
+    }
+
+    public Instant startedAt() {
+        return audit.startedAt();
+    }
+
+    public Instant finishedAt() {
+        return audit.finishedAt();
+    }
+
+    public int artifactCount() {
+        return outcome.artifactCount();
+    }
+
+    public long artifactBytes() {
+        return outcome.artifactBytes();
+    }
+
+    public String failureReason() {
+        return outcome.failureReason();
+    }
+
+    public String failureDetail() {
+        return outcome.failureDetail();
+    }
+
     public boolean isTerminal() {
-        return status.isTerminal();
+        return identity.status().isTerminal();
     }
 
     /**
@@ -184,7 +290,7 @@ public record BuildRelease(
      * a traversal the record did not already refuse.
      */
     public String targetPathOf(String artifactName) {
-        return targetPath + "/" + artifactName;
+        return targetPath() + "/" + artifactName;
     }
 
     private static String requireRoot(String value) {

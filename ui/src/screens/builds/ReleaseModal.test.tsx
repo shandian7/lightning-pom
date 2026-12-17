@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactElement } from 'react';
 import {
   listAgents,
   listScripts,
@@ -9,6 +10,7 @@ import {
   type BuildReleaseView,
   type Failure,
 } from '../../api/api';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { ReleaseModal } from './ReleaseModal';
 
 vi.mock('../../api/api', async (importOriginal) => {
@@ -115,28 +117,32 @@ async function flush() {
 
 const noop = () => {};
 const report = () => noop;
+const withReport = (children: ReactElement) => (
+  <FailureReporterProvider report={report}>{children}</FailureReporterProvider>
+);
 
 describe('release progress polling', () => {
   it('reads a submitted release once and stops after a terminal answer', async () => {
     vi.mocked(viewBuildRelease).mockResolvedValue(RELEASE);
     render(
-      <ReleaseModal
-        config={CONFIG}
-        run={{ id: RELEASE.runId, buildNo: 8 }}
-        initial={{
-          targets: [
-            {
-              targetAgentId: 'ag-1',
-              rootId: 'files',
-              path: 'apps/widget',
-              replaceExisting: false,
-            },
-          ],
-        }}
-        report={report}
-        onClose={() => {}}
-        onDone={() => {}}
-      />,
+      withReport(
+        <ReleaseModal
+          config={CONFIG}
+          run={{ id: RELEASE.runId, buildNo: 8 }}
+          initial={{
+            targets: [
+              {
+                targetAgentId: 'ag-1',
+                rootId: 'files',
+                path: 'apps/widget',
+                replaceExisting: false,
+              },
+            ],
+          }}
+          onClose={() => {}}
+          onDone={() => {}}
+        />,
+      ),
     );
     await flush();
     expect(await screen.findByDisplayValue('apps/widget')).toBeTruthy();
@@ -180,13 +186,14 @@ describe('release progress polling', () => {
       });
 
     render(
-      <ReleaseModal
-        config={CONFIG}
-        run={{ id: 'run-1', buildNo: 8 }}
-        report={report}
-        onClose={() => {}}
-        onDone={() => {}}
-      />,
+      withReport(
+        <ReleaseModal
+          config={CONFIG}
+          run={{ id: 'run-1', buildNo: 8 }}
+          onClose={() => {}}
+          onDone={() => {}}
+        />,
+      ),
     );
 
     expect(await screen.findByText('control plane down')).toBeTruthy();

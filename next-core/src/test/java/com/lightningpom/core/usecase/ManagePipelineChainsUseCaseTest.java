@@ -296,6 +296,7 @@ class ManagePipelineChainsUseCaseTest {
         private final ManagePipelineChainsUseCase useCase = new ManagePipelineChainsUseCase(
                 chains.proxy,
                 definitions.proxy,
+                definitions.proxy,
                 revisions.proxy,
                 grants.proxy,
                 features(),

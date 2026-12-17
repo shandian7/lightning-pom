@@ -2,7 +2,7 @@ package com.lightningpom.core.usecase;
 
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineRun;
-import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineRunQueries;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
@@ -25,9 +25,9 @@ public final class ReadPipelineRerunSourceUseCase {
 
     public static final Action ACTION = Action.RUN_PIPELINES;
 
-    private final PipelineStore store;
+    private final PipelineRunQueries store;
 
-    public ReadPipelineRerunSourceUseCase(PipelineStore store) {
+    public ReadPipelineRerunSourceUseCase(PipelineRunQueries store) {
         this.store = store;
     }
 

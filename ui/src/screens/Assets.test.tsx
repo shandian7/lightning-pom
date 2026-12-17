@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssetsScreen } from './Assets';
 import type { Failure } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 
 /**
  * Two facts the screen has to keep apart: a first-contact asset says "unpinned", and a refused list
@@ -87,7 +88,11 @@ describe('the asset list', () => {
     };
     const { report } = reporter();
 
-    render(<AssetsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <AssetsScreen />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('edge-1');
     await userEvent.setup().click(screen.getByRole('button', { name: /详\s*情/ }));
@@ -113,7 +118,11 @@ describe('the asset list', () => {
     };
     const { report, slots } = reporter();
 
-    render(<AssetsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <AssetsScreen />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('没读到资产列表');
     expect(screen.queryByText('这个租户还没有资产')).toBeNull();
@@ -141,7 +150,11 @@ describe('the asset list', () => {
     };
     const { report } = reporter();
 
-    render(<AssetsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <AssetsScreen />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('没读到这个资产');
     // The retry only exists because the refusal is rendered on the page, not only in the alert region.
@@ -162,7 +175,11 @@ describe('the asset list', () => {
     };
     const { report } = reporter();
 
-    render(<AssetsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <AssetsScreen />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('edge-1');
     expect(screen.getByTitle('3')).toBeTruthy();

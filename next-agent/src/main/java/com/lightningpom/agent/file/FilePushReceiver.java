@@ -374,9 +374,12 @@ public final class FilePushReceiver {
         takeActive(transfer.open().transferId());
         try {
             transfer.partial().abort();
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // The partial outlives its transfer only until the sweep runs; failing inside a failure handler
             // would only bury the reason that mattered.
+
+            System.getLogger(FilePushReceiver.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -386,8 +389,11 @@ public final class FilePushReceiver {
         }
         try {
             transfer.partial().close();
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // Already the least important problem of a session that has ended.
+
+            System.getLogger(FilePushReceiver.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 

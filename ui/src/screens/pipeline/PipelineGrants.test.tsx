@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PermissionView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { PermissionProvider } from '../../permissions/PermissionProvider';
 import { PERMISSIVE } from '../../test/permissions';
 import { AcceptGrantInviteModal, CreateGrantInviteModal, PipelineGrants } from './PipelineGrants';
@@ -146,14 +147,14 @@ function renderWithPermissions(
   const permissions: PermissionView = { ...PERMISSIVE, actions, platformAdmin };
   return render(
     <PermissionProvider tenant="t-1" loader={async () => permissions}>
-      {node}
+      <FailureReporterProvider report={report}>{node}</FailureReporterProvider>
     </PermissionProvider>,
   );
 }
 
 describe('pipeline grants', () => {
   it('lists the incoming mirror and approves it', async () => {
-    renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />);
+    renderWithPermissions(<PipelineGrants onBack={vi.fn()} />);
 
     expect(await screen.findByText('tenant-b')).toBeTruthy();
     expect(
@@ -171,7 +172,7 @@ describe('pipeline grants', () => {
   });
 
   it('creates a grant with the selected scopes and expiry', async () => {
-    renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />);
+    renderWithPermissions(<PipelineGrants onBack={vi.fn()} />);
 
     fireEvent.click(await screen.findByRole('button', { name: /新建授权/ }));
     const dialog = await screen.findByRole('dialog');
@@ -244,7 +245,7 @@ describe('pipeline grants', () => {
         return json(GRANT);
       }),
     );
-    renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />);
+    renderWithPermissions(<PipelineGrants onBack={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: /新建授权/ }));
     const dialog = await screen.findByRole('dialog');
     const counterparty = dialog.querySelector('#grant-counterparty') as HTMLElement;
@@ -269,7 +270,7 @@ describe('pipeline grants', () => {
   });
 
   it('asks before discarding a partially entered grant', async () => {
-    renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />);
+    renderWithPermissions(<PipelineGrants onBack={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: /新建授权/ }));
     const dialog = await screen.findByRole('dialog');
     const counterparty = dialog.querySelector('#grant-counterparty') as HTMLElement;
@@ -286,7 +287,7 @@ describe('pipeline grants', () => {
 
   it('mints a grant invite for a normal owner', async () => {
     renderWithPermissions(
-      <CreateGrantInviteModal onClose={vi.fn()} onDone={vi.fn()} report={report} />,
+      <CreateGrantInviteModal onClose={vi.fn()} onDone={vi.fn()} />,
       PERMISSIVE.actions,
       false,
     );
@@ -312,7 +313,7 @@ describe('pipeline grants', () => {
 
   it("accepts a grant invite with this tenant's matching definition", async () => {
     renderWithPermissions(
-      <AcceptGrantInviteModal onClose={vi.fn()} onDone={vi.fn()} report={report} />,
+      <AcceptGrantInviteModal onClose={vi.fn()} onDone={vi.fn()} />,
       PERMISSIVE.actions,
       false,
     );
@@ -342,7 +343,7 @@ describe('pipeline grants', () => {
   });
 
   it('hides the create and decision controls without the grant action', async () => {
-    renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />, []);
+    renderWithPermissions(<PipelineGrants onBack={vi.fn()} />, []);
 
     expect(await screen.findByText('tenant-b')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /新建授权/ })).toBeNull();
@@ -375,7 +376,7 @@ describe('pipeline grants', () => {
       }),
     );
 
-    renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />);
+    renderWithPermissions(<PipelineGrants onBack={vi.fn()} />);
 
     expect(await screen.findByText('control plane down')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));

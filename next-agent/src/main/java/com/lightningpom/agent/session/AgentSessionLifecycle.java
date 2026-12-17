@@ -294,8 +294,11 @@ final class AgentSessionLifecycle {
             sessionEnd.get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } catch (ExecutionException _) {
+        } catch (ExecutionException bestEffortFailure) {
             // A failed transport is still an ended session; the supervisor reconnects either way.
+
+            System.getLogger(AgentSessionLifecycle.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 

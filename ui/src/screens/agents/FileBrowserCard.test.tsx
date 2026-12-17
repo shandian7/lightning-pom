@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { FileBrowserCard } from './FileBrowserCard';
 import type { Agent } from '../../api/api';
 
@@ -65,7 +66,11 @@ describe('the agent file browser', () => {
       return new Response('{}', { status: 404 });
     };
 
-    render(<FileBrowserCard agent={AGENT} report={() => vi.fn()} />);
+    render(
+      <FailureReporterProvider report={() => vi.fn()}>
+        <FileBrowserCard agent={AGENT} />
+      </FailureReporterProvider>,
+    );
     expect((await screen.findAllByText('files')).length).toBeGreaterThan(0);
     expect(await screen.findByText('hello.txt')).toBeTruthy();
   });
@@ -135,7 +140,11 @@ describe('the agent file browser', () => {
       return new Response('{}', { status: 404 });
     };
 
-    render(<FileBrowserCard agent={AGENT} report={() => vi.fn()} />);
+    render(
+      <FailureReporterProvider report={() => vi.fn()}>
+        <FileBrowserCard agent={AGENT} />
+      </FailureReporterProvider>,
+    );
     await userEvent.setup().click(await screen.findByRole('button', { name: 'dirA/' }));
     await screen.findByText('f00.txt');
 
@@ -192,7 +201,11 @@ describe('the agent file browser', () => {
     };
     const slot = vi.fn();
 
-    render(<FileBrowserCard agent={AGENT} report={() => slot} />);
+    render(
+      <FailureReporterProvider report={() => slot}>
+        <FileBrowserCard agent={AGENT} />
+      </FailureReporterProvider>,
+    );
 
     await waitFor(() => expect(document.querySelector('.lp-inline-failures')).not.toBeNull());
     expect(slot.mock.calls.some(([answer]) => answer !== null)).toBe(false);
@@ -236,7 +249,11 @@ describe('the agent file browser', () => {
       return new Response('{}', { status: 404 });
     };
 
-    render(<FileBrowserCard agent={AGENT} report={() => vi.fn()} />);
+    render(
+      <FailureReporterProvider report={() => vi.fn()}>
+        <FileBrowserCard agent={AGENT} />
+      </FailureReporterProvider>,
+    );
     expect(await screen.findByText('hello.txt')).toBeTruthy();
     expect(
       await screen.findByText(

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import type { PermissionView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { PermissionProvider } from '../../permissions/PermissionProvider';
 import { PERMISSIVE } from '../../test/permissions';
 import { PipelineAdmission } from './PipelineAdmission';
@@ -88,14 +89,14 @@ function renderWithPermissions(node: ReactNode, canManageQuota = true) {
   };
   return render(
     <PermissionProvider tenant="t-1" loader={async () => permissions}>
-      {node}
+      <FailureReporterProvider report={report}>{node}</FailureReporterProvider>
     </PermissionProvider>,
   );
 }
 
 describe('pipeline admission administration', () => {
   it('lists the queue and manually admits an item with an audit reason', async () => {
-    renderWithPermissions(<PipelineAdmission report={report} onBack={vi.fn()} />);
+    renderWithPermissions(<PipelineAdmission onBack={vi.fn()} />);
     expect(await screen.findByText('deploy-prod')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: /人工放行/ }));
     const dialog = await screen.findByRole('dialog');
@@ -121,7 +122,7 @@ describe('pipeline admission administration', () => {
   });
 
   it('edits a quota policy with optimistic versioning', async () => {
-    renderWithPermissions(<PipelineAdmission report={report} onBack={vi.fn()} />);
+    renderWithPermissions(<PipelineAdmission onBack={vi.fn()} />);
     await userEvent.click(await screen.findByRole('button', { name: '编辑配额' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(dialog.querySelector('input[aria-label="活跃运行上限"]') as HTMLInputElement, {
@@ -144,7 +145,7 @@ describe('pipeline admission administration', () => {
   });
 
   it('fails closed for a caller without the quota action', async () => {
-    renderWithPermissions(<PipelineAdmission report={report} onBack={vi.fn()} />, false);
+    renderWithPermissions(<PipelineAdmission onBack={vi.fn()} />, false);
     expect(await screen.findByText('仅平台管理员可管理全局准入队列与配额')).toBeTruthy();
     expect(calls.some((call) => call.url.includes('/api/v1/pipeline-admin/'))).toBe(false);
   });
@@ -172,7 +173,7 @@ describe('pipeline admission administration', () => {
       }),
     );
 
-    renderWithPermissions(<PipelineAdmission report={report} onBack={vi.fn()} />);
+    renderWithPermissions(<PipelineAdmission onBack={vi.fn()} />);
 
     expect(await screen.findByText('control plane down')).toBeTruthy();
     fail = false;

@@ -26,7 +26,7 @@ import {
   type TenantVariableView,
 } from '../../api/api';
 import { when } from '../../utils/time';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { PageBar } from '../../components/PageBar';
@@ -41,9 +41,9 @@ import { useReadFailure } from '../../hooks/useReadFailure';
  * the precedence sentence is not decoration - an operator who wonders why a run used a different value than the
  * one on this page needs to know which layer won.
  */
-export function TenantVariablesCard(props: { report: Reporter }) {
-  const onReadFailure = props.report('tenant-variables');
-  const onWrite = props.report('tenant-variable-write');
+export function TenantVariablesCard() {
+  const onReadFailure = useReport('tenant-variables');
+  const onWrite = useReport('tenant-variable-write');
   const [rows, setRows] = useState<Page<TenantVariableView> | null>(null);
   const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(true);

@@ -431,8 +431,11 @@ public final class AiService {
         for (AiCatalogStore.Credential credential : catalog.listCredentials(tenant)) {
             try {
                 keys.put(credential.providerId(), cipher.open(credential.sealed()));
-            } catch (RuntimeException _) {
+            } catch (RuntimeException bestEffortFailure) {
                 // swallow: an unreadable envelope behaves like a missing key; it never becomes an API response
+
+                System.getLogger(AiService.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
             }
         }
         return keys;

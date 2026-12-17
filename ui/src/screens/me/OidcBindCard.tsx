@@ -2,7 +2,7 @@ import { LinkOutlined } from '@ant-design/icons';
 import { Button, Card, Space, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { beginOidcBind, isFailure, readOidcStatus } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { t } from '../../i18n/i18n';
 import { clearOidcBindMarker, goToIssuer, markOidcBindStarted } from './oidcBindFlow';
 
@@ -13,8 +13,8 @@ import { clearOidcBindMarker, goToIssuer, markOidcBindStarted } from './oidcBind
  * navigate to; the flow itself lives in the session, and the callback lands on `/?oidc=bound` or
  * `/?oidc=failed`, which the shell reads.
  */
-export function OidcBindCard(props: { report: Reporter }) {
-  const onWrite = props.report('me-oidc-bind');
+export function OidcBindCard() {
+  const onWrite = useReport('me-oidc-bind');
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 

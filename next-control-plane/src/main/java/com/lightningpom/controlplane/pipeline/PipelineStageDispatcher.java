@@ -30,7 +30,6 @@ import com.lightningpom.core.pipeline.PipelineStageUpstreamArtifact;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineSubPipeline;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
-import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.port.BuildGateway;
 import com.lightningpom.core.port.CommandOutputSink;
@@ -161,11 +160,7 @@ final class PipelineStageDispatcher {
         this.host = host;
     }
 
-    void execute(
-            PipelineRun run,
-            PipelineStageSnapshot definition,
-            PipelineStageRun stage,
-            PipelineExecutor.Resolved resolved) {
+    void execute(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, Resolved resolved) {
         execute(run, definition, stage, resolved, true);
     }
 
@@ -173,7 +168,7 @@ final class PipelineStageDispatcher {
             PipelineRun run,
             PipelineStageSnapshot definition,
             PipelineStageRun stage,
-            PipelineExecutor.Resolved resolved,
+            Resolved resolved,
             boolean advance) {
         TenantId tenant = TenantId.parse(run.tenantId().toString());
         try {
@@ -225,7 +220,7 @@ final class PipelineStageDispatcher {
                 }
                 case RELEASE -> {
                     List<UUID> batchIds = new ArrayList<>();
-                    for (PipelineExecutor.ReleaseSource source : resolved.releaseSources()) {
+                    for (ReleaseSource source : resolved.releaseSources()) {
                         List<StartBuildReleaseUseCase.Target> targets = definition.config().targets().stream()
                                 .filter(target -> target.upstreamStageKey() == null
                                         ? resolved.releaseSources().size() == 1
@@ -263,7 +258,7 @@ final class PipelineStageDispatcher {
                     unitOfWork.run(() -> {
                         store.setReleaseBatchIds(
                                 run.tenantId(), stage.id(), run.fencingToken(), batchIds, clock.instant());
-                        for (PipelineExecutor.ReleaseSource source : resolved.releaseSources()) {
+                        for (ReleaseSource source : resolved.releaseSources()) {
                             store.createUpstreamArtifact(
                                     new PipelineStageUpstreamArtifact(
                                             UUID.randomUUID(),
@@ -350,8 +345,7 @@ final class PipelineStageDispatcher {
         }
     }
 
-    PipelineExecutor.Resolved resolveGraph(
-            PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing) {
+    Resolved resolveGraph(PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing) {
         try {
             return resolve(run, definition, existing);
         } catch (RuntimeException failure) {
@@ -359,8 +353,7 @@ final class PipelineStageDispatcher {
         }
     }
 
-    PipelineExecutor.Resolved resolve(
-            PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing) {
+    Resolved resolve(PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing) {
         TenantId tenant = TenantId.parse(run.tenantId().toString());
         PipelineStageConfig config = definition.config();
         Map<String, Object> resolved = new LinkedHashMap<>();
@@ -369,7 +362,7 @@ final class PipelineStageDispatcher {
         UUID upstreamStageRunId = null;
         UUID buildRunId = null;
         UUID configId = null;
-        List<PipelineExecutor.ReleaseSource> releaseSources = new ArrayList<>();
+        List<ReleaseSource> releaseSources = new ArrayList<>();
         switch (definition.kind()) {
             case BUILD -> {
                 BuildConfig build = buildConfigs
@@ -459,7 +452,7 @@ final class PipelineStageDispatcher {
                                 .find(tenant, upstreamBuildConfig(run, sourceStage))
                                 .orElseThrow()
                                 .id();
-                        releaseSources.add(new PipelineExecutor.ReleaseSource(
+                        releaseSources.add(new ReleaseSource(
                                 upstreamKey, sourceStage.id(), sourceStage.buildRunId(), upstreamConfigId, artifacts));
                     }
                     if (releaseSources.size() == sourcesBefore) {
@@ -484,7 +477,7 @@ final class PipelineStageDispatcher {
                 resolved.put("targets", config.targets());
                 resolved.put("preScriptId", config.preScriptId());
                 resolved.put("postScriptId", config.postScriptId());
-                PipelineExecutor.ReleaseSource first = releaseSources.getFirst();
+                ReleaseSource first = releaseSources.getFirst();
                 upstreamStageRunId = first.upstreamStageRunId();
                 buildRunId = first.buildRunId();
                 configId = first.configId();
@@ -514,7 +507,7 @@ final class PipelineStageDispatcher {
                 resolved.put("timeoutAction", config.approvalTimeoutAction());
             }
         }
-        return new PipelineExecutor.Resolved(
+        return new Resolved(
                 host.writeJson(resolved),
                 targetKind,
                 targetId,

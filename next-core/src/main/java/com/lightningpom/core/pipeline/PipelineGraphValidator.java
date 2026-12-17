@@ -37,17 +37,18 @@ public final class PipelineGraphValidator {
     private static final Pattern PARAMETER_REFERENCE = Pattern.compile("\\$\\{params\\.([A-Za-z_][A-Za-z0-9_]*)\\}");
 
     private final PipelineValidator references;
-    private final PipelineStore definitions;
+    private final PipelineDefinitionQueries definitions;
     private final PipelineSubPipelineCallResolver callResolver;
     private final PipelineFeatures features;
 
-    public PipelineGraphValidator(PipelineValidator references, PipelineStore definitions, PipelineFeatures features) {
+    public PipelineGraphValidator(
+            PipelineValidator references, PipelineDefinitionQueries definitions, PipelineFeatures features) {
         this(references, definitions, null, features);
     }
 
     public PipelineGraphValidator(
             PipelineValidator references,
-            PipelineStore definitions,
+            PipelineDefinitionQueries definitions,
             PipelineDefinitionRevisionStore revisions,
             PipelineFeatures features) {
         this(references, definitions, revisions, null, features, Clock.systemUTC());
@@ -55,7 +56,7 @@ public final class PipelineGraphValidator {
 
     public PipelineGraphValidator(
             PipelineValidator references,
-            PipelineStore definitions,
+            PipelineDefinitionQueries definitions,
             PipelineDefinitionRevisionStore revisions,
             PipelineGrantStore grants,
             PipelineFeatures features,

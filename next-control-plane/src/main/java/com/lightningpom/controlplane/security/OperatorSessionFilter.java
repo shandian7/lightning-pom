@@ -95,8 +95,11 @@ public final class OperatorSessionFilter extends OncePerRequestFilter {
         SecurityContextHolder.clearContext();
         try {
             session.invalidate();
-        } catch (IllegalStateException _) {
+        } catch (IllegalStateException bestEffortFailure) {
             // Two concurrent requests both noticed the eviction; the second one has nothing left to invalidate.
+
+            System.getLogger(OperatorSessionFilter.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 }

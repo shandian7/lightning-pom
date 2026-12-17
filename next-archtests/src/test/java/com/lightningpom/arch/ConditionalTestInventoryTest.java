@@ -407,9 +407,23 @@ class ConditionalTestInventoryTest {
                 "next-archtests.CloneBaselineInventoryTest",
                 ASSUMPTION,
                 2,
-                "both tests read the CPD report the quality profile writes; the push gates do not run"
-                        + " -Pquality, so the pair steps aside there and prints the command, while the quality run"
-                        + " exercises the ratchet"));
+                "both tests read the CPD report the quality profile writes; the push gates run -Pquality"
+                        + " validate before verify so the pair exercises the ratchet, while a test-only module"
+                        + " invocation without the report steps aside and prints the command"));
+        out.add(new Row(
+                "next-archtests.PmdInventoryTest",
+                ASSUMPTION,
+                1,
+                "the PMD reports are written by every module's verify phase; the standalone gate runs that phase"
+                        + " before this module so the ratchet is exercised there, while a test-only invocation"
+                        + " without target/pmd.xml steps aside and prints the command"));
+        out.add(new Row(
+                "next-archtests.SpotBugsInventoryTest",
+                ASSUMPTION,
+                1,
+                "the SpotBugs reports are written by every module's verify phase; the standalone gate runs that"
+                        + " phase before this module so the ratchet is exercised there, while a test-only"
+                        + " invocation without target/spotbugsXml.xml steps aside and prints the command"));
         out.add(new Row(
                 "next-archtests.ControlPlaneArtifactSmokeTest",
                 ASSUMPTION,
@@ -510,7 +524,7 @@ class ConditionalTestInventoryTest {
                 "the walk only reached " + modules + "; the skips are spread across"
                         + " more modules than that, so the instrument is reading the wrong directory");
         assertEquals(
-                49,
+                51,
                 ACCOUNT.size(),
                 "the account has " + ACCOUNT.size() + " rows; the set it describes is"
                         + " re-counted from the tree, so a row added or dropped has to be argued, not tallied");
@@ -520,7 +534,7 @@ class ConditionalTestInventoryTest {
                 "the MySQL-gated set moved, and §10's inventory sentence moves with it - that"
                         + " sentence is re-counted from a gate log, so this row is the reminder to go read one");
         assertEquals(
-                18,
+                20,
                 assumptions,
                 "the assumption-gated set moved; this is the family that explains why two"
                         + " build machines report different totals for the same tree");

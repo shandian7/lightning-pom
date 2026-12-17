@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>This is the console's rollback picker: the previous successful batch may belong to a run that has
  * already left the recent-runs window, so a history assembled from the run list alone would silently lose
  * exactly the row the operator needs. The read is the build domain's, and its shape is the same
- * {@link BuildRunController.ReleaseView} the per-run history answers, so the console has one type.
+ * {@link ReleaseView} the per-run history answers, so the console has one type.
  */
 @RestController
 @RequestMapping("/api/v1/build-configs/{configId}/releases")
@@ -31,13 +31,13 @@ public class BuildReleaseController {
     }
 
     @GetMapping
-    public PageResult<BuildRunController.ReleaseView> releases(
+    public PageResult<ReleaseView> releases(
             @AuthenticationPrincipal Principal caller,
             @PathVariable String configId,
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size) {
         return listReleases
                 .pageForConfig(caller, caller.tenant(), Uuids.repository(configId), PageRequest.of(current, size))
-                .map(BuildRunController.ReleaseView::of);
+                .map(ReleaseView::of);
     }
 }

@@ -11,7 +11,7 @@ import {
   type BuildRepositoryView,
 } from '../../api/api';
 import { when } from '../../utils/time';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
@@ -48,10 +48,9 @@ export function BuildConfigDetail(props: {
   onSection: (next: BuildConfigSection) => void;
   onBack: () => void;
   onListChanged: () => void;
-  report: Reporter;
 }) {
-  const onRead = props.report('build-detail');
-  const onWriteFailure = props.report('build-write');
+  const onRead = useReport('build-detail');
+  const onWriteFailure = useReport('build-write');
   const [readFailure, setReadFailure] = useReadFailure();
   const [readEpoch, setReadEpoch] = useState(0);
   const [config, setConfig] = useState<BuildConfigView | null>(() =>
@@ -254,24 +253,18 @@ export function BuildConfigDetail(props: {
               {
                 key: 'runs',
                 label: t('builds.section.runs'),
-                children: (
-                  <RunsPanel config={config} report={props.report} autoOpenRunId={openRunId} />
-                ),
+                children: <RunsPanel config={config} autoOpenRunId={openRunId} />,
               },
               {
                 key: 'hook',
                 label: t('builds.hook.button'),
-                children: <HookPanel config={config} report={props.report} />,
+                children: <HookPanel config={config} />,
               },
               {
                 key: 'release',
                 label: t('builds.section.release'),
                 children: (
-                  <ReleasePanel
-                    config={config}
-                    report={props.report}
-                    autoOpenBatchId={props.autoOpenReleaseId}
-                  />
+                  <ReleasePanel config={config} autoOpenBatchId={props.autoOpenReleaseId} />
                 ),
               },
             ]}
@@ -292,7 +285,6 @@ export function BuildConfigDetail(props: {
         <ConfigDrawer
           config={config}
           repositories={props.repositories}
-          report={props.report}
           onClose={() => setEditing(false)}
           onSaved={onSaved}
         />

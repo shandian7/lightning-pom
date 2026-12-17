@@ -47,8 +47,11 @@ final class BuildProcesses {
                         output.line(tag, new String(buffer, 0, read));
                     }
                 }
-            } catch (IOException _) {
+            } catch (IOException bestEffortFailure) {
                 // A killed process closes its pipes mid-read; whatever was streamed stays valid.
+
+                System.getLogger(BuildProcesses.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
             }
         });
     }
@@ -80,18 +83,27 @@ final class BuildProcesses {
     static void closePipes(Process process) {
         try {
             process.getInputStream().close();
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // already closed by the kill
+
+            System.getLogger(BuildProcesses.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
         try {
             process.getErrorStream().close();
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // same
+
+            System.getLogger(BuildProcesses.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
         try {
             process.getOutputStream().close();
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // same
+
+            System.getLogger(BuildProcesses.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 }

@@ -3,8 +3,8 @@ import { Button, Flex, Select, Space, Spin, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isFailure, listAgents, type Agent } from '../../api/api';
 import { InlineFailures } from '../../components/InlineFailures';
+import { useReport } from '../../components/FailureReporter';
 import { escalatedFailure } from '../../components/failurePolicy';
-import type { Reporter } from '../../components/FailureAlert';
 import { t } from '../../i18n/i18n';
 import { UpgradePanel } from '../agents/UpgradePanel';
 import { useReadFailure } from '../../hooks/useReadFailure';
@@ -19,8 +19,8 @@ const PAGE_BATCH_SIZE = 3;
  * used to be this panel's only home and it named the machine in its own header; here the picker is the
  * naming, which is what makes one screen serve a whole tenant instead of one machine at a time.
  */
-export function AgentUpgradeCard(props: { report: Reporter }) {
-  const onFailure = props.report('upgrades.agent');
+export function AgentUpgradeCard() {
+  const onFailure = useReport('upgrades.agent');
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [readFailure, setReadFailure] = useReadFailure();
@@ -132,7 +132,7 @@ export function AgentUpgradeCard(props: { report: Reporter }) {
             : t('upgrade.agentPicker.hint')}
         </Typography.Text>
       ) : (
-        <UpgradePanel agent={selected} report={props.report} />
+        <UpgradePanel agent={selected} />
       )}
     </Space>
   );

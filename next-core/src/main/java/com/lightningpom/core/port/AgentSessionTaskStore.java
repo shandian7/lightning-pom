@@ -51,27 +51,117 @@ public interface AgentSessionTaskStore {
             Instant createdAt,
             Instant dueAt) {}
 
-    record Task(
-            UUID id,
-            TenantId tenant,
-            AgentId agent,
-            Type type,
-            String originInstanceId,
-            String targetInstanceId,
-            String sessionId,
-            long generation,
-            State state,
-            int priority,
-            SealedSecret payload,
-            SealedSecret result,
-            FailureKind failure,
-            Instant createdAt,
-            Instant dueAt,
-            Instant leaseUntil,
-            Instant finishedAt) {
+    @SuppressWarnings("PMD.ExcessiveParameterList")
+    record Task(TaskIdentity identity, TaskLeaseInfo lease, TaskPayload content, TaskTiming timing) {
+
+        public Task {
+            java.util.Objects.requireNonNull(identity, "identity");
+            java.util.Objects.requireNonNull(lease, "lease");
+            java.util.Objects.requireNonNull(content, "payload");
+            java.util.Objects.requireNonNull(timing, "timing");
+        }
+
+        public Task(
+                UUID id,
+                TenantId tenant,
+                AgentId agent,
+                Type type,
+                String originInstanceId,
+                String targetInstanceId,
+                String sessionId,
+                long generation,
+                State state,
+                int priority,
+                SealedSecret payload,
+                SealedSecret result,
+                FailureKind failure,
+                Instant createdAt,
+                Instant dueAt,
+                Instant leaseUntil,
+                Instant finishedAt) {
+            this(
+                    new TaskIdentity(id, tenant, agent, type, originInstanceId, targetInstanceId),
+                    new TaskLeaseInfo(sessionId, generation, state, priority),
+                    new TaskPayload(payload, result, failure),
+                    new TaskTiming(createdAt, dueAt, leaseUntil, finishedAt));
+        }
+
+        public UUID id() {
+            return identity.id();
+        }
+
+        public TenantId tenant() {
+            return identity.tenant();
+        }
+
+        public AgentId agent() {
+            return identity.agent();
+        }
+
+        public Type type() {
+            return identity.type();
+        }
+
+        public String originInstanceId() {
+            return identity.originInstanceId();
+        }
+
+        public String targetInstanceId() {
+            return identity.targetInstanceId();
+        }
+
+        public String sessionId() {
+            return lease.sessionId();
+        }
+
+        public long generation() {
+            return lease.generation();
+        }
+
+        public State state() {
+            return lease.state();
+        }
+
+        public int priority() {
+            return lease.priority();
+        }
+
+        public SealedSecret payload() {
+            return content.payload();
+        }
+
+        public SealedSecret result() {
+            return content.result();
+        }
+
+        public FailureKind failure() {
+            return content.failure();
+        }
+
+        public Instant createdAt() {
+            return timing.createdAt();
+        }
+
+        public Instant dueAt() {
+            return timing.dueAt();
+        }
+
+        public Instant leaseUntil() {
+            return timing.leaseUntil();
+        }
+
+        public Instant finishedAt() {
+            return timing.finishedAt();
+        }
 
         public TaskMetadata metadata() {
-            return new TaskMetadata(id, tenant, agent, type, sessionId, generation);
+            return new TaskMetadata(
+                    identity.id(),
+                    identity.tenant(),
+                    identity.agent(),
+                    identity.type(),
+                    lease.sessionId(),
+                    lease.generation());
         }
     }
 

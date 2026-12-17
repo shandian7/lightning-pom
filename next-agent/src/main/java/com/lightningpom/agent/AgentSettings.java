@@ -1,11 +1,7 @@
 package com.lightningpom.agent;
 
-import static com.lightningpom.core.LaunchArgs.firstPresent;
 import static com.lightningpom.core.LaunchArgs.isLoopback;
-import static com.lightningpom.core.LaunchArgs.parse;
 
-import com.lightningpom.agent.exec.ExecRoots;
-import com.lightningpom.agent.exec.ExecutionEnvironment;
 import com.lightningpom.agent.exec.ExecutionPolicy;
 import com.lightningpom.agent.file.FileRoots;
 import com.lightningpom.agent.upgrade.UpgradeHelper;
@@ -13,9 +9,6 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
 import java.util.Map;
 
 /**
@@ -30,23 +23,8 @@ import java.util.Map;
  * <p>{@code enrollmentCode} may be null: a machine that is already enrolled does not need it again, and one
  * that is not will be refused at its first handshake until an operator gives it a code.
  */
-public record AgentSettings(
-        URI controlPlane,
-        String agentName,
-        Path dataDirectory,
-        Duration attemptTimeout,
-        boolean unsecuredOverride,
-        String fileRootSpec,
-        long maxFileBytes,
-        long serviceLogQuotaBytes,
-        String enrollmentCode,
-        String upgradePublicKey,
-        String serviceManager,
-        String serviceManagerPrefix,
-        String execRootSpec,
-        String execPolicyMode,
-        String execPolicyShadowUntil,
-        boolean allowDowngrade) {
+@SuppressWarnings("PMD.ExcessiveParameterList")
+public record AgentSettings(AgentConnection connection, AgentFiles files, AgentService service, AgentUpgrade upgrade) {
 
     /** Half a gibibyte is fifty services at their own ten-mebibyte-by-five budgets. */
     public static final long DEFAULT_SERVICE_LOG_QUOTA_BYTES = 512L * 1024 * 1024;
@@ -149,170 +127,174 @@ public record AgentSettings(
     public static final String SERVICE_MANAGER_WINSW = "winsw";
 
     public AgentSettings {
-        if (controlPlane == null) {
+        java.util.Objects.requireNonNull(connection, "connection");
+        java.util.Objects.requireNonNull(files, "files");
+        java.util.Objects.requireNonNull(service, "service");
+        java.util.Objects.requireNonNull(upgrade, "upgrade");
+        if (connection.controlPlane() == null) {
             throw new IllegalArgumentException("control plane URI is required");
         }
-        if (agentName == null || agentName.isBlank()) {
+        if (connection.agentName() == null || connection.agentName().isBlank()) {
             throw new IllegalArgumentException("agent name is required");
         }
-        if (dataDirectory == null) {
+        if (connection.dataDirectory() == null) {
             throw new IllegalArgumentException("data directory is required");
         }
-        if (attemptTimeout.isNegative() || attemptTimeout.isZero()) {
+        if (connection.attemptTimeout().isNegative()
+                || connection.attemptTimeout().isZero()) {
             throw new IllegalArgumentException("attempt timeout must be positive");
         }
-        if (!unsecuredOverride && "ws".equals(controlPlane.getScheme()) && !isLoopback(controlPlane)) {
+        if (!connection.unsecuredOverride()
+                && "ws".equals(connection.controlPlane().getScheme())
+                && !isLoopback(connection.controlPlane())) {
             throw new IllegalArgumentException("refusing unencrypted ws:// to a non-local host; "
                     + "use wss:// or pass " + ALLOW_INSECURE_OPTION + " deliberately");
         }
-        if (!"ws".equals(controlPlane.getScheme()) && !"wss".equals(controlPlane.getScheme())) {
-            throw new IllegalArgumentException(
-                    "control plane URI must be ws:// or wss://, got " + controlPlane.getScheme());
+        if (!"ws".equals(connection.controlPlane().getScheme())
+                && !"wss".equals(connection.controlPlane().getScheme())) {
+            throw new IllegalArgumentException("control plane URI must be ws:// or wss://, got "
+                    + connection.controlPlane().getScheme());
         }
-        if (maxFileBytes <= 0) {
+        if (files.maxFileBytes() <= 0) {
             throw new IllegalArgumentException("maxFileBytes must be positive");
         }
-        if (serviceLogQuotaBytes <= 0) {
+        if (service.serviceLogQuotaBytes() <= 0) {
             throw new IllegalArgumentException("the service log quota must be positive");
         }
         // Parsed here rather than at first use, so a typo in a root is reported when the agent starts and
         // not when somebody is halfway through pushing a file.
-        FileRoots.parse(fileRootSpec, maxFileBytes);
-        if (serviceManager == null || serviceManager.isBlank()) {
-            serviceManager = SERVICE_MANAGER_NONE;
+        FileRoots.parse(files.fileRootSpec(), files.maxFileBytes());
+        String manager = service.serviceManager();
+        if (manager == null || manager.isBlank()) {
+            manager = SERVICE_MANAGER_NONE;
         }
-        if (!SERVICE_MANAGER_NONE.equals(serviceManager)
-                && !SERVICE_MANAGER_SYSTEMD.equals(serviceManager)
-                && !SERVICE_MANAGER_SYSTEMD_POLKIT.equals(serviceManager)
-                && !SERVICE_MANAGER_WINSW.equals(serviceManager)) {
+        if (!SERVICE_MANAGER_NONE.equals(manager)
+                && !SERVICE_MANAGER_SYSTEMD.equals(manager)
+                && !SERVICE_MANAGER_SYSTEMD_POLKIT.equals(manager)
+                && !SERVICE_MANAGER_WINSW.equals(manager)) {
             throw new IllegalArgumentException(
-                    SERVICE_MANAGER_OPTION + " must be none, systemd, systemd-polkit or winsw, got " + serviceManager);
+                    SERVICE_MANAGER_OPTION + " must be none, systemd, systemd-polkit or winsw, got " + manager);
         }
         // WinSW is a Windows service wrapper. Accepting it on a POSIX machine produced a helper that
         // called an executable that does not exist there, and the failure read as a broken upgrade rather
         // than as a configuration that cannot work on this platform.
-        if (SERVICE_MANAGER_WINSW.equals(serviceManager) && !UpgradeHelper.isWindows()) {
+        if (SERVICE_MANAGER_WINSW.equals(manager) && !UpgradeHelper.isWindows()) {
             throw new IllegalArgumentException(SERVICE_MANAGER_OPTION + "=" + SERVICE_MANAGER_WINSW
                     + " is for Windows; this agent runs on " + System.getProperty("os.name", "this platform"));
         }
-        serviceManagerPrefix = serviceManagerPrefix == null ? "" : serviceManagerPrefix.trim();
-        upgradePublicKey = upgradePublicKey == null || upgradePublicKey.isBlank() ? null : upgradePublicKey.trim();
+        service = new AgentService(
+                manager,
+                service.serviceManagerPrefix() == null
+                        ? ""
+                        : service.serviceManagerPrefix().trim(),
+                service.serviceLogQuotaBytes());
+        upgrade = new AgentUpgrade(
+                upgrade.upgradePublicKey() == null || upgrade.upgradePublicKey().isBlank()
+                        ? null
+                        : upgrade.upgradePublicKey().trim(),
+                upgrade.allowDowngrade());
     }
 
-    /**
-     * The directories this agent will accept file writes into, materialised from the configured spec.
-     */
+    /** Materialised file roots for this agent (see {@link AgentSettingsResolution}). */
     public FileRoots resolvedFileRoots() {
-        return FileRoots.parse(fileRootSpec, maxFileBytes);
+        return AgentSettingsResolution.fileRoots(this);
     }
 
-    /**
-     * The execution policy this machine runs under, materialised from the settings only the operator can set.
-     *
-     * <p>The mode and roots never come from the control plane: a policy a peer can loosen is not a policy.
-     * Two combinations are refused at startup rather than discovered halfway through a command. Enforce without
-     * any execution root would refuse every command that names a directory, so the agent would be useless for
-     * reasons that read like a platform bug. Shadow <em>with</em> roots and no sunset date is the permanent
-     * escape hatch the option exists to prevent; an agent that declares where commands may run must also say
-     * when the observe-only period ends.
-     *
-     * <p>A machine with no execution roots still gets the environment baseline: a child never inherits the
-     * agent's own deployment secrets. It simply has no path boundary to shadow, so the conventional short
-     * sunset applies and nothing needs configuring.
-     */
+    /** The execution policy this machine runs under (see {@link AgentSettingsResolution}). */
     public ExecutionPolicy resolvedExecutionPolicy(Instant now) {
-        ExecRoots roots = ExecRoots.parse(execRootSpec);
-        ExecutionEnvironment environment = ExecutionEnvironment.baseline();
-        boolean enforce = EXEC_POLICY_ENFORCE.equals(execPolicyMode);
-        if (enforce && !roots.enabled()) {
-            throw new IllegalArgumentException(EXEC_POLICY_OPTION + "=" + EXEC_POLICY_ENFORCE
-                    + " needs at least one " + EXEC_ROOTS_OPTION + " entry; otherwise every command with a"
-                    + " working directory would be refused");
-        }
-        if (enforce) {
-            return ExecutionPolicy.enforcing(roots, environment);
-        }
-        if (execPolicyMode != null && !execPolicyMode.isBlank() && !EXEC_POLICY_SHADOW.equals(execPolicyMode)) {
-            throw new IllegalArgumentException(EXEC_POLICY_OPTION + " must be " + EXEC_POLICY_SHADOW + " or "
-                    + EXEC_POLICY_ENFORCE + ", got " + execPolicyMode);
-        }
-        if (!roots.enabled()) {
-            return ExecutionPolicy.shadowing(roots, environment, now.plus(Duration.ofDays(30)));
-        }
-        if (execPolicyShadowUntil == null || execPolicyShadowUntil.isBlank()) {
-            throw new IllegalArgumentException(EXEC_POLICY_SHADOW_UNTIL_OPTION + " is required when "
-                    + EXEC_ROOTS_OPTION + " is configured in shadow mode");
-        }
-        Instant deadline;
-        try {
-            deadline = LocalDate.parse(execPolicyShadowUntil.trim())
-                    .atStartOfDay(ZoneOffset.UTC)
-                    .toInstant();
-        } catch (DateTimeParseException badDate) {
-            throw new IllegalArgumentException(EXEC_POLICY_SHADOW_UNTIL_OPTION
-                    + " must be an ISO date (YYYY-MM-DD), got " + execPolicyShadowUntil);
-        }
-        if (!now.isBefore(deadline)) {
-            throw new IllegalArgumentException("the shadow period ended on " + execPolicyShadowUntil + "; set "
-                    + EXEC_POLICY_OPTION + "=" + EXEC_POLICY_ENFORCE + " to keep this agent running");
-        }
-        return ExecutionPolicy.shadowing(roots, environment, deadline);
+        return AgentSettingsResolution.executionPolicy(this, now);
     }
 
     public static AgentSettings from(String[] args, Map<String, String> env) {
-        Map<String, String> options = parse(args);
-
-        String server = firstPresent(options.get(SERVER_OPTION), env.get("LIGHTNINGPOM_SERVER"));
-        String name = firstPresent(options.get(NAME_OPTION), env.get("LIGHTNINGPOM_AGENT_NAME"));
-        String data = firstPresent(options.get(DATA_OPTION), env.get("LIGHTNINGPOM_DATA"));
-        String roots = firstPresent(options.get(FILE_ROOTS_OPTION), env.get("LIGHTNINGPOM_AGENT_FILE_ROOTS"));
-        String maxFileBytes =
-                firstPresent(options.get(MAX_FILE_BYTES_OPTION), env.get("LIGHTNINGPOM_AGENT_MAX_FILE_BYTES"));
-        String serviceLogQuota =
-                firstPresent(options.get(SERVICE_LOG_QUOTA_OPTION), env.get("LIGHTNINGPOM_AGENT_SERVICE_LOG_QUOTA"));
-        boolean insecure = options.containsKey(ALLOW_INSECURE_OPTION);
-
-        if (server == null) {
-            throw new IllegalArgumentException(SERVER_OPTION + " or LIGHTNINGPOM_SERVER is required");
-        }
-
-        long sizeLimit = maxFileBytes == null ? FileRoots.DEFAULT_MAX_FILE_BYTES : Long.parseLong(maxFileBytes);
-        long logQuota = serviceLogQuota == null ? DEFAULT_SERVICE_LOG_QUOTA_BYTES : Long.parseLong(serviceLogQuota);
-
-        String code = firstPresent(options.get(ENROLLMENT_CODE_OPTION), env.get("LIGHTNINGPOM_AGENT_ENROLLMENT_CODE"));
-        String upgradeKey =
-                firstPresent(options.get(UPGRADE_PUBLIC_KEY_OPTION), env.get("LIGHTNINGPOM_AGENT_UPGRADE_PUBLIC_KEY"));
-        String manager =
-                firstPresent(options.get(SERVICE_MANAGER_OPTION), env.get("LIGHTNINGPOM_AGENT_SERVICE_MANAGER"));
-        String managerPrefix = firstPresent(
-                options.get(SERVICE_MANAGER_PREFIX_OPTION), env.get("LIGHTNINGPOM_AGENT_SERVICE_MANAGER_PREFIX"));
-        String execRoots = firstPresent(options.get(EXEC_ROOTS_OPTION), env.get("LIGHTNINGPOM_AGENT_EXEC_ROOTS"));
-        String execPolicy = firstPresent(options.get(EXEC_POLICY_OPTION), env.get("LIGHTNINGPOM_AGENT_EXEC_POLICY"));
-        String execShadowUntil = firstPresent(
-                options.get(EXEC_POLICY_SHADOW_UNTIL_OPTION), env.get("LIGHTNINGPOM_AGENT_EXEC_POLICY_SHADOW_UNTIL"));
-        boolean allowDowngrade =
-                options.containsKey(ALLOW_DOWNGRADE_OPTION) || trueValue(env.get("LIGHTNINGPOM_AGENT_ALLOW_DOWNGRADE"));
-        return new AgentSettings(
-                URI.create(server),
-                name,
-                Path.of(data == null ? "lightningpom-agent" : data),
-                Duration.ofSeconds(15),
-                insecure,
-                roots == null ? "" : roots,
-                sizeLimit,
-                logQuota,
-                code == null || code.isBlank() ? null : code.trim(),
-                upgradeKey,
-                manager,
-                managerPrefix,
-                execRoots == null ? "" : execRoots,
-                execPolicy == null || execPolicy.isBlank() ? EXEC_POLICY_ENFORCE : execPolicy.trim(),
-                execShadowUntil,
-                allowDowngrade);
+        return AgentSettingsResolution.from(args, env);
     }
 
-    /** An environment variable carrying a switch is on only when it says so; an empty or absent one is off. */
-    private static boolean trueValue(String value) {
-        return value != null && ("true".equalsIgnoreCase(value.trim()) || "1".equals(value.trim()));
+    public AgentSettings(
+            URI controlPlane,
+            String agentName,
+            Path dataDirectory,
+            Duration attemptTimeout,
+            boolean unsecuredOverride,
+            String fileRootSpec,
+            long maxFileBytes,
+            long serviceLogQuotaBytes,
+            String enrollmentCode,
+            String upgradePublicKey,
+            String serviceManager,
+            String serviceManagerPrefix,
+            String execRootSpec,
+            String execPolicyMode,
+            String execPolicyShadowUntil,
+            boolean allowDowngrade) {
+        this(
+                new AgentConnection(
+                        controlPlane, agentName, dataDirectory, attemptTimeout, unsecuredOverride, enrollmentCode),
+                new AgentFiles(fileRootSpec, maxFileBytes, execRootSpec, execPolicyMode, execPolicyShadowUntil),
+                new AgentService(serviceManager, serviceManagerPrefix, serviceLogQuotaBytes),
+                new AgentUpgrade(upgradePublicKey, allowDowngrade));
+    }
+
+    public URI controlPlane() {
+        return connection.controlPlane();
+    }
+
+    public String agentName() {
+        return connection.agentName();
+    }
+
+    public Path dataDirectory() {
+        return connection.dataDirectory();
+    }
+
+    public Duration attemptTimeout() {
+        return connection.attemptTimeout();
+    }
+
+    public boolean unsecuredOverride() {
+        return connection.unsecuredOverride();
+    }
+
+    public String enrollmentCode() {
+        return connection.enrollmentCode();
+    }
+
+    public String fileRootSpec() {
+        return files.fileRootSpec();
+    }
+
+    public long maxFileBytes() {
+        return files.maxFileBytes();
+    }
+
+    public String execRootSpec() {
+        return files.execRootSpec();
+    }
+
+    public String execPolicyMode() {
+        return files.execPolicyMode();
+    }
+
+    public String execPolicyShadowUntil() {
+        return files.execPolicyShadowUntil();
+    }
+
+    public String serviceManager() {
+        return service.serviceManager();
+    }
+
+    public String serviceManagerPrefix() {
+        return service.serviceManagerPrefix();
+    }
+
+    public long serviceLogQuotaBytes() {
+        return service.serviceLogQuotaBytes();
+    }
+
+    public String upgradePublicKey() {
+        return upgrade.upgradePublicKey();
+    }
+
+    public boolean allowDowngrade() {
+        return upgrade.allowDowngrade();
     }
 }

@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.controlplane.controller.OpsController;
+import com.lightningpom.controlplane.controller.OpsView;
+import com.lightningpom.core.usecase.OpsSummary;
 import com.lightningpom.core.usecase.ReadOpsSummaryUseCase;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
@@ -89,7 +91,7 @@ class OpsSurfaceInventoryTest {
 
     @Test
     void theSummaryPageEmitsExactlyTheseKeys() {
-        Set<String> emitted = keys(OpsController.OpsView.class);
+        Set<String> emitted = keys(OpsView.class);
         assertEquals(
                 names(SUMMARY),
                 emitted,
@@ -126,8 +128,8 @@ class OpsSurfaceInventoryTest {
      */
     @Test
     void theSummaryBoundaryDropsNoCountTheCoreComputed() {
-        Set<String> computed = keys(ReadOpsSummaryUseCase.OpsSummary.class);
-        Set<String> arrived = keys(OpsController.OpsView.class);
+        Set<String> computed = keys(OpsSummary.class);
+        Set<String> arrived = keys(OpsView.class);
         assertEquals(
                 withEcho(computed),
                 arrived,
@@ -157,10 +159,10 @@ class OpsSurfaceInventoryTest {
      */
     @Test
     void theScanReadsBothViewsAndTheMachinePageIsTheSmallerOne() {
-        Set<String> summary = keys(OpsController.OpsView.class);
+        Set<String> summary = keys(OpsView.class);
         Set<String> watch = keys(OpsController.WatchView.class);
         System.out.println("[T31-ops-surface] summary=" + summary.size() + " watch=" + watch.size()
-                + " summaryCore=" + keys(ReadOpsSummaryUseCase.OpsSummary.class).size()
+                + " summaryCore=" + keys(OpsSummary.class).size()
                 + " watchCore=" + keys(ReadOpsSummaryUseCase.OpsWatch.class).size()
                 + " watchIsSubset=" + summary.containsAll(watch));
         assertTrue(
@@ -184,9 +186,26 @@ class OpsSurfaceInventoryTest {
     }
 
     private static Set<String> keys(Class<?> view) {
-        return Arrays.stream(view.getRecordComponents())
-                .map(RecordComponent::getName)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        collectKeys(view, out);
+        return out;
+    }
+
+    private static void collectKeys(Class<?> type, LinkedHashSet<String> out) {
+        for (RecordComponent component : type.getRecordComponents()) {
+            Class<?> raw = component.getType();
+            boolean unwrapped = Arrays.stream(component.getAnnotations())
+                    .anyMatch(a -> a.annotationType().getSimpleName().equals("JsonUnwrapped"));
+            boolean group = raw.getPackageName().equals("com.lightningpom.controlplane.api.groups")
+                    || raw.getSimpleName().startsWith("OpsSummaryCounts")
+                    || raw.getSimpleName().startsWith("OpsSummaryTransfers")
+                    || raw.getSimpleName().startsWith("OpsSummaryFlags");
+            if (raw.isRecord() && (unwrapped || group)) {
+                collectKeys(raw, out);
+            } else {
+                out.add(component.getName());
+            }
+        }
     }
 
     private static Set<String> names(Map<String, String> table) {

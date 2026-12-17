@@ -239,9 +239,12 @@ public final class AgentUpgradeStartUseCase {
             Instant now) {
         try {
             upgrades.transition(tenant, upgradeId, record.status(), AgentUpgradeStatus.FAILED, reason, null, null, now);
-        } catch (RuntimeException _) {
+        } catch (RuntimeException bestEffortFailure) {
             // swallow: the ledger is already in a state this attempt cannot move it out of; the audit line was
             // written when the attempt started, so the attempt is still on record.
+
+            System.getLogger(AgentUpgradeStartUseCase.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 

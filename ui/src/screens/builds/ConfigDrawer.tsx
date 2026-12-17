@@ -22,7 +22,7 @@ import {
   type BuildRepositoryView,
   type BuildType,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReporter } from '../../components/FailureReporter';
 import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
@@ -97,11 +97,10 @@ function initialFor(
 export function ConfigDrawer(props: {
   config: BuildConfigView | 'new';
   repositories: BuildRepositoryView[];
-  report: Reporter;
   onClose: () => void;
   onSaved: (config: BuildConfigView) => void;
 }) {
-  const writeFailure = useLocalWriteFailure(props.report, 'build-config-write');
+  const writeFailure = useLocalWriteFailure(useReporter(), 'build-config-write');
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm<ConfigForm>();
   // Both parents mount this drawer only while editing/creating, so the opening row is the baseline.

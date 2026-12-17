@@ -136,12 +136,7 @@ final class PipelineNotificationDispatcher {
         }
         PipelineNotificationDelivery delivery = store.notification(run.tenantId(), stage.notificationDeliveryId())
                 .orElse(null);
-        if (delivery == null
-                || delivery.status() != PipelineNotificationStatus.PENDING
-                || delivery.sendStartedAt() != null
-                || delivery.nextAttemptAt() == null
-                || !delivery.nextAttemptAt().equals(claimUntil)
-                || delivery.attempts() != expectedAttempts) {
+        if (delivery == null || !isCurrentAttempt(delivery, claimUntil, expectedAttempts)) {
             return;
         }
         AlertChannel channel = channels.find(
@@ -149,8 +144,7 @@ final class PipelineNotificationDispatcher {
                         definition.config().channelId())
                 .orElse(null);
         if (channel == null || !channel.enabled()) {
-            dead(run, stage, delivery, "NOTIFY_SUBMIT_FAILED", claimUntil, expectedAttempts);
-            host.finishStage(run, definition, stage, PipelineStageStatus.FAILED, "NOTIFY_SUBMIT_FAILED", null, null);
+            failDelivery(run, stage, definition, delivery, "NOTIFY_SUBMIT_FAILED", claimUntil, expectedAttempts);
             return;
         }
         AlertChannelConfig channelConfig;
@@ -159,8 +153,7 @@ final class PipelineNotificationDispatcher {
             channelConfig = channelCipher.open(channel.config());
             body = notificationBody(run, definition);
         } catch (RuntimeException e) {
-            dead(run, stage, delivery, bounded(e.getMessage()), claimUntil, expectedAttempts);
-            host.finishStage(run, definition, stage, PipelineStageStatus.FAILED, "NOTIFY_SUBMIT_FAILED", null, null);
+            failDelivery(run, stage, definition, delivery, bounded(e.getMessage()), claimUntil, expectedAttempts);
             return;
         }
         int attempts = delivery.attempts() + 1;
@@ -172,59 +165,104 @@ final class PipelineNotificationDispatcher {
         try {
             AlertChannelSender.Delivery result = channelSender.send(
                     channel, channelConfig, "[LightningPom] Pipeline " + run.runNo(), body, startedAt);
-            PipelineNotificationStatus status =
-                    result.sent() ? PipelineNotificationStatus.SENT : PipelineNotificationStatus.DEAD;
-            PipelineNotificationDelivery updated = new PipelineNotificationDelivery(
-                    delivery.id(),
-                    delivery.tenantId(),
-                    delivery.stageRunId(),
-                    delivery.channelId(),
-                    startedAt,
-                    status,
-                    attempts,
-                    null,
-                    clock.instant(),
-                    result.detail(),
-                    delivery.createdAt(),
-                    clock.instant());
-            boolean written = unitOfWork.run(() -> store.updateNotification(
-                            updated, run.fencingToken(), claimUntil, expectedAttempts)
-                    || store.updateNotificationAfterCancel(updated, run.fencingToken(), claimUntil, expectedAttempts));
-            if (!written) {
-                return;
-            }
-            PipelineRun current = store.findRun(run.tenantId(), run.id()).orElse(null);
-            if (current != null && !current.isTerminal()) {
-                logs.write(
-                        run,
-                        stage,
-                        BuildLogStream.STDOUT,
-                        "notification=" + status + " attempt=" + attempts + " detail=" + result.detail() + "\n");
-            }
-            host.driveRun(run);
+            completeSend(run, stage, delivery, result, attempts, startedAt, claimUntil, expectedAttempts);
         } catch (RuntimeException e) {
-            PipelineRun current = store.findRun(run.tenantId(), run.id()).orElse(null);
-            boolean cancelRequested = current != null && current.cancelRequestedAt() != null;
-            boolean retry = !cancelRequested && attempts < NOTIFY_ATTEMPTS;
-            PipelineNotificationDelivery updated = new PipelineNotificationDelivery(
-                    delivery.id(),
-                    delivery.tenantId(),
-                    delivery.stageRunId(),
-                    delivery.channelId(),
-                    retry ? null : startedAt,
-                    retry ? PipelineNotificationStatus.PENDING : PipelineNotificationStatus.DEAD,
-                    attempts,
-                    retry ? clock.instant().plus(RETRY_DELAY) : null,
-                    clock.instant(),
-                    bounded(e.getMessage()),
-                    delivery.createdAt(),
-                    clock.instant());
-            boolean written = unitOfWork.run(() -> cancelRequested
-                    ? store.updateNotificationAfterCancel(updated, run.fencingToken(), claimUntil, expectedAttempts)
-                    : store.updateNotification(updated, run.fencingToken(), claimUntil, expectedAttempts));
-            if (written && !retry) {
-                host.driveRun(run);
-            }
+            recordSendFailure(run, stage, delivery, attempts, startedAt, claimUntil, expectedAttempts, e);
+        }
+    }
+
+    private static boolean isCurrentAttempt(
+            PipelineNotificationDelivery delivery, Instant claimUntil, int expectedAttempts) {
+        return delivery.status() == PipelineNotificationStatus.PENDING
+                && delivery.sendStartedAt() == null
+                && delivery.nextAttemptAt() != null
+                && delivery.nextAttemptAt().equals(claimUntil)
+                && delivery.attempts() == expectedAttempts;
+    }
+
+    private void failDelivery(
+            PipelineRun run,
+            PipelineStageRun stage,
+            PipelineStageSnapshot definition,
+            PipelineNotificationDelivery delivery,
+            String reason,
+            Instant claimUntil,
+            int expectedAttempts) {
+        dead(run, stage, delivery, reason, claimUntil, expectedAttempts);
+        host.finishStage(run, definition, stage, PipelineStageStatus.FAILED, "NOTIFY_SUBMIT_FAILED", null, null);
+    }
+
+    private void completeSend(
+            PipelineRun run,
+            PipelineStageRun stage,
+            PipelineNotificationDelivery delivery,
+            AlertChannelSender.Delivery result,
+            int attempts,
+            Instant startedAt,
+            Instant claimUntil,
+            int expectedAttempts) {
+        PipelineNotificationStatus status =
+                result.sent() ? PipelineNotificationStatus.SENT : PipelineNotificationStatus.DEAD;
+        PipelineNotificationDelivery updated = new PipelineNotificationDelivery(
+                delivery.id(),
+                delivery.tenantId(),
+                delivery.stageRunId(),
+                delivery.channelId(),
+                startedAt,
+                status,
+                attempts,
+                null,
+                clock.instant(),
+                result.detail(),
+                delivery.createdAt(),
+                clock.instant());
+        boolean written = unitOfWork.run(() -> store.updateNotification(
+                        updated, run.fencingToken(), claimUntil, expectedAttempts)
+                || store.updateNotificationAfterCancel(updated, run.fencingToken(), claimUntil, expectedAttempts));
+        if (!written) {
+            return;
+        }
+        PipelineRun current = store.findRun(run.tenantId(), run.id()).orElse(null);
+        if (current != null && !current.isTerminal()) {
+            logs.write(
+                    run,
+                    stage,
+                    BuildLogStream.STDOUT,
+                    "notification=" + status + " attempt=" + attempts + " detail=" + result.detail() + "\n");
+        }
+        host.driveRun(run);
+    }
+
+    private void recordSendFailure(
+            PipelineRun run,
+            PipelineStageRun stage,
+            PipelineNotificationDelivery delivery,
+            int attempts,
+            Instant startedAt,
+            Instant claimUntil,
+            int expectedAttempts,
+            RuntimeException failure) {
+        PipelineRun current = store.findRun(run.tenantId(), run.id()).orElse(null);
+        boolean cancelRequested = current != null && current.cancelRequestedAt() != null;
+        boolean retry = !cancelRequested && attempts < NOTIFY_ATTEMPTS;
+        PipelineNotificationDelivery updated = new PipelineNotificationDelivery(
+                delivery.id(),
+                delivery.tenantId(),
+                delivery.stageRunId(),
+                delivery.channelId(),
+                retry ? null : startedAt,
+                retry ? PipelineNotificationStatus.PENDING : PipelineNotificationStatus.DEAD,
+                attempts,
+                retry ? clock.instant().plus(RETRY_DELAY) : null,
+                clock.instant(),
+                bounded(failure.getMessage()),
+                delivery.createdAt(),
+                clock.instant());
+        boolean written = unitOfWork.run(() -> cancelRequested
+                ? store.updateNotificationAfterCancel(updated, run.fencingToken(), claimUntil, expectedAttempts)
+                : store.updateNotification(updated, run.fencingToken(), claimUntil, expectedAttempts));
+        if (written && !retry) {
+            host.driveRun(run);
         }
     }
 

@@ -8,14 +8,14 @@ import java.util.UUID;
 /** Shared save-time and dispatch-time resolver for one sub-pipeline call. */
 public final class PipelineSubPipelineCallResolver {
 
-    private final PipelineStore definitions;
+    private final PipelineDefinitionQueries definitions;
     private final PipelineDefinitionRevisionStore revisions;
     private final PipelineGrantStore grants;
     private final PipelineFeatures features;
     private final Clock clock;
 
     public PipelineSubPipelineCallResolver(
-            PipelineStore definitions,
+            PipelineDefinitionQueries definitions,
             PipelineDefinitionRevisionStore revisions,
             PipelineGrantStore grants,
             PipelineFeatures features,

@@ -7,6 +7,7 @@
  */
 
 import { checkRecord, requestBody } from './contract';
+import { downloadFile } from './requests';
 import {
   DEFAULT_PAGE_SIZE,
   answered,
@@ -261,29 +262,10 @@ export async function downloadAssetFile(
   assetId: string,
   path: string,
 ): Promise<{ blob: Blob; filename: string; sha256: string | null } | Failure> {
-  const response = await call(
-    `/api/v1/assets/${assetId}/files/content?path=${encodeURIComponent(path)}`,
-    undefined,
-    { timeoutMillis: 0 },
+  return downloadFile(
+    `/api/v1/assets/${assetId}/files/content?path=${encodeURIComponent(path)}` as ApiCallPath,
+    path,
   );
-  if (isFailure(response)) {
-    return response;
-  }
-  if (!response.ok) {
-    return classify(response, await answered(response));
-  }
-  const disposition = response.headers.get('Content-Disposition') ?? '';
-  const named = /filename="([^"]+)"/.exec(disposition);
-  const fallback =
-    path
-      .split('/')
-      .filter((part) => part.length > 0)
-      .pop() ?? 'download';
-  return {
-    blob: await response.blob(),
-    filename: named?.[1] ?? fallback,
-    sha256: response.headers.get('X-File-Sha256'),
-  };
 }
 
 /** What a write left on the host: the path, its new size and digest. */

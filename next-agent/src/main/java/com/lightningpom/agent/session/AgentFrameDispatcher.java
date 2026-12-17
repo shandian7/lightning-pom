@@ -242,56 +242,104 @@ final class AgentFrameDispatcher {
     void handle(String payload) {
         DecodedFrame frame = codec.decode(payload);
         switch (frame.type()) {
-            case CHALLENGE -> {
-                Challenge challenge = codec.body(frame, Challenge.class);
-                byte[] input = Ed25519.signingInput(challenge.sessionId(), challenge.nonce());
-                var signature = Ed25519.sign(privateKey, input);
-                sender.send(MsgType.CHALLENGE_ANSWER, new ChallengeAnswer(challenge.sessionId(), signature));
-            }
+            case CHALLENGE -> answerChallenge(frame);
             case HELLO_ACK -> acknowledgement.accept(codec.body(frame, HelloAck.class));
             case COMMAND_DISPATCH_V2 -> {
                 com.lightningpom.protocol.CommandExecutionSpec spec =
                         codec.body(frame, com.lightningpom.protocol.CommandExecutionSpec.class);
                 commands.submit(() -> runV2(spec));
             }
-            case COMMAND_ABORT -> {
-                CommandAbort abort = codec.body(frame, CommandAbort.class);
-                commandStops.put(abort.commandId(), abort);
-                boolean wasRunning = running.contains(abort.commandId());
-                boolean confirmed = abort.ackRequired()
-                        ? runner.abortConfirmed(abort.commandId())
-                        : runner.abort(abort.commandId());
-                commandAbortConfirmed.put(abort.commandId(), confirmed);
-                if (abort.ackRequired() && !wasRunning) {
-                    sendCommandExitAck(abort, confirmed ? StageExitResult.ALREADY_EXITED : StageExitResult.NOT_FOUND);
-                }
-                if (!confirmed) {
-                    sender.send(
-                            MsgType.ERROR,
-                            new ErrorFrame(ErrorCode.NOT_FOUND, "no running command " + abort.commandId(), null));
-                }
-            }
+            case COMMAND_ABORT -> abortCommand(frame);
             case FILE_OPEN, FILE_CHUNK, FILE_CLOSE -> routePush(frame);
-            case AGENT_UPGRADE_OFFER -> {
-                AgentUpgradeOffer offer = codec.body(frame, AgentUpgradeOffer.class);
-                if (upgrade != null) {
-                    upgrade.handleOffer(offer);
-                } else {
-                    sender.send(
-                            MsgType.AGENT_UPGRADE_OFFER_ACK,
-                            AgentUpgradeOfferAck.refuse(offer.upgradeId(), "self-upgrade is not configured"));
-                }
+            case AGENT_UPGRADE_OFFER -> handleUpgradeOffer(frame);
+            case AGENT_UPGRADE_APPLY -> handleUpgradeApply(frame);
+            case FILE_PULL_REQUEST,
+                    FILE_ACK,
+                    FILE_FINISHED,
+                    FILE_MANAGE_REQUEST,
+                    FILE_WRITE_REQUEST,
+                    FILE_DELETE_REQUEST,
+                    FILE_CANCEL -> handleFile(frame);
+            case DOCKER_ACTION_REQUEST,
+                    DOCKER_PULL_REQUEST,
+                    DOCKER_PULL_CANCEL,
+                    DOCKER_IMAGE_REMOVE_REQUEST,
+                    DOCKER_LIST_REQUEST,
+                    DOCKER_LOG_OPEN,
+                    DOCKER_LOG_CANCEL,
+                    DOCKER_EXEC_OPEN,
+                    DOCKER_EXEC_INPUT,
+                    DOCKER_EXEC_CLOSE,
+                    DOCKER_EXEC_CANCEL -> handleDocker(frame);
+            case SWARM_LIST_REQUEST,
+                    SWARM_SERVICE_ACTION_REQUEST,
+                    SWARM_SERVICE_UPSERT_REQUEST,
+                    SWARM_LOG_OPEN,
+                    SWARM_LOG_CANCEL -> handleSwarm(frame);
+            case BUILD_OPEN, DOCKER_BUILD_OPEN, SVN_BUILD_OPEN, SVN_INFO_REQUEST, BUILD_CANCEL -> handleBuild(frame);
+            case SERVICE_DEFINITION, SERVICE_DESIRED_STATE, SERVICE_LOG_REQUEST, SERVICE_SNAPSHOT ->
+                handleService(frame);
+            case HEARTBEAT -> answerHeartbeat(frame);
+            case ERROR -> rejection.accept("control plane rejected the session: " + payload);
+            case STAGE_ACTIVITY_ACK -> activityAck(codec.body(frame, StageActivityAck.class));
+            default -> {
+                // Unknown to the agent; ignore. Logged at debug so a newer peer's frame leaves a trace
+                // without turning a benign append-only skip into an operator-facing warning.
+                LOG.log(
+                        System.Logger.Level.DEBUG,
+                        () -> "ignoring an unknown frame type " + frame.type().code());
             }
-            case AGENT_UPGRADE_APPLY -> {
-                AgentUpgradeApply apply = codec.body(frame, AgentUpgradeApply.class);
-                if (upgrade != null) {
-                    upgrade.handleApply(apply);
-                } else {
-                    sender.send(
-                            MsgType.AGENT_UPGRADE_APPLY_ACK,
-                            AgentUpgradeApplyAck.refuse(apply.upgradeId(), "self-upgrade is not configured"));
-                }
-            }
+        }
+    }
+
+    private void answerChallenge(DecodedFrame frame) {
+        Challenge challenge = codec.body(frame, Challenge.class);
+        byte[] input = Ed25519.signingInput(challenge.sessionId(), challenge.nonce());
+        var signature = Ed25519.sign(privateKey, input);
+        sender.send(MsgType.CHALLENGE_ANSWER, new ChallengeAnswer(challenge.sessionId(), signature));
+    }
+
+    private void abortCommand(DecodedFrame frame) {
+        CommandAbort abort = codec.body(frame, CommandAbort.class);
+        commandStops.put(abort.commandId(), abort);
+        boolean wasRunning = running.contains(abort.commandId());
+        boolean confirmed =
+                abort.ackRequired() ? runner.abortConfirmed(abort.commandId()) : runner.abort(abort.commandId());
+        commandAbortConfirmed.put(abort.commandId(), confirmed);
+        if (abort.ackRequired() && !wasRunning) {
+            sendCommandExitAck(abort, confirmed ? StageExitResult.ALREADY_EXITED : StageExitResult.NOT_FOUND);
+        }
+        if (!confirmed) {
+            sender.send(
+                    MsgType.ERROR,
+                    new ErrorFrame(ErrorCode.NOT_FOUND, "no running command " + abort.commandId(), null));
+        }
+    }
+
+    private void handleUpgradeOffer(DecodedFrame frame) {
+        AgentUpgradeOffer offer = codec.body(frame, AgentUpgradeOffer.class);
+        if (upgrade != null) {
+            upgrade.handleOffer(offer);
+        } else {
+            sender.send(
+                    MsgType.AGENT_UPGRADE_OFFER_ACK,
+                    AgentUpgradeOfferAck.refuse(offer.upgradeId(), "self-upgrade is not configured"));
+        }
+    }
+
+    private void handleUpgradeApply(DecodedFrame frame) {
+        AgentUpgradeApply apply = codec.body(frame, AgentUpgradeApply.class);
+        if (upgrade != null) {
+            upgrade.handleApply(apply);
+        } else {
+            sender.send(
+                    MsgType.AGENT_UPGRADE_APPLY_ACK,
+                    AgentUpgradeApplyAck.refuse(apply.upgradeId(), "self-upgrade is not configured"));
+        }
+    }
+
+    private void handleFile(DecodedFrame frame) {
+        switch (frame.type()) {
             case FILE_PULL_REQUEST, FILE_ACK, FILE_FINISHED ->
                 files.serves().handle(frame.type(), codec.body(frame, pullBodyTypeFor(frame.type())), sender::send);
             case FILE_MANAGE_REQUEST -> files.browse().handle(codec.body(frame, FileManageRequest.class), sender::send);
@@ -302,35 +350,6 @@ final class AgentFrameDispatcher {
                 FileDeleteRequest delete = codec.body(frame, FileDeleteRequest.class);
                 commands.submit(() -> files.deletes().handle(frame.type(), delete, sender::send));
             }
-            case DOCKER_ACTION_REQUEST -> docker.action(codec.body(frame, DockerActionRequest.class));
-            case DOCKER_PULL_REQUEST -> docker.pull(codec.body(frame, DockerPullRequest.class));
-            case DOCKER_PULL_CANCEL -> docker.cancel(codec.body(frame, DockerPullCancel.class));
-            case DOCKER_IMAGE_REMOVE_REQUEST -> docker.removeImage(codec.body(frame, DockerImageRemoveRequest.class));
-            case DOCKER_LIST_REQUEST -> docker.list(codec.body(frame, DockerListRequest.class));
-            case SWARM_LIST_REQUEST -> swarm.list(codec.body(frame, SwarmListRequest.class));
-            case SWARM_SERVICE_ACTION_REQUEST -> swarm.change(codec.body(frame, SwarmServiceActionRequest.class));
-            case SWARM_SERVICE_UPSERT_REQUEST -> swarm.upsert(codec.body(frame, SwarmServiceUpsertRequest.class));
-            case SWARM_LOG_OPEN -> swarm.openLog(codec.body(frame, SwarmLogOpen.class));
-            case SWARM_LOG_CANCEL -> swarm.cancelLog(codec.body(frame, DockerLogCancel.class));
-            case DOCKER_LOG_OPEN -> docker.openLog(codec.body(frame, DockerLogOpen.class));
-            case DOCKER_LOG_CANCEL -> docker.cancelLog(codec.body(frame, DockerLogCancel.class));
-            case DOCKER_EXEC_OPEN -> docker.openExec(codec.body(frame, DockerExecOpen.class));
-            case DOCKER_EXEC_INPUT -> docker.inputExec(codec.body(frame, DockerExecInput.class));
-            case DOCKER_EXEC_CLOSE -> docker.closeExec(codec.body(frame, DockerExecClose.class));
-            case DOCKER_EXEC_CANCEL -> docker.cancelExec(codec.body(frame, DockerExecCancel.class));
-            case BUILD_OPEN -> build.open(codec.body(frame, BuildOpen.class));
-            case DOCKER_BUILD_OPEN -> build.openDocker(codec.body(frame, DockerBuildOpen.class));
-            case SVN_BUILD_OPEN -> build.openSvn(codec.body(frame, SvnBuildOpen.class));
-            case SVN_INFO_REQUEST -> build.info(codec.body(frame, SvnInfoRequest.class));
-            case BUILD_CANCEL -> build.cancel(codec.body(frame, BuildCancel.class));
-            case SERVICE_DEFINITION ->
-                commands.submit(() -> services.definition(codec.body(frame, ServiceDefinitionFrame.class)));
-            case SERVICE_DESIRED_STATE ->
-                commands.submit(() -> services.desired(codec.body(frame, ServiceDesiredStateFrame.class)));
-            case SERVICE_LOG_REQUEST ->
-                commands.submit(() -> services.logRequest(codec.body(frame, ServiceLogRequest.class)));
-            case SERVICE_SNAPSHOT ->
-                commands.submit(() -> services.snapshot(codec.body(frame, ServiceSnapshotFrame.class)));
             case FILE_CANCEL -> {
                 // Both roles get it. A cancel names a transfer, not a direction, and the agent is the only
                 // party that knows which role was holding that id: the receiver deletes its partial, the
@@ -339,22 +358,68 @@ final class AgentFrameDispatcher {
                 files.receives().handle(frame.type(), cancelled, sender::send);
                 files.serves().handle(frame.type(), cancelled, sender::send);
             }
-            case HEARTBEAT -> {
-                CompletableFuture<Heartbeat> echo = awaitingHeartbeat;
-                awaitingHeartbeat = null;
-                if (echo != null) {
-                    echo.complete(codec.body(frame, Heartbeat.class));
-                }
-            }
-            case ERROR -> rejection.accept("control plane rejected the session: " + payload);
-            case STAGE_ACTIVITY_ACK -> activityAck(codec.body(frame, StageActivityAck.class));
-            default -> {
-                // Unknown to the agent; ignore. Logged at debug so a newer peer's frame leaves a trace
-                // without turning a benign append-only skip into an operator-facing warning.
-                LOG.log(
-                        System.Logger.Level.DEBUG,
-                        () -> "ignoring an unknown frame type " + frame.type().code());
-            }
+            default -> throw new IllegalStateException("not a file frame: " + frame.type());
+        }
+    }
+
+    private void handleDocker(DecodedFrame frame) {
+        switch (frame.type()) {
+            case DOCKER_ACTION_REQUEST -> docker.action(codec.body(frame, DockerActionRequest.class));
+            case DOCKER_PULL_REQUEST -> docker.pull(codec.body(frame, DockerPullRequest.class));
+            case DOCKER_PULL_CANCEL -> docker.cancel(codec.body(frame, DockerPullCancel.class));
+            case DOCKER_IMAGE_REMOVE_REQUEST -> docker.removeImage(codec.body(frame, DockerImageRemoveRequest.class));
+            case DOCKER_LIST_REQUEST -> docker.list(codec.body(frame, DockerListRequest.class));
+            case DOCKER_LOG_OPEN -> docker.openLog(codec.body(frame, DockerLogOpen.class));
+            case DOCKER_LOG_CANCEL -> docker.cancelLog(codec.body(frame, DockerLogCancel.class));
+            case DOCKER_EXEC_OPEN -> docker.openExec(codec.body(frame, DockerExecOpen.class));
+            case DOCKER_EXEC_INPUT -> docker.inputExec(codec.body(frame, DockerExecInput.class));
+            case DOCKER_EXEC_CLOSE -> docker.closeExec(codec.body(frame, DockerExecClose.class));
+            case DOCKER_EXEC_CANCEL -> docker.cancelExec(codec.body(frame, DockerExecCancel.class));
+            default -> throw new IllegalStateException("not a docker frame: " + frame.type());
+        }
+    }
+
+    private void handleSwarm(DecodedFrame frame) {
+        switch (frame.type()) {
+            case SWARM_LIST_REQUEST -> swarm.list(codec.body(frame, SwarmListRequest.class));
+            case SWARM_SERVICE_ACTION_REQUEST -> swarm.change(codec.body(frame, SwarmServiceActionRequest.class));
+            case SWARM_SERVICE_UPSERT_REQUEST -> swarm.upsert(codec.body(frame, SwarmServiceUpsertRequest.class));
+            case SWARM_LOG_OPEN -> swarm.openLog(codec.body(frame, SwarmLogOpen.class));
+            case SWARM_LOG_CANCEL -> swarm.cancelLog(codec.body(frame, DockerLogCancel.class));
+            default -> throw new IllegalStateException("not a swarm frame: " + frame.type());
+        }
+    }
+
+    private void handleBuild(DecodedFrame frame) {
+        switch (frame.type()) {
+            case BUILD_OPEN -> build.open(codec.body(frame, BuildOpen.class));
+            case DOCKER_BUILD_OPEN -> build.openDocker(codec.body(frame, DockerBuildOpen.class));
+            case SVN_BUILD_OPEN -> build.openSvn(codec.body(frame, SvnBuildOpen.class));
+            case SVN_INFO_REQUEST -> build.info(codec.body(frame, SvnInfoRequest.class));
+            case BUILD_CANCEL -> build.cancel(codec.body(frame, BuildCancel.class));
+            default -> throw new IllegalStateException("not a build frame: " + frame.type());
+        }
+    }
+
+    private void handleService(DecodedFrame frame) {
+        switch (frame.type()) {
+            case SERVICE_DEFINITION ->
+                commands.submit(() -> services.definition(codec.body(frame, ServiceDefinitionFrame.class)));
+            case SERVICE_DESIRED_STATE ->
+                commands.submit(() -> services.desired(codec.body(frame, ServiceDesiredStateFrame.class)));
+            case SERVICE_LOG_REQUEST ->
+                commands.submit(() -> services.logRequest(codec.body(frame, ServiceLogRequest.class)));
+            case SERVICE_SNAPSHOT ->
+                commands.submit(() -> services.snapshot(codec.body(frame, ServiceSnapshotFrame.class)));
+            default -> throw new IllegalStateException("not a service frame: " + frame.type());
+        }
+    }
+
+    private void answerHeartbeat(DecodedFrame frame) {
+        CompletableFuture<Heartbeat> echo = awaitingHeartbeat;
+        awaitingHeartbeat = null;
+        if (echo != null) {
+            echo.complete(codec.body(frame, Heartbeat.class));
         }
     }
 

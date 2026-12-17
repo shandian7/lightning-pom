@@ -103,6 +103,9 @@ public final class UpdateServiceUseCase {
             gateway.deliverDefinition(agent, payload);
         } catch (AgentUnreachableException offline) {
             // The row stands; the reconcile on the agent's next connect delivers it.
+
+            System.getLogger(UpdateServiceUseCase.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", offline);
         }
         return updated;
     }

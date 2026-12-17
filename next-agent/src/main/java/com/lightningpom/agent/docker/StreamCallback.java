@@ -72,8 +72,11 @@ abstract class StreamCallback implements ResultCallback<Frame> {
     static void closeQuietly(Closeable closeable) {
         try {
             closeable.close();
-        } catch (IOException | RuntimeException _) {
+        } catch (IOException | RuntimeException bestEffortFailure) {
             // The engine already closed it, or the transport died first; either way nothing is reading.
+
+            System.getLogger(StreamCallback.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 }

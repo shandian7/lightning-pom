@@ -99,45 +99,8 @@ public final class PipelineCronScheduler {
 
     private void process(PipelineTrigger trigger, String claimToken, Instant now) {
         TenantId tenant = TenantId.parse(trigger.tenantId().toString());
-        String reason = null;
-        boolean retryLater = false;
-        if (tenants.statusOf(tenant) == TenantStatus.SUSPENDED) {
-            reason = "TENANT_SUSPENDED";
-        } else if (now.isAfter(trigger.nextFireAt().plus(misfireGrace))) {
-            reason = "MISSED";
-        } else {
-            try {
-                runs.startAutomatic(
-                        tenant,
-                        trigger.definitionId(),
-                        PipelineTriggerSource.CRON,
-                        "pipeline-cron:" + trigger.id(),
-                        "cron:" + trigger.nextFireAt().toEpochMilli(),
-                        now);
-            } catch (PipelineDisabledException | PipelineNotFoundException _) {
-                reason = "PIPELINE_DISABLED";
-            } catch (PipelineConflictException | StageRefInvalidException refused) {
-                // The run was refused by the pipeline itself. The occurrence is consumed, but it must not
-                // be reported as a start: the audit row says why no run exists.
-                reason = refused instanceof PipelineConflictException ? "PIPELINE_CONFLICT" : "STAGE_REF_INVALID";
-                LOG.log(
-                        System.Logger.Level.WARNING,
-                        "pipeline cron occurrence refused trigger=" + trigger.id() + " definition="
-                                + trigger.definitionId() + " reason=" + reason,
-                        refused);
-            } catch (DataAccessException transientFailure) {
-                // A store failure is not a decision about this occurrence. Leave the claim to expire and
-                // advance nothing: writing the next fire time here would mark an occurrence that never ran.
-                metrics.schedulerFailed(transientFailure.getClass().getSimpleName());
-                LOG.log(
-                        System.Logger.Level.WARNING,
-                        "pipeline cron trigger could not be recorded trigger=" + trigger.id() + " definition="
-                                + trigger.definitionId(),
-                        transientFailure);
-                retryLater = true;
-            }
-        }
-        if (retryLater) {
+        FireOutcome outcome = startOccurrence(trigger, tenant, now);
+        if (outcome.retryLater()) {
             return;
         }
         Instant next;
@@ -154,8 +117,57 @@ public final class PipelineCronScheduler {
                     com.lightningpom.core.pipeline.PipelineTriggerKind.CRON);
             return;
         }
-        Instant missedAt = reason == null ? null : now;
-        final String missReason = reason;
+        completeCron(trigger, claimToken, next, outcome.reason(), now, tenant);
+    }
+
+    /** What one cron firing decided: an optional reason why no run exists, or a transient failure to retry later. */
+    private record FireOutcome(String reason, boolean retryLater) {}
+
+    private FireOutcome startOccurrence(PipelineTrigger trigger, TenantId tenant, Instant now) {
+        if (tenants.statusOf(tenant) == TenantStatus.SUSPENDED) {
+            return new FireOutcome("TENANT_SUSPENDED", false);
+        }
+        if (now.isAfter(trigger.nextFireAt().plus(misfireGrace))) {
+            return new FireOutcome("MISSED", false);
+        }
+        try {
+            runs.startAutomatic(
+                    tenant,
+                    trigger.definitionId(),
+                    PipelineTriggerSource.CRON,
+                    "pipeline-cron:" + trigger.id(),
+                    "cron:" + trigger.nextFireAt().toEpochMilli(),
+                    now);
+            return new FireOutcome(null, false);
+        } catch (PipelineDisabledException | PipelineNotFoundException _) {
+            return new FireOutcome("PIPELINE_DISABLED", false);
+        } catch (PipelineConflictException | StageRefInvalidException refused) {
+            // The run was refused by the pipeline itself. The occurrence is consumed, but it must not
+            // be reported as a start: the audit row says why no run exists.
+            String reason = refused instanceof PipelineConflictException ? "PIPELINE_CONFLICT" : "STAGE_REF_INVALID";
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "pipeline cron occurrence refused trigger=" + trigger.id() + " definition=" + trigger.definitionId()
+                            + " reason=" + reason,
+                    refused);
+            return new FireOutcome(reason, false);
+        } catch (DataAccessException transientFailure) {
+            // A store failure is not a decision about this occurrence. Leave the claim to expire and
+            // advance nothing: writing the next fire time here would mark an occurrence that never ran.
+            metrics.schedulerFailed(transientFailure.getClass().getSimpleName());
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "pipeline cron trigger could not be recorded trigger=" + trigger.id() + " definition="
+                            + trigger.definitionId(),
+                    transientFailure);
+            return new FireOutcome(null, true);
+        }
+    }
+
+    /** Advances the trigger and, when this occurrence was missed or refused, appends the audit row with its reason. */
+    private void completeCron(
+            PipelineTrigger trigger, String claimToken, Instant next, String missReason, Instant now, TenantId tenant) {
+        Instant missedAt = missReason == null ? null : now;
         unitOfWork.run(() -> {
             if (!triggers.completeCron(
                     trigger.tenantId(),

@@ -15,7 +15,11 @@
 
 - [ ] I ran the standalone gate (`./mvnw -B -ntp -Pstandalone clean verify`).
 - [ ] If I changed `ui/src`, I ran `pnpm build` so the committed assets are in sync.
-- [ ] If I changed the HTTP surface, I updated `docs/API.md` / `docs/API.en.md`.
+- [ ] If I changed the HTTP surface, I updated `docs/API.md` / `docs/API.en.md` and ran `bash tools/regen-contract.sh`.
+- [ ] If I changed a controller record/router or `ui/src`, the rebuilt slot matches (`pnpm build`, `UiSlotFreshnessTest`).
+- [ ] If I added a migration, it exists for SQLite, MySQL and PostgreSQL (or has a documented parity note).
+- [ ] If I split a controller/record/file or removed an empty catch, I regenerated the matching
+      `next-archtests/*-baseline.tsv` ratchet (only shrinking; new files stay below the 400-line ceiling).
 - [ ] If I added/removed/renamed a document, I updated the `next-archtests` inventories.
 - [ ] I added a `CHANGELOG.md` entry for user-visible changes.
 

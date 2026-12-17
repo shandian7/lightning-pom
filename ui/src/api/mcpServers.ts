@@ -7,18 +7,8 @@
  * module to make these calls compile.
  */
 
-import {
-  DEFAULT_PAGE_SIZE,
-  answered,
-  call,
-  classify,
-  isFailure,
-  jsonOrFail,
-  noContent,
-  write,
-  type Failure,
-  type Page,
-} from './core';
+import { DEFAULT_PAGE_SIZE, noContent, write, type Failure, type Page } from './core';
+import { readJson, writeJson } from './requests';
 import type { ApiCallPath } from './routes';
 
 const MCP_SERVERS_BASE = '/api/v1/mcp-servers';
@@ -171,38 +161,6 @@ export interface McpServerListFilters {
 export interface McpToolListFilters {
   reviewStatus?: McpReviewStatus | null;
   present?: boolean | null;
-}
-
-async function readJson<T>(path: ApiCallPath): Promise<T | Failure> {
-  const response = await call(path);
-  if (isFailure(response)) {
-    return response;
-  }
-  if (!response.ok) {
-    return classify(response, await answered(response));
-  }
-  const body = await jsonOrFail(response);
-  return isFailure(body) ? body : (body as T);
-}
-
-async function writeJson<T>(
-  method: 'POST' | 'PUT',
-  path: ApiCallPath,
-  payload?: unknown,
-  timeoutMillis?: number,
-): Promise<T | Failure> {
-  const response = await write(method, path, payload, { timeoutMillis });
-  if (isFailure(response)) {
-    return response;
-  }
-  if (!response.ok) {
-    return classify(response, await answered(response));
-  }
-  if (response.status === 204) {
-    return undefined as T;
-  }
-  const body = await jsonOrFail(response);
-  return isFailure(body) ? body : (body as T);
 }
 
 export function listMcpServers(

@@ -1,7 +1,8 @@
 import { Button, Form, Input, Modal, Select, Typography } from 'antd';
 import { useEffect, useRef } from 'react';
-import { MIN_PASSWORD_LENGTH, type Member, type RoleView } from '../../api/api';
+import type { Member, RoleView } from '../../api/api';
 import { t } from '../../i18n/i18n';
+import { PasswordFields } from './PasswordFields';
 
 /**
  * Clear the dialog's form when it closes. The reset waits for a real close - a target that was set and
@@ -45,35 +46,7 @@ export function ResetPasswordModal(props: {
     >
       <Typography.Paragraph type="secondary">{t('org.members.resetBody')}</Typography.Paragraph>
       <Form form={form} name="resetPassword" layout="vertical" onFinish={props.onSubmit}>
-        <Form.Item
-          name="password"
-          label={t('org.password')}
-          rules={[
-            { required: true, message: t('org.password.need') },
-            {
-              min: MIN_PASSWORD_LENGTH,
-              message: t('org.password.tooShort', { min: MIN_PASSWORD_LENGTH }),
-            },
-          ]}
-        >
-          <Input.Password autoComplete="new-password" />
-        </Form.Item>
-        <Form.Item
-          name="confirm"
-          label={t('org.password.confirm')}
-          dependencies={['password']}
-          rules={[
-            { required: true, message: t('org.password.need') },
-            ({ getFieldValue }) => ({
-              validator: (_, value: string) =>
-                value === undefined || value === getFieldValue('password')
-                  ? Promise.resolve()
-                  : Promise.reject(new Error(t('org.password.mismatch'))),
-            }),
-          ]}
-        >
-          <Input.Password autoComplete="new-password" />
-        </Form.Item>
+        <PasswordFields passwordLabel="org.password" />
         <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
           <Button
             type="primary"

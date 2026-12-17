@@ -6,17 +6,16 @@ import {
   updateSwarmServiceImage,
   type SwarmServiceView,
 } from '../../../api/api';
-import type { Reporter } from '../../../components/FailureAlert';
+import { useReport } from '../../../components/FailureReporter';
 import { Can } from '../../../permissions/PermissionProvider';
 import { t } from '../../../i18n/i18n';
 
 export function RemoveServiceDialog(props: {
   agent: Agent;
   service: SwarmServiceView | null;
-  report: Reporter;
   onClose: () => void;
 }) {
-  const onFailure = props.report('docker.swarm.remove');
+  const onFailure = useReport('docker.swarm.remove');
   const [confirmName, setConfirmName] = useState('');
   const [busy, setBusy] = useState(false);
   const service = props.service;
@@ -73,10 +72,9 @@ export function RemoveServiceDialog(props: {
 export function ImageDialog(props: {
   agent: Agent;
   service: SwarmServiceView | null;
-  report: Reporter;
   onClose: () => void;
 }) {
-  const onFailure = props.report('docker.swarm.image');
+  const onFailure = useReport('docker.swarm.image');
   const [image, setImage] = useState('');
   const [busy, setBusy] = useState(false);
 

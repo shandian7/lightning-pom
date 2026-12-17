@@ -69,8 +69,11 @@ final class CommandBackupHook implements BackupHook {
                     output.write(buffer, 0, kept);
                 }
             }
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // The exit code or timeout is the answer when the pipe closes early.
+
+            System.getLogger(CommandBackupHook.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -80,6 +83,9 @@ final class CommandBackupHook implements BackupHook {
         } catch (UnsupportedOperationException | SecurityException refused) {
             // The platform refused the walk; the direct destroy below is still the baseline. Catch the
             // concrete types rather than RuntimeException: the architecture ledger counts those clauses.
+
+            System.getLogger(CommandBackupHook.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", refused);
         }
         process.destroyForcibly();
     }

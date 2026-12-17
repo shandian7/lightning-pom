@@ -1,0 +1,15 @@
+<FindBugsFilter>
+  <!--
+    The 2026-12-15 scan counts 342 EI_EXPOSE_REP2 + 77 EI_EXPOSE_REP instances on next-core alone, mostly
+    records returning the List/Map fields they were constructed with. Those are the project's intentional
+    immutable-value style (grouped records and their delegating accessors), not the NPE, resource-leak,
+    concurrency and serialization defects this gate is for, so the two exposure patterns are excluded from
+    the baseline; every other Low-priority finding is registered and ratcheted.
+  -->
+  <Match>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
+  <Match>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+</FindBugsFilter>

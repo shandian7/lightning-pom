@@ -37,7 +37,7 @@ final class PipelineScriptFanoutDriver {
                 PipelineRun run,
                 PipelineStageSnapshot definition,
                 PipelineStageRun stage,
-                PipelineExecutor.Resolved resolved,
+                Resolved resolved,
                 boolean graphMode);
 
         boolean finishStage(
@@ -165,7 +165,7 @@ final class PipelineScriptFanoutDriver {
                     run,
                     scriptFanoutDefinition(definition, child.targetId()),
                     child,
-                    new PipelineExecutor.Resolved(
+                    new Resolved(
                             child.resolvedConfigJson(),
                             child.targetKind(),
                             child.targetId(),

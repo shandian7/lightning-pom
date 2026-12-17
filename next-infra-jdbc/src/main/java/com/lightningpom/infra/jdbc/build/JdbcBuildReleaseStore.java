@@ -100,6 +100,23 @@ public class JdbcBuildReleaseStore implements BuildReleaseStore {
 
     @Override
     public boolean createRunning(BuildReleaseBatch batch, List<BuildRelease> targets) {
+        requireConsistentTargets(batch, targets);
+        try {
+            Boolean claimed = transactions.execute(status -> {
+                insertBatch(batch);
+                insertTargets(targets);
+                return true;
+            });
+            return Boolean.TRUE.equals(claimed);
+        } catch (DataAccessException e) {
+            if (ConstraintViolations.isBuildReleaseRunningViolation(e)) {
+                return false;
+            }
+            throw e;
+        }
+    }
+
+    private static void requireConsistentTargets(BuildReleaseBatch batch, List<BuildRelease> targets) {
         if (batch.status() != BuildReleaseBatchStatus.RUNNING) {
             throw new IllegalArgumentException("a new release starts RUNNING, not " + batch.status());
         }
@@ -115,68 +132,59 @@ public class JdbcBuildReleaseStore implements BuildReleaseStore {
                 throw new IllegalArgumentException("target " + target.id() + " does not belong to batch " + batch.id());
             }
         }
-        try {
-            Boolean claimed = transactions.execute(status -> {
-                jdbc.update(
-                        INSERT_BATCH,
-                        batch.tenant().toString(),
-                        batch.id().toString(),
-                        batch.configId().toString(),
-                        batch.runId().toString(),
-                        batch.status().name(),
-                        batch.targetCount(),
-                        batch.succeededCount(),
-                        batch.failedCount(),
-                        uuid(batch.preScriptId()),
-                        uuid(batch.postScriptId()),
-                        batch.requestedBy(),
-                        batch.requestedAt().toEpochMilli(),
-                        null,
-                        0,
-                        0L,
-                        null,
-                        null,
-                        // The claim: the unique index over (tenant_id, running_run_id) refuses a second batch
-                        // for one run. A terminal write clears it.
-                        batch.runId().toString());
-                int index = 0;
-                for (BuildRelease target : targets) {
-                    jdbc.update(
-                            INSERT_TARGET,
-                            target.tenant().toString(),
-                            target.id().toString(),
-                            target.batchId().toString(),
-                            target.configId().toString(),
-                            target.runId().toString(),
-                            target.status().name(),
-                            target.targetAgentId().toString(),
-                            target.rootId(),
-                            target.targetPath(),
-                            target.replaceExisting(),
-                            uuid(target.preScriptId()),
-                            uuid(target.postScriptId()),
-                            target.requestedBy(),
-                            target.requestedAt().toEpochMilli(),
-                            target.startedAt() == null
-                                    ? null
-                                    : target.startedAt().toEpochMilli(),
-                            target.finishedAt() == null
-                                    ? null
-                                    : target.finishedAt().toEpochMilli(),
-                            target.artifactCount(),
-                            target.artifactBytes(),
-                            target.failureReason(),
-                            target.failureDetail(),
-                            index++);
-                }
-                return true;
-            });
-            return Boolean.TRUE.equals(claimed);
-        } catch (DataAccessException e) {
-            if (ConstraintViolations.isBuildReleaseRunningViolation(e)) {
-                return false;
-            }
-            throw e;
+    }
+
+    private void insertBatch(BuildReleaseBatch batch) {
+        jdbc.update(
+                INSERT_BATCH,
+                batch.tenant().toString(),
+                batch.id().toString(),
+                batch.configId().toString(),
+                batch.runId().toString(),
+                batch.status().name(),
+                batch.targetCount(),
+                batch.succeededCount(),
+                batch.failedCount(),
+                uuid(batch.preScriptId()),
+                uuid(batch.postScriptId()),
+                batch.requestedBy(),
+                batch.requestedAt().toEpochMilli(),
+                null,
+                0,
+                0L,
+                null,
+                null,
+                // The claim: the unique index over (tenant_id, running_run_id) refuses a second batch
+                // for one run. A terminal write clears it.
+                batch.runId().toString());
+    }
+
+    private void insertTargets(List<BuildRelease> targets) {
+        int index = 0;
+        for (BuildRelease target : targets) {
+            jdbc.update(
+                    INSERT_TARGET,
+                    target.tenant().toString(),
+                    target.id().toString(),
+                    target.batchId().toString(),
+                    target.configId().toString(),
+                    target.runId().toString(),
+                    target.status().name(),
+                    target.targetAgentId().toString(),
+                    target.rootId(),
+                    target.targetPath(),
+                    target.replaceExisting(),
+                    uuid(target.preScriptId()),
+                    uuid(target.postScriptId()),
+                    target.requestedBy(),
+                    target.requestedAt().toEpochMilli(),
+                    target.startedAt() == null ? null : target.startedAt().toEpochMilli(),
+                    target.finishedAt() == null ? null : target.finishedAt().toEpochMilli(),
+                    target.artifactCount(),
+                    target.artifactBytes(),
+                    target.failureReason(),
+                    target.failureDetail(),
+                    index++);
         }
     }
 

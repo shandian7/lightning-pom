@@ -14,6 +14,7 @@ import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineCrossTenantRunLink;
 import com.lightningpom.core.pipeline.PipelineCrossTenantRunLinkStore;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionQueries;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineDisabledException;
 import com.lightningpom.core.pipeline.PipelineExecutionMode;
@@ -38,12 +39,13 @@ import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunCreation;
 import com.lightningpom.core.pipeline.PipelineRunExecution;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineRunStore;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineStageStore;
 import com.lightningpom.core.pipeline.PipelineStartResult;
-import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.core.pipeline.PipelineValidator;
@@ -78,7 +80,9 @@ public final class RunPipelineUseCase {
     public static final String RESUME = "pipeline.run.resume";
     public static final int MAX_QUEUE_DEPTH = 1000;
 
-    private final PipelineStore store;
+    private final PipelineDefinitionQueries definitions;
+    private final PipelineRunStore runs;
+    private final PipelineStageStore stages;
     private final PipelineValidator validator;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
@@ -93,7 +97,9 @@ public final class RunPipelineUseCase {
     private final PipelineChildRunResolver childRuns;
 
     public RunPipelineUseCase(RunPipelineDeps deps) {
-        this.store = deps.store();
+        this.definitions = deps.definitions();
+        this.runs = deps.runs();
+        this.stages = deps.stages();
         this.validator = deps.validator();
         this.audit = deps.audit();
         this.unitOfWork = deps.unitOfWork();
@@ -435,7 +441,8 @@ public final class RunPipelineUseCase {
         }
         PipelineDefinition definition = useCurrentDefinition
                 ? requireDefinition(tenant, original.definitionId())
-                : store.findDefinitionIncludingDeleted(tenant.value(), original.definitionId())
+                : definitions
+                        .findDefinitionIncludingDeleted(tenant.value(), original.definitionId())
                         .orElseThrow(() -> new PipelineNotFoundException("pipeline definition not found"));
         PipelineDefinitionSnapshot selected = useCurrentDefinition
                 ? PipelineDefinitionSnapshot.of(definition, deliveryFailureAffectsRun)
@@ -508,7 +515,7 @@ public final class RunPipelineUseCase {
             throw new StageRefInvalidException("definition snapshot exceeds its size limit");
         }
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            PipelineRun existing = store.findRunByIdempotency(tenant.value(), definition.id(), idempotencyKey)
+            PipelineRun existing = runs.findRunByIdempotency(tenant.value(), definition.id(), idempotencyKey)
                     .orElse(null);
             if (existing != null) {
                 validateReplayParameters(existing, execution);
@@ -567,7 +574,7 @@ public final class RunPipelineUseCase {
                     }
                     authorizeCrossTenantCall(tenant, definition.id(), crossTenant, now);
                 }
-                PipelineRunCreation creation = store.createRun(definition, requested);
+                PipelineRunCreation creation = runs.createRun(definition, requested);
                 if (creation.replayed()) {
                     PipelineRun child = crossTenant == null
                             ? creation.run()
@@ -615,7 +622,7 @@ public final class RunPipelineUseCase {
             });
         } catch (PipelineConflictException conflict) {
             if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-                PipelineRun replayed = store.findRunByIdempotency(tenant.value(), definition.id(), idempotencyKey)
+                PipelineRun replayed = runs.findRunByIdempotency(tenant.value(), definition.id(), idempotencyKey)
                         .orElse(null);
                 if (replayed != null) {
                     validateReplayParameters(replayed, execution);
@@ -626,8 +633,7 @@ public final class RunPipelineUseCase {
                     return new PipelineStartResult(replayed, true);
                 }
             }
-            PipelineRun active =
-                    store.activeRun(tenant.value(), definition.id()).orElse(null);
+            PipelineRun active = runs.activeRun(tenant.value(), definition.id()).orElse(null);
             throw new PipelineConflictException(conflict.getMessage(), active == null ? null : active.id());
         }
         return result;
@@ -798,7 +804,7 @@ public final class RunPipelineUseCase {
         }
         String detail = reason == null || reason.isBlank() ? "manual pause" : reason;
         unitOfWork.run(() -> {
-            if (!store.pauseRun(tenant.value(), runId, run.fencingToken(), now)) {
+            if (!runs.pauseRun(tenant.value(), runId, run.fencingToken(), now)) {
                 throw new PipelineConflictException("pipeline left its running state", null);
             }
             audit.append(AuditEvent.of(
@@ -819,12 +825,12 @@ public final class RunPipelineUseCase {
         if (run.status() != PipelineRunStatus.PAUSED) {
             throw new PipelineConflictException("only a paused pipeline can be resumed", null);
         }
-        if (store.stages(tenant.value(), runId).stream()
+        if (stages.stages(tenant.value(), runId).stream()
                 .anyMatch(stage -> stage.status() == PipelineStageStatus.WAITING_APPROVAL)) {
             throw new PipelineConflictException("an approval barrier cannot be bypassed", null);
         }
         unitOfWork.run(() -> {
-            if (!store.resumeRun(tenant.value(), runId, run.fencingToken(), now.plus(queueLease), now)) {
+            if (!runs.resumeRun(tenant.value(), runId, run.fencingToken(), now.plus(queueLease), now)) {
                 throw new PipelineConflictException("pipeline left its paused state", null);
             }
             audit.append(AuditEvent.of(
@@ -860,14 +866,14 @@ public final class RunPipelineUseCase {
             throw new PipelineCancelNotAllowedException("run is not cancellable");
         }
         unitOfWork.run(() -> {
-            if (!store.requestRunCancel(tenant.value(), runId, now.plus(cancelAckTimeout), now)) {
+            if (!runs.requestRunCancel(tenant.value(), runId, now.plus(cancelAckTimeout), now)) {
                 throw new PipelineConflictException("run already left an active state", null);
             }
             Set<RunRef> visited = new HashSet<>();
             visited.add(new RunRef(tenant.value(), runId));
             requestCancellationTree(tenant.value(), run, now, visited);
-            List<PipelineStageRun> stages = store.stages(tenant.value(), runId);
-            PipelineStageRun activeStage = stages.stream()
+            List<PipelineStageRun> rows = stages.stages(tenant.value(), runId);
+            PipelineStageRun activeStage = rows.stream()
                     .filter(stage -> stage.status() == PipelineStageStatus.RUNNING)
                     .findFirst()
                     .orElse(null);
@@ -889,17 +895,18 @@ public final class RunPipelineUseCase {
         if (run.execution().callDepth() > 8) {
             return;
         }
-        for (PipelineStageRun stage : store.stages(tenantId, run.id())) {
+        for (PipelineStageRun stage : stages.stages(tenantId, run.id())) {
             if (stage.status() == PipelineStageStatus.RUNNING
                     && (stage.buildRunId() != null
                             || stage.commandRunId() != null
                             || stage.releaseBatchId() != null
                             || stage.targetKind() == PipelineTargetKind.RUNNER
                             || stage.targetKind() == PipelineTargetKind.CHANNEL)) {
-                store.requestStageCancel(tenantId, stage.id(), UUID.randomUUID().toString(), now);
+                stages.requestStageCancel(
+                        tenantId, stage.id(), UUID.randomUUID().toString(), now);
             } else if (stage.status() == PipelineStageStatus.QUEUED
                     || stage.status() == PipelineStageStatus.WAITING_APPROVAL) {
-                store.finishStage(
+                stages.finishStage(
                         tenantId,
                         run.id(),
                         stage.id(),
@@ -925,7 +932,7 @@ public final class RunPipelineUseCase {
             if (childRef == null || !visited.add(new RunRef(childRef.tenantId(), childRef.runId()))) {
                 continue;
             }
-            PipelineStageSnapshot definition = store.stageSnapshot(tenantId, run.id(), stage.stageKey());
+            PipelineStageSnapshot definition = stages.stageSnapshot(tenantId, run.id(), stage.stageKey());
             if (definition == null
                     || definition.kind() != PipelineStageKind.PIPELINE
                     || definition.orchestration().pipeline() == null
@@ -933,9 +940,9 @@ public final class RunPipelineUseCase {
                 continue;
             }
             PipelineRun child =
-                    store.findRun(childRef.tenantId(), childRef.runId()).orElse(null);
+                    runs.findRun(childRef.tenantId(), childRef.runId()).orElse(null);
             if (child != null && child.cancelRequestedAt() == null) {
-                store.requestRunCancel(childRef.tenantId(), childRef.runId(), now.plus(cancelAckTimeout), now);
+                runs.requestRunCancel(childRef.tenantId(), childRef.runId(), now.plus(cancelAckTimeout), now);
                 requestCancellationTree(childRef.tenantId(), child, now, visited);
             }
         }
@@ -954,12 +961,13 @@ public final class RunPipelineUseCase {
     }
 
     private PipelineDefinition requireDefinition(TenantId tenant, UUID id) {
-        return store.findDefinition(tenant.value(), id)
+        return definitions
+                .findDefinition(tenant.value(), id)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline " + id + " not found"));
     }
 
     private PipelineRun requireRun(TenantId tenant, UUID id) {
-        return store.findRun(tenant.value(), id)
+        return runs.findRun(tenant.value(), id)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline run " + id + " not found"));
     }
 }

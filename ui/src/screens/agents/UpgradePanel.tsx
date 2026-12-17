@@ -1,7 +1,7 @@
 import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { Button, Flex, Popconfirm, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   agentUpgradeTarget,
   isFailure,
@@ -13,7 +13,7 @@ import {
   type AgentUpgradeTarget,
 } from '../../api/api';
 import { EnumTag } from '../../components/EnumTag';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { ReadableTable } from '../../components/ReadableTable';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
@@ -30,13 +30,12 @@ import { useReadFailure } from '../../hooks/useReadFailure';
  * already supplies the frame (and the section tab that names it). The machine page used to wrap this in a
  * card of its own; with that tab gone, a second frame would only double the borders.
  */
-export function UpgradePanel(props: { agent: Agent; report: Reporter }) {
+export function UpgradePanel(props: { agent: Agent }) {
   const { agent } = props;
-  // The reporter is a fresh closure each render; the ref keeps the load effect from looping on it.
-  const readReporter = useRef(props.report('agent-upgrade'));
-  readReporter.current = props.report('agent-upgrade');
+  // The reporter's callback is stable for the component's life, so the load effect can depend on it.
+  const onReadFailure = useReport('agent-upgrade');
   // The precheck and the start are writes: their refusals stay with the shell.
-  const onWriteFailure = props.report('agent-upgrade-write');
+  const onWriteFailure = useReport('agent-upgrade-write');
   const [rows, setRows] = useState<AgentUpgrade[] | null>(null);
   const [readFailure, setReadFailure] = useReadFailure();
   const [target, setTarget] = useState<AgentUpgradeTarget | null>(null);
@@ -49,13 +48,13 @@ export function UpgradePanel(props: { agent: Agent; report: Reporter }) {
     setLoading(false);
     if (isFailure(answer)) {
       setReadFailure(answer);
-      readReporter.current(escalatedFailure([answer]));
+      onReadFailure(escalatedFailure([answer]));
       return;
     }
     setReadFailure(null);
-    readReporter.current(null);
+    onReadFailure(null);
     setRows(answer);
-  }, [agent.id, setReadFailure]);
+  }, [agent.id, onReadFailure, setReadFailure]);
 
   useEffect(() => {
     void load();

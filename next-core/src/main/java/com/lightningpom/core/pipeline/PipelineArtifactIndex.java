@@ -4,38 +4,30 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-/** One BUILD artifact root; files remain described by the runner's manifest.txt. */
-public record PipelineArtifactIndex(
-        UUID id,
-        UUID tenantId,
-        UUID runId,
-        UUID stageRunId,
-        UUID buildRunId,
-        UUID configId,
-        long buildNo,
-        UUID runnerId,
-        String artifactRoot,
-        String manifestPath,
-        String manifestSha256,
-        int fileCount,
-        long totalBytes,
-        Instant expiresAt,
-        Instant createdAt,
-        int attempt) {
+/**
+ * One BUILD artifact root; files remain described by the runner's manifest.txt.
+ *
+ * <p>The 16 flat components are grouped into identity, manifest and retention; old accessors delegate.
+ */
+@SuppressWarnings("PMD.ExcessiveParameterList")
+public record PipelineArtifactIndex(ArtifactIdentity identity, ArtifactManifest manifest, ArtifactRetention retention) {
 
     public PipelineArtifactIndex {
-        Objects.requireNonNull(id, "id");
-        Objects.requireNonNull(tenantId, "tenantId");
-        Objects.requireNonNull(runId, "runId");
-        Objects.requireNonNull(stageRunId, "stageRunId");
-        Objects.requireNonNull(buildRunId, "buildRunId");
-        Objects.requireNonNull(configId, "configId");
-        Objects.requireNonNull(runnerId, "runnerId");
-        Objects.requireNonNull(artifactRoot, "artifactRoot");
-        Objects.requireNonNull(manifestPath, "manifestPath");
-        Objects.requireNonNull(manifestSha256, "manifestSha256");
-        Objects.requireNonNull(createdAt, "createdAt");
-        if (attempt < 1) {
+        Objects.requireNonNull(identity, "identity");
+        Objects.requireNonNull(manifest, "manifest");
+        Objects.requireNonNull(retention, "retention");
+        Objects.requireNonNull(identity.id(), "id");
+        Objects.requireNonNull(identity.tenantId(), "tenantId");
+        Objects.requireNonNull(identity.runId(), "runId");
+        Objects.requireNonNull(identity.stageRunId(), "stageRunId");
+        Objects.requireNonNull(identity.buildRunId(), "buildRunId");
+        Objects.requireNonNull(identity.configId(), "configId");
+        Objects.requireNonNull(identity.runnerId(), "runnerId");
+        Objects.requireNonNull(manifest.artifactRoot(), "artifactRoot");
+        Objects.requireNonNull(manifest.manifestPath(), "manifestPath");
+        Objects.requireNonNull(manifest.manifestSha256(), "manifestSha256");
+        Objects.requireNonNull(retention.createdAt(), "createdAt");
+        if (identity.attempt() < 1) {
             throw new IllegalArgumentException("artifact attempt must be positive");
         }
     }
@@ -75,8 +67,95 @@ public record PipelineArtifactIndex(
                 1);
     }
 
+    public PipelineArtifactIndex(
+            UUID id,
+            UUID tenantId,
+            UUID runId,
+            UUID stageRunId,
+            UUID buildRunId,
+            UUID configId,
+            long buildNo,
+            UUID runnerId,
+            String artifactRoot,
+            String manifestPath,
+            String manifestSha256,
+            int fileCount,
+            long totalBytes,
+            Instant expiresAt,
+            Instant createdAt,
+            int attempt) {
+        this(
+                new ArtifactIdentity(id, tenantId, runId, stageRunId, buildRunId, configId, buildNo, runnerId, attempt),
+                new ArtifactManifest(artifactRoot, manifestPath, manifestSha256, fileCount, totalBytes),
+                new ArtifactRetention(expiresAt, createdAt));
+    }
+
+    public UUID id() {
+        return identity.id();
+    }
+
+    public UUID tenantId() {
+        return identity.tenantId();
+    }
+
+    public UUID runId() {
+        return identity.runId();
+    }
+
+    public UUID stageRunId() {
+        return identity.stageRunId();
+    }
+
+    public UUID buildRunId() {
+        return identity.buildRunId();
+    }
+
+    public UUID configId() {
+        return identity.configId();
+    }
+
+    public long buildNo() {
+        return identity.buildNo();
+    }
+
+    public UUID runnerId() {
+        return identity.runnerId();
+    }
+
+    public int attempt() {
+        return identity.attempt();
+    }
+
+    public String artifactRoot() {
+        return manifest.artifactRoot();
+    }
+
+    public String manifestPath() {
+        return manifest.manifestPath();
+    }
+
+    public String manifestSha256() {
+        return manifest.manifestSha256();
+    }
+
+    public int fileCount() {
+        return manifest.fileCount();
+    }
+
+    public long totalBytes() {
+        return manifest.totalBytes();
+    }
+
+    public Instant expiresAt() {
+        return retention.expiresAt();
+    }
+
+    public Instant createdAt() {
+        return retention.createdAt();
+    }
+
     public PipelineArtifactStatus statusAt(Instant now) {
-        return expiresAt != null && !now.isBefore(expiresAt)
+        return retention.expiresAt() != null && !now.isBefore(retention.expiresAt())
                 ? PipelineArtifactStatus.EXPIRED
                 : PipelineArtifactStatus.AVAILABLE;
     }

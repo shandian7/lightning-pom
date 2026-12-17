@@ -190,8 +190,11 @@ final class BuildWorkspace {
                         refusal.append(buffer, 0, read);
                     }
                 }
-            } catch (IOException _) {
+            } catch (IOException bestEffortFailure) {
                 // The process is gone; its exit code is the answer.
+
+                System.getLogger(BuildWorkspace.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
             }
         });
         try {

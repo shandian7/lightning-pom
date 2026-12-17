@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { GrantAll } from '../../test/permissions';
 import { PipelineChainEvents } from './PipelineChainEvents';
 import { PipelineChains } from './PipelineChains';
@@ -97,7 +98,9 @@ describe('pipeline chain screens', () => {
     };
     render(
       <GrantAll>
-        <PipelineChains definitionId="pipe-1" report={report} />
+        <FailureReporterProvider report={report}>
+          <PipelineChains definitionId="pipe-1" />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 
@@ -160,7 +163,9 @@ describe('pipeline chain screens', () => {
     };
     render(
       <GrantAll>
-        <PipelineChains definitionId="pipe-1" report={report} />
+        <FailureReporterProvider report={report}>
+          <PipelineChains definitionId="pipe-1" />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 
@@ -216,7 +221,11 @@ describe('pipeline chain screens', () => {
         );
       return json(page([]));
     };
-    render(<PipelineChainEvents runId="run-1" report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <PipelineChainEvents runId="run-1" />
+      </FailureReporterProvider>,
+    );
 
     expect(await screen.findByText('CHAIN_STALE')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'run-2' }).getAttribute('href')).toBe(
@@ -242,7 +251,11 @@ describe('pipeline chain screens', () => {
       }
       return json({});
     };
-    render(<PipelineChains definitionId="pipe-1" report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <PipelineChains definitionId="pipe-1" />
+      </FailureReporterProvider>,
+    );
 
     expect(await screen.findByText('control plane down')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
@@ -265,7 +278,11 @@ describe('pipeline chain screens', () => {
       }
       return json(page([]));
     };
-    render(<PipelineChainEvents runId="run-1" report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <PipelineChainEvents runId="run-1" />
+      </FailureReporterProvider>,
+    );
 
     expect(await screen.findByText('control plane down')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));

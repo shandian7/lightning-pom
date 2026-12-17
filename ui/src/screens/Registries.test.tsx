@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 import { GrantAll } from '../test/permissions';
 import { RegistriesScreen } from './Registries';
 
@@ -60,7 +61,9 @@ describe('the registries page', () => {
 
     render(
       <GrantAll>
-        <RegistriesScreen report={report} />
+        <FailureReporterProvider report={report}>
+          <RegistriesScreen />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 
@@ -126,7 +129,9 @@ describe('the registries page', () => {
 
     render(
       <GrantAll>
-        <RegistriesScreen report={report} />
+        <FailureReporterProvider report={report}>
+          <RegistriesScreen />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText('registry.example.com');

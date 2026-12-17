@@ -8,8 +8,6 @@ import com.lightningpom.core.pipeline.PipelineConditionInvalidException;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineExpressionCompiler;
 import com.lightningpom.core.pipeline.PipelineExpressionEvaluator;
-import com.lightningpom.core.pipeline.PipelineExpressionScope;
-import com.lightningpom.core.pipeline.PipelineExpressionType;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGraphPlanner;
 import com.lightningpom.core.pipeline.PipelineJson;
@@ -36,9 +34,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -74,16 +70,14 @@ final class PipelineGraphScheduler {
                 PipelineRun run,
                 PipelineStageSnapshot definition,
                 PipelineStageRun stage,
-                PipelineExecutor.Resolved resolved,
+                Resolved resolved,
                 boolean advance);
 
         void observe(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage);
 
-        PipelineExecutor.Resolved resolveGraph(
-                PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing);
+        Resolved resolveGraph(PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing);
 
-        PipelineExecutor.Resolved resolve(
-                PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing);
+        Resolved resolve(PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing);
 
         boolean finishStage(
                 PipelineRun run,
@@ -98,7 +92,7 @@ final class PipelineGraphScheduler {
                 PipelineRun run,
                 PipelineStageSnapshot definition,
                 String targetKey,
-                PipelineExecutor.Resolved resolved,
+                Resolved resolved,
                 int attempt,
                 Instant now,
                 PipelineStageExecution execution);
@@ -198,14 +192,7 @@ final class PipelineGraphScheduler {
         if (admitGraphQueue(run, snapshot, stageRuns, now)) {
             return;
         }
-        for (PipelineStageRun attempt : stageRuns) {
-            if (attempt.rowRole() == PipelineStageRowRole.ATTEMPT && attempt.status() == PipelineStageStatus.RUNNING) {
-                PipelineStageSnapshot definition = definition(snapshot, attempt.stageKey());
-                if (definition != null) {
-                    stages.observe(run, definition, attempt);
-                }
-            }
-        }
+        observeRunningAttempts(run, snapshot, stageRuns);
         stageRuns = store.stages(run.tenantId(), run.id());
         graphInstances.rollupGraphInstances(run, snapshot, stageRuns, now);
         stageRuns = store.stages(run.tenantId(), run.id());
@@ -217,10 +204,45 @@ final class PipelineGraphScheduler {
             runs.driveRun(run);
             return;
         }
-        List<PipelineStageRun> aggregates = stageRuns.stream()
-                .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                        && stage.execution().parentStageRunId() == null)
-                .toList();
+        PipelineGraphPlanner.Plan plan = planGraph(run, snapshot, stageRuns, now);
+        if (!plan.dependencyActions().isEmpty() && applyDependencyActions(run, plan.dependencyActions(), now)) {
+            runs.driveRun(run);
+            return;
+        }
+        if (recordPlanFailuresAndSkips(run, plan)) {
+            runs.driveRun(run);
+            return;
+        }
+        if (!plan.ready().isEmpty()) {
+            startReadyWave(run, snapshot, plan.ready(), now);
+            return;
+        }
+        List<PipelineStageRun> aggregates = aggregatesOf(stageRuns);
+        if (aggregates.stream().allMatch(PipelineStageRun::isTerminal)
+                && aggregates.size() == snapshot.stages().size()) {
+            runs.finishRunSummary(run, snapshot, aggregates);
+        } else if (plan.stalled()) {
+            metrics.graphBlocked("GRAPH_STALLED");
+            runs.finishRun(run, PipelineRunStatus.ABNORMAL, "GRAPH_STALLED", "graph has no runnable or waiting stage");
+        }
+    }
+
+    /** Re-observes each RUNNING attempt row so a finished process is recorded before planning the next wave. */
+    private void observeRunningAttempts(
+            PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> stageRuns) {
+        for (PipelineStageRun attempt : stageRuns) {
+            if (attempt.rowRole() == PipelineStageRowRole.ATTEMPT && attempt.status() == PipelineStageStatus.RUNNING) {
+                PipelineStageSnapshot definition = definition(snapshot, attempt.stageKey());
+                if (definition != null) {
+                    stages.observe(run, definition, attempt);
+                }
+            }
+        }
+    }
+
+    private PipelineGraphPlanner.Plan planGraph(
+            PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> stageRuns, Instant now) {
+        List<PipelineStageRun> aggregates = aggregatesOf(stageRuns);
         Map<String, Map<String, Object>> outputs = graphOutputs(aggregates);
         Map<String, Object> parameters = graphParameters(run);
         PipelineGraphPlanner.Plan plan = PipelineGraphPlanner.plan(
@@ -236,10 +258,18 @@ final class PipelineGraphScheduler {
                 policy.features(),
                 policy.expressionTimeout());
         metrics.readyStages(plan.ready().size());
-        if (!plan.dependencyActions().isEmpty() && applyDependencyActions(run, plan.dependencyActions(), now)) {
-            runs.driveRun(run);
-            return;
-        }
+        return plan;
+    }
+
+    private static List<PipelineStageRun> aggregatesOf(List<PipelineStageRun> stageRuns) {
+        return stageRuns.stream()
+                .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && stage.execution().parentStageRunId() == null)
+                .toList();
+    }
+
+    /** Records planner failures and skipped branches as terminal rows; returns whether anything was written. */
+    private boolean recordPlanFailuresAndSkips(PipelineRun run, PipelineGraphPlanner.Plan plan) {
         for (PipelineGraphPlanner.Failure failure : plan.failures()) {
             createGraphTerminal(
                     run, failure.definition(), PipelineStageStatus.FAILED, failure.code(), failure.message(), null);
@@ -247,60 +277,52 @@ final class PipelineGraphScheduler {
         for (PipelineGraphPlanner.Skip skip : plan.skipped()) {
             createGraphTerminal(run, skip.definition(), PipelineStageStatus.SKIPPED, null, null, skip.reason());
         }
-        if (!plan.failures().isEmpty() || !plan.skipped().isEmpty()) {
-            runs.driveRun(run);
-            return;
-        }
-        if (!plan.ready().isEmpty()) {
-            // Start the whole ready wave, not one stage per tick. canStartGraphStage still enforces
-            // maxParallelStages/maxParallelInstances and the per-key admission rules, so the wave stops at
-            // the configured width; the rest stays ready for the next tick.
-            for (PipelineGraphPlanner.Ready ready : plan.ready()) {
-                stageRuns = store.stages(run.tenantId(), run.id());
-                long runningKeys = stageRuns.stream()
-                        .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
-                                && stage.status() == PipelineStageStatus.RUNNING)
-                        .map(PipelineStageRun::stageKey)
-                        .distinct()
-                        .count();
-                boolean alreadyCreated = stageRuns.stream()
-                        .anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                                && stage.stageKey().equals(ready.definition().stageKey()));
-                if (ready.attempt() == 1 && alreadyCreated) {
-                    continue;
-                }
-                boolean pipelineBarrier = ready.definition().kind() == PipelineStageKind.APPROVAL
-                        && ready.definition().orchestration().approval() != null
-                        && ready.definition().orchestration().approval().scope()
-                                == PipelineApprovalPolicy.Scope.PIPELINE;
-                if (pipelineBarrier && runningKeys > 0) {
-                    return;
-                }
-                aggregates = stageRuns.stream()
-                        .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                                && stage.execution().parentStageRunId() == null)
-                        .toList();
-                if (ready.attempt() > 1) {
-                    if (graphInstances.isGraphInstanceStage(ready.definition())) {
-                        graphInstances.restartGraphInstanceStage(run, ready, aggregates, stageRuns, now);
-                    } else {
-                        startGraphRetry(run, ready, aggregates, stageRuns, now);
-                    }
-                } else {
-                    createGraphStage(run, snapshot, ready, aggregates, stageRuns, now);
-                }
-                if (pipelineBarrier) {
-                    return;
-                }
+        return !plan.failures().isEmpty() || !plan.skipped().isEmpty();
+    }
+
+    /**
+     * Starts the whole ready wave, not one stage per tick. canStartGraphStage still enforces
+     * maxParallelStages/maxParallelInstances and the per-key admission rules, so the wave stops at
+     * the configured width; the rest stays ready for the next tick.
+     */
+    private void startReadyWave(
+            PipelineRun run,
+            PipelineDefinitionSnapshot snapshot,
+            List<PipelineGraphPlanner.Ready> readyStages,
+            Instant now) {
+        for (PipelineGraphPlanner.Ready ready : readyStages) {
+            List<PipelineStageRun> stageRuns = store.stages(run.tenantId(), run.id());
+            long runningKeys = stageRuns.stream()
+                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                            && stage.status() == PipelineStageStatus.RUNNING)
+                    .map(PipelineStageRun::stageKey)
+                    .distinct()
+                    .count();
+            boolean alreadyCreated = stageRuns.stream()
+                    .anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                            && stage.stageKey().equals(ready.definition().stageKey()));
+            if (ready.attempt() == 1 && alreadyCreated) {
+                continue;
             }
-            return;
-        }
-        if (aggregates.stream().allMatch(PipelineStageRun::isTerminal)
-                && aggregates.size() == snapshot.stages().size()) {
-            runs.finishRunSummary(run, snapshot, aggregates);
-        } else if (plan.stalled()) {
-            metrics.graphBlocked("GRAPH_STALLED");
-            runs.finishRun(run, PipelineRunStatus.ABNORMAL, "GRAPH_STALLED", "graph has no runnable or waiting stage");
+            boolean pipelineBarrier = ready.definition().kind() == PipelineStageKind.APPROVAL
+                    && ready.definition().orchestration().approval() != null
+                    && ready.definition().orchestration().approval().scope() == PipelineApprovalPolicy.Scope.PIPELINE;
+            if (pipelineBarrier && runningKeys > 0) {
+                return;
+            }
+            List<PipelineStageRun> aggregates = aggregatesOf(stageRuns);
+            if (ready.attempt() > 1) {
+                if (graphInstances.isGraphInstanceStage(ready.definition())) {
+                    graphInstances.restartGraphInstanceStage(run, ready, aggregates, stageRuns, now);
+                } else {
+                    startGraphRetry(run, ready, aggregates, stageRuns, now);
+                }
+            } else {
+                createGraphStage(run, snapshot, ready, aggregates, stageRuns, now);
+            }
+            if (pipelineBarrier) {
+                return;
+            }
         }
     }
 
@@ -481,12 +503,19 @@ final class PipelineGraphScheduler {
         try {
             PipelineCompiledExpression expression = PipelineExpressionCompiler.compile(
                     retry.retryIf(),
-                    graphExpressionScope(
+                    GraphExpressions.scope(
                             definitionSnapshot(run),
                             attempt.execution().parentStageRunId() != null,
                             attempt.execution().parentStageRunId() != null));
             Object value = PipelineExpressionEvaluator.evaluate(
-                    expression, graphExpressionContext(run, attempt, status), policy.expressionTimeout());
+                    expression,
+                    GraphExpressions.context(
+                            new GraphExpressions.Inputs(store, store, clock),
+                            run,
+                            attempt,
+                            status,
+                            graphParameters(run)),
+                    policy.expressionTimeout());
             return value instanceof Boolean bool && bool;
         } catch (RuntimeException failure) {
             LOG.warn("pipeline retry condition failed for stage {}", definition.stageKey(), failure);
@@ -525,11 +554,16 @@ final class PipelineGraphScheduler {
                 Object value = PipelineExpressionEvaluator.evaluate(
                         PipelineExpressionCompiler.compile(
                                 expression,
-                                graphExpressionScope(
+                                GraphExpressions.scope(
                                         definitionSnapshot(run),
                                         attempt.execution().parentStageRunId() != null,
                                         attempt.execution().parentStageRunId() != null)),
-                        graphExpressionContext(run, attempt, PipelineStageStatus.SUCCEEDED),
+                        GraphExpressions.context(
+                                new GraphExpressions.Inputs(store, store, clock),
+                                run,
+                                attempt,
+                                PipelineStageStatus.SUCCEEDED,
+                                graphParameters(run)),
                         policy.expressionTimeout());
                 if (value == null || !matchesOutputType(output.type(), value)) {
                     throw new PipelineConditionInvalidException("output type is invalid");
@@ -664,7 +698,7 @@ final class PipelineGraphScheduler {
                     && !canStartGraphStage(run, snapshot, attemptDefinition, stageRuns, starting, attempt)) {
                 continue;
             }
-            PipelineExecutor.Resolved resolved;
+            Resolved resolved;
             try {
                 resolved = stages.resolveGraph(run, attemptDefinition, aggregates);
             } catch (PipelineExecutor.ReferenceGoneException failure) {
@@ -712,7 +746,7 @@ final class PipelineGraphScheduler {
             runs.driveRun(run);
             return;
         }
-        PipelineExecutor.Resolved resolved;
+        Resolved resolved;
         try {
             resolved = stages.resolveGraph(run, definition, aggregates);
         } catch (PipelineExecutor.ReferenceGoneException failure) {
@@ -746,7 +780,7 @@ final class PipelineGraphScheduler {
                 .filter(stage -> stage.stageKey().equals(ready.definition().stageKey()))
                 .findFirst()
                 .orElseThrow();
-        PipelineExecutor.Resolved resolved;
+        Resolved resolved;
         try {
             resolved = stages.resolve(run, ready.definition(), aggregates);
         } catch (RuntimeException failure) {
@@ -785,7 +819,7 @@ final class PipelineGraphScheduler {
             PipelineStageSnapshot definition,
             PipelineStageRun aggregate,
             PipelineStageRun attempt,
-            PipelineExecutor.Resolved resolved,
+            Resolved resolved,
             List<PipelineStageRun> stageRuns,
             Instant now) {
         startGraphAttempt(run, definition, aggregate, attempt, resolved, stageRuns, now, true);
@@ -796,7 +830,7 @@ final class PipelineGraphScheduler {
             PipelineStageSnapshot definition,
             PipelineStageRun aggregate,
             PipelineStageRun attempt,
-            PipelineExecutor.Resolved resolved,
+            Resolved resolved,
             List<PipelineStageRun> stageRuns,
             Instant now,
             boolean advance) {
@@ -890,7 +924,7 @@ final class PipelineGraphScheduler {
             PipelineRun run,
             PipelineStageSnapshot definition,
             PipelineStageRun attempt,
-            PipelineExecutor.Resolved resolved,
+            Resolved resolved,
             boolean advance) {
         if (observations == null) {
             stages.execute(run, definition, attempt, resolved, advance);
@@ -1106,7 +1140,7 @@ final class PipelineGraphScheduler {
             PipelineRun run,
             PipelineStageSnapshot definition,
             PipelineStageRun aggregate,
-            PipelineExecutor.Resolved resolved,
+            Resolved resolved,
             int attempt,
             Instant now) {
         PipelineStageExecution execution = new PipelineStageExecution(
@@ -1136,114 +1170,5 @@ final class PipelineGraphScheduler {
 
     private String graphConcurrencyKey(PipelineRun run, PipelineStageSnapshot definition) {
         return graphConcurrencyKey(run, definition, Map.of(), Map.of());
-    }
-
-    private PipelineExpressionScope graphExpressionScope(
-            PipelineDefinitionSnapshot snapshot, boolean matrixContext, boolean repeatContext) {
-        Map<String, PipelineExpressionType> parameters = new HashMap<>();
-        for (PipelineParameter parameter : snapshot.options().parameters()) {
-            parameters.put(
-                    parameter.name(),
-                    switch (parameter.type()) {
-                        case STRING -> PipelineExpressionType.STRING;
-                        case NUMBER -> PipelineExpressionType.NUMBER;
-                        case BOOLEAN -> PipelineExpressionType.BOOLEAN;
-                        case JSON -> PipelineExpressionType.JSON;
-                        case SECRET -> PipelineExpressionType.SECRET;
-                    });
-        }
-        Map<String, PipelineExpressionScope.Stage> stages = new HashMap<>();
-        for (PipelineStageSnapshot definition : snapshot.stages()) {
-            Map<String, PipelineExpressionType> outputs = new HashMap<>();
-            for (PipelineOutput output : definition.orchestration().outputs()) {
-                outputs.put(output.name(), output.expressionType());
-            }
-            stages.put(definition.stageKey(), PipelineExpressionScope.Stage.of(outputs));
-        }
-        return new PipelineExpressionScope(parameters, stages, matrixContext, repeatContext);
-    }
-
-    private Map<String, Object> graphExpressionContext(
-            PipelineRun run, PipelineStageRun attempt, PipelineStageStatus status) {
-        PipelineDefinitionSnapshot snapshot = definitionSnapshot(run);
-        List<PipelineStageRun> rows = store.stages(run.tenantId(), run.id());
-        Map<String, Object> stages = new HashMap<>();
-        for (PipelineStageSnapshot definition : snapshot.stages()) {
-            PipelineStageRun row = rows.stream()
-                    .filter(item -> item.stageKey().equals(definition.stageKey())
-                            && item.rowRole() == PipelineStageRowRole.AGGREGATE
-                            && item.execution().parentStageRunId() == null)
-                    .findFirst()
-                    .orElse(null);
-            Map<String, Object> value = new HashMap<>();
-            value.put("status", row == null ? "PENDING" : row.status().name());
-            value.put("attempt", row == null ? 0 : row.currentAttempt());
-            value.put(
-                    "outputs",
-                    row == null ? Map.of() : readJsonMap(row.execution().outputsJson()));
-            stages.put(definition.stageKey(), value);
-        }
-        Map<String, Object> result = new HashMap<>();
-        result.put("status", status.name());
-        result.put("attempt", attempt.currentAttempt());
-        result.put(
-                "buildRunId",
-                attempt.buildRunId() == null ? null : attempt.buildRunId().toString());
-        result.put(
-                "commandRunId",
-                attempt.commandRunId() == null ? null : attempt.commandRunId().toString());
-        result.put("releaseBatchIds", store.releaseBatchIds(run.tenantId(), attempt.id()));
-        Map<String, Object> context = new HashMap<>();
-        context.put("params", graphParameters(run));
-        context.put("vars", Map.of("trigger", run.triggerSource().name()));
-        context.put("stages", stages);
-        context.put(
-                "run",
-                Map.of(
-                        "id",
-                        run.id().toString(),
-                        "trigger",
-                        run.triggerSource().name(),
-                        "chainDepth",
-                        run.execution().chainDepth()));
-        context.put(
-                "system",
-                Map.of(
-                        "now",
-                        clock.instant().toEpochMilli(),
-                        "timezone",
-                        ZoneId.systemDefault().getId()));
-        context.put("result", result);
-        Map<String, Object> instanceValues = readJsonMap(attempt.execution().matrixValuesJson());
-        Map<String, Object> repeat = new LinkedHashMap<>();
-        Object repeatIndex = instanceValues.getOrDefault("repeatIndex", 0);
-        repeat.put("index", repeatIndex);
-        repeat.put("item", instanceValues.get("repeatItem"));
-        List<Map<String, Object>> priorOutputs = new ArrayList<>();
-        if (attempt.execution().parentStageRunId() != null) {
-            int currentIndex = repeatIndex instanceof Number number ? number.intValue() : 0;
-            rows.stream()
-                    .filter(row -> row.rowRole() == PipelineStageRowRole.AGGREGATE
-                            && attempt.execution()
-                                    .parentStageRunId()
-                                    .equals(row.execution().parentStageRunId())
-                            && row.status() == PipelineStageStatus.SUCCEEDED)
-                    .sorted(Comparator.comparingInt(row ->
-                            readJsonMap(row.execution().matrixValuesJson()).getOrDefault("repeatIndex", 0)
-                                            instanceof Number number
-                                    ? number.intValue()
-                                    : 0))
-                    .filter(row -> {
-                        Object index =
-                                readJsonMap(row.execution().matrixValuesJson()).getOrDefault("repeatIndex", 0);
-                        return index instanceof Number number && number.intValue() < currentIndex;
-                    })
-                    .map(row -> readJsonMap(row.execution().outputsJson()))
-                    .forEach(priorOutputs::add);
-        }
-        repeat.put("outputs", List.copyOf(priorOutputs));
-        context.put("matrix", instanceValues.getOrDefault("matrix", Map.of()));
-        context.put("repeat", repeat);
-        return context;
     }
 }

@@ -6,7 +6,6 @@ import com.lightningpom.core.mcp.McpServerStore;
 import com.lightningpom.core.mcp.McpServerTool;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.Principal;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,7 +21,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import tools.jackson.core.JacksonException;
 
 @RestController
 @RequestMapping("/api/v1/mcp-servers")
@@ -160,25 +158,6 @@ public class McpServerController {
         }
     }
 
-    public record McpServerView(
-            UUID id,
-            String name,
-            String description,
-            String transport,
-            String url,
-            boolean enabled,
-            int requestTimeoutMillis,
-            boolean hasHeaders,
-            List<String> headerNames,
-            String createdBy,
-            long createdAtEpochMillis,
-            String updatedBy,
-            long updatedAtEpochMillis,
-            int totalToolCount,
-            int approvedToolCount,
-            int pendingToolCount,
-            int missingToolCount) {}
-
     public record SelectableServerView(UUID id, String name, String description, int approvedToolCount) {}
 
     public record McpToolReviewBody(String decision, McpServerTool.RiskClass riskClass) {}
@@ -201,61 +180,6 @@ public class McpServerController {
                     test.serverVersion(),
                     test.toolCount(),
                     test.message());
-        }
-    }
-
-    public record McpToolView(
-            UUID id,
-            UUID serverId,
-            String toolName,
-            String description,
-            Object inputSchema,
-            Object definition,
-            String definitionJson,
-            String definitionSha256,
-            Object annotations,
-            boolean present,
-            String reviewStatus,
-            String riskClass,
-            String approvedDefinitionSha256,
-            String approvedBy,
-            Long approvedAtEpochMillis,
-            long lastSeenAtEpochMillis,
-            long createdAtEpochMillis,
-            long updatedAtEpochMillis) {
-
-        static McpToolView of(McpServerTool tool) {
-            return new McpToolView(
-                    tool.id(),
-                    tool.serverId(),
-                    tool.name(),
-                    tool.description(),
-                    parse(tool.inputSchemaJson()),
-                    parse(tool.definitionJson()),
-                    tool.definitionJson(),
-                    tool.definitionSha256(),
-                    parse(tool.annotationsJson()),
-                    tool.present(),
-                    tool.reviewStatus().name(),
-                    tool.riskClass() == null ? null : tool.riskClass().name(),
-                    tool.approvedDefinitionSha256(),
-                    tool.approvedBy(),
-                    epoch(tool.approvedAt()),
-                    tool.lastSeenAt().toEpochMilli(),
-                    tool.createdAt().toEpochMilli(),
-                    tool.updatedAt().toEpochMilli());
-        }
-
-        private static Object parse(String json) {
-            try {
-                return com.lightningpom.controlplane.mcp.McpJson.read(json, Object.class);
-            } catch (JacksonException failure) {
-                return Map.of();
-            }
-        }
-
-        private static Long epoch(Instant value) {
-            return value == null ? null : value.toEpochMilli();
         }
     }
 }

@@ -330,104 +330,15 @@ public class AgentSessionHandler extends TextWebSocketHandler {
 
     @Override
     protected void handleTextMessage(WebSocketSession transport, TextMessage message) {
-        DecodedFrame frame;
-        try {
-            frame = codec.decode(message.getPayload());
-        } catch (UnknownFrameTypeException unknown) {
-            // Append-only: the peer speaks a newer protocol or a later slice, and this build has no branch
-            // for the code. Skipping one frame is the contract; closing the socket would take every command,
-            // build, transfer and terminal session on the machine down with it.
-            metrics.frameIgnored("unknown-type");
-            LOG.log(
-                    System.Logger.Level.DEBUG,
-                    () -> "ignoring a frame of unknown message type " + unknown.code() + " from an agent transport");
-            return;
-        } catch (InvalidFrameException malformedEnvelope) {
-            // The envelope itself is unusable: no type, no sequence, no version. There is nothing to skip
-            // and nothing to correlate, so this stays the protocol violation that answers ERROR and closes.
-            reject(transport, ErrorCode.INVALID_REQUEST, malformedEnvelope.getMessage());
+        DecodedFrame frame = decodeOrReject(transport, message);
+        if (frame == null) {
             return;
         }
-
         try {
-            // A build runner shares the handshake and speaks two conversations: its heartbeat, and the
-            // build session's answers (M7-4/M7-5). Every other frame type is an agent answering a request
-            // only an agent was sent, so a runner sending one is either a bug in the runner or somebody
-            // probing with a runner's identity - both answer as unsupported.
-            AgentSession known = byTransport.get(transport);
-            if (known != null
-                    && known.isAuthenticated()
-                    && known.agent().kind() == SubjectKind.RUNNER
-                    && !runnerMaySpeak(frame.type())) {
-                rejectSession(
-                        known,
-                        ErrorCode.NOT_SUPPORTED,
-                        "a build runner speaks the handshake, the heartbeat, its build answers and its file"
-                                + " replies only");
+            if (rejectsRunnerFrame(transport, frame)) {
                 return;
             }
-
-            switch (frame.type()) {
-                case HELLO -> hello(transport, frame);
-                case CHALLENGE_ANSWER -> answer(transport, frame);
-                case HEARTBEAT -> heartbeat(transport, frame);
-                case NODE_METRICS -> nodeMetrics(transport, frame);
-                case COMMAND_RESULT -> replies.result(transport, frame);
-                case COMMAND_REFUSED -> replies.refused(transport, frame);
-                case COMMAND_OUTPUT -> replies.output(transport, frame);
-                case DOCKER_CONTAINERS_RESULT, DOCKER_IMAGES_RESULT, DOCKER_NETWORKS_RESULT, DOCKER_VOLUMES_RESULT ->
-                    replies.dockerResult(transport, frame);
-                case SWARM_NODES_RESULT, SWARM_SERVICES_RESULT, SWARM_TASKS_RESULT ->
-                    replies.swarmResult(transport, frame);
-                case SWARM_SERVICE_ACTION_RESULT -> replies.swarmActionResult(transport, frame);
-                case SWARM_SERVICE_UPSERT_RESULT -> replies.swarmUpsertResult(transport, frame);
-                case DOCKER_ACTION_RESULT -> replies.dockerAction(transport, frame);
-                case DOCKER_PULL_PROGRESS -> replies.dockerPullProgress(transport, frame);
-                case DOCKER_PULL_RESULT -> replies.dockerPullResult(transport, frame);
-                case DOCKER_IMAGE_REMOVE_RESULT -> replies.dockerImageRemoveResult(transport, frame);
-                case DOCKER_LOG_CHUNK, SWARM_LOG_CHUNK -> replies.dockerLogChunk(transport, frame);
-                case DOCKER_LOG_CLOSE, SWARM_LOG_CLOSE -> replies.dockerLogClose(transport, frame);
-                case DOCKER_EXEC_OUTPUT -> replies.dockerExecOutput(transport, frame);
-                case DOCKER_EXEC_EXIT -> replies.dockerExecExit(transport, frame);
-                case BUILD_LOG_CHUNK -> replies.buildLogChunk(transport, frame);
-                case BUILD_END -> replies.buildEnd(transport, frame);
-                case STAGE_EXIT_ACK -> {
-                    AgentSession session = byTransport.get(transport);
-                    if (session == null || !session.isAuthenticated()) {
-                        reject(transport, ErrorCode.UNAUTHORIZED, "stage exit ack before authentication");
-                        return;
-                    }
-                    StageExitAck ack = codec.body(frame, StageExitAck.class);
-                    for (BiConsumer<AgentRecord, StageExitAck> consumer : stageExitAcks) {
-                        consumer.accept(session.agent(), ack);
-                    }
-                }
-                case STAGE_ACTIVITY -> stageActivity(transport, frame);
-                case SVN_INFO_RESULT -> replies.svnInfoResult(transport, frame);
-                case SERVICE_DEFINITION_ACK, SERVICE_ACTION_RESULT, SERVICE_LOG_RESULT, SERVICE_RUNTIME ->
-                    replies.serviceReply(transport, frame);
-                case FILE_MANAGE_RESULT -> replies.fileManageReply(transport, frame);
-                case FILE_WRITE_RESULT -> replies.fileWriteReply(transport, frame);
-                case AGENT_UPGRADE_OFFER_ACK -> replies.upgradeOfferReply(transport, frame);
-                case AGENT_UPGRADE_APPLY_ACK -> replies.upgradeApplyReply(transport, frame);
-                case AGENT_UPGRADE_REPORT -> replies.upgradeReportReply(transport, frame);
-                case AGENT_UPGRADE_PROGRESS -> replies.upgradeProgressReply(transport, frame);
-                case DOCKER_FAILED -> replies.dockerFailed(transport, frame);
-                case FILE_OPEN_ACK,
-                        FILE_ACK,
-                        FILE_FINISHED,
-                        FILE_CHUNK,
-                        FILE_CLOSE,
-                        FILE_PULL_AVAILABLE,
-                        FILE_CANCEL,
-                        FILE_DELETE_RESULT -> replies.transferReply(transport, frame);
-                case ERROR -> replies.error(transport, frame);
-                default ->
-                    reject(
-                            transport,
-                            ErrorCode.INVALID_REQUEST,
-                            "control plane does not accept " + frame.type() + " on this endpoint");
-            }
+            dispatch(transport, frame);
         } catch (InvalidFrameException malformedBody) {
             // The envelope was readable, but one reply body could not become its record. That is a frame
             // problem, not a session problem: drop this frame and keep the handshake and every in-flight
@@ -442,6 +353,116 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                     System.Logger.Level.WARNING,
                     "dropping a malformed " + frame.type() + " frame from " + peer + ": " + malformedBody.getMessage(),
                     malformedBody);
+        }
+    }
+
+    /** Decodes the envelope, ignoring an unknown append-only type and rejecting a malformed envelope. */
+    private DecodedFrame decodeOrReject(WebSocketSession transport, TextMessage message) {
+        try {
+            return codec.decode(message.getPayload());
+        } catch (UnknownFrameTypeException unknown) {
+            // Append-only: the peer speaks a newer protocol or a later slice, and this build has no branch
+            // for the code. Skipping one frame is the contract; closing the socket would take every command,
+            // build, transfer and terminal session on the machine down with it.
+            metrics.frameIgnored("unknown-type");
+            LOG.log(
+                    System.Logger.Level.DEBUG,
+                    () -> "ignoring a frame of unknown message type " + unknown.code() + " from an agent transport");
+            return null;
+        } catch (InvalidFrameException malformedEnvelope) {
+            // The envelope itself is unusable: no type, no sequence, no version. There is nothing to skip
+            // and nothing to correlate, so this stays the protocol violation that answers ERROR and closes.
+            reject(transport, ErrorCode.INVALID_REQUEST, malformedEnvelope.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Refuses a runner frame outside the runner's conversations.
+     *
+     * <p>A build runner shares the handshake and speaks two conversations: its heartbeat, and the build
+     * session's answers (M7-4/M7-5). Every other frame type is an agent answering a request only an agent was
+     * sent, so a runner sending one is either a bug in the runner or somebody probing with a runner's identity
+     * - both answer as unsupported.
+     */
+    private boolean rejectsRunnerFrame(WebSocketSession transport, DecodedFrame frame) {
+        AgentSession known = byTransport.get(transport);
+        if (known != null
+                && known.isAuthenticated()
+                && known.agent().kind() == SubjectKind.RUNNER
+                && !runnerMaySpeak(frame.type())) {
+            rejectSession(
+                    known,
+                    ErrorCode.NOT_SUPPORTED,
+                    "a build runner speaks the handshake, the heartbeat, its build answers and its file"
+                            + " replies only");
+            return true;
+        }
+        return false;
+    }
+
+    private void dispatch(WebSocketSession transport, DecodedFrame frame) {
+        switch (frame.type()) {
+            case HELLO -> hello(transport, frame);
+            case CHALLENGE_ANSWER -> answer(transport, frame);
+            case HEARTBEAT -> heartbeat(transport, frame);
+            case NODE_METRICS -> nodeMetrics(transport, frame);
+            case COMMAND_RESULT -> replies.result(transport, frame);
+            case COMMAND_REFUSED -> replies.refused(transport, frame);
+            case COMMAND_OUTPUT -> replies.output(transport, frame);
+            case DOCKER_CONTAINERS_RESULT, DOCKER_IMAGES_RESULT, DOCKER_NETWORKS_RESULT, DOCKER_VOLUMES_RESULT ->
+                replies.dockerResult(transport, frame);
+            case SWARM_NODES_RESULT, SWARM_SERVICES_RESULT, SWARM_TASKS_RESULT -> replies.swarmResult(transport, frame);
+            case SWARM_SERVICE_ACTION_RESULT -> replies.swarmActionResult(transport, frame);
+            case SWARM_SERVICE_UPSERT_RESULT -> replies.swarmUpsertResult(transport, frame);
+            case DOCKER_ACTION_RESULT -> replies.dockerAction(transport, frame);
+            case DOCKER_PULL_PROGRESS -> replies.dockerPullProgress(transport, frame);
+            case DOCKER_PULL_RESULT -> replies.dockerPullResult(transport, frame);
+            case DOCKER_IMAGE_REMOVE_RESULT -> replies.dockerImageRemoveResult(transport, frame);
+            case DOCKER_LOG_CHUNK, SWARM_LOG_CHUNK -> replies.dockerLogChunk(transport, frame);
+            case DOCKER_LOG_CLOSE, SWARM_LOG_CLOSE -> replies.dockerLogClose(transport, frame);
+            case DOCKER_EXEC_OUTPUT -> replies.dockerExecOutput(transport, frame);
+            case DOCKER_EXEC_EXIT -> replies.dockerExecExit(transport, frame);
+            case BUILD_LOG_CHUNK -> replies.buildLogChunk(transport, frame);
+            case BUILD_END -> replies.buildEnd(transport, frame);
+            case STAGE_EXIT_ACK -> stageExitAck(transport, frame);
+            case STAGE_ACTIVITY -> stageActivity(transport, frame);
+            case SVN_INFO_RESULT -> replies.svnInfoResult(transport, frame);
+            case SERVICE_DEFINITION_ACK, SERVICE_ACTION_RESULT, SERVICE_LOG_RESULT, SERVICE_RUNTIME ->
+                replies.serviceReply(transport, frame);
+            case FILE_MANAGE_RESULT -> replies.fileManageReply(transport, frame);
+            case FILE_WRITE_RESULT -> replies.fileWriteReply(transport, frame);
+            case AGENT_UPGRADE_OFFER_ACK -> replies.upgradeOfferReply(transport, frame);
+            case AGENT_UPGRADE_APPLY_ACK -> replies.upgradeApplyReply(transport, frame);
+            case AGENT_UPGRADE_REPORT -> replies.upgradeReportReply(transport, frame);
+            case AGENT_UPGRADE_PROGRESS -> replies.upgradeProgressReply(transport, frame);
+            case DOCKER_FAILED -> replies.dockerFailed(transport, frame);
+            case FILE_OPEN_ACK,
+                    FILE_ACK,
+                    FILE_FINISHED,
+                    FILE_CHUNK,
+                    FILE_CLOSE,
+                    FILE_PULL_AVAILABLE,
+                    FILE_CANCEL,
+                    FILE_DELETE_RESULT -> replies.transferReply(transport, frame);
+            case ERROR -> replies.error(transport, frame);
+            default ->
+                reject(
+                        transport,
+                        ErrorCode.INVALID_REQUEST,
+                        "control plane does not accept " + frame.type() + " on this endpoint");
+        }
+    }
+
+    private void stageExitAck(WebSocketSession transport, DecodedFrame frame) {
+        AgentSession session = byTransport.get(transport);
+        if (session == null || !session.isAuthenticated()) {
+            reject(transport, ErrorCode.UNAUTHORIZED, "stage exit ack before authentication");
+            return;
+        }
+        StageExitAck ack = codec.body(frame, StageExitAck.class);
+        for (BiConsumer<AgentRecord, StageExitAck> consumer : stageExitAcks) {
+            consumer.accept(session.agent(), ack);
         }
     }
 
@@ -581,36 +602,9 @@ public class AgentSessionHandler extends TextWebSocketHandler {
 
     private void hello(WebSocketSession transport, DecodedFrame frame) {
         Hello hello = codec.body(frame, Hello.class);
-
-        if (!ProtocolVersion.CURRENT.isCompatibleWith(hello.protocolVersion())) {
-            reject(
-                    transport,
-                    ErrorCode.UNSUPPORTED_PROTOCOL_VERSION,
-                    "agent asks for " + hello.protocolVersion() + ", server speaks " + ProtocolVersion.CURRENT);
+        if (!admitHello(transport, hello)) {
             return;
         }
-
-        if (byTransport.containsKey(transport)) {
-            // One handshake per connection. Without this, a peer that hellos in a loop takes a nonce out of
-            // the store on every frame while never intending to answer any of them, which is the cheapest
-            // possible way to keep the store saturated for everyone else.
-            reject(transport, ErrorCode.INVALID_REQUEST, "this connection already has a handshake");
-            return;
-        }
-
-        retireHandshakesThatNeverAnswered();
-
-        long waiting = byTransport.values().stream()
-                .filter(session -> !session.isAuthenticated())
-                .count();
-        if (waiting >= MAX_PENDING_HANDSHAKES) {
-            reject(
-                    transport,
-                    ErrorCode.RATE_LIMITED,
-                    waiting + " handshakes are already waiting for their answers; retry shortly");
-            return;
-        }
-
         Optional<AgentRecord> known = agents.findByPublicKey(hello.publicKey().toHex());
         if (known.isEmpty()) {
             reject(transport, ErrorCode.UNAUTHORIZED, "no agent is enrolled with that key");
@@ -620,8 +614,41 @@ public class AgentSessionHandler extends TextWebSocketHandler {
             reject(transport, ErrorCode.UNAUTHORIZED, "agent " + known.get().name() + " is revoked");
             return;
         }
+        openHandshake(transport, hello, known.get());
+    }
 
-        AgentSession session = new AgentSession(codec, UUID.randomUUID().toString(), known.get(), transport);
+    /** Protocol, one-handshake-per-connection, stale-session sweep and the pending-handshake cap. */
+    private boolean admitHello(WebSocketSession transport, Hello hello) {
+        if (!ProtocolVersion.CURRENT.isCompatibleWith(hello.protocolVersion())) {
+            reject(
+                    transport,
+                    ErrorCode.UNSUPPORTED_PROTOCOL_VERSION,
+                    "agent asks for " + hello.protocolVersion() + ", server speaks " + ProtocolVersion.CURRENT);
+            return false;
+        }
+        if (byTransport.containsKey(transport)) {
+            // One handshake per connection. Without this, a peer that hellos in a loop takes a nonce out of
+            // the store on every frame while never intending to answer any of them, which is the cheapest
+            // possible way to keep the store saturated for everyone else.
+            reject(transport, ErrorCode.INVALID_REQUEST, "this connection already has a handshake");
+            return false;
+        }
+        retireHandshakesThatNeverAnswered();
+        long waiting = byTransport.values().stream()
+                .filter(session -> !session.isAuthenticated())
+                .count();
+        if (waiting >= MAX_PENDING_HANDSHAKES) {
+            reject(
+                    transport,
+                    ErrorCode.RATE_LIMITED,
+                    waiting + " handshakes are already waiting for their answers; retry shortly");
+            return false;
+        }
+        return true;
+    }
+
+    private void openHandshake(WebSocketSession transport, Hello hello, AgentRecord known) {
+        AgentSession session = new AgentSession(codec, UUID.randomUUID().toString(), known, transport);
         session.advertise(hello.capabilities());
         session.declareVersion(hello.agentVersion());
 
@@ -635,13 +662,12 @@ public class AgentSessionHandler extends TextWebSocketHandler {
             session.closeQuietly();
             return;
         }
-        long revocationEpoch =
-                agents.revocationEpoch(known.get().tenant(), known.get().id());
+        long revocationEpoch = agents.revocationEpoch(known.tenant(), known.id());
         Optional<AgentSessionRegistry.Registration> registration;
         try {
             registration = registry.registerPending(
-                    known.get().tenant(),
-                    known.get().id(),
+                    known.tenant(),
+                    known.id(),
                     session.sessionId(),
                     registry.ownerInstanceId(),
                     revocationEpoch,
@@ -658,8 +684,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
         }
         session.route(registration.get().route());
         addPending(session);
-        Optional<AgentRecord> stillActive =
-                agents.findById(known.get().tenant(), known.get().id());
+        Optional<AgentRecord> stillActive = agents.findById(known.tenant(), known.id());
         if (stillActive.isEmpty() || stillActive.get().isRevoked()) {
             cleanupSession(session);
             session.closeQuietly();
@@ -699,25 +724,40 @@ public class AgentSessionHandler extends TextWebSocketHandler {
             reject(transport, ErrorCode.INVALID_REQUEST, "no handshake in progress");
             return;
         }
+        if (!verifyAnswer(transport, session, frame)) {
+            return;
+        }
+        if (!activateSession(transport, session)) {
+            return;
+        }
+        session.send(
+                MsgType.HELLO_ACK,
+                new HelloAck(
+                        ProtocolVersion.CURRENT,
+                        session.sessionId(),
+                        session.agent().id().toString(),
+                        heartbeatIntervalMillis));
+    }
 
+    /** Takes the single-use nonce and verifies the session-bound signature; a failure rejects the session. */
+    private boolean verifyAnswer(WebSocketSession transport, AgentSession session, DecodedFrame frame) {
         OpaqueBytes nonce = session.takeOutstandingNonce();
         if (nonce == null) {
             if (session.isAuthenticated()) {
                 session.sendError(ErrorCode.INVALID_REQUEST, "no challenge outstanding");
-                return;
+                return false;
             }
             rejectSession(session, ErrorCode.INVALID_REQUEST, "no challenge outstanding");
-            return;
+            return false;
         }
-
         ChallengeAnswer answer = codec.body(frame, ChallengeAnswer.class);
         if (!answer.sessionId().equals(session.sessionId())) {
             rejectSession(session, ErrorCode.UNAUTHORIZED, "answer bound to another session");
-            return;
+            return false;
         }
         if (!nonces.redeem(session.sessionId(), nonce, Instant.now(), CHALLENGE_TTL_SECONDS)) {
             rejectSession(session, ErrorCode.UNAUTHORIZED, "challenge expired or already used");
-            return;
+            return false;
         }
         boolean signatureOk = Ed25519.verify(
                 OpaqueBytes.fromHex(session.agent().publicKey()),
@@ -725,12 +765,16 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                 Ed25519.signingInput(session.sessionId(), nonce));
         if (!signatureOk) {
             rejectSession(session, ErrorCode.UNAUTHORIZED, "signature does not match the enrolled key");
-            return;
+            return false;
         }
+        return true;
+    }
 
+    /** Activates the verified session in the registry, observes the reconnect and announces it to listeners. */
+    private boolean activateSession(WebSocketSession transport, AgentSession session) {
         if (!session.tryActivate()) {
             rejectSession(session, ErrorCode.UNAUTHORIZED, "session closed before authentication completed");
-            return;
+            return false;
         }
         AgentSessionRegistry.Route route = session.route();
         Instant now = Instant.now();
@@ -752,13 +796,13 @@ public class AgentSessionHandler extends TextWebSocketHandler {
             cleanupSession(session);
             session.closeQuietly();
             reject(transport, ErrorCode.INTERNAL, "cannot activate the agent session");
-            return;
+            return false;
         }
         if (!activated) {
             cleanupSession(session);
             session.closeQuietly();
             reject(transport, ErrorCode.UNAUTHORIZED, "agent was revoked or its session was replaced");
-            return;
+            return false;
         }
         // The connection has proven who is behind it, so it earns the heartbeat-shaped window instead of the
         // handshake one: a verified agent is expected to keep beating, and a beat is what resets this clock.
@@ -777,7 +821,6 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                     "authenticated agent version could not be observed",
                     observationFailed);
         }
-
         // The service domain catches up off the reader thread: re-delivering definitions waits for acks, and a
         // handshake that blocked on them would stall every frame behind it. No-op unless a listener is wired.
         serviceListener.authenticated(session.agent().tenant(), session.agent().id());
@@ -791,14 +834,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                         reconciliationFailed);
             }
         }
-
-        session.send(
-                MsgType.HELLO_ACK,
-                new HelloAck(
-                        ProtocolVersion.CURRENT,
-                        session.sessionId(),
-                        session.agent().id().toString(),
-                        heartbeatIntervalMillis));
+        return true;
     }
 
     private void heartbeat(WebSocketSession transport, DecodedFrame frame) {
@@ -1101,8 +1137,11 @@ public class AgentSessionHandler extends TextWebSocketHandler {
     private static void closeQuietly(WebSocketSession transport) {
         try {
             transport.close();
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // already closed
+
+            System.getLogger(AgentSessionHandler.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 

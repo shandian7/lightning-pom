@@ -1,0 +1,2 @@
+# SQLite/MySQL slices above the PostgreSQL parity floor that intentionally have no PostgreSQL increment.
+# Columns: version<TAB>reason. A row is a reviewed decision, not a place to hide a forgotten migration.

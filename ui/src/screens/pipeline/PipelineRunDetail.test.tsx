@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PipelineRunView, PipelineStageView, PermissionView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { PermissionProvider, usePermissions } from '../../permissions/PermissionProvider';
 import { PERMISSIVE } from '../../test/permissions';
 import { PipelineRunDetail } from './PipelineRunDetail';
@@ -180,7 +181,9 @@ function renderRun(actions: string[] = PERMISSIVE.actions, onBack = vi.fn()) {
   return render(
     <PermissionProvider tenant="t-1" loader={async () => permissions}>
       <PermissionsReady>
-        <PipelineRunDetail runId="run-1" definitionId="pipe-1" report={report} onBack={onBack} />
+        <FailureReporterProvider report={report}>
+          <PipelineRunDetail runId="run-1" definitionId="pipe-1" onBack={onBack} />
+        </FailureReporterProvider>
       </PermissionsReady>
     </PermissionProvider>,
   );

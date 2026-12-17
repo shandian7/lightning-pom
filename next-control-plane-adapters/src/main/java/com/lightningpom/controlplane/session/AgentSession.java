@@ -330,8 +330,11 @@ public final class AgentSession {
     void sendError(ErrorCode code, String message) {
         try {
             send(MsgType.ERROR, new ErrorFrame(code, message, null));
-        } catch (InvalidFrameException | UncheckedIOException _) {
+        } catch (InvalidFrameException | UncheckedIOException bestEffortFailure) {
             // Nothing left to report to; the caller closes the transport.
+
+            System.getLogger(AgentSession.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -929,8 +932,11 @@ public final class AgentSession {
         shutdown();
         try {
             transport.close();
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // Already gone.
+
+            System.getLogger(AgentSession.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 

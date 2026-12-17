@@ -10,6 +10,7 @@ import { PermissionProvider, usePermissions, type PermissionState } from './Perm
 import type { Tab } from '../tabs';
 import type { AssetView, PermissionView, ScriptView } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 
 /**
  * The negative half of the permission surface. Every case renders the real gated component against a
@@ -114,7 +115,7 @@ function Ready() {
 function renderWith(snapshot: PermissionView, ui: ReactNode) {
   return render(
     <PermissionProvider tenant="t-1" loader={async () => snapshot}>
-      {ui}
+      <FailureReporterProvider report={report}>{ui}</FailureReporterProvider>
       <Ready />
     </PermissionProvider>,
   );
@@ -137,21 +138,21 @@ function visible(snapshot: PermissionView): (tab: string) => boolean {
 
 describe('the script library create entry', () => {
   it('is absent when the snapshot withholds scripts.create', async () => {
-    renderWith(narrow(), <ScriptsScreen report={report} />);
+    renderWith(narrow(), <ScriptsScreen />);
     // Wait for the snapshot, not just the title: the title renders before the gates are answered.
     await screen.findByTestId('permissions-ready');
     expect(screen.queryByRole('button', { name: '新建脚本' })).toBeNull();
   });
 
   it('is present when the button code is granted', async () => {
-    renderWith(narrow({ buttons: ['scripts.create'] }), <ScriptsScreen report={report} />);
+    renderWith(narrow({ buttons: ['scripts.create'] }), <ScriptsScreen />);
     await waitFor(() => expect(screen.getByRole('button', { name: '新建脚本' })).toBeTruthy());
   });
 });
 
 describe('the script run submit', () => {
   it('is absent when the snapshot withholds agents.dispatch', async () => {
-    renderWith(narrow(), <RunPanel script={SCRIPT} report={report} onRan={() => {}} />);
+    renderWith(narrow(), <RunPanel script={SCRIPT} onRan={() => {}} />);
     await screen.findByTestId('permissions-ready');
 
     expect(screen.queryByRole('button', { name: /执行脚本/ })).toBeNull();
@@ -162,7 +163,7 @@ describe('the script run submit', () => {
   it('is present when the button code is granted', async () => {
     renderWith(
       narrow({ buttons: ['agents.dispatch'] }),
-      <RunPanel script={SCRIPT} report={report} onRan={() => {}} />,
+      <RunPanel script={SCRIPT} onRan={() => {}} />,
     );
 
     // The snapshot loads asynchronously; the door opens once it lands.
@@ -181,7 +182,6 @@ describe('the asset work tabs', () => {
         onSection={() => {}}
         onBack={() => {}}
         onListChanged={() => {}}
-        report={report}
       />,
     );
   }

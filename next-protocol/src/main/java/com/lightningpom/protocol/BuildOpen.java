@@ -1,7 +1,6 @@
 package com.lightningpom.protocol;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Asks one runner to run one build: clone the repository at the branch, execute the command in the source
@@ -109,57 +108,15 @@ public record BuildOpen(
     /** The same ceiling the script body and the build command take (BuildConfig.MAX_COMMAND_CHARS). */
     public static final int MAX_COMMAND_CHARS = 65_536;
 
-    private static final String UUID_SHAPE =
-            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
-    private static final String REF_CHARS = "[A-Za-z0-9][A-Za-z0-9._/-]*";
-
     public BuildOpen {
-        Objects.requireNonNull(requestId, "requestId");
-        if (requestId.isBlank()) {
-            throw new IllegalArgumentException("requestId must not be blank");
-        }
-        WireText.requireWellFormed(requestId, "requestId");
-        Objects.requireNonNull(configId, "configId");
-        if (!configId.matches(UUID_SHAPE)) {
-            throw new IllegalArgumentException("configId must be a UUID, got " + configId);
-        }
-        if (buildNo < 1) {
-            throw new IllegalArgumentException("buildNo must be at least 1, got " + buildNo);
-        }
-        Objects.requireNonNull(repositoryUrl, "repositoryUrl");
-        if (repositoryUrl.isBlank() || repositoryUrl.length() > MAX_URL_CHARS) {
-            throw new IllegalArgumentException("repositoryUrl must be 1 to " + MAX_URL_CHARS + " characters");
-        }
-        WireText.requireNoControl(repositoryUrl, "repositoryUrl");
-        if (!repositoryUrl.startsWith("https://")
-                && !repositoryUrl.startsWith("ssh://")
-                && !repositoryUrl.matches("[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:\\S+")) {
-            throw new IllegalArgumentException(
-                    "repositoryUrl is an https URL or an ssh spelling (ssh:// or git@host:path)");
-        }
-        if (repositoryUrl.startsWith("https://") && authorityOf(repositoryUrl).contains("@")) {
-            // The row's own validation refuses this; the frame refuses it again rather than trust the
-            // sender, because a credential in the URL would reach git as an argument and `ps`.
-            throw new IllegalArgumentException(
-                    "repositoryUrl does not carry credentials - the repository row is where a secret lives");
-        }
-        Objects.requireNonNull(branch, "branch");
-        if (branch.isEmpty() || branch.length() > MAX_BRANCH_CHARS || !branch.matches(REF_CHARS)) {
-            throw new IllegalArgumentException(
-                    "branch must be 1 to " + MAX_BRANCH_CHARS + " reference characters, got " + branch);
-        }
-        Objects.requireNonNull(buildCommand, "buildCommand");
-        if (buildCommand.isBlank() || buildCommand.length() > MAX_COMMAND_CHARS) {
-            throw new IllegalArgumentException("buildCommand must be 1 to " + MAX_COMMAND_CHARS + " characters");
-        }
-        if (timeoutMillis < MIN_TIMEOUT_MILLIS || timeoutMillis > MAX_TIMEOUT_MILLIS) {
-            throw new IllegalArgumentException("timeoutMillis must be between " + MIN_TIMEOUT_MILLIS + " and "
-                    + MAX_TIMEOUT_MILLIS + ", got " + timeoutMillis);
-        }
-        if (expectedCommit != null && !isCommit(expectedCommit)) {
-            throw new IllegalArgumentException(
-                    "expectedCommit is a lower-case SHA-1 or SHA-256 object name, got '" + expectedCommit + "'");
-        }
+        BuildOpenValidation.requestId(requestId);
+        BuildOpenValidation.configId(configId);
+        BuildOpenValidation.buildNo(buildNo);
+        BuildOpenValidation.gitRepositoryUrl(repositoryUrl);
+        BuildOpenValidation.gitBranch(branch);
+        BuildOpenValidation.command(buildCommand, MAX_COMMAND_CHARS);
+        BuildOpenValidation.timeout(timeoutMillis, MIN_TIMEOUT_MILLIS, MAX_TIMEOUT_MILLIS);
+        BuildOpenValidation.expectedCommit(expectedCommit);
         artifactPaths = artifacts(artifactPaths);
         retentionDays = retention(retentionDays);
     }
@@ -201,12 +158,5 @@ public record BuildOpen(
                     "retentionDays is 0 (do not prune) or between 1 and " + MAX_RETENTION_DAYS + ", got " + days);
         }
         return days;
-    }
-
-    /** The part between {@code https://} and the first slash: user info would live here, a path may not. */
-    private static String authorityOf(String url) {
-        int start = "https://".length();
-        int slash = url.indexOf('/', start);
-        return slash < 0 ? url.substring(start) : url.substring(start, slash);
     }
 }

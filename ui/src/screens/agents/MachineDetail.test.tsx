@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { MachineDetail } from './MachineDetail';
 
 function answered(status: number, body: unknown): Response {
@@ -62,14 +63,15 @@ describe('a machine opened from a direct link', () => {
     const { report, slot } = reporter();
 
     render(
-      <MachineDetail
-        agentId="ag-1"
-        initialAgent={null}
-        section="overview"
-        onSection={() => {}}
-        onBack={() => {}}
-        report={report}
-      />,
+      <FailureReporterProvider report={report}>
+        <MachineDetail
+          agentId="ag-1"
+          initialAgent={null}
+          section="overview"
+          onSection={() => {}}
+          onBack={() => {}}
+        />
+      </FailureReporterProvider>,
     );
 
     expect(await screen.findByText('没读到这台机器')).toBeTruthy();
@@ -90,14 +92,15 @@ describe('a machine opened from a direct link', () => {
     const { report, slot } = reporter();
 
     render(
-      <MachineDetail
-        agentId="ag-1"
-        initialAgent={null}
-        section="overview"
-        onSection={() => {}}
-        onBack={() => {}}
-        report={report}
-      />,
+      <FailureReporterProvider report={report}>
+        <MachineDetail
+          agentId="ag-1"
+          initialAgent={null}
+          section="overview"
+          onSection={() => {}}
+          onBack={() => {}}
+        />
+      </FailureReporterProvider>,
     );
 
     await waitFor(() =>

@@ -75,6 +75,9 @@ public final class DeleteServiceUseCase {
                 gateway.deleteDefinition(agent, id.toString(), existing.version() + 1);
             } catch (AgentUnreachableException offline) {
                 // The row is gone; the reconcile on the agent's next connect tells it to forget.
+
+                System.getLogger(DeleteServiceUseCase.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", offline);
             }
         });
     }

@@ -299,6 +299,9 @@ public final class McpHttpTransport implements Closeable {
                     current.close();
                 } catch (IOException | RuntimeException ignored) {
                     // Same reason.
+
+                    System.getLogger(McpHttpTransport.class.getName())
+                            .log(System.Logger.Level.WARNING, "best-effort operation failed", ignored);
                 }
             }
         }

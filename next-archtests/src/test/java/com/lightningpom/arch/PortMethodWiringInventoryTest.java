@@ -285,12 +285,25 @@ class PortMethodWiringInventoryTest {
     }
 
     /**
-     * Called on the port, or on any class implementing it: an adapter's override is the same delivery, and code
-     * holding the concrete adapter type is still production code using the capability.
+     * Called on the port, on one of its super-interfaces, or on any class implementing it: an adapter's override
+     * is the same delivery, and code holding the concrete adapter type is still production code using the
+     * capability.
+     *
+     * <p>The sub-interface half exists because {@code PipelineStore} is a real port that extends the consumer
+     * facets ({@code PipelineRunQueries}, {@code PipelineStageWriter}, ...). The composition root and the executor
+     * tick deliberately hold the facade, so their calls name {@code PipelineStore} even though the declaration
+     * lives on a facet; counting only the declaring facet would report every one of those capabilities as
+     * unwired while the platform runs them. A call through any interface between the facet and the caller is the
+     * same delivery, exactly as an adapter's override already counted.
      */
     private static boolean isCalled(String port, String signature, Set<String> calls) {
-        if (calls.contains(port + "#" + signature)) {
-            return true;
+        for (JavaClass face : CLASSES) {
+            if (!face.isInterface() || (!face.getName().equals(port) && !implementsPort(face, port))) {
+                continue;
+            }
+            if (calls.contains(face.getName() + "#" + signature)) {
+                return true;
+            }
         }
         for (JavaClass clazz : CLASSES) {
             if (clazz.isInterface() || !implementsPort(clazz, port)) {

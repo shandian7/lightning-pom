@@ -21,32 +21,16 @@ import java.util.UUID;
  *
  * <p>{@code commitSha} is the HEAD the clone landed on, when a clone completed. It is what the next automatic
  * start compares against when the configuration asks to build only changed heads, so the row that says
- * "already built" and the row that says "built it" both name the same commit.
+ * "already built" and the one that says "built it" both name the same commit.
  *
  * <p>The shape is checked here rather than trusted from the adapter: a row claiming a terminal state with no
  * finishing time, or an exit code on a cancelled run, is a row nobody can read an answer from.
+ *
+ * <p>The 20 flat components are grouped into identity, request, outcome and cancel; old accessors delegate.
  */
+@SuppressWarnings("PMD.ExcessiveParameterList")
 public record BuildRun(
-        UUID id,
-        TenantId tenant,
-        UUID configId,
-        long buildNo,
-        BuildRunStatus status,
-        AgentId runnerId,
-        String requestedBy,
-        Instant requestedAt,
-        Instant startedAt,
-        Instant finishedAt,
-        Integer exitCode,
-        String failureReason,
-        boolean logTruncated,
-        String commitSha,
-        String sourceRevision,
-        Instant cancelRequestedAt,
-        Instant cancelDeadlineAt,
-        String cancelAckToken,
-        Instant cancelAckAt,
-        String cancelAckResult) {
+        BuildRunIdentity identity, BuildRunRequest request, BuildRunOutcome outcome, BuildRunCancel cancel) {
 
     /** The pre-cancellation-ACK shape retained for existing callers and fixtures. */
     public BuildRun(
@@ -155,6 +139,34 @@ public record BuildRun(
                 null);
     }
 
+    public BuildRun(
+            UUID id,
+            TenantId tenant,
+            UUID configId,
+            long buildNo,
+            BuildRunStatus status,
+            AgentId runnerId,
+            String requestedBy,
+            Instant requestedAt,
+            Instant startedAt,
+            Instant finishedAt,
+            Integer exitCode,
+            String failureReason,
+            boolean logTruncated,
+            String commitSha,
+            String sourceRevision,
+            Instant cancelRequestedAt,
+            Instant cancelDeadlineAt,
+            String cancelAckToken,
+            Instant cancelAckAt,
+            String cancelAckResult) {
+        this(
+                new BuildRunIdentity(id, tenant, configId, buildNo, status, runnerId),
+                new BuildRunRequest(requestedBy, requestedAt, startedAt, finishedAt),
+                new BuildRunOutcome(exitCode, failureReason, logTruncated, commitSha, sourceRevision),
+                new BuildRunCancel(cancelRequestedAt, cancelDeadlineAt, cancelAckToken, cancelAckAt, cancelAckResult));
+    }
+
     /** The same ceiling the audit chain's actor column has. */
     public static final int MAX_REQUESTED_BY_CHARS = 64;
 
@@ -171,66 +183,158 @@ public record BuildRun(
     public static final String CANCEL_TIMEOUT = "CANCEL_TIMEOUT";
 
     public BuildRun {
-        Objects.requireNonNull(id, "id");
-        Objects.requireNonNull(tenant, "tenant");
-        Objects.requireNonNull(configId, "configId");
-        if (buildNo < 1) {
-            throw new IllegalArgumentException("buildNo must be at least 1, got " + buildNo);
+        Objects.requireNonNull(identity, "identity");
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(cancel, "cancel");
+        Objects.requireNonNull(identity.id(), "id");
+        Objects.requireNonNull(identity.tenant(), "tenant");
+        Objects.requireNonNull(identity.configId(), "configId");
+        if (identity.buildNo() < 1) {
+            throw new IllegalArgumentException("buildNo must be at least 1, got " + identity.buildNo());
         }
-        Objects.requireNonNull(status, "status");
-        Objects.requireNonNull(runnerId, "runnerId");
-        Objects.requireNonNull(requestedBy, "requestedBy");
-        if (requestedBy.length() > MAX_REQUESTED_BY_CHARS) {
-            throw new IllegalArgumentException(
-                    "requestedBy is at most " + MAX_REQUESTED_BY_CHARS + " characters, got " + requestedBy.length());
+        Objects.requireNonNull(identity.status(), "status");
+        Objects.requireNonNull(identity.runnerId(), "runnerId");
+        Objects.requireNonNull(request.requestedBy(), "requestedBy");
+        if (request.requestedBy().length() > MAX_REQUESTED_BY_CHARS) {
+            throw new IllegalArgumentException("requestedBy is at most " + MAX_REQUESTED_BY_CHARS + " characters, got "
+                    + request.requestedBy().length());
         }
-        Objects.requireNonNull(requestedAt, "requestedAt");
-        if (status == BuildRunStatus.QUEUED) {
-            if (startedAt != null || finishedAt != null) {
+        Objects.requireNonNull(request.requestedAt(), "requestedAt");
+        if (identity.status() == BuildRunStatus.QUEUED) {
+            if (request.startedAt() != null || request.finishedAt() != null) {
                 throw new IllegalArgumentException("a queued run has neither a start nor a finish");
             }
-        } else if (status == BuildRunStatus.RUNNING) {
-            if (startedAt == null || finishedAt != null) {
+        } else if (identity.status() == BuildRunStatus.RUNNING) {
+            if (request.startedAt() == null || request.finishedAt() != null) {
                 throw new IllegalArgumentException("a running run has a start and no finish");
             }
-        } else if (finishedAt == null) {
+        } else if (request.finishedAt() == null) {
             throw new IllegalArgumentException("a terminal run carries its finishing time");
         }
-        if (exitCode != null && status != BuildRunStatus.SUCCEEDED && status != BuildRunStatus.FAILED) {
-            throw new IllegalArgumentException("only a succeeded or failed run carries an exit code, not " + status);
+        if (outcome.exitCode() != null
+                && identity.status() != BuildRunStatus.SUCCEEDED
+                && identity.status() != BuildRunStatus.FAILED) {
+            throw new IllegalArgumentException(
+                    "only a succeeded or failed run carries an exit code, not " + identity.status());
         }
-        if (failureReason != null && status != BuildRunStatus.FAILED) {
-            throw new IllegalArgumentException("only a failed run carries a platform reason, not " + status);
+        if (outcome.failureReason() != null && identity.status() != BuildRunStatus.FAILED) {
+            throw new IllegalArgumentException("only a failed run carries a platform reason, not " + identity.status());
         }
-        if (failureReason != null && failureReason.isBlank()) {
+        if (outcome.failureReason() != null && outcome.failureReason().isBlank()) {
             throw new IllegalArgumentException("a platform reason is a code, not an empty string");
         }
-        if (commitSha != null && !commitSha.matches(COMMIT_SHAPE)) {
+        if (outcome.commitSha() != null && !outcome.commitSha().matches(COMMIT_SHAPE)) {
             throw new IllegalArgumentException(
-                    "commitSha is a lower-case SHA-1 or SHA-256 object name, got '" + commitSha + "'");
+                    "commitSha is a lower-case SHA-1 or SHA-256 object name, got '" + outcome.commitSha() + "'");
         }
-        if (cancelRequestedAt != null
-                && (cancelDeadlineAt == null || cancelAckToken == null || cancelAckToken.isBlank())) {
+        if (cancel.cancelRequestedAt() != null
+                && (cancel.cancelDeadlineAt() == null
+                        || cancel.cancelAckToken() == null
+                        || cancel.cancelAckToken().isBlank())) {
             throw new IllegalArgumentException("a cancellation request carries its deadline and ack token");
         }
-        if (cancelAckAt != null && (cancelAckResult == null || cancelAckResult.isBlank())) {
+        if (cancel.cancelAckAt() != null
+                && (cancel.cancelAckResult() == null || cancel.cancelAckResult().isBlank())) {
             throw new IllegalArgumentException("a cancellation acknowledgement carries its result");
         }
-        if (sourceRevision != null && !sourceRevision.matches("[0-9]{1,18}")) {
+        if (outcome.sourceRevision() != null && !outcome.sourceRevision().matches("[0-9]{1,18}")) {
             throw new IllegalArgumentException(
-                    "sourceRevision is a decimal SVN revision, got '" + sourceRevision + "'");
+                    "sourceRevision is a decimal SVN revision, got '" + outcome.sourceRevision() + "'");
         }
-        if (status == BuildRunStatus.UP_TO_DATE && commitSha == null && sourceRevision == null) {
+        if (identity.status() == BuildRunStatus.UP_TO_DATE
+                && outcome.commitSha() == null
+                && outcome.sourceRevision() == null) {
             throw new IllegalArgumentException("an up-to-date run names the commit or revision it found already built");
         }
     }
 
+    public UUID id() {
+        return identity.id();
+    }
+
+    public TenantId tenant() {
+        return identity.tenant();
+    }
+
+    public UUID configId() {
+        return identity.configId();
+    }
+
+    public long buildNo() {
+        return identity.buildNo();
+    }
+
+    public BuildRunStatus status() {
+        return identity.status();
+    }
+
+    public AgentId runnerId() {
+        return identity.runnerId();
+    }
+
+    public String requestedBy() {
+        return request.requestedBy();
+    }
+
+    public Instant requestedAt() {
+        return request.requestedAt();
+    }
+
+    public Instant startedAt() {
+        return request.startedAt();
+    }
+
+    public Instant finishedAt() {
+        return request.finishedAt();
+    }
+
+    public Integer exitCode() {
+        return outcome.exitCode();
+    }
+
+    public String failureReason() {
+        return outcome.failureReason();
+    }
+
+    public boolean logTruncated() {
+        return outcome.logTruncated();
+    }
+
+    public String commitSha() {
+        return outcome.commitSha();
+    }
+
+    public String sourceRevision() {
+        return outcome.sourceRevision();
+    }
+
+    public Instant cancelRequestedAt() {
+        return cancel.cancelRequestedAt();
+    }
+
+    public Instant cancelDeadlineAt() {
+        return cancel.cancelDeadlineAt();
+    }
+
+    public String cancelAckToken() {
+        return cancel.cancelAckToken();
+    }
+
+    public Instant cancelAckAt() {
+        return cancel.cancelAckAt();
+    }
+
+    public String cancelAckResult() {
+        return cancel.cancelAckResult();
+    }
+
     public boolean isTerminal() {
-        return status.isTerminal();
+        return identity.status().isTerminal();
     }
 
     /** The workspace segment pair the runner turns into a directory; the frame carries the same two values. */
     public String workspace() {
-        return configId + "/" + buildNo;
+        return configId() + "/" + buildNo();
     }
 }

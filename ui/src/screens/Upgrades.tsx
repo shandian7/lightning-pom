@@ -1,6 +1,5 @@
 import { Card, Result, Tabs } from 'antd';
 import { useCallback, useState } from 'react';
-import type { Reporter } from '../components/FailureAlert';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { t } from '../i18n/i18n';
 import { usePermissions } from '../permissions/PermissionProvider';
@@ -25,7 +24,7 @@ function upgradeSectionOf(value: string | undefined): UpgradeSection {
  * revoke a machine. A section the caller may not use is not rendered at all, so the screen never offers a card
  * the control plane would refuse.
  */
-export function UpgradesScreen(props: { report: Reporter }) {
+export function UpgradesScreen() {
   const { segments, navigate } = useHashRoute('upgrades');
   const permissions = usePermissions();
   // Bumped when the check card starts an upgrade, so the progress card re-reads and picks the job up. The
@@ -37,7 +36,7 @@ export function UpgradesScreen(props: { report: Reporter }) {
       key: 'platform' as const,
       label: t('upgrade.section.platform'),
       show: permissions.permissions?.platformAdmin === true,
-      children: <UpgradeJobsCard target="PLATFORM" report={props.report} refresh={started} />,
+      children: <UpgradeJobsCard target="PLATFORM" refresh={started} />,
     },
     {
       key: 'agent' as const,
@@ -45,9 +44,9 @@ export function UpgradesScreen(props: { report: Reporter }) {
       show: permissions.canButton('agents.revoke'),
       children: (
         <>
-          <UpgradeJobsCard target="AGENT" report={props.report} />
+          <UpgradeJobsCard target="AGENT" />
           <div style={{ height: 16 }} />
-          <AgentUpgradeCard report={props.report} />
+          <AgentUpgradeCard />
         </>
       ),
     },
@@ -76,7 +75,7 @@ export function UpgradesScreen(props: { report: Reporter }) {
           operator who may only revoke machines sees the agent section, which is the half they can act on. */}
         {permissions.permissions?.platformAdmin === true ? (
           <div style={{ marginBottom: 'var(--lp-space-4)' }}>
-            <UpdateCheckCard report={props.report} onStarted={onStarted} />
+            <UpdateCheckCard onStarted={onStarted} />
           </div>
         ) : null}
         <Tabs

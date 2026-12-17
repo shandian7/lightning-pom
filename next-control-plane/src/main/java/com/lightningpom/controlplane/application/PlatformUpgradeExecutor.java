@@ -474,8 +474,11 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
                 if (Files.isDirectory(migrations)) {
                     try {
                         ceilings.putAll(migrationCeiling(migrations));
-                    } catch (IOException _) {
+                    } catch (IOException bestEffortFailure) {
                         // an unreadable directory proves nothing; skip it
+
+                        System.getLogger(PlatformUpgradeExecutor.class.getName())
+                                .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                     }
                 }
             } else if (entry.endsWith(".jar")) {
@@ -488,8 +491,11 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
                             ceilings.merge(matcher.group(1), Integer.parseInt(matcher.group(2)), Math::max);
                         }
                     }
-                } catch (IOException _) {
+                } catch (IOException bestEffortFailure) {
                     // an unreadable jar proves nothing; skip it
+
+                    System.getLogger(PlatformUpgradeExecutor.class.getName())
+                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                 }
             }
         }

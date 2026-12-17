@@ -7,7 +7,7 @@ import com.lightningpom.core.pipeline.PipelineChainEvent;
 import com.lightningpom.core.pipeline.PipelineChainInvalidException;
 import com.lightningpom.core.pipeline.PipelineChainTrigger;
 import com.lightningpom.core.pipeline.PipelineDefinition;
-import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineDefinitionQueries;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.ManagePipelineChainsUseCase;
 import java.net.URI;
@@ -37,10 +37,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class PipelineChainController {
 
     private final ManagePipelineChainsUseCase chains;
-    private final PipelineStore definitions;
+    private final PipelineDefinitionQueries definitions;
     private final Clock clock;
 
-    public PipelineChainController(ManagePipelineChainsUseCase chains, PipelineStore definitions, Clock clock) {
+    public PipelineChainController(
+            ManagePipelineChainsUseCase chains, PipelineDefinitionQueries definitions, Clock clock) {
         this.chains = chains;
         this.definitions = definitions;
         this.clock = clock;
@@ -202,24 +203,6 @@ public class PipelineChainController {
             int queueTtlSeconds,
             UUID grantId,
             boolean enabled,
-            long createdAtEpochMillis,
-            long updatedAtEpochMillis) {}
-
-    public record ChainEventView(
-            UUID id,
-            UUID chainTriggerId,
-            UUID upstreamRunId,
-            UUID upstreamDefinitionId,
-            UUID downstreamDefinitionId,
-            /** Readable name when this tenant owns the downstream definition; null for a grant-based chain. */
-            String downstreamPipelineName,
-            com.lightningpom.core.pipeline.PipelineRunStatus upstreamStatus,
-            PipelineChainTrigger.OnStatus onStatus,
-            PipelineChainEvent.State state,
-            String reason,
-            UUID downstreamRunId,
-            int attempts,
-            Long nextAttemptAtEpochMillis,
             long createdAtEpochMillis,
             long updatedAtEpochMillis) {}
 }

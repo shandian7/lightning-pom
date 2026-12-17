@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PermissionView } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 import { PermissionProvider } from '../permissions/PermissionProvider';
 import { PERMISSIVE } from '../test/permissions';
 import { McpScreen } from './Mcp';
@@ -16,7 +17,9 @@ function permissions(actions: string[], platformAdmin = false): PermissionView {
 function renderMcp(actions: string[], platformAdmin = false) {
   return render(
     <PermissionProvider tenant="t-1" loader={async () => permissions(actions, platformAdmin)}>
-      <McpScreen report={report} />
+      <FailureReporterProvider report={report}>
+        <McpScreen />
+      </FailureReporterProvider>
     </PermissionProvider>,
   );
 }

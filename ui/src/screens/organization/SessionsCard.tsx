@@ -13,7 +13,7 @@ import {
   type Page,
 } from '../../api/api';
 import { when } from '../../utils/time';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { PageBar } from '../../components/PageBar';
@@ -27,9 +27,9 @@ import { useReadFailure } from '../../hooks/useReadFailure';
  *
  * The list is read, not pushed: `lastSeenAt` is the freshness the operator sees, and refreshing is a click.
  */
-export function SessionsCard(props: { report: Reporter }) {
-  const onReadFailure = props.report('org-sessions');
-  const onWrite = props.report('org-session-write');
+export function SessionsCard() {
+  const onReadFailure = useReport('org-sessions');
+  const onWrite = useReport('org-session-write');
   const [sessions, setSessions] = useState<Page<OperatorSession> | null>(null);
   const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(true);

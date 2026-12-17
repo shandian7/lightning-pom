@@ -21,7 +21,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -167,10 +166,6 @@ public class TenantController {
         return new TenantSelfServeView(view.enabled(), view.maxCount(), view.tenantCount(), view.blocked());
     }
 
-    public record TenantSelfServeView(boolean enabled, long maxCount, int tenantCount, boolean blocked) {}
-
-    public record CreateTenantRequest(String displayName) {}
-
     /**
      * Who holds a role in the tenant this session is standing in, ordered by login name so two reloads look
      * the same. This is where the ids that {@code /members} and its revoke twin ask for come from — before it,
@@ -195,15 +190,6 @@ public class TenantController {
                         member.passwordChangeRequired(),
                         member.mfaEnrolled()));
     }
-
-    public record MemberView(
-            String id,
-            String loginName,
-            String displayName,
-            List<String> roles,
-            String status,
-            boolean passwordChangeRequired,
-            boolean mfaEnrolled) {}
 
     /**
      * Who this tenant removed and has not brought back — the id source that {@code /members} cannot be, because
@@ -237,11 +223,6 @@ public class TenantController {
                 reading.eventsRead());
     }
 
-    public record FormerMemberView(
-            String id, String loginName, String displayName, long removedAtSeq, long removedAtEpochMillis) {}
-
-    public record FormerMembersView(List<FormerMemberView> members, boolean complete, long eventsRead) {}
-
     /**
      * Adds a person to the tenant this session stands in. There is no tenant in the path on purpose: the
      * tenant a grant applies to is the caller's current one, and an endpoint that took it from the URL would
@@ -266,69 +247,15 @@ public class TenantController {
         revokeMembership.revoke(caller, body.userId(), body.roleSet(), clock.instant());
     }
 
-    public record MemberRequest(String userId, List<String> roles) {
-
-        public MemberRequest {
-            if (userId == null || userId.isBlank()) {
-                throw new IllegalArgumentException("userId is required");
-            }
-        }
-
-        public Set<Role> roleSet() {
-            return rolesOf(roles);
-        }
-    }
-
     /**
      * Adding takes either an id or a login name, exactly one. The login name is the answer to a measured gap
      * (T163): an account that has never held a role in this tenant is invisible to every read this delivery
      * allows, and re-creating it fails on the globally unique login name. Revoking still takes an id only —
      * the roster already shows the id of everyone it can revoke.
      */
-    public record AddMemberRequest(String userId, String loginName, List<String> roles) {
-
-        public Set<Role> roleSet() {
-            return rolesOf(roles);
-        }
-    }
-
-    private static Set<Role> rolesOf(List<String> roles) {
-        if (roles == null || roles.isEmpty()) {
-            throw new IllegalArgumentException("roles must name at least one role");
-        }
-        return Set.copyOf(roles.stream().map(Role::parse).toList());
-    }
-
-    public record SelectRequest(String tenant) {
-
-        public SelectRequest {
-            if (tenant == null || tenant.isBlank()) {
-                throw new IllegalArgumentException("tenant is required");
-            }
-        }
-
-        public TenantId tenantId() {
-            return TenantId.parse(tenant);
-        }
-    }
-
-    public record TenantView(String tenant, List<String> roles, boolean current) {}
-
     /**
      * One row of the caller's own tenant list. {@code roles} is what this person could do there and
      * {@code current} is which row the session is standing in; {@code displayName} is what the registry has
      * recorded as the tenant's name, and null is the answer for a tenant that was never registered.
      */
-    public record TenantOption(String tenant, String displayName, List<String> roles, boolean current, String status) {
-
-        static TenantOption of(ListOwnTenantsUseCase.TenantListing listing, TenantId active) {
-            var membership = listing.membership();
-            return new TenantOption(
-                    membership.tenant().toString(),
-                    listing.displayName().orElse(null),
-                    membership.roles().stream().map(Enum::name).sorted().toList(),
-                    membership.tenant().equals(active),
-                    listing.status().name());
-        }
-    }
 }

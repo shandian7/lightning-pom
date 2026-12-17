@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { UsageCard } from './UsageCard';
 
 const readUsage = vi.fn(async (days: number) => ({
@@ -25,7 +26,11 @@ afterEach(() => {
 
 describe('the usage card', () => {
   it('reads 30 days first and re-reads 7 days when the window changes', async () => {
-    render(<UsageCard report={reporter()} />);
+    render(
+      <FailureReporterProvider report={reporter()}>
+        <UsageCard />
+      </FailureReporterProvider>,
+    );
 
     await waitFor(() => expect(readUsage).toHaveBeenCalledWith(30));
     const user = userEvent.setup();

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PipelineGraphNode, PipelineRunView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { PipelineRunGraph } from './PipelineRunGraph';
 
 vi.mock('./PipelineGraphCanvas', () => ({
@@ -100,13 +101,9 @@ describe('pipeline run graph', () => {
   it('selects a blocked stage, explains edges and expands instances', async () => {
     const inspect = vi.fn();
     render(
-      <PipelineRunGraph
-        runId="run-1"
-        active
-        snapshot={null}
-        report={report}
-        onInspectStage={inspect}
-      />,
+      <FailureReporterProvider report={report}>
+        <PipelineRunGraph runId="run-1" active snapshot={null} onInspectStage={inspect} />
+      </FailureReporterProvider>,
     );
 
     await userEvent.click(await screen.findByRole('button', { name: 'select-build' }));
@@ -145,13 +142,9 @@ describe('pipeline run graph', () => {
     );
 
     render(
-      <PipelineRunGraph
-        runId="run-1"
-        active
-        snapshot={null}
-        report={report}
-        onInspectStage={vi.fn()}
-      />,
+      <FailureReporterProvider report={report}>
+        <PipelineRunGraph runId="run-1" active snapshot={null} onInspectStage={vi.fn()} />
+      </FailureReporterProvider>,
     );
 
     await userEvent.click(await screen.findByRole('button', { name: 'select-build' }));
@@ -188,13 +181,9 @@ describe('pipeline run graph', () => {
     );
 
     render(
-      <PipelineRunGraph
-        runId="run-1"
-        active
-        snapshot={null}
-        report={report}
-        onInspectStage={vi.fn()}
-      />,
+      <FailureReporterProvider report={report}>
+        <PipelineRunGraph runId="run-1" active snapshot={null} onInspectStage={vi.fn()} />
+      </FailureReporterProvider>,
     );
 
     await userEvent.click(await screen.findByRole('button', { name: 'select-build' }));
@@ -247,13 +236,9 @@ describe('pipeline run graph', () => {
     );
 
     render(
-      <PipelineRunGraph
-        runId="run-1"
-        active
-        snapshot={null}
-        report={report}
-        onInspectStage={vi.fn()}
-      />,
+      <FailureReporterProvider report={report}>
+        <PipelineRunGraph runId="run-1" active snapshot={null} onInspectStage={vi.fn()} />
+      </FailureReporterProvider>,
     );
 
     await userEvent.click(await screen.findByRole('button', { name: 'select-build' }));
@@ -295,14 +280,9 @@ describe('pipeline run graph', () => {
     } as PipelineRunView;
 
     render(
-      <PipelineRunGraph
-        runId="run-1"
-        active
-        snapshot={null}
-        run={run}
-        report={report}
-        onInspectStage={vi.fn()}
-      />,
+      <FailureReporterProvider report={report}>
+        <PipelineRunGraph runId="run-1" active snapshot={null} run={run} onInspectStage={vi.fn()} />
+      </FailureReporterProvider>,
     );
 
     expect(await screen.findByText('试运行')).toBeTruthy();
@@ -339,13 +319,9 @@ describe('pipeline run graph', () => {
     );
 
     render(
-      <PipelineRunGraph
-        runId="run-1"
-        active
-        snapshot={null}
-        report={report}
-        onInspectStage={vi.fn()}
-      />,
+      <FailureReporterProvider report={report}>
+        <PipelineRunGraph runId="run-1" active snapshot={null} onInspectStage={vi.fn()} />
+      </FailureReporterProvider>,
     );
 
     expect(await screen.findByText('control plane down')).toBeTruthy();

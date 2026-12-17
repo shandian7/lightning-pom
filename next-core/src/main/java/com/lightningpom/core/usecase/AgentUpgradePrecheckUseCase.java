@@ -88,58 +88,9 @@ public final class AgentUpgradePrecheckUseCase {
         if (from == null || from.isBlank()) {
             throw new IllegalArgumentException("the agent has not reported a version");
         }
-        // The target version is the channel's newest agent release, read here rather than trusted from the
-        // request: an operator is never asked which version to install.
-        String toVersion = packages.version();
-        // Both sides are checked before they are compared. A version this cannot read is a refusal with a
-        // reason, not an exception that surfaces as a 500 - and the minimum version is read here too, so a
-        // misconfigured gate refuses every precheck by name instead of breaking the endpoint.
-        if (!AgentVersions.isValid(toVersion)) {
-            throw new IllegalArgumentException("the target version is not a version: " + toVersion);
-        }
-        if (!AgentVersions.isValid(from)) {
-            throw new IllegalArgumentException("the agent reported a version this platform cannot read: " + from);
-        }
-        if (packages.compareVersions(toVersion, from) <= 0) {
-            throw new IllegalArgumentException("the package is not newer than the running agent");
-        }
-        String minimum = packages.minVersion();
-        if (minimum != null && !minimum.isBlank()) {
-            if (!AgentVersions.isValid(minimum)) {
-                throw new IllegalArgumentException("the configured minimum version is not a version: " + minimum);
-            }
-            if (packages.compareVersions(toVersion, minimum) < 0) {
-                throw new IllegalArgumentException("the package is below the configured minimum version");
-            }
-        }
-        // Who gets offered first is a decision about the fleet, and it is made before the ledger: a machine
-        // held back by the cohort does not need an attempt row to prove it is not in this wave.
-        cohort.refuse(labels.list(agentTenant, agentId)).ifPresent(reason -> {
-            throw new IllegalArgumentException(reason);
-        });
-        // The breaker reads the ledger before any byte moves: a version that has been failing everywhere
-        // it was tried does not need a fifty-first attempt to learn the same thing.
-        Optional<String> paused =
-                rollout.refuse(upgrades.listRecent(agentTenant, UpgradeRolloutPolicy.WINDOW), toVersion);
-        if (paused.isPresent()) {
-            throw new IllegalArgumentException(paused.get());
-        }
-        byte[] bytes;
-        byte[] signature;
-        try {
-            bytes = packages.bytes();
-            signature = packages.signature();
-            if (!packages.verify(bytes, signature)) {
-                throw new IllegalArgumentException("the package signature does not verify");
-            }
-        } catch (IllegalArgumentException refused) {
-            throw refused;
-        } catch (Exception failed) {
-            throw new IllegalArgumentException("cannot read the signed package: " + failed.getMessage());
-        }
-        // The declaration lives inside the signed bytes, so it is read only after the signature verified:
-        // what an unverified package says about itself is not evidence.
-        packages.compatibility().ifPresent(compatibility -> requireCompatible(compatibility, from, packages));
+        String toVersion = targetVersion(from);
+        requireRollout(agentTenant, agentId, toVersion);
+        byte[] bytes = verifyPackage(from);
         String id = UUID.randomUUID().toString();
         AgentUpgradeRecord record = new AgentUpgradeRecord(
                 agentTenant,
@@ -172,6 +123,72 @@ public final class AgentUpgradePrecheckUseCase {
             return null;
         });
         return record;
+    }
+
+    /** Reads and validates the channel's target version against the running agent and the configured floor. */
+    private String targetVersion(String from) {
+        // The target version is the channel's newest agent release, read here rather than trusted from the
+        // request: an operator is never asked which version to install.
+        String toVersion = packages.version();
+        // Both sides are checked before they are compared. A version this cannot read is a refusal with a
+        // reason, not an exception that surfaces as a 500 - and the minimum version is read here too, so a
+        // misconfigured gate refuses every precheck by name instead of breaking the endpoint.
+        if (!AgentVersions.isValid(toVersion)) {
+            throw new IllegalArgumentException("the target version is not a version: " + toVersion);
+        }
+        if (!AgentVersions.isValid(from)) {
+            throw new IllegalArgumentException("the agent reported a version this platform cannot read: " + from);
+        }
+        if (packages.compareVersions(toVersion, from) <= 0) {
+            throw new IllegalArgumentException("the package is not newer than the running agent");
+        }
+        String minimum = packages.minVersion();
+        if (minimum != null && !minimum.isBlank()) {
+            if (!AgentVersions.isValid(minimum)) {
+                throw new IllegalArgumentException("the configured minimum version is not a version: " + minimum);
+            }
+            if (packages.compareVersions(toVersion, minimum) < 0) {
+                throw new IllegalArgumentException("the package is below the configured minimum version");
+            }
+        }
+        return toVersion;
+    }
+
+    /** Applies the cohort hold and rollout breaker before any ledger row or package byte is touched. */
+    private void requireRollout(TenantId agentTenant, AgentId agentId, String toVersion) {
+        // Who gets offered first is a decision about the fleet, and it is made before the ledger: a machine
+        // held back by the cohort does not need an attempt row to prove it is not in this wave.
+        cohort.refuse(labels.list(agentTenant, agentId)).ifPresent(reason -> {
+            throw new IllegalArgumentException(reason);
+        });
+        // The breaker reads the ledger before any byte moves: a version that has been failing everywhere
+        // it was tried does not need a fifty-first attempt to learn the same thing.
+        Optional<String> paused =
+                rollout.refuse(upgrades.listRecent(agentTenant, UpgradeRolloutPolicy.WINDOW), toVersion);
+        if (paused.isPresent()) {
+            throw new IllegalArgumentException(paused.get());
+        }
+    }
+
+    /** Reads the signed package bytes, verifies the signature, then applies its compatibility declaration. */
+    private byte[] verifyPackage(String from) {
+        byte[] bytes;
+        byte[] signature;
+        try {
+            bytes = packages.bytes();
+            signature = packages.signature();
+            if (!packages.verify(bytes, signature)) {
+                throw new IllegalArgumentException("the package signature does not verify");
+            }
+        } catch (IllegalArgumentException refused) {
+            throw refused;
+        } catch (Exception failed) {
+            throw new IllegalArgumentException("cannot read the signed package: " + failed.getMessage());
+        }
+        // The declaration lives inside the signed bytes, so it is read only after the signature verified:
+        // what an unverified package says about itself is not evidence.
+        packages.compatibility().ifPresent(compatibility -> requireCompatible(compatibility, from, packages));
+        return bytes;
     }
 
     private AgentRecord resolveAcrossTenants(AgentId agentId) {

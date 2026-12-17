@@ -9,19 +9,22 @@ import com.lightningpom.core.pipeline.ArtifactExpiredException;
 import com.lightningpom.core.pipeline.LogCursorInvalidException;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineArtifactStatus;
+import com.lightningpom.core.pipeline.PipelineArtifactStore;
 import com.lightningpom.core.pipeline.PipelineCrossTenantRunLink;
 import com.lightningpom.core.pipeline.PipelineCrossTenantRunLinkStore;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGrant;
 import com.lightningpom.core.pipeline.PipelineGrantStore;
 import com.lightningpom.core.pipeline.PipelineGrantValidator;
+import com.lightningpom.core.pipeline.PipelineLogStore;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunQueries;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageLogChunk;
+import com.lightningpom.core.pipeline.PipelineStageQueries;
 import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
-import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
@@ -60,7 +63,10 @@ public final class ViewPipelineUseCase {
      */
     private static final UnitOfWork NO_TRANSACTION = UnitOfWork.direct();
 
-    private final PipelineStore store;
+    private final PipelineRunQueries runs;
+    private final PipelineStageQueries stages;
+    private final PipelineArtifactStore artifacts;
+    private final PipelineLogStore logs;
     private final PipelineGrantStore grants;
     private final PipelineCrossTenantRunLinkStore crossTenantRuns;
     private final PipelineFeatures features;
@@ -68,39 +74,65 @@ public final class ViewPipelineUseCase {
     private final Clock clock;
     private final UnitOfWork unitOfWork;
 
-    public ViewPipelineUseCase(PipelineStore store) {
-        this(store, null, PipelineFeatures.disabled(), null, Clock.systemUTC(), null, NO_TRANSACTION);
+    public ViewPipelineUseCase(
+            PipelineRunQueries runs,
+            PipelineStageQueries stages,
+            PipelineArtifactStore artifacts,
+            PipelineLogStore logs) {
+        this(
+                runs,
+                stages,
+                artifacts,
+                logs,
+                null,
+                PipelineFeatures.disabled(),
+                null,
+                Clock.systemUTC(),
+                null,
+                NO_TRANSACTION);
     }
 
     public ViewPipelineUseCase(
-            PipelineStore store,
+            PipelineRunQueries runs,
+            PipelineStageQueries stages,
+            PipelineArtifactStore artifacts,
+            PipelineLogStore logs,
             PipelineGrantStore grants,
             PipelineFeatures features,
             AuditRecorder audit,
             Clock clock) {
-        this(store, grants, features, audit, clock, null, NO_TRANSACTION);
+        this(runs, stages, artifacts, logs, grants, features, audit, clock, null, NO_TRANSACTION);
     }
 
     public ViewPipelineUseCase(
-            PipelineStore store,
+            PipelineRunQueries runs,
+            PipelineStageQueries stages,
+            PipelineArtifactStore artifacts,
+            PipelineLogStore logs,
             PipelineGrantStore grants,
             PipelineFeatures features,
             AuditRecorder audit,
             Clock clock,
             PipelineCrossTenantRunLinkStore crossTenantRuns) {
-        this(store, grants, features, audit, clock, crossTenantRuns, NO_TRANSACTION);
+        this(runs, stages, artifacts, logs, grants, features, audit, clock, crossTenantRuns, NO_TRANSACTION);
     }
 
     /** The wired shape: the grant read is booked on the chain inside a transaction. */
     public ViewPipelineUseCase(
-            PipelineStore store,
+            PipelineRunQueries runs,
+            PipelineStageQueries stages,
+            PipelineArtifactStore artifacts,
+            PipelineLogStore logs,
             PipelineGrantStore grants,
             PipelineFeatures features,
             AuditRecorder audit,
             Clock clock,
             PipelineCrossTenantRunLinkStore crossTenantRuns,
             UnitOfWork unitOfWork) {
-        this.store = store;
+        this.runs = runs;
+        this.stages = stages;
+        this.artifacts = artifacts;
+        this.logs = logs;
         this.grants = grants;
         this.crossTenantRuns = crossTenantRuns;
         this.features = features;
@@ -111,11 +143,11 @@ public final class ViewPipelineUseCase {
 
     public RunAccess runAccess(Principal caller, TenantId tenant, UUID runId) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
-        PipelineRun local = store.findRun(tenant.value(), runId).orElse(null);
+        PipelineRun local = runs.findRun(tenant.value(), runId).orElse(null);
         if (local != null) {
             return new RunAccess(local, false, true);
         }
-        PipelineRun run = store.findRunGlobally(runId)
+        PipelineRun run = runs.findRunGlobally(runId)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline run " + runId + " not found"));
         PipelineGrant grant;
         try {
@@ -142,7 +174,7 @@ public final class ViewPipelineUseCase {
     public List<PipelineStageRun> stages(Principal caller, TenantId tenant, UUID runId) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         requireLocalRun(tenant, runId);
-        return store.stages(tenant.value(), runId);
+        return stages.stages(tenant.value(), runId);
     }
 
     public LogRead logs(Principal caller, TenantId tenant, UUID runId, UUID stageRunId, long afterSeq, int limit) {
@@ -153,12 +185,12 @@ public final class ViewPipelineUseCase {
             Principal caller, TenantId tenant, UUID runId, UUID stageRunId, Integer attempt, long afterSeq, int limit) {
         PipelineRun run = resolveForScope(caller, tenant, runId, PipelineGrant.Scope.READ_LOG);
         UUID ownerTenant = run.tenantId();
-        PipelineStageRun stage = store.findStage(ownerTenant, stageRunId)
+        PipelineStageRun stage = stages.findStage(ownerTenant, stageRunId)
                 .filter(found -> found.runId().equals(runId))
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline stage " + stageRunId + " not found"));
         boolean crossTenant = !ownerTenant.equals(tenant.value());
         if (crossTenant
-                && !SHARED_LOG_KINDS.contains(store.stageSnapshot(ownerTenant, runId, stage.stageKey())
+                && !SHARED_LOG_KINDS.contains(stages.stageSnapshot(ownerTenant, runId, stage.stageKey())
                         .kind())) {
             throw new PipelineNotFoundException("pipeline stage " + stageRunId + " not found");
         }
@@ -166,7 +198,7 @@ public final class ViewPipelineUseCase {
         Integer selectedAttempt = attempt;
         if (stage.rowRole() == PipelineStageRowRole.AGGREGATE) {
             int requestedAttempt = selectedAttempt == null ? stage.currentAttempt() : selectedAttempt;
-            logStage = store.stages(ownerTenant, runId).stream()
+            logStage = stages.stages(ownerTenant, runId).stream()
                     .filter(found -> found.rowRole() == PipelineStageRowRole.ATTEMPT
                             && stage.id().equals(found.aggregateStageRunId())
                             && found.currentAttempt() == requestedAttempt)
@@ -188,7 +220,7 @@ public final class ViewPipelineUseCase {
         if (afterSeq < 1 || afterSeq > logStage.logCursor() || limit < 1 || limit > 1000) {
             throw new LogCursorInvalidException("log cursor or limit is invalid");
         }
-        List<PipelineStageLogChunk> chunks = store.logs(
+        List<PipelineStageLogChunk> chunks = logs.logs(
                 ownerTenant,
                 logStage.id(),
                 selectedAttempt == null ? logStage.currentAttempt() : selectedAttempt,
@@ -209,18 +241,18 @@ public final class ViewPipelineUseCase {
         PipelineRun run = resolveForScope(caller, tenant, runId, PipelineGrant.Scope.READ_ARTIFACT);
         UUID ownerTenant = run.tenantId();
         if (stageRunId == null) {
-            return store.artifactsForStage(ownerTenant, runId, null, attempt);
+            return artifacts.artifactsForStage(ownerTenant, runId, null, attempt);
         }
-        PipelineStageRun stage = store.findStage(ownerTenant, stageRunId)
+        PipelineStageRun stage = stages.findStage(ownerTenant, stageRunId)
                 .filter(found -> found.runId().equals(runId))
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline stage " + stageRunId + " not found"));
         if (stage.rowRole() != PipelineStageRowRole.AGGREGATE) {
             if (attempt != null && !attempt.equals(stage.currentAttempt())) {
                 return List.of();
             }
-            return store.artifactsForStage(ownerTenant, runId, stage.id(), attempt);
+            return artifacts.artifactsForStage(ownerTenant, runId, stage.id(), attempt);
         }
-        List<PipelineStageRun> attempts = store.stages(ownerTenant, runId).stream()
+        List<PipelineStageRun> attempts = stages.stages(ownerTenant, runId).stream()
                 .filter(found -> found.rowRole() == PipelineStageRowRole.ATTEMPT
                         && stage.id().equals(found.aggregateStageRunId())
                         && (attempt == null || attempt.equals(found.currentAttempt())))
@@ -228,7 +260,7 @@ public final class ViewPipelineUseCase {
         Map<UUID, PipelineArtifactIndex> found = new LinkedHashMap<>();
         for (PipelineStageRun item : attempts) {
             for (PipelineArtifactIndex artifact :
-                    store.artifactsForStage(ownerTenant, runId, item.id(), item.currentAttempt())) {
+                    artifacts.artifactsForStage(ownerTenant, runId, item.id(), item.currentAttempt())) {
                 found.put(artifact.id(), artifact);
             }
         }
@@ -239,7 +271,8 @@ public final class ViewPipelineUseCase {
 
     public PipelineArtifactIndex artifact(Principal caller, TenantId tenant, UUID runId, UUID artifactId, Instant now) {
         PipelineRun run = resolveForScope(caller, tenant, runId, PipelineGrant.Scope.READ_ARTIFACT);
-        PipelineArtifactIndex artifact = store.artifact(run.tenantId(), artifactId)
+        PipelineArtifactIndex artifact = artifacts
+                .artifact(run.tenantId(), artifactId)
                 .filter(found -> found.runId().equals(runId))
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline artifact " + artifactId + " not found"));
         if (artifact.statusAt(now) == PipelineArtifactStatus.EXPIRED) {
@@ -250,11 +283,11 @@ public final class ViewPipelineUseCase {
 
     private PipelineRun resolveForScope(Principal caller, TenantId tenant, UUID runId, PipelineGrant.Scope scope) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
-        PipelineRun local = store.findRun(tenant.value(), runId).orElse(null);
+        PipelineRun local = runs.findRun(tenant.value(), runId).orElse(null);
         if (local != null) {
             return local;
         }
-        PipelineRun run = store.findRunGlobally(runId)
+        PipelineRun run = runs.findRunGlobally(runId)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline run " + runId + " not found"));
         authorizeCrossTenant(caller, run, scope);
         return run;
@@ -430,7 +463,7 @@ public final class ViewPipelineUseCase {
     }
 
     private PipelineRun requireLocalRun(TenantId tenant, UUID runId) {
-        return store.findRun(tenant.value(), runId)
+        return runs.findRun(tenant.value(), runId)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline run " + runId + " not found"));
     }
 

@@ -1,7 +1,6 @@
 import { ApiOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { Tabs, Typography } from 'antd';
 import { useCallback, useEffect } from 'react';
-import type { Reporter } from '../components/FailureAlert';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { t } from '../i18n/i18n';
 import { usePermissions } from '../permissions/PermissionProvider';
@@ -14,7 +13,7 @@ type McpTab = 'servers' | 'clients';
  * MCP has two independently governed halves: remote servers and the inbound credentials issued to MCP
  * clients. Tab visibility is UX only; every management endpoint remains authorized server-side.
  */
-export function McpScreen(props: { report: Reporter }) {
+export function McpScreen() {
   const permissions = usePermissions();
   const platformAdmin = permissions.permissions?.platformAdmin === true;
   const canManageServers = platformAdmin || permissions.can('MANAGE_MCP_SERVERS');
@@ -64,7 +63,7 @@ export function McpScreen(props: { report: Reporter }) {
                       <ApiOutlined aria-hidden="true" /> {t('mcp.tabs.servers')}
                     </span>
                   ),
-                  children: <McpServersCard report={props.report} />,
+                  children: <McpServersCard />,
                 },
               ]
             : []),
@@ -77,7 +76,7 @@ export function McpScreen(props: { report: Reporter }) {
                       <SafetyCertificateOutlined aria-hidden="true" /> {t('mcp.tabs.clients')}
                     </span>
                   ),
-                  children: <McpClientsCard report={props.report} />,
+                  children: <McpClientsCard />,
                 },
               ]
             : []),

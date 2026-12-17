@@ -1,26 +1,22 @@
 import { ReloadOutlined } from '@ant-design/icons';
-import { Button, Card, Empty, Pagination, Space, Tag, Typography } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, Card, Empty, Pagination, Space } from 'antd';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isFailure,
   listPipelineChainEvents,
   type Page,
-  type PipelineChainEventState,
   type PipelineChainEventView,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
-import { IdentifierText } from '../../components/IdentifierText';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
-import { t } from '../../i18n/i18n';
-import { when } from '../../utils/time';
-import { useMemo } from 'react';
-import { chainEventStateKey, statusColor } from './i18n/labels';
 import { useReadFailure } from '../../hooks/useReadFailure';
+import { t } from '../../i18n/i18n';
+import { chainEventColumns } from './chainEventColumns';
 
-export function PipelineChainEvents(props: { runId: string; report: Reporter }) {
-  const onReadFailure = props.report('pipeline-chain-events-read');
+export function PipelineChainEvents(props: { runId: string }) {
+  const onReadFailure = useReport('pipeline-chain-events-read');
   const onReadFailureRef = useRef(onReadFailure);
   onReadFailureRef.current = onReadFailure;
   const [readFailure, setReadFailure] = useReadFailure();
@@ -47,51 +43,7 @@ export function PipelineChainEvents(props: { runId: string; report: Reporter }) 
     void reload();
   }, [reload]);
 
-  const columns = useMemo(
-    () => [
-      {
-        title: t('pipelines.chains.events.state'),
-        dataIndex: 'state',
-        key: 'state',
-        render: (state: PipelineChainEventState) => (
-          <Tag color={statusColor(state)}>{t(chainEventStateKey(state))}</Tag>
-        ),
-      },
-      {
-        title: t('pipelines.chains.events.reason'),
-        dataIndex: 'reason',
-        key: 'reason',
-        render: (reason: string | null) => reason ?? '—',
-      },
-      {
-        title: t('pipelines.chains.events.downstream'),
-        dataIndex: 'downstreamRunId',
-        key: 'downstreamRunId',
-        // The link names the downstream pipeline when this tenant owns that definition. A grant-based chain
-        // points at a definition only the authorized projection may read, so there the run id stays as text.
-        render: (runId: string | null, event: PipelineChainEventView) => {
-          if (runId === null) return '—';
-          return (
-            <Typography.Link href={`#/pipelines/runs/${event.downstreamDefinitionId}/${runId}`}>
-              {event.downstreamPipelineName ?? <IdentifierText id={runId} />}
-            </Typography.Link>
-          );
-        },
-      },
-      {
-        title: t('pipelines.chains.events.attempts'),
-        dataIndex: 'attempts',
-        key: 'attempts',
-      },
-      {
-        title: t('pipelines.chains.events.created'),
-        dataIndex: 'createdAtEpochMillis',
-        key: 'createdAtEpochMillis',
-        render: (value: number) => when(value),
-      },
-    ],
-    [t, statusColor, chainEventStateKey, when],
-  );
+  const columns = useMemo(() => chainEventColumns(), []);
 
   return (
     <Card

@@ -15,7 +15,7 @@ import {
 } from '../../api/api';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { when, whenDate } from '../../utils/time';
 import { PageBar } from '../../components/PageBar';
 import { t } from '../../i18n/i18n';
@@ -28,9 +28,9 @@ import { useReadFailure } from '../../hooks/useReadFailure';
  * everyone else), and the secret is write-only by contract: the form collects it, the table never shows it,
  * and a response that did carry one would have nowhere to render.
  */
-export function RegistriesPane(props: { report: Reporter }) {
-  const onReadFailure = props.report('docker.registries');
-  const onWriteFailure = props.report('docker.registries-write');
+export function RegistriesPane() {
+  const onReadFailure = useReport('docker.registries');
+  const onWriteFailure = useReport('docker.registries-write');
   const [rowPage, setRowPage] = useState<Page<RegistryView> | null>(null);
   const [readFailure, setReadFailure] = useReadFailure();
   const rows = rowPage?.records ?? null;

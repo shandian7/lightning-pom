@@ -234,8 +234,11 @@ final class SftpSessionPool implements AutoCloseable {
     private static void closeQuietly(MinaSshConnection connection) {
         try {
             connection.close();
-        } catch (RuntimeException _) {
+        } catch (RuntimeException bestEffortFailure) {
             // swallow: the transport is already suspect; a cleanup failure must not become the request's answer.
+
+            System.getLogger(SftpSessionPool.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 

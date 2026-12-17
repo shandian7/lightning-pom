@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OrganizationScreen } from './Organization';
 import type { Failure } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 
 /**
  * Two decisions the sixth screen was built on, in front of a mocked control plane:
@@ -88,7 +89,11 @@ describe('a refused read stays beside its own table', () => {
     };
     const { report, slots } = reporter();
 
-    render(<OrganizationScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <OrganizationScreen />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('owner-login');
     await waitFor(() => {
@@ -129,7 +134,11 @@ describe('a refused read stays beside its own table', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<OrganizationScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <OrganizationScreen />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('FORBIDDEN');
     await user.click(screen.getByRole('button', { name: /重\s*试/ }));
@@ -163,7 +172,11 @@ describe('a refused read', () => {
     };
     const { report } = reporter();
 
-    render(<OrganizationScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <OrganizationScreen />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('没读到名册');
     expect(screen.queryByText('这个租户的名册是空的')).toBeNull();
@@ -202,7 +215,11 @@ describe('granting a membership', () => {
     };
     const { report } = reporter();
 
-    render(<OrganizationScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <OrganizationScreen />
+      </FailureReporterProvider>,
+    );
 
     const user = userEvent.setup();
     const card = (await screen.findByText('授予角色')).closest('.ant-card');
@@ -264,7 +281,11 @@ describe('resetting a member second factor', () => {
     };
     const { report } = reporter();
 
-    render(<OrganizationScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <OrganizationScreen />
+      </FailureReporterProvider>,
+    );
 
     const user = userEvent.setup();
     const buttons = await screen.findAllByRole('button', { name: '重置 MFA' });
@@ -318,7 +339,11 @@ describe('creating an account', () => {
     };
     const { report } = reporter();
 
-    render(<OrganizationScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <OrganizationScreen />
+      </FailureReporterProvider>,
+    );
 
     const user = userEvent.setup();
     const card = (await screen.findByText('新建账号')).closest('.ant-card');
@@ -359,7 +384,11 @@ describe('creating an account', () => {
     };
     const { report } = reporter();
 
-    render(<OrganizationScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <OrganizationScreen />
+      </FailureReporterProvider>,
+    );
 
     const user = userEvent.setup();
     const card = (await screen.findByText('新建账号')).closest('.ant-card');
@@ -425,7 +454,11 @@ describe('setting a member password', () => {
     });
     const { report } = reporter();
 
-    render(<OrganizationScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <OrganizationScreen />
+      </FailureReporterProvider>,
+    );
 
     const user = userEvent.setup();
     const modal = await openReset(user);
@@ -444,7 +477,11 @@ describe('setting a member password', () => {
     });
     const { report } = reporter();
 
-    render(<OrganizationScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <OrganizationScreen />
+      </FailureReporterProvider>,
+    );
 
     const user = userEvent.setup();
     const modal = await openReset(user);
@@ -495,7 +532,11 @@ describe('unbinding a member enterprise identity', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<OrganizationScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <OrganizationScreen />
+      </FailureReporterProvider>,
+    );
 
     await user.click(await screen.findByRole('button', { name: '解绑企业身份' }));
     const dialog = await screen.findByText('解绑 owner-login 的企业身份');
@@ -522,7 +563,11 @@ describe('unbinding a member enterprise identity', () => {
     const { report, slots } = reporter();
     const user = userEvent.setup();
 
-    render(<OrganizationScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <OrganizationScreen />
+      </FailureReporterProvider>,
+    );
 
     await user.click(await screen.findByRole('button', { name: '解绑企业身份' }));
     const dialog = await screen.findByText('解绑 owner-login 的企业身份');

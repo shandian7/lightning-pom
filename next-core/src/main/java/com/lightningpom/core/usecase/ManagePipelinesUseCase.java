@@ -12,6 +12,7 @@ import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevision;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineDefinitionStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionSummary;
 import com.lightningpom.core.pipeline.PipelineDraft;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
@@ -26,10 +27,10 @@ import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunPage;
+import com.lightningpom.core.pipeline.PipelineRunQueries;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageDefinition;
 import com.lightningpom.core.pipeline.PipelineStageKind;
-import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineValidationResult;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
@@ -60,7 +61,8 @@ public final class ManagePipelinesUseCase {
     public static final String IMPORT = "pipeline.import";
     public static final String EXPORT = "pipeline.export";
 
-    private final PipelineStore store;
+    private final PipelineDefinitionStore store;
+    private final PipelineRunQueries runs;
     private final PipelineValidator validator;
     private final PipelineGraphValidator graphValidator;
     private final PipelineDefinitionRevisionStore revisionStore;
@@ -69,9 +71,14 @@ public final class ManagePipelinesUseCase {
     private final UnitOfWork unitOfWork;
 
     public ManagePipelinesUseCase(
-            PipelineStore store, PipelineValidator validator, AuditRecorder audit, UnitOfWork unitOfWork) {
+            PipelineDefinitionStore store,
+            PipelineRunQueries runs,
+            PipelineValidator validator,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork) {
         this(
                 store,
+                runs,
                 validator,
                 new PipelineGraphValidator(validator, store, PipelineFeatures.disabled()),
                 audit,
@@ -80,17 +87,19 @@ public final class ManagePipelinesUseCase {
     }
 
     public ManagePipelinesUseCase(
-            PipelineStore store,
+            PipelineDefinitionStore store,
+            PipelineRunQueries runs,
             PipelineValidator validator,
             PipelineGraphValidator graphValidator,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             PipelineFeatures features) {
-        this(store, validator, graphValidator, audit, unitOfWork, features, null);
+        this(store, runs, validator, graphValidator, audit, unitOfWork, features, null);
     }
 
     public ManagePipelinesUseCase(
-            PipelineStore store,
+            PipelineDefinitionStore store,
+            PipelineRunQueries runs,
             PipelineValidator validator,
             PipelineGraphValidator graphValidator,
             AuditRecorder audit,
@@ -98,6 +107,7 @@ public final class ManagePipelinesUseCase {
             PipelineFeatures features,
             PipelineDefinitionRevisionStore revisionStore) {
         this.store = store;
+        this.runs = runs;
         this.validator = validator;
         this.graphValidator = graphValidator;
         this.revisionStore = revisionStore;
@@ -180,7 +190,7 @@ public final class ManagePipelinesUseCase {
         List<PipelineStageDefinition> stages = stages(tenant.value(), id, draft.stages(), now);
         validateDraft(tenant, draft, id);
         requireAvailableName(tenant, draft.name(), id);
-        if (store.activeRun(tenant.value(), id).isPresent()
+        if (runs.activeRun(tenant.value(), id).isPresent()
                 && (!sameStages(current.stages(), stages) || !current.options().equals(draft.options()))) {
             throw new PipelineConflictException("an active run only permits name and description edits", null);
         }
@@ -243,7 +253,7 @@ public final class ManagePipelinesUseCase {
                 if (store.findDefinition(tenant.value(), id).isEmpty()) {
                     throw new PipelineNotFoundException("pipeline " + id + " not found");
                 }
-                PipelineRun active = store.activeRun(tenant.value(), id).orElse(null);
+                PipelineRun active = runs.activeRun(tenant.value(), id).orElse(null);
                 throw new PipelineConflictException("pipeline has an active run", active == null ? null : active.id());
             }
             audit.append(AuditEvent.of(
@@ -299,10 +309,10 @@ public final class ManagePipelinesUseCase {
                 store.definitions(tenant.value(), name, enabled, formatVersion, page.size(), page.offset());
         List<PipelineDefinitionSummary> summaries = rows.stream()
                 .map(definition -> {
-                    PipelineRun active = store.activeRun(definition.tenantId(), definition.id())
+                    PipelineRun active = runs.activeRun(definition.tenantId(), definition.id())
                             .orElse(null);
                     PipelineRun last =
-                            store.runHistory(definition.tenantId(), definition.id(), null, 1).records().stream()
+                            runs.runHistory(definition.tenantId(), definition.id(), null, 1).records().stream()
                                     .findFirst()
                                     .orElse(null);
                     return new PipelineDefinitionSummary(
@@ -449,7 +459,7 @@ public final class ManagePipelinesUseCase {
         if (limit < 1 || limit > 200) {
             throw new IllegalArgumentException("limit must be between 1 and 200");
         }
-        return store.runHistory(tenant.value(), id, beforeRunNo, limit);
+        return runs.runHistory(tenant.value(), id, beforeRunNo, limit);
     }
 
     /** Tenant-wide run listing for the v2 root route. An OBSERVER may call it; the controller masks ids. */
@@ -468,7 +478,7 @@ public final class ManagePipelinesUseCase {
         if (from != null && to != null && from.isAfter(to)) {
             throw new IllegalArgumentException("from must not be after to");
         }
-        return store.runPage(tenant.value(), definitionId, status, from, to, page);
+        return runs.runPage(tenant.value(), definitionId, status, from, to, page);
     }
 
     void validateDraft(TenantId tenant, PipelineDraft draft, UUID currentDefinitionId) {

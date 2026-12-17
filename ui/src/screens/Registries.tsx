@@ -1,5 +1,4 @@
 import { Card, Typography } from 'antd';
-import type { Reporter } from '../components/FailureAlert';
 import { t } from '../i18n/i18n';
 import { RegistriesPane } from './registries/RegistriesPane';
 
@@ -10,7 +9,7 @@ import { RegistriesPane } from './registries/RegistriesPane';
  * machine you happened to open. The credential is shared by every machine in the tenant, so the page is the
  * honest home: the object is the tenant's registry list, not one machine's.
  */
-export function RegistriesScreen(props: { report: Reporter }) {
+export function RegistriesScreen() {
   return (
     <>
       <div className="lp-page-head">
@@ -22,7 +21,7 @@ export function RegistriesScreen(props: { report: Reporter }) {
         </div>
       </div>
       <Card title={t('nav.registries')}>
-        <RegistriesPane report={props.report} />
+        <RegistriesPane />
       </Card>
     </>
   );

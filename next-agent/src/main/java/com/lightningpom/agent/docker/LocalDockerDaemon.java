@@ -23,6 +23,7 @@ import com.lightningpom.core.port.DockerDaemon;
 import com.lightningpom.core.port.DockerSwarmDaemon;
 import com.lightningpom.core.port.DockerSwarmException;
 import com.lightningpom.core.port.DockerUnavailableException;
+import com.lightningpom.core.support.BestEffort;
 import com.lightningpom.protocol.DockerContainerAction;
 import com.lightningpom.protocol.DockerContainersResult;
 import com.lightningpom.protocol.DockerImagesResult;
@@ -481,11 +482,7 @@ public final class LocalDockerDaemon implements DockerDaemon, DockerBuildDaemon,
                         // Closing the callback closes the HTTP stream under it, which is what actually stops the
                         // download. Returning without closing would leave the engine pulling into a socket nobody
                         // drains, which is the behaviour this frame exists to end.
-                        try {
-                            close();
-                        } catch (IOException _) {
-                            // Already closed, or the transport died first; either way nothing is downloading.
-                        }
+                        BestEffort.close(this::close, "image pull callback");
                         return;
                     }
                     var detail = item.getProgressDetail();
@@ -558,11 +555,7 @@ public final class LocalDockerDaemon implements DockerDaemon, DockerBuildDaemon,
                     if (cancelled.getAsBoolean()) {
                         // Closing the callback closes the HTTP stream under it, which is what stops the engine
                         // building into a socket nobody drains. The same move pullImage makes.
-                        try {
-                            close();
-                        } catch (IOException _) {
-                            // Already closed, or the transport died first; either way nothing is building.
-                        }
+                        BestEffort.close(this::close, "image build callback");
                         return;
                     }
                     if (item.getError() != null) {
@@ -624,11 +617,7 @@ public final class LocalDockerDaemon implements DockerDaemon, DockerBuildDaemon,
                 @Override
                 public void onNext(PushResponseItem item) {
                     if (cancelled.getAsBoolean()) {
-                        try {
-                            close();
-                        } catch (IOException _) {
-                            // Already closed, or the transport died first; nothing is uploading.
-                        }
+                        BestEffort.close(this::close, "image push callback");
                         return;
                     }
                     if (item.getError() != null) {

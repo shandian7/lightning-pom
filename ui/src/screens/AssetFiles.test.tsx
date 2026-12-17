@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssetFilesScreen } from './AssetFiles';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 import { PermissionProvider } from '../permissions/PermissionProvider';
 import { GrantAll } from '../test/permissions';
 
@@ -136,7 +137,9 @@ describe('the read-only file view', () => {
 
     render(
       <GrantAll>
-        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+        <FailureReporterProvider report={report}>
+          <AssetFilesScreen asset={ASSET} onBack={() => undefined} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 
@@ -191,7 +194,9 @@ describe('the read-only file view', () => {
 
     render(
       <GrantAll>
-        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+        <FailureReporterProvider report={report}>
+          <AssetFilesScreen asset={ASSET} onBack={() => undefined} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText('hello.txt');
@@ -249,7 +254,9 @@ describe('the read-only file view', () => {
 
     render(
       <GrantAll>
-        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+        <FailureReporterProvider report={report}>
+          <AssetFilesScreen asset={ASSET} onBack={() => undefined} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText('hello.txt');
@@ -281,7 +288,9 @@ describe('the read-only file view', () => {
 
     render(
       <GrantAll>
-        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+        <FailureReporterProvider report={report}>
+          <AssetFilesScreen asset={ASSET} onBack={() => undefined} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText('hello.txt');
@@ -339,7 +348,9 @@ describe('the read-only file view', () => {
 
     render(
       <GrantAll>
-        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+        <FailureReporterProvider report={report}>
+          <AssetFilesScreen asset={ASSET} onBack={() => undefined} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText('bundle.zip');
@@ -388,7 +399,9 @@ describe('the read-only file view', () => {
 
     render(
       <GrantAll>
-        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+        <FailureReporterProvider report={report}>
+          <AssetFilesScreen asset={ASSET} onBack={() => undefined} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText('a.txt');
@@ -436,7 +449,9 @@ describe('the read-only file view', () => {
 
     render(
       <GrantAll>
-        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+        <FailureReporterProvider report={report}>
+          <AssetFilesScreen asset={ASSET} onBack={() => undefined} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 
@@ -498,7 +513,9 @@ describe('the read-only file view', () => {
 
     render(
       <GrantAll>
-        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+        <FailureReporterProvider report={report}>
+          <AssetFilesScreen asset={ASSET} onBack={() => undefined} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await userEvent.setup().click(await screen.findByRole('button', { name: 'big/' }));
@@ -541,7 +558,9 @@ describe('the read-only file view', () => {
           scopes: {},
         })}
       >
-        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+        <FailureReporterProvider report={report}>
+          <AssetFilesScreen asset={ASSET} onBack={() => undefined} />
+        </FailureReporterProvider>
       </PermissionProvider>,
     );
 

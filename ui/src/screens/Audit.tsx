@@ -1,5 +1,4 @@
 import { Tabs, Typography } from 'antd';
-import type { Reporter } from '../components/FailureAlert';
 import { scrollToTop } from '../utils/scroll';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { t } from '../i18n/i18n';
@@ -23,7 +22,7 @@ function sectionOf(segment: string | undefined): Section {
   return (SECTIONS as readonly string[]).includes(segment ?? '') ? (segment as Section) : 'ops';
 }
 
-export function AuditScreen(props: { report: Reporter }) {
+export function AuditScreen() {
   const { segments, navigate } = useHashRoute('audit');
   const section = sectionOf(segments[1]);
   const select = (next: string) => {
@@ -53,17 +52,17 @@ export function AuditScreen(props: { report: Reporter }) {
           {
             key: 'ops',
             label: t('audit.tabs.ops'),
-            children: <OpsCard report={props.report} />,
+            children: <OpsCard />,
           },
           {
             key: 'usage',
             label: t('audit.tabs.usage'),
-            children: <UsageCard report={props.report} />,
+            children: <UsageCard />,
           },
           {
             key: 'chain',
             label: t('audit.tabs.chain'),
-            children: <ChainCard report={props.report} />,
+            children: <ChainCard />,
           },
         ]}
       />

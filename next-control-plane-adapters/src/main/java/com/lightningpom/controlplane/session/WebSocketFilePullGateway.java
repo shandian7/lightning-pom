@@ -102,28 +102,7 @@ public class WebSocketFilePullGateway implements FilePullGateway {
         try {
             session.send(MsgType.FILE_PULL_REQUEST, request);
             available = await(session, agent.tenant(), frames, FilePullAvailable.class, transferId);
-            if (available.sizeBytes() > maxFileBytes) {
-                // Refused before the spool is touched: a partial of a file this deployment will never publish is
-                // garbage the moment it is created, and the agent has already stated the size. TOO_LARGE is the
-                // same code the push half answers its own ceiling with, so both directions say one thing.
-                throw new FileTransferRejectedException(
-                        ErrorCode.TOO_LARGE,
-                        "agent " + agent.name() + " declared " + available.sizeBytes()
-                                + " bytes; this deployment accepts at most " + maxFileBytes);
-            }
-            Files.createDirectories(spool.directory());
-            // From the moment the partial exists until this pull ends, a concurrent pull's sweep must not
-            // take it: its sidecar's deadline is not evidence that this driver is gone.
-            spool.beginReceiving(transferId);
-            held = PartialTransfer.start(
-                    spool.directory(),
-                    transferId,
-                    pull.destination(),
-                    available.sizeBytes(),
-                    available.sha256().toHex(),
-                    available.chunkBytes(),
-                    Instant.now().plus(expiry),
-                    true);
+            held = beginPull(agent, pull, transferId, available);
             receive(session, agent.tenant(), frames, held, available, transferId);
             held.publish();
             held = null;
@@ -154,6 +133,33 @@ public class WebSocketFilePullGateway implements FilePullGateway {
             progress.finished(transferId);
         }
         return new Pulled(pull.destination(), available.sizeBytes(), available.sha256());
+    }
+
+    /** Checks the declared size before touching the spool, then starts the guarded partial transfer. */
+    private PartialTransfer beginPull(AgentRecord agent, FilePull pull, String transferId, FilePullAvailable available)
+            throws IOException {
+        if (available.sizeBytes() > maxFileBytes) {
+            // Refused before the spool is touched: a partial of a file this deployment will never publish is
+            // garbage the moment it is created, and the agent has already stated the size. TOO_LARGE is the
+            // same code the push half answers its own ceiling with, so both directions say one thing.
+            throw new FileTransferRejectedException(
+                    ErrorCode.TOO_LARGE,
+                    "agent " + agent.name() + " declared " + available.sizeBytes()
+                            + " bytes; this deployment accepts at most " + maxFileBytes);
+        }
+        Files.createDirectories(spool.directory());
+        // From the moment the partial exists until this pull ends, a concurrent pull's sweep must not
+        // take it: its sidecar's deadline is not evidence that this driver is gone.
+        spool.beginReceiving(transferId);
+        return PartialTransfer.start(
+                spool.directory(),
+                transferId,
+                pull.destination(),
+                available.sizeBytes(),
+                available.sha256().toHex(),
+                available.chunkBytes(),
+                Instant.now().plus(expiry),
+                true);
     }
 
     /**
@@ -273,9 +279,12 @@ public class WebSocketFilePullGateway implements FilePullGateway {
         try {
             session.send(
                     MsgType.FILE_FINISHED, FileFinished.failed(transferId, code, String.valueOf(refusal.getMessage())));
-        } catch (RuntimeException _) {
+        } catch (RuntimeException bestEffortFailure) {
             // swallow: the reason already reached the caller; the agent finds out by noticing the transfer never
             // finished, and its own expiry collects whatever it had written down.
+
+            System.getLogger(WebSocketFilePullGateway.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -285,8 +294,11 @@ public class WebSocketFilePullGateway implements FilePullGateway {
         }
         try {
             held.abort();
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // The partial is left for the collector; failing inside a failure path would bury the reason.
+
+            System.getLogger(WebSocketFilePullGateway.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 }

@@ -1,37 +1,17 @@
 import { BuildOutlined, ReloadOutlined } from '@ant-design/icons';
-import { scrollToTop } from '../utils/scroll';
 import { Alert, Button, Card, Col, Row, Space, Tabs, Typography } from 'antd';
-import { useCallback, useMemo, useState } from 'react';
-import {
-  DEFAULT_PAGE_SIZE,
-  createBuildRepository,
-  deleteBuildRepository,
-  isFailure,
-  listBuildConfigs,
-  listBuildRepositories,
-  repositoryUrl,
-  type BuildConfigView,
-  type BuildRepositoryView,
-  type Failure,
-  type Page,
-} from '../api/api';
-import type { Reporter } from '../components/FailureAlert';
 import { InlineFailures } from '../components/InlineFailures';
-import { escalatedFailure } from '../components/failurePolicy';
-import { t } from '../i18n/i18n';
-import { ReadStamp, useLiveRefresh } from '../hooks/useLiveRefresh';
-import { useHashRoute } from '../hooks/useHashRoute';
-import { BuildConfigDetail, buildConfigSectionOf } from './builds/BuildConfigDetail';
 import { ScreenHead } from '../components/ScreenHead';
 import { PieChart } from '../components/charts/HomeCharts';
+import { useHashRoute } from '../hooks/useHashRoute';
+import { ReadStamp } from '../hooks/useLiveRefresh';
+import { t } from '../i18n/i18n';
+import { scrollToTop } from '../utils/scroll';
+import { BuildConfigDetail, buildConfigSectionOf } from './builds/BuildConfigDetail';
 import { ConfigSection, RepositorySection } from './builds/BuildsTables';
-import { configColumns, repositoryColumns } from './builds/columns';
 import { ConfigDrawer } from './builds/ConfigDrawer';
-import {
-  RepositoryDrawer,
-  repositoryWriteRequest,
-  type RepositoryForm,
-} from './builds/RepositoryDrawer';
+import { RepositoryDrawer } from './builds/RepositoryDrawer';
+import { useBuildsScreen } from './builds/useBuildsScreen';
 
 /**
  * The build console, split by object: the tenant's repository credentials on one tab, its build
@@ -51,136 +31,24 @@ function buildSectionOf(value: string | undefined): BuildSection {
     : 'configs';
 }
 
-export function BuildsScreen(props: { report: Reporter }) {
-  const onReadFailure = props.report('build-list');
-  const onWriteFailure = props.report('build-write');
+export function BuildsScreen() {
   const { segments, navigate } = useHashRoute('builds');
-
-  const [readFailures, setReadFailures] = useState<{
-    configs?: Failure;
-    repositories?: Failure;
-  }>({});
-  const [repositoryPage, setRepositoryPage] = useState<Page<BuildRepositoryView> | null>(null);
-  const [configPage, setConfigPage] = useState<Page<BuildConfigView> | null>(null);
-  const repositories = repositoryPage?.records ?? null;
-  const configs = configPage?.records ?? null;
-  const [repositoryPageNo, setRepositoryPageNo] = useState(1);
-  const [repositoryPageSize, setRepositoryPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [configPageNo, setConfigPageNo] = useState(1);
-  const [configPageSize, setConfigPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [creatingConfig, setCreatingConfig] = useState(false);
-  const [repositoryOpen, setRepositoryOpen] = useState(false);
-  const [listEpoch, setListEpoch] = useState(0);
-
-  const reload = useCallback(async () => {
-    setLoading(true);
-    const [repositoryAnswer, configAnswer] = await Promise.all([
-      listBuildRepositories(repositoryPageNo, repositoryPageSize),
-      listBuildConfigs(configPageNo, configPageSize),
-    ]);
-    const failures: { configs?: Failure; repositories?: Failure } = {};
-    if (isFailure(repositoryAnswer)) {
-      failures.repositories = repositoryAnswer;
-    } else {
-      setRepositoryPage(repositoryAnswer);
-    }
-    if (isFailure(configAnswer)) {
-      failures.configs = configAnswer;
-    } else {
-      setConfigPage(configAnswer);
-    }
-    setReadFailures(failures);
-    onReadFailure(escalatedFailure(Object.values(failures)));
-    setLoading(false);
-    return Object.keys(failures).length === 0;
-  }, [
-    onReadFailure,
-    repositoryPageNo,
-    repositoryPageSize,
-    configPageNo,
-    configPageSize,
-    listEpoch,
-  ]);
-
-  const { refresh, lastReadAt, stale } = useLiveRefresh(reload);
-
-  const onCreateRepository = useCallback(
-    async (values: RepositoryForm) => {
-      const request = repositoryWriteRequest(values);
-      setBusy('repository');
-      const answer = await createBuildRepository(request);
-      setBusy(null);
-      if (isFailure(answer)) {
-        onWriteFailure(answer);
-        return;
-      }
-      onWriteFailure(null);
-      setNotice(t('builds.repositories.created', { url: repositoryUrl(answer) }));
-      setRepositoryOpen(false);
-      setListEpoch((value) => value + 1);
-      void refresh();
-    },
-    [onWriteFailure, refresh],
-  );
-
-  const onDeleteRepository = useCallback(
-    async (repository: BuildRepositoryView) => {
-      setBusy(`repository:${repository.id}`);
-      const answer = await deleteBuildRepository(repository.id);
-      setBusy(null);
-      if (isFailure(answer)) {
-        onWriteFailure(answer);
-        return;
-      }
-      onWriteFailure(null);
-      setNotice(t('builds.repositories.deleted', { url: repositoryUrl(repository) }));
-      setListEpoch((value) => value + 1);
-      void refresh();
-    },
-    [onWriteFailure, refresh],
-  );
-
-  const repositoryById = useMemo(
-    () => new Map((repositories ?? []).map((repository) => [repository.id, repository])),
-    [repositories],
-  );
-
-  const repositoryColumnsFor = useMemo(
-    () => repositoryColumns({ busy, onDelete: (row) => void onDeleteRepository(row) }),
-    [busy, onDeleteRepository],
-  );
-
-  const configColumnsFor = useMemo(
-    () =>
-      configColumns({
-        busy,
-        repositoryById,
-        onOpen: (config) => {
-          navigate(`configs/${config.id}/runs`);
-          scrollToTop();
-        },
-      }),
-    [busy, navigate, repositoryById],
-  );
-
-  const configTypeRows = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const config of configs ?? []) {
-      counts.set(config.type, (counts.get(config.type) ?? 0) + 1);
-    }
-    return [...counts.entries()].map(([name, value]) => ({ name, value }));
-  }, [configs]);
-
-  const repositoryKindRows = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const repository of repositories ?? []) {
-      counts.set(repository.kind, (counts.get(repository.kind) ?? 0) + 1);
-    }
-    return [...counts.entries()].map(([name, value]) => ({ name, value }));
-  }, [repositories]);
+  const builds = useBuildsScreen(navigate);
+  const {
+    readFailures,
+    repositoryPage,
+    configPage,
+    repositories,
+    configs,
+    loading,
+    notice,
+    busy,
+    refresh,
+    lastReadAt,
+    stale,
+    configTypeRows,
+    repositoryKindRows,
+  } = builds;
 
   const section = buildSectionOf(segments[1]);
   const configId = section === 'configs' ? (segments[2] ?? null) : null;
@@ -202,15 +70,11 @@ export function BuildsScreen(props: { report: Reporter }) {
             scrollToTop();
           }}
           onBack={() => {
-            setListEpoch((value) => value + 1);
+            builds.listChanged();
             navigate('configs');
             scrollToTop();
           }}
-          onListChanged={() => {
-            setListEpoch((value) => value + 1);
-            void refresh();
-          }}
-          report={props.report}
+          onListChanged={builds.listChanged}
         />
       </>
     );
@@ -266,7 +130,7 @@ export function BuildsScreen(props: { report: Reporter }) {
             closable
             title={notice}
             style={{ marginBottom: 'var(--lp-space-3)' }}
-            onClose={() => setNotice(null)}
+            onClose={() => builds.setNotice(null)}
           />
         ) : null}
         {loading && configs === null ? (
@@ -286,12 +150,12 @@ export function BuildsScreen(props: { report: Reporter }) {
               children: (
                 <ConfigSection
                   page={configPage}
-                  columns={configColumnsFor}
+                  columns={builds.configColumnsFor}
                   hasRepositories={(repositories ?? []).length > 0}
-                  onCreate={() => setCreatingConfig(true)}
+                  onCreate={() => builds.setCreatingConfig(true)}
                   onPage={(current, size) => {
-                    setConfigPageNo(current);
-                    setConfigPageSize(size);
+                    builds.setConfigPageNo(current);
+                    builds.setConfigPageSize(size);
                   }}
                 />
               ),
@@ -302,11 +166,11 @@ export function BuildsScreen(props: { report: Reporter }) {
               children: (
                 <RepositorySection
                   page={repositoryPage}
-                  columns={repositoryColumnsFor}
-                  onCreate={() => setRepositoryOpen(true)}
+                  columns={builds.repositoryColumnsFor}
+                  onCreate={() => builds.setRepositoryOpen(true)}
                   onPage={(current, size) => {
-                    setRepositoryPageNo(current);
-                    setRepositoryPageSize(size);
+                    builds.setRepositoryPageNo(current);
+                    builds.setRepositoryPageSize(size);
                   }}
                 />
               ),
@@ -316,23 +180,21 @@ export function BuildsScreen(props: { report: Reporter }) {
       </Card>
 
       <RepositoryDrawer
-        open={repositoryOpen}
+        open={builds.repositoryOpen}
         busy={busy}
-        onClose={() => setRepositoryOpen(false)}
-        onCreate={(values) => void onCreateRepository(values)}
+        onClose={() => builds.setRepositoryOpen(false)}
+        onCreate={(values) => void builds.onCreateRepository(values)}
       />
 
-      {creatingConfig ? (
+      {builds.creatingConfig ? (
         <ConfigDrawer
           config="new"
           repositories={repositories ?? []}
-          report={props.report}
-          onClose={() => setCreatingConfig(false)}
+          onClose={() => builds.setCreatingConfig(false)}
           onSaved={(saved) => {
-            setNotice(t('builds.configs.created', { name: saved.name }));
-            setCreatingConfig(false);
-            setListEpoch((value) => value + 1);
-            void refresh();
+            builds.setNotice(t('builds.configs.created', { name: saved.name }));
+            builds.setCreatingConfig(false);
+            builds.listChanged();
           }}
         />
       ) : null}

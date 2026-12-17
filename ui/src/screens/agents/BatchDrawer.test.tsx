@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BatchDrawer, buildBatchDispatch } from './BatchDrawer';
 import type { Agent, CommandBatchTarget, CommandBatchView, PermissionView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { PermissionProvider } from '../../permissions/PermissionProvider';
 
 /**
@@ -105,7 +106,9 @@ const PERMISSIONS: PermissionView = {
 function renderDrawer() {
   return render(
     <PermissionProvider tenant="t-1" loader={async () => PERMISSIONS}>
-      <BatchDrawer open agents={AGENTS} onClose={() => {}} report={reporter()} />
+      <FailureReporterProvider report={reporter()}>
+        <BatchDrawer open agents={AGENTS} onClose={() => {}} />
+      </FailureReporterProvider>
     </PermissionProvider>,
   );
 }
@@ -201,7 +204,9 @@ describe('the batch drawer', () => {
     };
     const view = (open: boolean) => (
       <PermissionProvider tenant="t-1" loader={async () => PERMISSIONS}>
-        <BatchDrawer open={open} agents={AGENTS} onClose={() => {}} report={reporter()} />
+        <FailureReporterProvider report={reporter()}>
+          <BatchDrawer open={open} agents={AGENTS} onClose={() => {}} />
+        </FailureReporterProvider>
       </PermissionProvider>
     );
     const { rerender } = render(view(true));

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { ReleasePanel } from './ReleasePanel';
 
 function answered(status: number, body: object): Response {
@@ -258,7 +259,11 @@ describe('the release panel', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<ReleasePanel config={CONFIG} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ReleasePanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('部分成功');
     expect(screen.getByText('成功 1 台 / 失败 1 台')).toBeTruthy();
@@ -295,7 +300,11 @@ describe('the release panel', () => {
     };
     const { report, slots } = reporter();
 
-    render(<ReleasePanel config={CONFIG} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ReleasePanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
 
     expect(await screen.findByText('构建资源')).toBeTruthy();
     // The shell slot is told there is no session-level failure; the local stack owns this one.
@@ -320,7 +329,11 @@ describe('the release panel', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<ReleasePanel config={CONFIG} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ReleasePanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('发布中');
     const cancel = screen.getByRole('button', { name: /取消这次发布/ });
@@ -342,7 +355,11 @@ describe('the release panel', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<ReleasePanel config={CONFIG} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ReleasePanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('部分成功');
 
     const retry = screen.getByRole('button', { name: /仅重试失败机器/ });
@@ -366,7 +383,11 @@ describe('the release panel', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<ReleasePanel config={CONFIG} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ReleasePanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('部分成功');
 
     await user.click(firstButton(/复制此次发布/));
@@ -391,7 +412,11 @@ describe('the release panel', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<ReleasePanel config={CONFIG} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ReleasePanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('部分成功');
 
     await user.click(firstButton(/回滚到上一个成功版本/));
@@ -432,7 +457,11 @@ describe('the release panel', () => {
       return answered(404, {});
     };
     const { report } = reporter();
-    render(<ReleasePanel config={CONFIG} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ReleasePanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
 
     try {
       await screen.findByText('部分成功');
@@ -451,7 +480,11 @@ describe('the release panel', () => {
       return base(url, init);
     };
     const { report } = reporter();
-    render(<ReleasePanel config={CONFIG} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ReleasePanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
     await act(async () => {
       await Promise.resolve();
     });
@@ -498,7 +531,11 @@ describe('the release panel', () => {
       return answered(404, {});
     };
     const { report } = reporter();
-    render(<ReleasePanel config={CONFIG} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ReleasePanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
     await act(async () => {
       await Promise.resolve();
     });
@@ -530,7 +567,11 @@ describe('the release panel', () => {
     handler = baseHandler(async () => answered(404, {}), [onlySuccess]);
     const { report } = reporter();
 
-    render(<ReleasePanel config={CONFIG} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ReleasePanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('已发布');
 
     const rollbacks = screen.getAllByRole('button', { name: /回滚到上一个成功版本/ });

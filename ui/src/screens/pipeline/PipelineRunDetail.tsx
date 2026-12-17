@@ -20,7 +20,7 @@ import {
   type PipelineRunView,
   type PipelineStageView,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
@@ -39,11 +39,10 @@ import { StagesSection, type ApprovalDecision } from './run/StagesSection';
 export function PipelineRunDetail(props: {
   runId: string;
   definitionId: string;
-  report: Reporter;
   onBack: () => void;
 }) {
-  const onReadFailure = props.report('pipeline-run');
-  const onWriteFailure = props.report('pipeline-write');
+  const onReadFailure = useReport('pipeline-run');
+  const onWriteFailure = useReport('pipeline-write');
   const [readFailures, setReadFailures] = useState<{
     run?: Failure;
     stages?: Failure;
@@ -246,11 +245,10 @@ export function PipelineRunDetail(props: {
             active={ACTIVE_RUN_STATUSES.includes(run.status)}
             snapshot={run.definitionSnapshot}
             run={run}
-            report={props.report}
             onInspectStage={inspectStage}
           />
         ) : null}
-        {run ? <PipelineChainEvents runId={run.id} report={props.report} /> : null}
+        {run ? <PipelineChainEvents runId={run.id} /> : null}
         <StagesSection
           stages={stages}
           definitionByKey={definitionByKey}
@@ -278,7 +276,6 @@ export function PipelineRunDetail(props: {
           scriptStage={definitionByKey.get(logStage.stageKey)?.kind === 'SCRIPT'}
           runId={props.runId}
           onClose={() => setLogStage(null)}
-          report={props.report}
         />
       ) : null}
       {manifest ? (
@@ -287,7 +284,6 @@ export function PipelineRunDetail(props: {
           runId={props.runId}
           onClose={() => setManifest(null)}
           onDownload={(entry) => void download(manifest, entry)}
-          report={props.report}
         />
       ) : null}
     </Card>

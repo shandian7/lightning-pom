@@ -8,7 +8,7 @@ import {
   type SwarmServiceSpec,
   type SwarmServiceView,
 } from '../../../api/api';
-import type { Reporter } from '../../../components/FailureAlert';
+import { useReporter } from '../../../components/FailureReporter';
 import { LocalWriteFailure, useLocalWriteFailure } from '../../../components/LocalWriteFailure';
 import { useDirtyClose } from '../../../hooks/useDirtyClose';
 import { Can } from '../../../permissions/PermissionProvider';
@@ -88,13 +88,12 @@ export function ServiceEditor(props: {
   agent: Agent;
   open: boolean;
   editing: SwarmServiceView | null;
-  report: Reporter;
   onClose: () => void;
   /** Called only after a successful write; a refusal keeps this drawer open with its draft. */
   onSaved: () => void;
 }) {
   const { agent, editing, open } = props;
-  const writeFailure = useLocalWriteFailure(props.report, 'docker.swarm.editor');
+  const writeFailure = useLocalWriteFailure(useReporter(), 'docker.swarm.editor');
   const [form] = Form.useForm<ServiceFormValues>();
   const draft = Form.useWatch([], form) as Partial<ServiceFormValues> | undefined;
   const [busy, setBusy] = useState(false);

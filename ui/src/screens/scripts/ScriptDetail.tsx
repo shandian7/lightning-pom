@@ -22,7 +22,7 @@ import {
   type ScriptView,
 } from '../../api/api';
 import { when } from '../../utils/time';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport, useReporter } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t, type MessageKey } from '../../i18n/i18n';
@@ -60,9 +60,8 @@ export function ScriptDetail(props: {
   onSection: (next: ScriptSection) => void;
   onBack: () => void;
   onListChanged: () => void;
-  report: Reporter;
 }) {
-  const onRead = props.report('script-detail');
+  const onRead = useReport('script-detail');
   const [script, setScript] = useState<ScriptView | null>(() =>
     props.initialScript !== null && props.initialScript.id === props.scriptId
       ? props.initialScript
@@ -174,7 +173,6 @@ export function ScriptDetail(props: {
               children: (
                 <ScriptContent
                   script={script}
-                  report={props.report}
                   onUpdated={setScript}
                   onDeleted={() => {
                     props.onListChanged();
@@ -186,9 +184,7 @@ export function ScriptDetail(props: {
             {
               key: 'run',
               label: t('scripts.section.run'),
-              children: (
-                <RunPanel script={script} report={props.report} onRan={props.onListChanged} />
-              ),
+              children: <RunPanel script={script} onRan={props.onListChanged} />,
             },
             {
               key: 'history',
@@ -196,7 +192,6 @@ export function ScriptDetail(props: {
               children: (
                 <ScriptHistory
                   script={script}
-                  report={props.report}
                   autoOpenRunId={props.autoOpenRunId}
                   onOpenRun={props.onOpenRun}
                   onCloseRun={props.onCloseRun}
@@ -206,7 +201,7 @@ export function ScriptDetail(props: {
             {
               key: 'triggers',
               label: t('scripts.section.triggers'),
-              children: <TriggersPanel script={script} report={props.report} />,
+              children: <TriggersPanel script={script} />,
             },
           ]}
         />
@@ -221,12 +216,11 @@ export function ScriptDetail(props: {
  */
 function ScriptContent(props: {
   script: ScriptView;
-  report: Reporter;
   onUpdated: (next: ScriptView) => void;
   onDeleted: () => void;
 }) {
   const { script } = props;
-  const writeFailure = useLocalWriteFailure(props.report, 'script-write');
+  const writeFailure = useLocalWriteFailure(useReporter(), 'script-write');
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm<ScriptFormValues>();

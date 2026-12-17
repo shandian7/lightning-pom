@@ -161,8 +161,8 @@ class RefusalCoverageInventoryTest {
                         + " reports it through the caller's warning callback and keeps that session alive; no HTTP"
                         + " request is in flight for an exception handler to answer.");
         NEVER_HTTP.put(
-                "AiController$StreamDisconnected",
-                "the SSE writer's own 'the browser stopped reading' marker. AiController.chat catches it in the"
+                "AiChatStreamService$StreamDisconnected",
+                "the SSE writer's own 'the browser stopped reading' marker. AiChatStreamService.executeChat catches it in the"
                         + " virtual thread that streams the answer and completes the emitter locally; the HTTP"
                         + " response is already committed as an event stream, so there is no status left to"
                         + " change and no handler that could name the type.");
@@ -170,7 +170,7 @@ class RefusalCoverageInventoryTest {
                 "AiStreamCancelledException",
                 "the tool chat's own cancellation marker (ChatRunContext.cancel). AiToolChatService checks the"
                         + " context between rounds and the model client stops its upstream stream through the"
-                        + " registered handle; AiController completes the emitter without an error event, so no"
+                        + " registered handle; AiChatStreamService completes the emitter without an error event, so no"
                         + " HTTP boundary ever sees the type.");
         NEVER_HTTP.put(
                 "ResponseTooLargeException",

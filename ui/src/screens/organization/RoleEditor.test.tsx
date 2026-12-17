@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { RoleEditor, mergedRoleActions } from './RoleEditor';
 import type { MenuView, RoleView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 
 /**
  * The editor's action list has two sources: the menus carry their own required actions, and the operator
@@ -99,7 +100,7 @@ afterEach(async () => {
 });
 
 function renderEditor(ui: ReactNode) {
-  return render(ui);
+  return render(<FailureReporterProvider report={report}>{ui}</FailureReporterProvider>);
 }
 
 /** The form's comboboxes in render order: menus, actions, template. */
@@ -163,7 +164,6 @@ describe('the role editor action list', () => {
         menus={MENUS}
         onClose={() => {}}
         onSaved={() => {}}
-        report={report}
       />,
     );
     await settle();
@@ -185,7 +185,6 @@ describe('the role editor action list', () => {
         menus={MENUS}
         onClose={() => {}}
         onSaved={() => {}}
-        report={report}
       />,
     );
     await settle();
@@ -208,7 +207,6 @@ describe('the role editor action list', () => {
         menus={MENUS}
         onClose={() => {}}
         onSaved={() => {}}
-        report={report}
       />,
     );
     await settle();
@@ -226,16 +224,17 @@ describe('the role editor action list', () => {
   it('asks before throwing away an unsaved new-role draft', async () => {
     const onClose = vi.fn();
     render(
-      // biome-ignore lint/a11y/useValidAriaRole: RoleEditor's own prop, not an ARIA role
-      <RoleEditor
-        open
-        role={null}
-        roles={[TEMPLATE]}
-        menus={MENUS}
-        onClose={onClose}
-        onSaved={() => {}}
-        report={report}
-      />,
+      <FailureReporterProvider report={report}>
+        {/* biome-ignore lint/a11y/useValidAriaRole: RoleEditor's own prop, not an ARIA role */}
+        <RoleEditor
+          open
+          role={null}
+          roles={[TEMPLATE]}
+          menus={MENUS}
+          onClose={onClose}
+          onSaved={() => {}}
+        />
+      </FailureReporterProvider>,
     );
     await settle();
 
@@ -273,15 +272,16 @@ describe('the role editor action list', () => {
       }),
     );
     render(
-      <RoleEditor
-        open
-        role={role({ slug: 'delivery' })}
-        roles={[TEMPLATE]}
-        menus={MENUS}
-        onClose={() => {}}
-        onSaved={() => {}}
-        report={report}
-      />,
+      <FailureReporterProvider report={report}>
+        <RoleEditor
+          open
+          role={role({ slug: 'delivery' })}
+          roles={[TEMPLATE]}
+          menus={MENUS}
+          onClose={() => {}}
+          onSaved={() => {}}
+        />
+      </FailureReporterProvider>,
     );
     await settle();
 
@@ -303,7 +303,6 @@ describe('the role editor action list', () => {
         menus={MENUS}
         onClose={() => {}}
         onSaved={() => {}}
-        report={report}
       />,
     );
     await settle();

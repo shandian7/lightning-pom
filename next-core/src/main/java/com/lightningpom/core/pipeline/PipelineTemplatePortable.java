@@ -1,5 +1,6 @@
 package com.lightningpom.core.pipeline;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.util.List;
 import java.util.Map;
 
@@ -45,34 +46,132 @@ public record PipelineTemplatePortable(
         }
     }
 
-    /** Same fields as {@link PipelineStageConfig}, with placeholder strings where ids used to be. */
+    /**
+     * Same fields as {@link PipelineStageConfig}, with placeholder strings where ids used to be. The 17 flat
+     * components are grouped into targets, environment, upstream, notify and approval; old accessors delegate.
+     */
+    @SuppressWarnings("PMD.ExcessiveParameterList")
     public record PortableStageConfig(
-            String buildConfigId,
-            String scriptId,
-            String agentId,
-            List<String> agentIds,
-            Map<String, String> variables,
-            Map<String, String> secretRefs,
-            Map<String, String> environment,
-            String upstreamStageKey,
-            List<String> upstreamStageKeys,
-            List<PortableReleaseTarget> targets,
-            String preScriptId,
-            String postScriptId,
-            String channelId,
-            String templateId,
-            List<String> approverIds,
-            Integer approvalTimeoutSeconds,
-            String approvalTimeoutAction) {
+            @JsonUnwrapped PortableStageTargets targetGroup,
+            @JsonUnwrapped PortableStageEnvironment envGroup,
+            @JsonUnwrapped PortableStageUpstream upstream,
+            @JsonUnwrapped PortableStageNotify notification,
+            @JsonUnwrapped PortableStageApproval approval) {
 
         public PortableStageConfig {
-            agentIds = agentIds == null ? List.of() : List.copyOf(agentIds);
-            variables = variables == null ? Map.of() : Map.copyOf(variables);
-            secretRefs = secretRefs == null ? Map.of() : Map.copyOf(secretRefs);
-            environment = environment == null ? Map.of() : Map.copyOf(environment);
-            upstreamStageKeys = upstreamStageKeys == null ? List.of() : List.copyOf(upstreamStageKeys);
-            targets = targets == null ? List.of() : List.copyOf(targets);
-            approverIds = approverIds == null ? List.of() : List.copyOf(approverIds);
+            targetGroup = new PortableStageTargets(
+                    targetGroup.buildConfigId(),
+                    targetGroup.scriptId(),
+                    targetGroup.agentId(),
+                    targetGroup.agentIds() == null ? List.of() : List.copyOf(targetGroup.agentIds()));
+            envGroup = new PortableStageEnvironment(
+                    envGroup.variables() == null ? Map.of() : Map.copyOf(envGroup.variables()),
+                    envGroup.secretRefs() == null ? Map.of() : Map.copyOf(envGroup.secretRefs()),
+                    envGroup.environment() == null ? Map.of() : Map.copyOf(envGroup.environment()));
+            upstream = new PortableStageUpstream(
+                    upstream.upstreamStageKey(),
+                    upstream.upstreamStageKeys() == null ? List.of() : List.copyOf(upstream.upstreamStageKeys()),
+                    upstream.targets() == null ? List.of() : List.copyOf(upstream.targets()),
+                    upstream.preScriptId(),
+                    upstream.postScriptId());
+            approval = new PortableStageApproval(
+                    approval.approverIds() == null ? List.of() : List.copyOf(approval.approverIds()),
+                    approval.approvalTimeoutSeconds(),
+                    approval.approvalTimeoutAction());
+        }
+
+        public PortableStageConfig(
+                String buildConfigId,
+                String scriptId,
+                String agentId,
+                List<String> agentIds,
+                Map<String, String> variables,
+                Map<String, String> secretRefs,
+                Map<String, String> environment,
+                String upstreamStageKey,
+                List<String> upstreamStageKeys,
+                List<PortableReleaseTarget> targets,
+                String preScriptId,
+                String postScriptId,
+                String channelId,
+                String templateId,
+                List<String> approverIds,
+                Integer approvalTimeoutSeconds,
+                String approvalTimeoutAction) {
+            this(
+                    new PortableStageTargets(buildConfigId, scriptId, agentId, agentIds),
+                    new PortableStageEnvironment(variables, secretRefs, environment),
+                    new PortableStageUpstream(upstreamStageKey, upstreamStageKeys, targets, preScriptId, postScriptId),
+                    new PortableStageNotify(channelId, templateId),
+                    new PortableStageApproval(approverIds, approvalTimeoutSeconds, approvalTimeoutAction));
+        }
+
+        public String buildConfigId() {
+            return targetGroup.buildConfigId();
+        }
+
+        public String scriptId() {
+            return targetGroup.scriptId();
+        }
+
+        public String agentId() {
+            return targetGroup.agentId();
+        }
+
+        public List<String> agentIds() {
+            return targetGroup.agentIds();
+        }
+
+        public Map<String, String> variables() {
+            return envGroup.variables();
+        }
+
+        public Map<String, String> secretRefs() {
+            return envGroup.secretRefs();
+        }
+
+        public Map<String, String> environment() {
+            return envGroup.environment();
+        }
+
+        public String upstreamStageKey() {
+            return upstream.upstreamStageKey();
+        }
+
+        public List<String> upstreamStageKeys() {
+            return upstream.upstreamStageKeys();
+        }
+
+        public List<PortableReleaseTarget> targets() {
+            return upstream.targets();
+        }
+
+        public String preScriptId() {
+            return upstream.preScriptId();
+        }
+
+        public String postScriptId() {
+            return upstream.postScriptId();
+        }
+
+        public String channelId() {
+            return notification.channelId();
+        }
+
+        public String templateId() {
+            return notification.templateId();
+        }
+
+        public List<String> approverIds() {
+            return approval.approverIds();
+        }
+
+        public Integer approvalTimeoutSeconds() {
+            return approval.approvalTimeoutSeconds();
+        }
+
+        public String approvalTimeoutAction() {
+            return approval.approvalTimeoutAction();
         }
     }
 

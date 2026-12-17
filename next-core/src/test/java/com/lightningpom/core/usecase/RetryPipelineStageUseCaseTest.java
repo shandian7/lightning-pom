@@ -293,7 +293,7 @@ class RetryPipelineStageUseCaseTest {
                 return null;
             });
             useCase = new RetryPipelineStageUseCase(
-                    store, audit, NoTransactionUnitOfWork.INSTANCE, Duration.ofSeconds(90));
+                    store, store, audit, NoTransactionUnitOfWork.INSTANCE, Duration.ofSeconds(90));
         }
 
         private PipelineStageRetryAccepted retry(UUID stageId, String instanceKey, String targetKey, String key) {

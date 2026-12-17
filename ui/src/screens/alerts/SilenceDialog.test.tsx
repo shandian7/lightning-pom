@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import type { AlertRuleView, Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { SilenceDialog } from './SilenceDialog';
 
 const RULE = {
@@ -46,18 +47,12 @@ function reporter() {
 
 type DialogProps = Partial<Parameters<typeof SilenceDialog>[0]>;
 
-function Harness(props: {
-  initialProps: DialogProps;
-  report: Reporter;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
+function Harness(props: { initialProps: DialogProps; onClose: () => void; onSaved: () => void }) {
   const [rule, setRule] = useState<AlertRuleView | null>(RULE);
   return (
     <SilenceDialog
       {...props.initialProps}
       rule={rule}
-      report={props.report}
       onClose={() => {
         props.onClose();
         setRule(null);
@@ -74,7 +69,9 @@ function renderDialog(props: DialogProps = {}, report: Reporter = () => () => {}
   const onClose = props.onClose ?? vi.fn();
   const onSaved = props.onSaved ?? vi.fn();
   const view = render(
-    <Harness initialProps={props} report={report} onClose={onClose} onSaved={onSaved} />,
+    <FailureReporterProvider report={report}>
+      <Harness initialProps={props} onClose={onClose} onSaved={onSaved} />
+    </FailureReporterProvider>,
   );
   return { ...view, onClose, onSaved };
 }

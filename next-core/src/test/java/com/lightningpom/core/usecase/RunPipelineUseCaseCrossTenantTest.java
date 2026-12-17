@@ -246,6 +246,8 @@ class RunPipelineUseCaseCrossTenantTest {
             });
             useCase = new RunPipelineUseCase(new RunPipelineDeps(
                     store,
+                    store,
+                    store,
                     new PipelineValidator(null, null, null, null, null, null),
                     recorder,
                     new UnitOfWork() {

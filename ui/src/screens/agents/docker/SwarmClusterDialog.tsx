@@ -2,7 +2,7 @@ import { Form, Input, Modal, Switch } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import type { Agent } from '../../../api/api';
 import { initSwarm, joinSwarm, leaveSwarm } from '../../../api/api';
-import type { Reporter } from '../../../components/FailureAlert';
+import { useReport } from '../../../components/FailureReporter';
 import { Can } from '../../../permissions/PermissionProvider';
 import { t } from '../../../i18n/i18n';
 import { lines } from './swarmLines';
@@ -10,10 +10,9 @@ import { lines } from './swarmLines';
 export function ClusterDialog(props: {
   agent: Agent;
   action: 'init' | 'join' | 'leave' | null;
-  report: Reporter;
   onClose: () => void;
 }) {
-  const onFailure = props.report('docker.swarm.cluster');
+  const onFailure = useReport('docker.swarm.cluster');
   const [form] = Form.useForm<{
     confirm?: boolean;
     listenAddr?: string;

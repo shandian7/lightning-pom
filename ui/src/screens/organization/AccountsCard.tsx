@@ -1,17 +1,12 @@
 import { Alert, Button, Card, Form, Input, Select, Typography } from 'antd';
 import { useCallback, useState } from 'react';
-import {
-  MIN_PASSWORD_LENGTH,
-  TENANT_ROLES,
-  createUser,
-  isFailure,
-  type CreatedUser,
-} from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { TENANT_ROLES, createUser, isFailure, type CreatedUser } from '../../api/api';
+import { useReport } from '../../components/FailureReporter';
 import { t } from '../../i18n/i18n';
+import { PasswordFields } from './PasswordFields';
 
-export function AccountsCard(props: { report: Reporter; onCreated: () => void }) {
-  const onWrite = props.report('org-account-write');
+export function AccountsCard(props: { onCreated: () => void }) {
+  const onWrite = useReport('org-account-write');
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<CreatedUser | null>(null);
   // The form is reset on success, so the password the operator just chose would be gone from the screen and
@@ -103,35 +98,7 @@ export function AccountsCard(props: { report: Reporter; onCreated: () => void })
         >
           <Input />
         </Form.Item>
-        <Form.Item
-          name="password"
-          label={t('org.accounts.password')}
-          rules={[
-            { required: true, message: t('org.password.need') },
-            {
-              min: MIN_PASSWORD_LENGTH,
-              message: t('org.password.tooShort', { min: MIN_PASSWORD_LENGTH }),
-            },
-          ]}
-        >
-          <Input.Password autoComplete="new-password" />
-        </Form.Item>
-        <Form.Item
-          name="confirm"
-          label={t('org.password.confirm')}
-          dependencies={['password']}
-          rules={[
-            { required: true, message: t('org.password.need') },
-            ({ getFieldValue }) => ({
-              validator: (_, value: string) =>
-                value === undefined || value === getFieldValue('password')
-                  ? Promise.resolve()
-                  : Promise.reject(new Error(t('org.password.mismatch'))),
-            }),
-          ]}
-        >
-          <Input.Password autoComplete="new-password" />
-        </Form.Item>
+        <PasswordFields passwordLabel="org.accounts.password" />
         <Form.Item
           name="roles"
           label={t('org.roles')}

@@ -30,6 +30,7 @@ public final class AssetCredentialKey {
     public static final String DEFAULT_FILE = "asset-credential.key";
 
     private static final int KEY_BYTES = 32;
+    private static final SecureRandom RANDOM = new SecureRandom();
     private static final Logger log = LoggerFactory.getLogger(AssetCredentialKey.class);
 
     private AssetCredentialKey() {}
@@ -48,7 +49,7 @@ public final class AssetCredentialKey {
                 return decode(Files.readString(path, StandardCharsets.UTF_8).trim(), path.toString());
             }
             byte[] key = new byte[KEY_BYTES];
-            new SecureRandom().nextBytes(key);
+            RANDOM.nextBytes(key);
             if (path.getParent() != null) {
                 Files.createDirectories(path.getParent());
             }

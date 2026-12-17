@@ -53,6 +53,9 @@ public final class AccountPolicy {
             }
         } catch (IllegalArgumentException notAUuid) {
             // the expected shape for a login name
+
+            System.getLogger(AccountPolicy.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", notAUuid);
         }
         for (int i = 0; i < loginName.length(); i++) {
             char c = loginName.charAt(i);

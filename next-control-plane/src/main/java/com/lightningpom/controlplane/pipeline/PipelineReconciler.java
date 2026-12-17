@@ -489,59 +489,18 @@ public class PipelineReconciler implements ApplicationRunner {
             return;
         }
         if (run.execution().definitionFormatVersion() == 2) {
-            if (definition.kind() == PipelineStageKind.NOTIFY) {
-                PipelineNotificationDelivery delivery = store.notification(
-                                run.tenantId(), stage.notificationDeliveryId())
-                        .orElse(null);
-                if (delivery == null) {
-                    store.finishStage(
-                            run.tenantId(),
-                            run.id(),
-                            stage.id(),
-                            run.fencingToken(),
-                            PipelineStageStatus.FAILED,
-                            "NOTIFY_SUBMIT_FAILED",
-                            null,
-                            null,
-                            now);
-                    return;
-                }
-                PipelineNotificationDelivery dead = deadNotification(delivery, now);
-                unitOfWork.run(() -> store.updateNotification(dead, run.fencingToken()));
-                store.finishStage(
-                        run.tenantId(),
-                        run.id(),
-                        stage.id(),
-                        run.fencingToken(),
-                        PipelineStageStatus.SUCCEEDED,
-                        null,
-                        null,
-                        "NOTIFY_DELIVERY_TIMEOUT",
-                        now);
-                return;
-            }
-            if (stage.cancelRequestedAt() != null
-                    && stage.timeoutDeadlineAt() != null
-                    && !now.isBefore(stage.timeoutDeadlineAt().plus(lease))) {
-                store.finishStage(
-                        run.tenantId(),
-                        run.id(),
-                        stage.id(),
-                        run.fencingToken(),
-                        PipelineStageStatus.ABNORMAL,
-                        "CANCEL_TIMEOUT",
-                        "no clean exit acknowledgement arrived",
-                        null,
-                        now);
-                return;
-            }
-            store.requestStageTimeout(
-                    run.tenantId(), stage.id(), UUID.randomUUID().toString(), now);
-            PipelineStageRun requested =
-                    store.findStage(run.tenantId(), stage.id()).orElse(stage);
-            cancellations.dispatchStage(run, requested);
+            watchdogGraph(run, definition, stage, now);
             return;
         }
+        if (definition.kind() == PipelineStageKind.NOTIFY) {
+            watchdogNotification(run, stage, now);
+            return;
+        }
+        watchdogDeadline(run, definition, stage, now);
+    }
+
+    /** The v2 graph watchdog: notify delivery timeout, cancel-acknowledgement timeout, or stage deadline. */
+    private void watchdogGraph(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, Instant now) {
         if (definition.kind() == PipelineStageKind.NOTIFY) {
             PipelineNotificationDelivery delivery = store.notification(run.tenantId(), stage.notificationDeliveryId())
                     .orElse(null);
@@ -558,33 +517,87 @@ public class PipelineReconciler implements ApplicationRunner {
                         now);
                 return;
             }
-            if (delivery.status() == PipelineNotificationStatus.PENDING) {
-                PipelineNotificationDelivery dead = deadNotification(delivery, now);
-                unitOfWork.run(() -> store.updateNotification(dead, run.fencingToken()));
-                store.finishStage(
-                        run.tenantId(),
-                        run.id(),
-                        stage.id(),
-                        run.fencingToken(),
-                        PipelineStageStatus.SUCCEEDED,
-                        null,
-                        null,
-                        "NOTIFY_DELIVERY_TIMEOUT",
-                        now);
-            } else {
-                store.finishStage(
-                        run.tenantId(),
-                        run.id(),
-                        stage.id(),
-                        run.fencingToken(),
-                        PipelineStageStatus.SUCCEEDED,
-                        null,
-                        null,
-                        delivery.status() == PipelineNotificationStatus.DEAD ? "NOTIFY_DELIVERY_DEAD" : null,
-                        now);
-            }
+            PipelineNotificationDelivery dead = deadNotification(delivery, now);
+            unitOfWork.run(() -> store.updateNotification(dead, run.fencingToken()));
+            store.finishStage(
+                    run.tenantId(),
+                    run.id(),
+                    stage.id(),
+                    run.fencingToken(),
+                    PipelineStageStatus.SUCCEEDED,
+                    null,
+                    null,
+                    "NOTIFY_DELIVERY_TIMEOUT",
+                    now);
             return;
         }
+        if (stage.cancelRequestedAt() != null
+                && stage.timeoutDeadlineAt() != null
+                && !now.isBefore(stage.timeoutDeadlineAt().plus(lease))) {
+            store.finishStage(
+                    run.tenantId(),
+                    run.id(),
+                    stage.id(),
+                    run.fencingToken(),
+                    PipelineStageStatus.ABNORMAL,
+                    "CANCEL_TIMEOUT",
+                    "no clean exit acknowledgement arrived",
+                    null,
+                    now);
+            return;
+        }
+        store.requestStageTimeout(run.tenantId(), stage.id(), UUID.randomUUID().toString(), now);
+        PipelineStageRun requested = store.findStage(run.tenantId(), stage.id()).orElse(stage);
+        cancellations.dispatchStage(run, requested);
+    }
+
+    /** The v1 notify watchdog: a missing delivery fails the stage, a dead/pending delivery closes it. */
+    private void watchdogNotification(PipelineRun run, PipelineStageRun stage, Instant now) {
+        PipelineNotificationDelivery delivery = store.notification(run.tenantId(), stage.notificationDeliveryId())
+                .orElse(null);
+        if (delivery == null) {
+            store.finishStage(
+                    run.tenantId(),
+                    run.id(),
+                    stage.id(),
+                    run.fencingToken(),
+                    PipelineStageStatus.FAILED,
+                    "NOTIFY_SUBMIT_FAILED",
+                    null,
+                    null,
+                    now);
+            return;
+        }
+        if (delivery.status() == PipelineNotificationStatus.PENDING) {
+            PipelineNotificationDelivery dead = deadNotification(delivery, now);
+            unitOfWork.run(() -> store.updateNotification(dead, run.fencingToken()));
+            store.finishStage(
+                    run.tenantId(),
+                    run.id(),
+                    stage.id(),
+                    run.fencingToken(),
+                    PipelineStageStatus.SUCCEEDED,
+                    null,
+                    null,
+                    "NOTIFY_DELIVERY_TIMEOUT",
+                    now);
+        } else {
+            store.finishStage(
+                    run.tenantId(),
+                    run.id(),
+                    stage.id(),
+                    run.fencingToken(),
+                    PipelineStageStatus.SUCCEEDED,
+                    null,
+                    null,
+                    delivery.status() == PipelineNotificationStatus.DEAD ? "NOTIFY_DELIVERY_DEAD" : null,
+                    now);
+        }
+    }
+
+    /** The v1 deadline watchdog: ask for cancel where a process can still be stopped, then fail the stage. */
+    private void watchdogDeadline(
+            PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, Instant now) {
         if (definition.kind() == PipelineStageKind.BUILD
                 || definition.kind() == PipelineStageKind.RELEASE
                 || definition.kind() == PipelineStageKind.SCRIPT) {

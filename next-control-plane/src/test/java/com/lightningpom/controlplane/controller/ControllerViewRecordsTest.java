@@ -75,7 +75,7 @@ class ControllerViewRecordsTest {
 
     @Test
     void theScriptViewKeepsItsSerializedFields() {
-        ScriptController.ScriptView view = new ScriptController.ScriptView(
+        ScriptView view = new ScriptView(
                 "s-1",
                 "name",
                 "description",
@@ -104,21 +104,20 @@ class ControllerViewRecordsTest {
 
     @Test
     void theDockerViewsKeepTheirSerializedFields() {
-        DockerController.ContainerView container =
-                new DockerController.ContainerView("c-1", "name", "image", "running", "Up");
+        ContainerView container = new ContainerView("c-1", "name", "image", "running", "Up");
         assertEquals("c-1", container.id());
         assertEquals("name", container.name());
         assertEquals("image", container.image());
         assertEquals("running", container.state());
         assertEquals("Up", container.status());
 
-        DockerController.ImageView image = new DockerController.ImageView("i-1", List.of("repo:tag"), 42L, 7L);
+        ImageView image = new ImageView("i-1", List.of("repo:tag"), 42L, 7L);
         assertEquals("i-1", image.id());
         assertEquals(List.of("repo:tag"), image.repoTags());
         assertEquals(42L, image.sizeBytes());
         assertEquals(7L, image.createdEpochSeconds());
 
-        DockerController.NetworkView network = new DockerController.NetworkView("n-1", "net", "bridge", "local");
+        NetworkView network = new NetworkView("n-1", "net", "bridge", "local");
         assertEquals("n-1", network.id());
         assertEquals("net", network.name());
         assertEquals("bridge", network.driver());

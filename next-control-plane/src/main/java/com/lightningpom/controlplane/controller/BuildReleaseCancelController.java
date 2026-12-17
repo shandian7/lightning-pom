@@ -37,9 +37,8 @@ public class BuildReleaseCancelController {
     }
 
     @PostMapping("/{id}/cancel")
-    public ResponseEntity<BuildRunController.ReleaseView> cancel(
-            @AuthenticationPrincipal Principal caller, @PathVariable String id) {
+    public ResponseEntity<ReleaseView> cancel(@AuthenticationPrincipal Principal caller, @PathVariable String id) {
         BuildReleaseSnapshot snapshot = cancel.cancel(caller, caller.tenant(), Uuids.release(id), clock.instant());
-        return ResponseEntity.accepted().body(BuildRunController.ReleaseView.of(snapshot));
+        return ResponseEntity.accepted().body(ReleaseView.of(snapshot));
     }
 }

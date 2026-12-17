@@ -1,8 +1,8 @@
 import { RobotOutlined, SettingOutlined, MessageOutlined } from '@ant-design/icons';
 import { Tabs, Typography } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { isFailure, readAiConfig, type AiConfigView, type Failure } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { useHashRoute } from '../../hooks/useHashRoute';
@@ -11,7 +11,7 @@ import { usePermissions } from '../../permissions/PermissionProvider';
 import { AiChat } from './AiChat';
 import { AiModels } from './AiModels';
 
-export function AiScreen(props: { report: Reporter }) {
+export function AiScreen() {
   const permissions = usePermissions();
   const platformAdmin = permissions.permissions?.platformAdmin === true;
   const canManageTenantModels = permissions.can('MANAGE_TENANT_AI_MODELS');
@@ -20,12 +20,7 @@ export function AiScreen(props: { report: Reporter }) {
   const requestedTab = segments[1] === 'models' ? 'models' : 'chat';
   const tab = requestedTab === 'models' && canConfigureModels ? 'models' : 'chat';
 
-  const reportRef = useRef(props.report);
-  reportRef.current = props.report;
-  const onReadFailure = useCallback(
-    (failure: Failure | null) => reportRef.current('ai-config')(failure),
-    [],
-  );
+  const onReadFailure = useReport('ai-config');
   const [config, setConfig] = useState<AiConfigView | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
 
@@ -78,7 +73,6 @@ export function AiScreen(props: { report: Reporter }) {
             ),
             children: (
               <AiChat
-                report={props.report}
                 config={config}
                 canConfigureModels={canConfigureModels}
                 onOpenModels={() => navigate('models', true)}
@@ -96,7 +90,6 @@ export function AiScreen(props: { report: Reporter }) {
                   ),
                   children: (
                     <AiModels
-                      report={props.report}
                       platformAdmin={platformAdmin}
                       canManageTenantModels={canManageTenantModels}
                       onChanged={reloadConfig}

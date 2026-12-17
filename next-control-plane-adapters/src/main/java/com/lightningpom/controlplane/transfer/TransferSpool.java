@@ -199,8 +199,11 @@ public final class TransferSpool implements SpoolLeftoverSource {
                     try {
                         delivered.add(new SpoolLeftovers.Delivered(
                                 transferId, Files.size(file), ContentDigest.hexOfEntireFile(file)));
-                    } catch (IOException _) {
+                    } catch (IOException bestEffortFailure) {
                         // A file we cannot read is not evidence; the age sweep will take it eventually.
+
+                        System.getLogger(TransferSpool.class.getName())
+                                .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                     }
                 }
             } catch (IOException _) {
@@ -268,9 +271,12 @@ public final class TransferSpool implements SpoolLeftoverSource {
                         Files.deleteIfExists(file);
                         dropped++;
                     }
-                } catch (IOException _) {
+                } catch (IOException bestEffortFailure) {
                     // Somebody else got to it first, or the filesystem disagreed; a stale temp file is not a
                     // reason to fail the download that was asked for.
+
+                    System.getLogger(TransferSpool.class.getName())
+                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                 }
             }
         } catch (IOException _) {
@@ -286,9 +292,12 @@ public final class TransferSpool implements SpoolLeftoverSource {
     public void discard(Path file) {
         try {
             Files.deleteIfExists(file);
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // The collector and the operator's own cleanup have the file's path; nothing useful is left to do
             // from here, and throwing would replace the real failure with this one.
+
+            System.getLogger(TransferSpool.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -356,9 +365,12 @@ public final class TransferSpool implements SpoolLeftoverSource {
                 if (Files.isRegularFile(path)) {
                     try {
                         total += Files.size(path);
-                    } catch (IOException _) {
+                    } catch (IOException bestEffortFailure) {
                         // A file this process cannot measure is a file it does not count; the next check
                         // walks the ground again and may measure it then.
+
+                        System.getLogger(TransferSpool.class.getName())
+                                .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                     }
                 }
             }
@@ -409,9 +421,12 @@ public final class TransferSpool implements SpoolLeftoverSource {
             for (Path path : tree.sorted(Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(path);
             }
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // The collector and the retention sweep will find it again; failing here would replace the
             // reason the sweep was running with a second one.
+
+            System.getLogger(TransferSpool.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 

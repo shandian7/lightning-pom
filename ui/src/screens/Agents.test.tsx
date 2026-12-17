@@ -10,6 +10,7 @@ import {
 } from './Agents';
 import type { FiledInstructionState, RunningCommandsPage } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 import { GrantAll } from '../test/permissions';
 
 /**
@@ -141,7 +142,11 @@ describe('the roster status filter behind the home attention links', () => {
       return answered(404, {});
     };
 
-    render(<AgentsScreen report={() => vi.fn()} />);
+    render(
+      <FailureReporterProvider report={() => vi.fn()}>
+        <AgentsScreen />
+      </FailureReporterProvider>,
+    );
 
     expect(await screen.findByText('edge-1')).toBeTruthy();
     expect(screen.getByText(/状态筛选只作用于已载入的页/)).toBeTruthy();
@@ -170,7 +175,11 @@ describe('the machine panel', () => {
     };
     const report: Reporter = () => vi.fn();
 
-    render(<AgentsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <AgentsScreen />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('edge-1');
     await userEvent.setup().click(screen.getByRole('button', { name: /详\s*情/ }));
 
@@ -203,7 +212,11 @@ describe('the roster read', () => {
     const slot = vi.fn();
     const report: Reporter = () => slot;
 
-    render(<AgentsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <AgentsScreen />
+      </FailureReporterProvider>,
+    );
 
     await waitFor(() => expect(document.querySelector('.lp-inline-failures')).not.toBeNull());
     // Only the cleared answer reaches the shell: a read-level refusal is the page's.
@@ -244,7 +257,9 @@ describe("the roster's own actions", () => {
 
     render(
       <GrantAll>
-        <AgentsScreen report={report} />
+        <FailureReporterProvider report={report}>
+          <AgentsScreen />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText('edge-1');
@@ -278,7 +293,9 @@ describe("the roster's own actions", () => {
 
     render(
       <GrantAll>
-        <AgentsScreen report={report} />
+        <FailureReporterProvider report={report}>
+          <AgentsScreen />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText('edge-1');

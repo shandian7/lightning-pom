@@ -140,8 +140,8 @@ public final class AgentKeyStore {
      * PEM-style armoring, so the file is a text artifact that survives copy/paste and diffs.
      */
     private static boolean writePrivate(Path file, byte[] encoded) throws IOException {
-        String body =
-                Base64.getMimeEncoder(64, System.lineSeparator().getBytes()).encodeToString(encoded);
+        String body = Base64.getMimeEncoder(64, System.lineSeparator().getBytes(StandardCharsets.UTF_8))
+                .encodeToString(encoded);
         byte[] armored = ("-----BEGIN ED25519 PRIVATE KEY-----" + System.lineSeparator() + body + System.lineSeparator()
                         + "-----END ED25519 PRIVATE KEY-----" + System.lineSeparator())
                 .getBytes(StandardCharsets.UTF_8);

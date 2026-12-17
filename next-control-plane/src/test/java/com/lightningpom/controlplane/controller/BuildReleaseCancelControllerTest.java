@@ -55,11 +55,11 @@ class BuildReleaseCancelControllerTest {
         BuildReleaseCancelController controller = new BuildReleaseCancelController(
                 new CancelBuildReleaseUseCase(fixture.store, fixture.configs, fixture.audit, DIRECT),
                 Clock.systemUTC());
-        ResponseEntity<BuildRunController.ReleaseView> answer =
+        ResponseEntity<ReleaseView> answer =
                 controller.cancel(OPERATOR, batch.id().toString());
 
         assertEquals(HttpStatus.ACCEPTED, answer.getStatusCode());
-        BuildRunController.ReleaseView view = answer.getBody();
+        ReleaseView view = answer.getBody();
         assertNotNull(view);
         assertEquals(batch.id(), view.id());
         assertEquals(1, view.targets().size());

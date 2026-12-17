@@ -175,6 +175,7 @@ public final class ReleaseFetcher implements ReleasePackageStore {
     }
 
     /** Unpacks a {@code .tar.gz} into {@code target}, refusing an entry that escapes it. */
+    @Override
     public void unpack(Path archive, Path target) {
         try {
             Files.createDirectories(target);

@@ -1,47 +1,24 @@
-import { ApartmentOutlined, KeyOutlined, LockOutlined, UserOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Divider, Form, Input, Select, Space, Typography } from 'antd';
+import { ApartmentOutlined, LockOutlined, UserOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Divider, Form, Input, Select, Typography } from 'antd';
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import {
   isFailure,
   readLoginTenants,
   readOidcStatus,
   type Failure,
-  type LoginTenant,
   type SignInCredentials,
 } from '../../api/api';
 import { t } from '../../i18n/i18n';
 import { clearOidcBindMarker } from './oidcBindFlow';
+import { SignInMfaCard } from './SignInMfaCard';
+import {
+  loginTenantChoices,
+  tenantFromQuery,
+  type SignInOutcome,
+  type TenantChoice,
+} from './signInModel';
 
-export type SignInOutcome = 'signedIn' | 'mfa' | 'failed';
-
-/**
- * The offered choices are the server's - configured directory plus the reserved standalone entry. Names
- * arrive ready for display except on that reserved entry, which carries none so each locale can render it
- * its own way; a remembered last-use value is only a preselect, never a manufactured option.
- */
-type TenantChoice = LoginTenant & { displayName: string };
-
-/** The pre-sign-in link may name its tenant directly (?tenant=<id>). Only the UUID shape is accepted -
- *  membership is still proved by the login call itself, so this is a preselect and never an admission. */
-function tenantFromQuery(): string | null {
-  if (typeof window === 'undefined') return null;
-  const candidate = new URLSearchParams(window.location.search).get('tenant')?.trim();
-  if (!candidate) return null;
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidate)
-    ? candidate
-    : null;
-}
-
-function loginTenantChoices(configured: LoginTenant[]): TenantChoice[] {
-  return configured.map((tenant) => ({
-    ...tenant,
-    displayName: tenant.displayName?.trim()
-      ? tenant.displayName
-      : tenant.standalone
-        ? t('signIn.tenantStandalone')
-        : `${tenant.tenant.slice(0, 8)}…`,
-  }));
-}
+export type { SignInOutcome } from './signInModel';
 
 /**
  * Two steps, one card. The first submission may answer "this account needs a code"; the credentials stay in this
@@ -122,36 +99,12 @@ export function SignInCard(props: {
 
   if (pending !== null) {
     return (
-      <Card title={t('signIn.codeTitle')}>
-        <Typography.Paragraph type="secondary">{t('signIn.codeExplainer')}</Typography.Paragraph>
-        <Typography.Paragraph>
-          <Typography.Text code>{pending.loginName}</Typography.Text>
-        </Typography.Paragraph>
-        <Form layout="vertical" onFinish={onCode} disabled={props.busy}>
-          <Form.Item
-            name="code"
-            label={t('signIn.code')}
-            rules={[{ required: true, message: t('signIn.needCode') }]}
-          >
-            <Input
-              prefix={<KeyOutlined />}
-              autoComplete="one-time-code"
-              inputMode="numeric"
-              maxLength={6}
-            />
-          </Form.Item>
-          <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
-            <Space>
-              <Button type="primary" htmlType="submit" loading={props.busy}>
-                {t('signIn.submitCode')}
-              </Button>
-              <Button onClick={() => setPending(null)} disabled={props.busy}>
-                {t('signIn.back')}
-              </Button>
-            </Space>
-          </Form.Item>
-        </Form>
-      </Card>
+      <SignInMfaCard
+        pending={pending}
+        busy={props.busy}
+        onCode={onCode}
+        onBack={() => setPending(null)}
+      />
     );
   }
 

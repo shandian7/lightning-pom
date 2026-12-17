@@ -123,7 +123,7 @@ class BuildRunControllerTest {
         World world = new World();
         BuildRunController controller = world.controller();
 
-        var accepted = controller.start(OPERATOR, CONFIG.toString(), new BuildRunController.StartRun(null, null));
+        var accepted = controller.start(OPERATOR, CONFIG.toString(), new StartRun(null, null));
 
         BuildRun run = world.runs.find(TENANT, runId(accepted)).orElseThrow();
         assertEquals(BuildRunStatus.RUNNING, run.status());
@@ -160,7 +160,7 @@ class BuildRunControllerTest {
                 "owner-1");
         BuildRunController controller = world.controller();
 
-        var accepted = controller.start(OPERATOR, CONFIG.toString(), new BuildRunController.StartRun(null, null));
+        var accepted = controller.start(OPERATOR, CONFIG.toString(), new StartRun(null, null));
 
         assertEquals(1, world.gateway.openedSvn.size());
         var open = world.gateway.openedSvn.getFirst();
@@ -221,7 +221,7 @@ class BuildRunControllerTest {
         var accepted = controller.start(OPERATOR, CONFIG.toString(), null);
         world.gateway.chunks.add(new BuildLogChunk(runId(accepted).toString(), 4, BuildLogStream.STDOUT, "line\n"));
 
-        BuildRunController.RunView view =
+        RunView view =
                 controller.view(OPERATOR, CONFIG.toString(), runId(accepted).toString(), 3, 10);
 
         assertEquals("RUNNING", view.status());
@@ -296,7 +296,7 @@ class BuildRunControllerTest {
         }
     };
 
-    private static UUID runId(ResponseEntity<BuildRunController.Accepted> accepted) {
+    private static UUID runId(ResponseEntity<Accepted> accepted) {
         return Objects.requireNonNull(accepted.getBody(), "the 202 body").runId();
     }
 
@@ -833,7 +833,7 @@ class BuildRunControllerTest {
         world.configs.row = Configs.dockerConfig();
         BuildRunController controller = world.controller();
 
-        var accepted = controller.start(OPERATOR, CONFIG.toString(), new BuildRunController.StartRun(null, null));
+        var accepted = controller.start(OPERATOR, CONFIG.toString(), new StartRun(null, null));
 
         assertTrue(world.gateway.opened.isEmpty(), "a container build has no command to send");
         assertEquals(1, world.gateway.dockerOpened.size());
@@ -853,7 +853,7 @@ class BuildRunControllerTest {
         world.configs.row = Configs.dockerPushConfig();
         BuildRunController controller = world.controller();
 
-        controller.start(OPERATOR, CONFIG.toString(), new BuildRunController.StartRun(null, true));
+        controller.start(OPERATOR, CONFIG.toString(), new StartRun(null, true));
 
         DockerBuildOpen open = world.gateway.dockerOpened.getFirst();
         assertEquals("registry.example.com", open.pushRegistryHost(), "the host comes from the tag, not a field");
@@ -867,14 +867,14 @@ class BuildRunControllerTest {
         BuildRunController controller = world.controller();
         assertThrows(
                 IllegalArgumentException.class,
-                () -> controller.start(OPERATOR, CONFIG.toString(), new BuildRunController.StartRun(null, true)));
+                () -> controller.start(OPERATOR, CONFIG.toString(), new StartRun(null, true)));
         assertTrue(world.runs.rows.isEmpty(), "a start refused at the boundary is not a queued row");
 
         world.configs.row = Configs.dockerPushConfig();
         world.registries.knownHost = "other.example.com";
         assertThrows(
                 DockerRegistryNotFoundException.class,
-                () -> controller.start(OPERATOR, CONFIG.toString(), new BuildRunController.StartRun(null, true)));
+                () -> controller.start(OPERATOR, CONFIG.toString(), new StartRun(null, true)));
         assertTrue(world.runs.rows.isEmpty());
     }
 
@@ -911,10 +911,7 @@ class BuildRunControllerTest {
                 OPERATOR,
                 CONFIG.toString(),
                 run.id().toString(),
-                new BuildRunController.StartRelease(
-                        List.of(new BuildRunController.Target(TARGET.id().value(), "files", "apps/widget", true)),
-                        null,
-                        null));
+                new StartRelease(List.of(new Target(TARGET.id().value(), "files", "apps/widget", true)), null, null));
 
         UUID releaseId =
                 Objects.requireNonNull(accepted.getBody(), "the 202 body").releaseId();
@@ -926,7 +923,7 @@ class BuildRunControllerTest {
         assertEquals("build.release.start", event.action());
         assertEquals("release/" + releaseId, event.target());
 
-        BuildRunController.ReleaseView view =
+        ReleaseView view =
                 controller.releaseView(OPERATOR, CONFIG.toString(), run.id().toString(), releaseId.toString());
         assertEquals(releaseId, view.id());
         assertEquals("RUNNING", view.status());
@@ -950,11 +947,8 @@ class BuildRunControllerTest {
                         OPERATOR,
                         CONFIG.toString(),
                         running.id().toString(),
-                        new BuildRunController.StartRelease(
-                                List.of(new BuildRunController.Target(
-                                        TARGET.id().value(), "files", "apps", false)),
-                                null,
-                                null)));
+                        new StartRelease(
+                                List.of(new Target(TARGET.id().value(), "files", "apps", false)), null, null)));
 
         assertEquals(Reason.NOT_SUCCEEDED, refused.reason());
         assertTrue(world.releases.batches.isEmpty());
@@ -966,8 +960,8 @@ class BuildRunControllerTest {
         World world = new World();
         BuildRun run = world.seedSucceeded(null);
         BuildRunController controller = world.controller();
-        BuildRunController.StartRelease body = new BuildRunController.StartRelease(
-                List.of(new BuildRunController.Target(TARGET.id().value(), "files", "apps", false)), null, null);
+        StartRelease body =
+                new StartRelease(List.of(new Target(TARGET.id().value(), "files", "apps", false)), null, null);
 
         controller.release(OPERATOR, CONFIG.toString(), run.id().toString(), body);
         var refused = assertThrows(
@@ -989,11 +983,8 @@ class BuildRunControllerTest {
                                 OPERATOR,
                                 CONFIG.toString(),
                                 first.id().toString(),
-                                new BuildRunController.StartRelease(
-                                        List.of(new BuildRunController.Target(
-                                                TARGET.id().value(), "files", "apps", false)),
-                                        null,
-                                        null))
+                                new StartRelease(
+                                        List.of(new Target(TARGET.id().value(), "files", "apps", false)), null, null))
                         .getBody())
                 .releaseId();
 
@@ -1066,7 +1057,7 @@ class BuildRunControllerTest {
                 NOW.plusSeconds(1));
 
         BuildRunController controller = world.controller();
-        List<BuildRunController.ReleaseStepView> views = controller.releaseSteps(
+        List<ReleaseStepView> views = controller.releaseSteps(
                 OPERATOR, CONFIG.toString(), run.id().toString(), batchId.toString(), null, 0, 200);
 
         assertEquals(2, views.size());
@@ -1078,7 +1069,7 @@ class BuildRunControllerTest {
         assertEquals("PUSH", views.get(1).step());
         assertEquals(BuildReleaseStepStatus.SUCCEEDED.name(), views.get(1).status());
 
-        List<BuildRunController.ReleaseStepView> after = controller.releaseSteps(
+        List<ReleaseStepView> after = controller.releaseSteps(
                 OPERATOR,
                 CONFIG.toString(),
                 run.id().toString(),

@@ -20,34 +20,16 @@ import java.util.UUID;
  * and for a refused command the code and field it named. They are nullable because a run written before
  * the machine could report them (or before this column existed) answers "no proof", not "a clean run" -
  * and {@code environmentDropped} is not evidence of what happened, only that the overlay never applied.
+ *
+ * <p>The 26 flat components are grouped into identity, status, output, execution and proof; old accessors delegate.
  */
+@SuppressWarnings("PMD.ExcessiveParameterList")
 public record CommandRun(
-        UUID id,
-        TenantId tenant,
-        AgentId agent,
-        String actor,
-        String commandId,
-        UUID scriptId,
-        CommandRunStatus status,
-        String failureReason,
-        Integer exitCode,
-        String stdoutSha256,
-        int stdoutBytes,
-        String stderrSha256,
-        int stderrBytes,
-        boolean truncated,
-        boolean outputIncomplete,
-        Instant createdAt,
-        Instant startedAt,
-        Instant finishedAt,
-        boolean environmentDropped,
-        String policyId,
-        String cwdRootId,
-        String cwdRelative,
-        List<String> envNames,
-        String envSha256,
-        String refusalCode,
-        String refusalField) {
+        CommandRunIdentity identity,
+        CommandRunStatusInfo runStatus,
+        CommandRunOutput output,
+        CommandRunExecution execution,
+        CommandRunProof proof) {
 
     /** A non-zero exit is the only failure that carries an exit code; the other reasons are transport facts. */
     public static final String EXIT_CODE = "EXIT_CODE";
@@ -172,36 +154,203 @@ public record CommandRun(
                 null);
     }
 
+    public CommandRun(
+            UUID id,
+            TenantId tenant,
+            AgentId agent,
+            String actor,
+            String commandId,
+            UUID scriptId,
+            CommandRunStatus status,
+            String failureReason,
+            Integer exitCode,
+            String stdoutSha256,
+            int stdoutBytes,
+            String stderrSha256,
+            int stderrBytes,
+            boolean truncated,
+            boolean outputIncomplete,
+            Instant createdAt,
+            Instant startedAt,
+            Instant finishedAt,
+            boolean environmentDropped,
+            String policyId,
+            String cwdRootId,
+            String cwdRelative,
+            List<String> envNames,
+            String envSha256,
+            String refusalCode,
+            String refusalField) {
+        this(
+                new CommandRunIdentity(id, tenant, agent, actor, commandId, scriptId),
+                new CommandRunStatusInfo(status, failureReason, exitCode),
+                new CommandRunOutput(stdoutSha256, stdoutBytes, stderrSha256, stderrBytes, truncated, outputIncomplete),
+                new CommandRunExecution(createdAt, startedAt, finishedAt),
+                new CommandRunProof(
+                        environmentDropped,
+                        policyId,
+                        cwdRootId,
+                        cwdRelative,
+                        envNames,
+                        envSha256,
+                        refusalCode,
+                        refusalField));
+    }
+
     public CommandRun {
-        Objects.requireNonNull(id, "id");
-        Objects.requireNonNull(tenant, "tenant");
-        Objects.requireNonNull(agent, "agent");
-        Objects.requireNonNull(actor, "actor");
-        Objects.requireNonNull(commandId, "commandId");
-        Objects.requireNonNull(status, "status");
-        Objects.requireNonNull(createdAt, "createdAt");
-        envNames = envNames == null
+        Objects.requireNonNull(identity, "identity");
+        Objects.requireNonNull(runStatus, "runStatus");
+        Objects.requireNonNull(output, "output");
+        Objects.requireNonNull(execution, "execution");
+        Objects.requireNonNull(proof, "proof");
+        Objects.requireNonNull(identity.id(), "id");
+        Objects.requireNonNull(identity.tenant(), "tenant");
+        Objects.requireNonNull(identity.agent(), "agent");
+        Objects.requireNonNull(identity.actor(), "actor");
+        Objects.requireNonNull(identity.commandId(), "commandId");
+        Objects.requireNonNull(runStatus.status(), "status");
+        Objects.requireNonNull(execution.createdAt(), "createdAt");
+        List<String> envNames = proof.envNames() == null
                 ? List.of()
-                : envNames.stream().filter(Objects::nonNull).distinct().sorted().toList();
-        if (status.isTerminal() && finishedAt == null) {
+                : proof.envNames().stream()
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .sorted()
+                        .toList();
+        proof = new CommandRunProof(
+                proof.environmentDropped(),
+                proof.policyId(),
+                proof.cwdRootId(),
+                proof.cwdRelative(),
+                envNames,
+                proof.envSha256(),
+                proof.refusalCode(),
+                proof.refusalField());
+        if (runStatus.status().isTerminal() && execution.finishedAt() == null) {
             throw new IllegalArgumentException("a terminal run needs finishedAt");
         }
-        if (!status.isTerminal() && finishedAt != null) {
+        if (!runStatus.status().isTerminal() && execution.finishedAt() != null) {
             throw new IllegalArgumentException("a non-terminal run cannot have finishedAt");
         }
-        if ((status == CommandRunStatus.SUCCEEDED
-                        || status == CommandRunStatus.ABORTED
-                        || status == CommandRunStatus.TIMED_OUT)
-                && failureReason != null) {
-            throw new IllegalArgumentException(status + " does not carry a failure reason");
+        if ((runStatus.status() == CommandRunStatus.SUCCEEDED
+                        || runStatus.status() == CommandRunStatus.ABORTED
+                        || runStatus.status() == CommandRunStatus.TIMED_OUT)
+                && runStatus.failureReason() != null) {
+            throw new IllegalArgumentException(runStatus.status() + " does not carry a failure reason");
         }
-        if (status == CommandRunStatus.FAILED && (failureReason == null || failureReason.isBlank())) {
+        if (runStatus.status() == CommandRunStatus.FAILED
+                && (runStatus.failureReason() == null
+                        || runStatus.failureReason().isBlank())) {
             throw new IllegalArgumentException("a failed run needs a failure reason");
         }
     }
 
+    public UUID id() {
+        return identity.id();
+    }
+
+    public TenantId tenant() {
+        return identity.tenant();
+    }
+
+    public AgentId agent() {
+        return identity.agent();
+    }
+
+    public String actor() {
+        return identity.actor();
+    }
+
+    public String commandId() {
+        return identity.commandId();
+    }
+
+    public UUID scriptId() {
+        return identity.scriptId();
+    }
+
+    public CommandRunStatus status() {
+        return runStatus.status();
+    }
+
+    public String failureReason() {
+        return runStatus.failureReason();
+    }
+
+    public Integer exitCode() {
+        return runStatus.exitCode();
+    }
+
+    public String stdoutSha256() {
+        return output.stdoutSha256();
+    }
+
+    public int stdoutBytes() {
+        return output.stdoutBytes();
+    }
+
+    public String stderrSha256() {
+        return output.stderrSha256();
+    }
+
+    public int stderrBytes() {
+        return output.stderrBytes();
+    }
+
+    public boolean truncated() {
+        return output.truncated();
+    }
+
+    public boolean outputIncomplete() {
+        return output.outputIncomplete();
+    }
+
+    public Instant createdAt() {
+        return execution.createdAt();
+    }
+
+    public Instant startedAt() {
+        return execution.startedAt();
+    }
+
+    public Instant finishedAt() {
+        return execution.finishedAt();
+    }
+
+    public boolean environmentDropped() {
+        return proof.environmentDropped();
+    }
+
+    public String policyId() {
+        return proof.policyId();
+    }
+
+    public String cwdRootId() {
+        return proof.cwdRootId();
+    }
+
+    public String cwdRelative() {
+        return proof.cwdRelative();
+    }
+
+    public List<String> envNames() {
+        return proof.envNames();
+    }
+
+    public String envSha256() {
+        return proof.envSha256();
+    }
+
+    public String refusalCode() {
+        return proof.refusalCode();
+    }
+
+    public String refusalField() {
+        return proof.refusalField();
+    }
+
     /** The terminal event's sequence number, or 0 while the run is still in flight. */
     public long terminalSequence() {
-        return finishedAt == null ? 0L : CommandRunEvent.TERMINAL_SEQUENCE;
+        return execution.finishedAt() == null ? 0L : CommandRunEvent.TERMINAL_SEQUENCE;
     }
 }

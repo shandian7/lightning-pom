@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { MetricHistoryCard } from './MetricHistoryCard';
 
 function answered(status: number, body: object): Response {
@@ -74,7 +75,11 @@ describe('the machine resource history', () => {
       );
     };
     const { report } = reporter();
-    render(<MetricHistoryCard agent={AGENT} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <MetricHistoryCard agent={AGENT} />
+      </FailureReporterProvider>,
+    );
 
     expect(await screen.findByLabelText('CPU 历史曲线')).not.toBeNull();
     expect(screen.getByLabelText('内存 历史曲线')).not.toBeNull();
@@ -88,7 +93,11 @@ describe('the machine resource history', () => {
 
   it('says a window has no samples instead of drawing a zero line', async () => {
     const { report } = reporter();
-    render(<MetricHistoryCard agent={AGENT} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <MetricHistoryCard agent={AGENT} />
+      </FailureReporterProvider>,
+    );
 
     expect(await screen.findByText('这段时间没有样本，不补 0')).not.toBeNull();
     expect(screen.getAllByText('该指标没有样本').length).toBeGreaterThan(0);
@@ -101,7 +110,11 @@ describe('the machine resource history', () => {
       return answered(200, history([point(Date.now(), 10, 50, 60)]));
     };
     const { report } = reporter();
-    render(<MetricHistoryCard agent={AGENT} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <MetricHistoryCard agent={AGENT} />
+      </FailureReporterProvider>,
+    );
     await screen.findByLabelText('CPU 历史曲线');
 
     await userEvent.click(screen.getByText('7 天'));
@@ -122,7 +135,11 @@ describe('the machine resource history', () => {
         : answered(200, history([point(Date.now(), 10, 50, 60)]));
     };
     const { report, slot } = reporter();
-    render(<MetricHistoryCard agent={AGENT} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <MetricHistoryCard agent={AGENT} />
+      </FailureReporterProvider>,
+    );
 
     await waitFor(() => expect(document.querySelector('.lp-inline-failures')).not.toBeNull());
     // A read-level refusal is not the shell's: only the cleared answer reaches the global slot.

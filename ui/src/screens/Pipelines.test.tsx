@@ -4,6 +4,7 @@ import { App as AntApp } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Failure, PermissionView } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 import { PermissionProvider } from '../permissions/PermissionProvider';
 import { PERMISSIVE } from '../test/permissions';
 import { PipelinesScreen } from './Pipelines';
@@ -248,7 +249,9 @@ function renderWith(actions: string[] = PERMISSIVE.actions, platformAdmin = true
   return render(
     <AntApp>
       <PermissionProvider tenant="t-1" loader={async () => permissions}>
-        <PipelinesScreen report={report} />
+        <FailureReporterProvider report={report}>
+          <PipelinesScreen />
+        </FailureReporterProvider>
       </PermissionProvider>
     </AntApp>,
   );
@@ -1078,7 +1081,9 @@ describe('pipeline screens', () => {
     const reporter = vi.fn();
     render(
       <PermissionProvider tenant="t-1" loader={async () => PERMISSIVE}>
-        <PipelinesScreen report={reporter} />
+        <FailureReporterProvider report={reporter}>
+          <PipelinesScreen />
+        </FailureReporterProvider>
       </PermissionProvider>,
     );
     expect(await screen.findByText('release')).toBeTruthy();

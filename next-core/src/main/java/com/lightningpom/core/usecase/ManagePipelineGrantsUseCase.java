@@ -9,12 +9,12 @@ import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionQueries;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGrant;
 import com.lightningpom.core.pipeline.PipelineGrantInvalidException;
 import com.lightningpom.core.pipeline.PipelineGrantStore;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
-import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
@@ -37,7 +37,7 @@ public final class ManagePipelineGrantsUseCase {
     public static final String REVOKE = "pipeline.grant.revoke";
 
     private final PipelineGrantStore grants;
-    private final PipelineStore definitions;
+    private final PipelineDefinitionQueries definitions;
     private final TenantStore tenants;
     private final PipelineFeatures features;
     private final AuditRecorder audit;
@@ -45,7 +45,7 @@ public final class ManagePipelineGrantsUseCase {
 
     public ManagePipelineGrantsUseCase(
             PipelineGrantStore grants,
-            PipelineStore definitions,
+            PipelineDefinitionQueries definitions,
             TenantStore tenants,
             PipelineFeatures features,
             AuditRecorder audit,

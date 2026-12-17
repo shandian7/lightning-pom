@@ -7,7 +7,7 @@ import {
   isFailure,
   type MfaEnrollment,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure, shouldEscalate } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
@@ -21,13 +21,12 @@ import { useReadFailure } from '../../hooks/useReadFailure';
  * {@code otpauth://} URI and takes effect only after a six-digit code is confirmed.
  */
 export function MfaEnrollmentPanel(props: {
-  report: Reporter;
   onEnrolled: () => Promise<void>;
   autoStart?: boolean;
 }) {
   const autoStart = props.autoStart ?? true;
-  const onRead = props.report('mfa-enroll-read');
-  const onWrite = props.report('mfa-enroll-write');
+  const onRead = useReport('mfa-enroll-read');
+  const onWrite = useReport('mfa-enroll-write');
   const [enrollment, setEnrollment] = useState<MfaEnrollment | null>(null);
   const [readFailure, setReadFailure] = useReadFailure();
   const [started, setStarted] = useState(autoStart);

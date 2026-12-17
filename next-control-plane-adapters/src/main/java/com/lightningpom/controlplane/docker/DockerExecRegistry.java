@@ -424,9 +424,12 @@ public final class DockerExecRegistry {
         }
         try {
             handle.close();
-        } catch (RuntimeException _) {
+        } catch (RuntimeException bestEffortFailure) {
             // swallow: close() is documented never to throw; this only keeps the caller's thread alive if an adapter
             // breaks that promise. There is no caller that could act on a second failure here.
+
+            System.getLogger(DockerExecRegistry.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 

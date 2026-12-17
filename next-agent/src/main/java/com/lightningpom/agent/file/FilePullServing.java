@@ -193,9 +193,12 @@ public final class FilePullServing implements AutoCloseable {
                             transfer.transferId,
                             transfer.source.sizeBytes(),
                             OpaqueBytes.fromHex(transfer.source.fileSha256())));
-        } catch (IOException | RuntimeException _) {
+        } catch (IOException | RuntimeException bestEffortFailure) {
             // The peer is gone or the disk failed. It will notice the transfer never finished; there is
             // nothing left to say on a session that cannot carry it.
+
+            System.getLogger(FilePullServing.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         } finally {
             active.remove(transfer.transferId);
             transfer.closeSource();
@@ -291,8 +294,11 @@ public final class FilePullServing implements AutoCloseable {
         void closeSource() {
             try {
                 source.close();
-            } catch (IOException _) {
+            } catch (IOException bestEffortFailure) {
                 // Nothing to report to; the file handle is going away either way.
+
+                System.getLogger(FilePullServing.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
             }
         }
     }

@@ -19,7 +19,7 @@ import {
 } from '../api/api';
 import { when } from '../utils/time';
 import { PageBar } from '../components/PageBar';
-import type { Reporter } from '../components/FailureAlert';
+import { useReport, useReporter } from '../components/FailureReporter';
 import { InlineFailures } from '../components/InlineFailures';
 import { escalatedFailure } from '../components/failurePolicy';
 import { t, localeTag } from '../i18n/i18n';
@@ -42,9 +42,10 @@ import { PieChart } from '../components/charts/HomeCharts';
  * <p>The row's job is to open the object page (`#/scripts/<id>/<section>`); the run form, the history and
  * the triggers live on that page rather than in row buttons and drawers.
  */
-export function ScriptsScreen(props: { report: Reporter }) {
-  const onListFailure = props.report('script-list');
-  const writeFailure = useLocalWriteFailure(props.report, 'script-write');
+export function ScriptsScreen() {
+  const report = useReporter();
+  const onListFailure = useReport('script-list');
+  const writeFailure = useLocalWriteFailure(report, 'script-write');
   const { segments, navigate } = useHashRoute('scripts');
   // localeTag() is module-level and its function identity never changes, so it cannot be the dependency;
   // the value it returns is what the memo must recompute on.
@@ -217,7 +218,6 @@ export function ScriptsScreen(props: { report: Reporter }) {
             setListEpoch((value) => value + 1);
             void refresh();
           }}
-          report={props.report}
         />
       </>
     );

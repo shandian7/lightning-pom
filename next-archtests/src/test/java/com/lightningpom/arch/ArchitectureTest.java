@@ -462,6 +462,7 @@ class ArchitectureTest {
             .definedBy(
                     "com.lightningpom.controlplane",
                     "com.lightningpom.controlplane.ai..",
+                    "com.lightningpom.controlplane.api..",
                     "com.lightningpom.controlplane.application..",
                     "com.lightningpom.controlplane.config..",
                     "com.lightningpom.controlplane.controller..",

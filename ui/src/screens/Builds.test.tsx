@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { Failure } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 import { BuildsScreen } from './Builds';
 
 /**
@@ -248,7 +249,11 @@ describe('the build screen', () => {
     };
     const { report } = reporter();
 
-    render(<BuildsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <BuildsScreen />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('没读到构建配置');
     expect(screen.queryByText('这个租户还没有构建配置')).toBeNull();
@@ -279,7 +284,11 @@ describe('the build screen', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<BuildsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <BuildsScreen />
+      </FailureReporterProvider>,
+    );
     await screen.findByRole('button', { name: /新建配置/ });
 
     await user.click(screen.getByRole('button', { name: /新建配置/ }));
@@ -337,7 +346,11 @@ describe('the build screen', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<BuildsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <BuildsScreen />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('widget-image');
 
     await user.click(screen.getByRole('button', { name: /详\s*情/ }));
@@ -404,7 +417,11 @@ describe('the build screen', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<BuildsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <BuildsScreen />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('widget');
 
     await user.click(screen.getByRole('button', { name: /详\s*情/ }));
@@ -456,7 +473,11 @@ describe('the build screen', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<BuildsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <BuildsScreen />
+      </FailureReporterProvider>,
+    );
     await user.click(await screen.findByRole('tab', { name: /仓\s*库\s*凭\s*据/ }));
     await user.click(await screen.findByRole('button', { name: /新建仓库/ }));
 
@@ -500,7 +521,11 @@ describe('the build screen', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<BuildsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <BuildsScreen />
+      </FailureReporterProvider>,
+    );
     await screen.findByRole('button', { name: /新建配置/ });
     await user.click(screen.getByRole('button', { name: /新建配置/ }));
 
@@ -536,7 +561,11 @@ describe('the build screen', () => {
     };
     const { report } = reporter();
 
-    render(<BuildsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <BuildsScreen />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('widget');
     const dialog = await screen.findByRole('dialog');
@@ -560,7 +589,11 @@ describe('the build screen', () => {
     };
     const { report } = reporter();
 
-    render(<BuildsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <BuildsScreen />
+      </FailureReporterProvider>,
+    );
 
     expect(await screen.findByRole('dialog')).toBeTruthy();
     expect(window.location.hash).toBe('#/builds/configs/cfg-1/release/rel-1');
@@ -586,7 +619,11 @@ describe('the build screen', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<BuildsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <BuildsScreen />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('svn-widget');
     await user.click(screen.getByRole('button', { name: /详\s*情/ }));
 

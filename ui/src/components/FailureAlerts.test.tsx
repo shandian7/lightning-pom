@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Failure } from '../api/api';
 import { FailureAlerts } from './FailureAlerts';
+import { FailureReporterProvider } from './FailureReporter';
 
 afterEach(cleanup);
 
@@ -22,7 +23,9 @@ const REFUSED: Failure = {
 describe('the console alert region', () => {
   it('shows one alert per named slot instead of letting the last answer win', () => {
     render(
-      <FailureAlerts failures={{ agents: UNREACHABLE, ops: REFUSED }} report={() => () => {}} />,
+      <FailureReporterProvider report={() => () => {}}>
+        <FailureAlerts failures={{ agents: UNREACHABLE, ops: REFUSED }} />
+      </FailureReporterProvider>,
     );
 
     expect(screen.getByText('控制面没有应答，请确认它在运行')).toBeTruthy();
@@ -34,7 +37,9 @@ describe('the console alert region', () => {
     const report = vi.fn(() => () => {});
     const user = userEvent.setup();
     const { container } = render(
-      <FailureAlerts failures={{ agents: UNREACHABLE, ops: REFUSED }} report={report} />,
+      <FailureReporterProvider report={report}>
+        <FailureAlerts failures={{ agents: UNREACHABLE, ops: REFUSED }} />
+      </FailureReporterProvider>,
     );
 
     const close = container.querySelector('button.ant-alert-close-icon');
@@ -48,11 +53,9 @@ describe('the console alert region', () => {
 
   it('folds an unreachable read into the reconnect banner instead of diagnosing a fault', () => {
     render(
-      <FailureAlerts
-        failures={{ agents: UNREACHABLE, ops: REFUSED }}
-        report={() => () => {}}
-        reconnecting
-      />,
+      <FailureReporterProvider report={() => () => {}}>
+        <FailureAlerts failures={{ agents: UNREACHABLE, ops: REFUSED }} reconnecting />
+      </FailureReporterProvider>,
     );
 
     // The restart's own sentence, once - not one per read that happened to be in flight when it started.

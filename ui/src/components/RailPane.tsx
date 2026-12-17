@@ -1,20 +1,7 @@
 import { Layout } from 'antd';
 import { MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons';
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-} from 'react';
-import {
-  RAIL_DEFAULT_WIDTH,
-  RAIL_MAX_WIDTH,
-  RAIL_MIN_WIDTH,
-  clampRailWidth,
-  useRailWidth,
-} from '../hooks/useRailWidth';
+import { useEffect, useState } from 'react';
+import { RAIL_MAX_WIDTH, RAIL_MIN_WIDTH } from '../hooks/useRailWidth';
 import type { Principal } from '../api/api';
 import type { RailStatus } from '../hooks/useRailStatus';
 import { t } from '../i18n/i18n';
@@ -22,14 +9,11 @@ import type { Tab } from '../tabs';
 import { ConsoleMenu } from './ConsoleMenu';
 import { MeCard } from './MeCard';
 import { TenantSwitcher } from './TenantSwitcher';
-
-const RAIL_KEYBOARD_STEP = 16;
+import { useRailResizeGesture } from './useRailResizeGesture';
 
 /** The compact tier's width, and how far it opens when the operator hovers or tabs into it. */
 const RAIL_COMPACT_WIDTH = 64;
 const RAIL_FLYOUT_WIDTH = 208;
-
-type RailRect = { left: number; top: number; height: number };
 
 /**
  * The navigation rail is a split pane whose gesture is zero-reflow: while the pointer is down, the rail and
@@ -53,61 +37,23 @@ export function RailPane(props: {
   manuallyCollapsed: boolean;
   onToggleCollapsed: () => void;
 }) {
-  const { width: railWidth, dragging, setDragging, commit } = useRailWidth();
-  const railRef = useRef<HTMLDivElement>(null);
-  const railHandleRef = useRef<HTMLHRElement>(null);
-  const guideRef = useRef<HTMLDivElement>(null);
-  const guideBadgeRef = useRef<HTMLSpanElement>(null);
-  const railRect = useRef<RailRect | null>(null);
-  const liveRailWidth = useRef(railWidth);
-  const railDrag = useRef<{ startX: number } | null>(null);
-  const railFrame = useRef<number | null>(null);
-  const pendingWidth = useRef<number | null>(null);
+  const {
+    railRef,
+    railHandleRef,
+    guideRef,
+    guideBadgeRef,
+    railWidth,
+    dragging,
+    liveRailWidth,
+    endRailDrag,
+    onPointerDown,
+    onPointerMove,
+    onPointerEnd,
+    onKeyDown,
+    onDoubleClick,
+  } = useRailResizeGesture(props.compact);
   /** The compact tier hides the labels; hovering or focusing the rail opens them without a click. */
   const [flyout, setFlyout] = useState(false);
-
-  /** Move the guide with a composited transform; the rail itself stays where it is. */
-  const paintGuide = useCallback((width: number) => {
-    const rect = railRect.current;
-    const guide = guideRef.current;
-    if (rect === null || guide === null) {
-      return;
-    }
-    guide.style.transform = `translate3d(${rect.left + width}px, ${rect.top}px, 0)`;
-    if (guideBadgeRef.current !== null) {
-      guideBadgeRef.current.textContent = `${width} px`;
-    }
-    railHandleRef.current?.setAttribute('aria-valuenow', String(width));
-  }, []);
-
-  /** One guide paint per animation frame, even when a high-frequency pointer sends several moves in one. */
-  const paintPending = useCallback(() => {
-    railFrame.current = null;
-    const width = pendingWidth.current;
-    if (width !== null) {
-      paintGuide(width);
-    }
-  }, [paintGuide]);
-
-  const hideGuide = useCallback(() => {
-    if (railFrame.current !== null) {
-      cancelAnimationFrame(railFrame.current);
-      railFrame.current = null;
-    }
-    pendingWidth.current = null;
-    if (guideRef.current !== null) {
-      guideRef.current.style.opacity = '0';
-    }
-  }, []);
-
-  useEffect(
-    () => () => {
-      if (railFrame.current !== null) {
-        cancelAnimationFrame(railFrame.current);
-      }
-    },
-    [],
-  );
 
   // Widening out of the compact tier closes the flyout again: an opened icon rail on a wide screen would
   // sit beside the full-width rail it had replaced for no reason.
@@ -116,92 +62,6 @@ export function RailPane(props: {
       setFlyout(false);
     }
   }, [props.compact, props.manuallyCollapsed]);
-
-  // A drag cannot survive the sidebar collapsing (the handle disappears with it). Drop the gesture and
-  // leave the rail at its remembered width rather than stranding a guide over the drawer layout.
-  useEffect(() => {
-    if (!props.compact) {
-      return;
-    }
-    railDrag.current = null;
-    hideGuide();
-    setDragging(false);
-  }, [hideGuide, props.compact, setDragging]);
-
-  const endRailDrag = useCallback(() => {
-    if (railDrag.current === null) {
-      return;
-    }
-    railDrag.current = null;
-    hideGuide();
-    commit(liveRailWidth.current);
-    setDragging(false);
-  }, [commit, hideGuide, setDragging]);
-
-  const onPointerDown = (event: PointerEvent<HTMLHRElement>) => {
-    if (event.button !== 0 || props.compact) {
-      return;
-    }
-    event.preventDefault();
-    const rect = railRef.current?.getBoundingClientRect();
-    if (rect === undefined) {
-      return;
-    }
-    event.currentTarget.setPointerCapture(event.pointerId);
-    railRect.current = { left: rect.left, top: rect.top, height: rect.height };
-    liveRailWidth.current = railWidth;
-    pendingWidth.current = railWidth;
-    const guide = guideRef.current;
-    if (guide !== null) {
-      guide.style.height = `${rect.height}px`;
-      guide.style.opacity = '1';
-    }
-    paintGuide(railWidth);
-    railDrag.current = { startX: event.clientX };
-    setDragging(true);
-  };
-
-  const onPointerMove = (event: PointerEvent<HTMLHRElement>) => {
-    const drag = railDrag.current;
-    if (drag === null) {
-      return;
-    }
-    const next = clampRailWidth(railWidth + event.clientX - drag.startX);
-    liveRailWidth.current = next;
-    pendingWidth.current = next;
-    if (railFrame.current === null) {
-      railFrame.current = requestAnimationFrame(paintPending);
-    }
-  };
-
-  const onPointerEnd = (event: PointerEvent<HTMLHRElement>) => {
-    if (railDrag.current === null) {
-      return;
-    }
-    endRailDrag();
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLHRElement>) => {
-    let next: number | null = null;
-    if (event.key === 'ArrowLeft') {
-      next = railWidth - RAIL_KEYBOARD_STEP;
-    } else if (event.key === 'ArrowRight') {
-      next = railWidth + RAIL_KEYBOARD_STEP;
-    } else if (event.key === 'Home') {
-      next = RAIL_MIN_WIDTH;
-    } else if (event.key === 'End') {
-      next = RAIL_MAX_WIDTH;
-    }
-    if (next === null) {
-      return;
-    }
-    event.preventDefault();
-    liveRailWidth.current = clampRailWidth(next);
-    commit(next);
-  };
 
   // The opened-labels affordance belongs to the compact tier only. Hovering a full-width rail must leave
   // it exactly as it is: treating every hover as "opened" would put the overlay styles on the wide rail
@@ -288,10 +148,7 @@ export function RailPane(props: {
             onPointerCancel={onPointerEnd}
             onLostPointerCapture={endRailDrag}
             onKeyDown={onKeyDown}
-            onDoubleClick={() => {
-              liveRailWidth.current = RAIL_DEFAULT_WIDTH;
-              commit(RAIL_DEFAULT_WIDTH);
-            }}
+            onDoubleClick={onDoubleClick}
           />
         )}
       </Layout.Sider>

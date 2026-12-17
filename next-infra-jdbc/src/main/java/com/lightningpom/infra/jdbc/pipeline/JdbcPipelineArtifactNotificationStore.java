@@ -44,70 +44,6 @@ final class JdbcPipelineArtifactNotificationStore {
                     + " WHERE a.tenant_id = pipeline_stage_run.tenant_id AND a.stage_run_id = pipeline_stage_run.id),"
                     + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?";
 
-    private static final String NOTIFICATION_COLUMNS =
-            "tenant_id, id, stage_run_id, channel_id, send_started_at_epoch_millis, status, attempts,"
-                    + " next_attempt_at_epoch_millis, last_attempt_at_epoch_millis, last_error,"
-                    + " created_at_epoch_millis, updated_at_epoch_millis";
-    private static final String INSERT_NOTIFICATION =
-            "INSERT INTO pipeline_notification_delivery (" + NOTIFICATION_COLUMNS + ") SELECT "
-                    + JdbcPipelineSql.placeholders(NOTIFICATION_COLUMNS.split(",").length)
-                    + " FROM pipeline_run r JOIN pipeline_stage_run s"
-                    + " ON s.tenant_id = r.tenant_id AND s.run_id = r.id"
-                    + " WHERE r.tenant_id = ? AND s.id = ? AND r.fencing_token = ?"
-                    + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED')";
-    private static final String SELECT_DUE_NOTIFICATIONS =
-            "SELECT " + NOTIFICATION_COLUMNS + " FROM pipeline_notification_delivery WHERE status = 'PENDING'"
-                    + " AND send_started_at_epoch_millis IS NULL AND next_attempt_at_epoch_millis <= ?"
-                    + " ORDER BY next_attempt_at_epoch_millis LIMIT ?";
-    private static final String UPDATE_DELIVERY = "UPDATE pipeline_notification_delivery SET status = ?, attempts = ?,"
-            + " send_started_at_epoch_millis = ?, next_attempt_at_epoch_millis = ?,"
-            + " last_attempt_at_epoch_millis = ?, last_error = ?,"
-            + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ? AND EXISTS ("
-            + " SELECT 1 FROM pipeline_stage_run s JOIN pipeline_run r"
-            + " ON r.tenant_id = s.tenant_id AND r.id = s.run_id"
-            + " WHERE s.tenant_id = pipeline_notification_delivery.tenant_id"
-            + " AND s.id = pipeline_notification_delivery.stage_run_id AND r.fencing_token = ?"
-            + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED'))";
-    private static final String UPDATE_CLAIMED_DELIVERY = UPDATE_DELIVERY
-            + " AND pipeline_notification_delivery.status = 'PENDING'"
-            + " AND pipeline_notification_delivery.next_attempt_at_epoch_millis = ?"
-            + " AND pipeline_notification_delivery.attempts = ?";
-    private static final String UPDATE_CLAIMED_DELIVERY_AFTER_CANCEL =
-            "UPDATE pipeline_notification_delivery SET status = ?, attempts = ?,"
-                    + " send_started_at_epoch_millis = ?, next_attempt_at_epoch_millis = ?,"
-                    + " last_attempt_at_epoch_millis = ?, last_error = ?, updated_at_epoch_millis = ?"
-                    + " WHERE tenant_id = ? AND id = ? AND EXISTS ("
-                    + " SELECT 1 FROM pipeline_stage_run s JOIN pipeline_run r"
-                    + " ON r.tenant_id = s.tenant_id AND r.id = s.run_id"
-                    + " WHERE s.tenant_id = pipeline_notification_delivery.tenant_id"
-                    + " AND s.id = pipeline_notification_delivery.stage_run_id AND r.fencing_token = ?"
-                    + " AND (r.status IN ('QUEUED', 'RUNNING', 'PAUSED')"
-                    + " OR (r.status = 'CANCELLED' AND s.cancel_requested_at_epoch_millis IS NOT NULL)))"
-                    + " AND pipeline_notification_delivery.status = 'PENDING'"
-                    + " AND pipeline_notification_delivery.send_started_at_epoch_millis IS NOT NULL"
-                    + " AND pipeline_notification_delivery.next_attempt_at_epoch_millis = ?"
-                    + " AND pipeline_notification_delivery.attempts = ?";
-    private static final String MARK_NOTIFICATION_SEND_STARTED =
-            "UPDATE pipeline_notification_delivery SET send_started_at_epoch_millis = ?,"
-                    + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?"
-                    + " AND status = 'PENDING' AND send_started_at_epoch_millis IS NULL"
-                    + " AND next_attempt_at_epoch_millis = ? AND attempts = ?"
-                    + " AND EXISTS (SELECT 1 FROM pipeline_stage_run s JOIN pipeline_run r"
-                    + " ON r.tenant_id = s.tenant_id AND r.id = s.run_id"
-                    + " WHERE s.tenant_id = pipeline_notification_delivery.tenant_id"
-                    + " AND s.id = pipeline_notification_delivery.stage_run_id AND r.fencing_token = ?"
-                    + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED'))";
-    private static final String CLAIM_PIPELINE_NOTIFICATION =
-            "UPDATE pipeline_notification_delivery SET next_attempt_at_epoch_millis = ?,"
-                    + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?"
-                    + " AND status = 'PENDING' AND send_started_at_epoch_millis IS NULL"
-                    + " AND next_attempt_at_epoch_millis = ?"
-                    + " AND EXISTS (SELECT 1 FROM pipeline_stage_run s JOIN pipeline_run r"
-                    + " ON r.tenant_id = s.tenant_id AND r.id = s.run_id"
-                    + " WHERE s.tenant_id = pipeline_notification_delivery.tenant_id"
-                    + " AND s.id = pipeline_notification_delivery.stage_run_id AND r.fencing_token = ?"
-                    + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED'))";
-
     private static final String INSERT_UPSTREAM_ARTIFACT =
             "INSERT INTO pipeline_stage_upstream_artifact (tenant_id, id, run_id, stage_run_id,"
                     + " upstream_stage_run_id, artifact_index_id, created_at_epoch_millis)"
@@ -287,10 +223,11 @@ final class JdbcPipelineArtifactNotificationStore {
 
     void createNotification(PipelineNotificationDelivery delivery, long runToken) {
         // The delivery names a stage run, not a run: the fencing check has to go through the stage to the run
-        // that owns it, the same join UPDATE_DELIVERY makes. Comparing the stage id against pipeline_run.id -
+        // that owns it, the same join JdbcNotificationSql.UPDATE_DELIVERY makes. Comparing the stage id against
+        // pipeline_run.id -
         // which this insert did until the first real-engine test - matched one row in no database at all.
         int inserted = jdbc.update(
-                INSERT_NOTIFICATION,
+                JdbcNotificationSql.INSERT_NOTIFICATION,
                 delivery.tenantId().toString(),
                 delivery.id().toString(),
                 delivery.stageRunId().toString(),
@@ -314,7 +251,7 @@ final class JdbcPipelineArtifactNotificationStore {
     boolean claimNotification(
             UUID tenantId, UUID deliveryId, Instant seenNextAttemptAt, Instant leaseUntil, long runToken) {
         return jdbc.update(
-                        CLAIM_PIPELINE_NOTIFICATION,
+                        JdbcNotificationSql.CLAIM_PIPELINE_NOTIFICATION,
                         leaseUntil.toEpochMilli(),
                         leaseUntil.toEpochMilli(),
                         tenantId.toString(),
@@ -332,7 +269,7 @@ final class JdbcPipelineArtifactNotificationStore {
             Instant startedAt,
             long runToken) {
         return jdbc.update(
-                        MARK_NOTIFICATION_SEND_STARTED,
+                        JdbcNotificationSql.MARK_NOTIFICATION_SEND_STARTED,
                         startedAt.toEpochMilli(),
                         startedAt.toEpochMilli(),
                         tenantId.toString(),
@@ -346,7 +283,7 @@ final class JdbcPipelineArtifactNotificationStore {
     Optional<PipelineNotificationDelivery> notification(UUID tenantId, UUID deliveryId) {
         return jdbc
                 .query(
-                        "SELECT " + NOTIFICATION_COLUMNS + " FROM pipeline_notification_delivery"
+                        "SELECT " + JdbcNotificationSql.NOTIFICATION_COLUMNS + " FROM pipeline_notification_delivery"
                                 + " WHERE tenant_id = ? AND id = ?",
                         NOTIFICATION_MAPPER,
                         tenantId.toString(),
@@ -356,12 +293,12 @@ final class JdbcPipelineArtifactNotificationStore {
     }
 
     List<PipelineNotificationDelivery> dueNotifications(Instant now, int limit) {
-        return jdbc.query(SELECT_DUE_NOTIFICATIONS, NOTIFICATION_MAPPER, now.toEpochMilli(), limit);
+        return jdbc.query(JdbcNotificationSql.SELECT_DUE_NOTIFICATIONS, NOTIFICATION_MAPPER, now.toEpochMilli(), limit);
     }
 
     boolean updateNotification(PipelineNotificationDelivery delivery, long runToken) {
         return jdbc.update(
-                        UPDATE_DELIVERY,
+                        JdbcNotificationSql.UPDATE_DELIVERY,
                         delivery.status().name(),
                         delivery.attempts(),
                         JdbcPipelineSql.instant(delivery.sendStartedAt()),
@@ -378,7 +315,7 @@ final class JdbcPipelineArtifactNotificationStore {
     boolean updateNotification(
             PipelineNotificationDelivery delivery, long runToken, Instant expectedNextAttemptAt, int expectedAttempts) {
         return jdbc.update(
-                        UPDATE_CLAIMED_DELIVERY,
+                        JdbcNotificationSql.UPDATE_CLAIMED_DELIVERY,
                         delivery.status().name(),
                         delivery.attempts(),
                         JdbcPipelineSql.instant(delivery.sendStartedAt()),
@@ -397,7 +334,7 @@ final class JdbcPipelineArtifactNotificationStore {
     boolean updateNotificationAfterCancel(
             PipelineNotificationDelivery delivery, long runToken, Instant expectedNextAttemptAt, int expectedAttempts) {
         return jdbc.update(
-                        UPDATE_CLAIMED_DELIVERY_AFTER_CANCEL,
+                        JdbcNotificationSql.UPDATE_CLAIMED_DELIVERY_AFTER_CANCEL,
                         delivery.status().name(),
                         delivery.attempts(),
                         JdbcPipelineSql.instant(delivery.sendStartedAt()),

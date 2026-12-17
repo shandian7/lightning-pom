@@ -1,10 +1,2 @@
 # Controllers above 250 lines measured by ControllerSizeInventoryTest. Only shrink.
 # lines	controller
-257	AssetFileController.java
-272	CommandController.java
-252	DockerController.java
-292	FileController.java
-291	PipelineRunController.java
-268	ScriptController.java
-253	SwarmController.java
-261	TenantController.java

@@ -48,7 +48,7 @@ public final class DockerExecRegistry {
     /** One mebibyte of accepted output per session. */
     static final long DEFAULT_MAX_BYTES = 1024L * 1024L;
 
-    private static final Duration RETENTION = Duration.ofHours(1);
+    static final Duration RETENTION = Duration.ofHours(1);
 
     /** A ceiling on running sessions across every tenant: the map is one allocation nobody unbounds. */
     static final int MAX_RUNNING_SESSIONS = 500;
@@ -91,7 +91,7 @@ public final class DockerExecRegistry {
             boolean running,
             Instant updatedAt) {}
 
-    private final Map<UUID, Entry> sessions = new ConcurrentHashMap<>();
+    private final Map<UUID, DockerExecEntry> sessions = new ConcurrentHashMap<>();
     private final int maxChunks;
     private final long maxBytes;
 
@@ -123,8 +123,8 @@ public final class DockerExecRegistry {
         Objects.requireNonNull(agent, "agent");
         Objects.requireNonNull(containerId, "containerId");
         Objects.requireNonNull(now, "now");
-        prune(now);
-        int[] counts = runningSessions(tenant);
+        DockerExecHousekeeping.prune(sessions, now);
+        int[] counts = DockerExecHousekeeping.runningSessions(sessions, tenant);
         if (counts[0] >= MAX_RUNNING_SESSIONS) {
             throw new DockerExecCapacityException("the exec registry holds " + MAX_RUNNING_SESSIONS
                     + " running sessions; wait for one to finish or age out");
@@ -134,7 +134,7 @@ public final class DockerExecRegistry {
                     + " running exec sessions; wait for one to finish or age out");
         }
         UUID id = UUID.randomUUID();
-        sessions.put(id, new Entry(id, tenant, agent, containerId, now));
+        sessions.put(id, new DockerExecEntry(id, tenant, agent, containerId, now));
         return id;
     }
 
@@ -145,9 +145,9 @@ public final class DockerExecRegistry {
     public void attach(UUID id, DockerExec handle, Instant now) {
         Objects.requireNonNull(handle, "handle");
         Objects.requireNonNull(now, "now");
-        Entry entry = sessions.get(id);
+        DockerExecEntry entry = sessions.get(id);
         if (entry == null) {
-            closeQuietly(handle);
+            DockerExecSupport.closeQuietly(handle);
             return;
         }
         DockerExec close = null;
@@ -159,7 +159,7 @@ public final class DockerExecRegistry {
                 entry.updatedAt = now;
             }
         }
-        closeQuietly(close);
+        DockerExecSupport.closeQuietly(close);
     }
 
     /**
@@ -170,8 +170,8 @@ public final class DockerExecRegistry {
         if (text == null || text.isEmpty()) {
             return false;
         }
-        int bytes = utf8Length(text);
-        Entry entry = sessions.get(id);
+        int bytes = DockerExecSupport.utf8Length(text);
+        DockerExecEntry entry = sessions.get(id);
         if (entry == null) {
             return false;
         }
@@ -199,7 +199,9 @@ public final class DockerExecRegistry {
         if (handleToClose != null) {
             // The listener is the session's reader thread; closing a transport handle can wait on a socket, so it
             // happens on its own virtual thread. The pump in the log path does the same for the same reason.
-            Thread.ofVirtual().name("docker-exec-slow-consumer").start(() -> closeQuietly(handleToClose));
+            Thread.ofVirtual()
+                    .name("docker-exec-slow-consumer")
+                    .start(() -> DockerExecSupport.closeQuietly(handleToClose));
         }
         return accepted;
     }
@@ -207,7 +209,7 @@ public final class DockerExecRegistry {
     /** Marks the one exit this session will ever report; a second terminal is ignored. */
     public boolean exit(UUID id, int exitCode, Instant now) {
         Objects.requireNonNull(now, "now");
-        Entry entry = sessions.get(id);
+        DockerExecEntry entry = sessions.get(id);
         if (entry == null) {
             return false;
         }
@@ -226,7 +228,7 @@ public final class DockerExecRegistry {
     public boolean fail(UUID id, String reason, Instant now) {
         Objects.requireNonNull(reason, "reason");
         Objects.requireNonNull(now, "now");
-        Entry entry = sessions.get(id);
+        DockerExecEntry entry = sessions.get(id);
         if (entry == null) {
             return false;
         }
@@ -247,8 +249,8 @@ public final class DockerExecRegistry {
      */
     public Optional<ExecView> view(
             TenantId tenant, AgentId agent, String containerId, UUID id, long afterSeq, Instant now) {
-        prune(now);
-        Entry entry = sessions.get(id);
+        DockerExecHousekeeping.prune(sessions, now);
+        DockerExecEntry entry = sessions.get(id);
         if (entry == null) {
             return Optional.empty();
         }
@@ -281,7 +283,7 @@ public final class DockerExecRegistry {
      * can say 404.
      */
     public boolean input(TenantId tenant, AgentId agent, String containerId, UUID id, String text) {
-        Entry entry = scoped(tenant, agent, containerId, id);
+        DockerExecEntry entry = scoped(tenant, agent, containerId, id);
         if (entry == null) {
             return false;
         }
@@ -297,7 +299,7 @@ public final class DockerExecRegistry {
 
     /** Closes stdin without ending the process; an ended session accepts and drops it. */
     public boolean closeInput(TenantId tenant, AgentId agent, String containerId, UUID id) {
-        Entry entry = scoped(tenant, agent, containerId, id);
+        DockerExecEntry entry = scoped(tenant, agent, containerId, id);
         if (entry == null) {
             return false;
         }
@@ -318,7 +320,7 @@ public final class DockerExecRegistry {
      */
     public boolean cancel(TenantId tenant, AgentId agent, String containerId, UUID id, Instant now) {
         Objects.requireNonNull(now, "now");
-        Entry entry = scoped(tenant, agent, containerId, id);
+        DockerExecEntry entry = scoped(tenant, agent, containerId, id);
         if (entry == null) {
             return false;
         }
@@ -336,14 +338,16 @@ public final class DockerExecRegistry {
         if (handleToClose != null) {
             // The same rule append states: closing a transport handle can wait on a socket, and this
             // thread belongs to an HTTP request - the close happens on its own virtual thread instead.
-            Thread.ofVirtual().name("docker-exec-cancel-close").start(() -> closeQuietly(handleToClose));
+            Thread.ofVirtual()
+                    .name("docker-exec-cancel-close")
+                    .start(() -> DockerExecSupport.closeQuietly(handleToClose));
         }
         return true;
     }
 
     /** Forgets one entry and releases its handle; used by the application service when an open fails. */
     public void remove(UUID id) {
-        Entry removed = sessions.remove(id);
+        DockerExecEntry removed = sessions.remove(id);
         if (removed == null) {
             return;
         }
@@ -353,138 +357,16 @@ public final class DockerExecRegistry {
             removed.handle = null;
             removed.running = false;
         }
-        closeQuietly(close);
+        DockerExecSupport.closeQuietly(close);
     }
 
-    private Entry scoped(TenantId tenant, AgentId agent, String containerId, UUID id) {
-        Entry entry = sessions.get(id);
+    private DockerExecEntry scoped(TenantId tenant, AgentId agent, String containerId, UUID id) {
+        DockerExecEntry entry = sessions.get(id);
         if (entry == null) {
             return null;
         }
         synchronized (entry) {
             return entry.matches(tenant, agent, containerId) ? entry : null;
-        }
-    }
-
-    /**
-     * Counts the sessions that can still grow, overall and for the tenant about to be charged one: index
-     * 0 is the global count, index 1 the caller tenant's. One walk fills both, so the create path pays
-     * one pass rather than two.
-     */
-    private int[] runningSessions(TenantId tenant) {
-        int global = 0;
-        int tenants = 0;
-        for (Entry entry : sessions.values()) {
-            synchronized (entry) {
-                if (entry.running) {
-                    global++;
-                    if (entry.tenant.equals(tenant)) {
-                        tenants++;
-                    }
-                }
-            }
-        }
-        return new int[] {global, tenants};
-    }
-
-    /**
-     * Terminal entries age out an hour after they stopped moving. A running session is not pruned by
-     * time, but it is not allowed to idle forever either: one whose client stopped polling (or vanished
-     * without cancelling) is ended with {@code IDLE_CLOSED} and its handle closed on a thread of its
-     * own, so the agent's exec slot comes back without anyone naming the session.
-     */
-    private void prune(Instant now) {
-        Instant staleTerminal = now.minus(RETENTION);
-        Instant idleRunning = now.minus(RUNNING_IDLE_LIMIT);
-        List<DockerExec> abandoned = new ArrayList<>();
-        sessions.entrySet().removeIf(entry -> {
-            synchronized (entry.getValue()) {
-                Entry value = entry.getValue();
-                if (value.running && value.updatedAt.isBefore(idleRunning)) {
-                    value.running = false;
-                    value.failed = IDLE_CLOSED;
-                    value.updatedAt = now;
-                    abandoned.add(value.handle);
-                    value.handle = null;
-                    return false;
-                }
-                return !value.running && value.updatedAt.isBefore(staleTerminal);
-            }
-        });
-        for (DockerExec handle : abandoned) {
-            // The reader-thread rule this class keeps: closing can wait on a socket, so it happens on
-            // its own virtual thread, the same way append's slow-consumer close and cancel's close do.
-            Thread.ofVirtual().name("docker-exec-idle-close").start(() -> closeQuietly(handle));
-        }
-    }
-
-    private static void closeQuietly(DockerExec handle) {
-        if (handle == null) {
-            return;
-        }
-        try {
-            handle.close();
-        } catch (RuntimeException bestEffortFailure) {
-            // swallow: close() is documented never to throw; this only keeps the caller's thread alive if an adapter
-            // breaks that promise. There is no caller that could act on a second failure here.
-
-            System.getLogger(DockerExecRegistry.class.getName())
-                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-        }
-    }
-
-    /**
-     * The UTF-8 length without materializing the bytes: this runs on the agent session's reader thread for
-     * every chunk, and a counting loop allocates nothing where {@code getBytes} allocated a full copy of
-     * every chunk only to throw the bytes away.
-     */
-    private static int utf8Length(String text) {
-        int bytes = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c < 0x80) {
-                bytes += 1;
-            } else if (c < 0x800) {
-                bytes += 2;
-            } else if (Character.isSurrogate(c)
-                    && i + 1 < text.length()
-                    && Character.isHighSurrogate(c)
-                    && Character.isLowSurrogate(text.charAt(i + 1))) {
-                bytes += 4;
-                i++;
-            } else {
-                bytes += 3;
-            }
-        }
-        return bytes;
-    }
-
-    /** The mutable half; every field is guarded by this object's monitor. */
-    private static final class Entry {
-
-        private final UUID id;
-        private final TenantId tenant;
-        private final AgentId agent;
-        private final String containerId;
-        private final List<Chunk> chunks = new ArrayList<>();
-        private long seq;
-        private long bytes;
-        private Integer exitCode;
-        private String failed;
-        private boolean running = true;
-        private Instant updatedAt;
-        private DockerExec handle;
-
-        private Entry(UUID id, TenantId tenant, AgentId agent, String containerId, Instant now) {
-            this.id = id;
-            this.tenant = tenant;
-            this.agent = agent;
-            this.containerId = containerId;
-            this.updatedAt = now;
-        }
-
-        private boolean matches(TenantId tenant, AgentId agent, String containerId) {
-            return this.tenant.equals(tenant) && this.agent.equals(agent) && this.containerId.equals(containerId);
         }
     }
 }

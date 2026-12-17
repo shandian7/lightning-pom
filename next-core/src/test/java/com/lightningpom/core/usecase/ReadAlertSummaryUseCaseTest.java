@@ -38,10 +38,8 @@ class ReadAlertSummaryUseCaseTest {
 
     @Test
     void everyBucketArrivesInTheShapeTheConsoleReads() {
-        Rules rules = new Rules(
-                Map.of(HOME, new AlertRuleStore.Summary(4, 3, 1, 2, 1)));
-        Deliveries deliveries = new Deliveries(
-                Map.of(HOME, new AlertDeliveryStore.Summary(5, 2, 2, 1)));
+        Rules rules = new Rules(Map.of(HOME, new AlertRuleStore.Summary(4, 3, 1, 2, 1)));
+        Deliveries deliveries = new Deliveries(Map.of(HOME, new AlertDeliveryStore.Summary(5, 2, 2, 1)));
 
         ReadAlertSummaryUseCase.AlertSummary summary =
                 new ReadAlertSummaryUseCase(rules, deliveries).summary(OWNER, HOME);
@@ -49,9 +47,7 @@ class ReadAlertSummaryUseCaseTest {
         assertEquals(
                 new ReadAlertSummaryUseCase.AlertSummary(
                         new ReadAlertSummaryUseCase.RuleSummary(
-                                4,
-                                3,
-                                new ReadAlertSummaryUseCase.SeverityCounts(1, 2, 1)),
+                                4, 3, new ReadAlertSummaryUseCase.SeverityCounts(1, 2, 1)),
                         new ReadAlertSummaryUseCase.DeliverySummary(
                                 5, new ReadAlertSummaryUseCase.StatusCounts(2, 2, 1))),
                 summary);
@@ -62,9 +58,8 @@ class ReadAlertSummaryUseCaseTest {
     /** An empty tenant and an unread tenant must not look alike: the zero buckets are a real answer. */
     @Test
     void anEmptyTenantStillGetsEveryBucketAsZero() {
-        ReadAlertSummaryUseCase.AlertSummary summary = new ReadAlertSummaryUseCase(
-                        new Rules(Map.of()), new Deliveries(Map.of()))
-                .summary(OWNER, HOME);
+        ReadAlertSummaryUseCase.AlertSummary summary =
+                new ReadAlertSummaryUseCase(new Rules(Map.of()), new Deliveries(Map.of())).summary(OWNER, HOME);
 
         assertEquals(0, summary.rules().total());
         assertEquals(0, summary.rules().enabled());

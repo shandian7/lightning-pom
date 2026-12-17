@@ -31,25 +31,9 @@ public class BuildTriggerReceiverController {
     @PostMapping("/run")
     public ResponseEntity<BuildTriggerAccepted> run(
             @RequestHeader(value = "Authorization", required = false) String authorization) {
-        var started = run.run(bearer(authorization), clock.instant());
+        var started = run.run(BearerHeader.token(authorization), clock.instant());
         return ResponseEntity.accepted()
                 .body(new BuildTriggerAccepted(started.id().toString()));
-    }
-
-    /**
-     * The one header spelling this door accepts. A missing header, another scheme and an empty value all arrive
-     * at the use case as "no token", which is the same 401 an unknown token gets.
-     */
-    private static String bearer(String authorization) {
-        String prefix = "Bearer ";
-        if (authorization == null || authorization.length() <= prefix.length()) {
-            return null;
-        }
-        if (!authorization.regionMatches(true, 0, prefix, 0, prefix.length())) {
-            return null;
-        }
-        String token = authorization.substring(prefix.length()).trim();
-        return token.isEmpty() ? null : token;
     }
 
     /** The one id a CI job needs: enough to correlate its own logs with the console. */

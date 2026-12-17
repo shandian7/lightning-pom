@@ -101,24 +101,49 @@ class TenantScopeInventoryTest {
      * a legitimate part of the JDBC layer. Such a class is still opened by the inline-literal check below, so
      * registering one here only excuses the "must contribute a statement" half - it never hides a literal query.
      */
-    private static final Map<String, String> NO_STATEMENT_ADAPTERS = Map.of(
-            "JdbcPipelineRows",
-            "the pipeline row mappers: they read a ResultSet row into a record and hold no statement of their"
-                    + " own, so there is nothing for the scan to find here",
-            "JdbcPipelineJson",
-            "the pipeline JSON boundary maps parameter and concurrency documents into records and holds no SQL"
-                    + " statement of its own",
-            "JdbcPipelineSql",
-            "the shared pipeline SQL plumbing - vendor read hints, placeholder lists and scalar encodings -"
-                    + " composes fragments rather than issuing a statement, so the scan finds no SELECT or write"
-                    + " here by design",
-            "JdbcPipelineStore",
-            "the pipeline facade forwards every call to the definitions, run, stage and artifact stores and"
-                    + " issues no statement of its own - those four declare their own reads and writes",
-            "JdbcPlatformDatabase",
-            "backup runs VACUUM INTO through jdbc.execute with a constants-only SQL fragment, not a SELECT/"
-                    + " INSERT/UPDATE/DELETE statement; the target path is quoted by this adapter, and the whole"
-                    + " operation is installation-wide with no tenant dimension");
+    private static final Map<String, String> NO_STATEMENT_ADAPTERS = Map.ofEntries(
+            Map.entry(
+                    "JdbcPipelineRows",
+                    "the pipeline row mappers: they read a ResultSet row into a record and hold no statement of"
+                            + " their own, so there is nothing for the scan to find here"),
+            Map.entry(
+                    "JdbcPipelineAdmissionRows",
+                    "the queue and concurrency-policy row mappers read a ResultSet into records and issue no"
+                            + " statement of their own"),
+            Map.entry(
+                    "JdbcPipelineChainStore",
+                    "the chain store issues its statements through the JdbcChainSql constants companion and keeps"
+                            + " no SQL literal of its own to scan"),
+            Map.entry(
+                    "JdbcChainRows",
+                    "the chain row mappers and event-claim copies read rows and compose records without issuing a"
+                            + " statement of their own"),
+            Map.entry(
+                    "JdbcAiCatalogStore",
+                    "the AI catalog store issues its statements through the JdbcAiCatalogSql constants companion"
+                            + " and keeps no SQL literal of its own to scan"),
+            Map.entry(
+                    "JdbcAiCatalogMapping",
+                    "the AI catalog row mappers and JSON codecs read ResultSet columns and encode values without"
+                            + " issuing a statement of their own"),
+            Map.entry(
+                    "JdbcPipelineJson",
+                    "the pipeline JSON boundary maps parameter and concurrency documents into records and holds no"
+                            + " SQL statement of its own"),
+            Map.entry(
+                    "JdbcPipelineSql",
+                    "the shared pipeline SQL plumbing - vendor read hints, placeholder lists and scalar encodings -"
+                            + " composes fragments rather than issuing a statement, so the scan finds no SELECT or"
+                            + " write here by design"),
+            Map.entry(
+                    "JdbcPipelineStore",
+                    "the pipeline facade forwards every call to the definitions, run, stage and artifact stores and"
+                            + " issues no statement of its own - those four declare their own reads and writes"),
+            Map.entry(
+                    "JdbcPlatformDatabase",
+                    "backup runs VACUUM INTO through jdbc.execute with a constants-only SQL fragment, not a"
+                            + " SELECT/INSERT/UPDATE/DELETE statement; the target path is quoted by this adapter, and"
+                            + " the whole operation is installation-wide with no tenant dimension"));
 
     private static Map<String, String> unscopedWrites() {
         Map<String, String> out = new LinkedHashMap<>();
@@ -127,34 +152,34 @@ class TenantScopeInventoryTest {
         // them runs; tenant-owned state lives in ai_provider_credential / ai_tenant_model and is bound by
         // tenant_id in the same adapter.
         out.put(
-                "JdbcAiCatalogStore.UPDATE_PROVIDER",
+                "JdbcAiCatalogSql.UPDATE_PROVIDER",
                 "the catalog is shared by every tenant and only a platform administrator may edit it; the"
                         + " provider id is the scope, and no tenant row may retarget another tenant's provider");
         out.put(
-                "JdbcAiCatalogStore.DELETE_PROVIDER",
+                "JdbcAiCatalogSql.DELETE_PROVIDER",
                 "an unreferenced catalog provider is deleted globally by a platform administrator; the delete"
                         + " predicates on provider_id and the reference counts decide whether it is permitted");
         out.put(
-                "JdbcAiCatalogStore.UPDATE_PROVIDER_SORT",
+                "JdbcAiCatalogSql.UPDATE_PROVIDER_SORT",
                 "provider order is an installation-wide presentation property set by a platform administrator,"
                         + " not tenant state");
         out.put(
-                "JdbcAiCatalogStore.CLEAR_PROVIDER_DEFAULTS",
+                "JdbcAiCatalogSql.CLEAR_PROVIDER_DEFAULTS",
                 "disabling a shared provider must clear every tenant's default and enablement for its models;"
                         + " the rows changed are tenant-owned preferences, but the trigger is a platform decision");
         out.put(
-                "JdbcAiCatalogStore.UPDATE_MODEL",
+                "JdbcAiCatalogSql.UPDATE_MODEL",
                 "model rows belong to the shared catalog and are edited only by a platform administrator; the"
                         + " model id is the scope and provider_id/modelType are immutable after creation");
         out.put(
-                "JdbcAiCatalogStore.DELETE_MODEL",
+                "JdbcAiCatalogSql.DELETE_MODEL",
                 "an unreferenced catalog model is deleted globally by a platform administrator after the tenant"
                         + " preference count is checked");
         out.put(
-                "JdbcAiCatalogStore.UPDATE_MODEL_SORT",
+                "JdbcAiCatalogSql.UPDATE_MODEL_SORT",
                 "model order is an installation-wide presentation property set by a platform administrator");
         out.put(
-                "JdbcAiCatalogStore.CLEAR_MODEL_DEFAULT",
+                "JdbcAiCatalogSql.CLEAR_MODEL_DEFAULT",
                 "disabling a shared model clears every tenant's default and enablement for that model; the"
                         + " trigger is a platform decision, not a tenant's own request");
         out.put(
@@ -163,7 +188,7 @@ class TenantScopeInventoryTest {
                         + " retention window is nobody's history any more, and the rows it removes carry the"
                         + " tenant they belonged to");
         out.put(
-                "JdbcPipelineChainStore.DELETE_EVENTS",
+                "JdbcChainSql.DELETE_EVENTS",
                 "terminal chain events age out after thirty days across every tenant on purpose; pending and"
                         + " claimed events are never deleted, and audit remains independent of this retention");
         out.put(
@@ -456,31 +481,31 @@ class TenantScopeInventoryTest {
         // cannot retarget another tenant's row - the tenant boundary lives in the credential/preference
         // tables, whose statements bind tenant_id.
         out.put(
-                "JdbcAiCatalogStore.FIND_PROVIDER",
+                "JdbcAiCatalogSql.FIND_PROVIDER",
                 "a provider id addresses the installation-wide catalog; the service's read path requires either a"
                         + " platform administrator or the USE_AI_CHAT action, and tenant ownership is in the key row");
         out.put(
-                "JdbcAiCatalogStore.LIST_PROVIDERS",
+                "JdbcAiCatalogSql.LIST_PROVIDERS",
                 "the catalog is shared by design; non-admins see only enabled providers and tenant state is read"
                         + " separately through the tenant-bound credential/preference statements");
         out.put(
-                "JdbcAiCatalogStore.FIND_MODEL",
+                "JdbcAiCatalogSql.FIND_MODEL",
                 "a model id addresses the shared catalog; visibility is decided by the service against the"
                         + " tenant's own preference and credential rows, not by a tenant predicate here");
         out.put(
-                "JdbcAiCatalogStore.LIST_MODELS",
+                "JdbcAiCatalogSql.LIST_MODELS",
                 "model discovery is installation-wide; the service filters by the tenant's enablement and key"
                         + " before a model is offered to a caller");
         out.put(
-                "JdbcAiCatalogStore.COUNT_PROVIDER_MODELS",
+                "JdbcAiCatalogSql.COUNT_PROVIDER_MODELS",
                 "an installation-wide reference count used by the provider-delete guard; it counts catalog rows"
                         + " and is never a tenant-facing list");
         out.put(
-                "JdbcAiCatalogStore.COUNT_PROVIDER_CREDENTIALS",
+                "JdbcAiCatalogSql.COUNT_PROVIDER_CREDENTIALS",
                 "the other installation-wide reference count for provider deletion; a key from any tenant can"
                         + " block the delete, which is why the count deliberately has no tenant predicate");
         out.put(
-                "JdbcAiCatalogStore.COUNT_MODEL_PREFERENCES",
+                "JdbcAiCatalogSql.COUNT_MODEL_PREFERENCES",
                 "an installation-wide reference count used by the model-delete guard; the tenant rows it counts"
                         + " carry their own tenant_id and are never returned by this read");
         out.put(
@@ -549,7 +574,7 @@ class TenantScopeInventoryTest {
                 "the stage watchdog is fleet-wide by design: a stage that timed out on another instance's"
                         + " machine still has to be noticed, and the row it closes is the tenant's own stage");
         out.put(
-                "JdbcPipelineArtifactNotificationStore.SELECT_DUE_NOTIFICATIONS",
+                "JdbcNotificationSql.SELECT_DUE_NOTIFICATIONS",
                 "the notification retry sweep is fleet-wide by design: a delivery nobody sent has to be picked"
                         + " up by whichever instance is awake, and the row it advances is the tenant's own"
                         + " delivery");
@@ -785,16 +810,16 @@ class TenantScopeInventoryTest {
                 "the approval watchdog scans expired pending gates across tenants; each decision rechecks the"
                         + " stage, run and fencing token before writing");
         out.put(
-                "JdbcPipelineChainStore.CLAIM_DUE_MYSQL",
+                "JdbcChainSql.CLAIM_DUE_MYSQL",
                 "the MySQL claim takes due outbox events for the fleet in one transaction with FOR UPDATE SKIP"
                         + " LOCKED; each row's tenant is rechecked by the conditional token update before any"
                         + " definition or run write");
         out.put(
-                "JdbcPipelineChainStore.SELECT_DUE_EVENTS",
+                "JdbcChainSql.SELECT_DUE_EVENTS",
                 "the chain dispatcher scans due outbox events across tenants, then claims one event with a"
                         + " conditional token before its tenant is used for any definition or run write");
         out.put(
-                "JdbcPipelineChainStore.SELECT_TERMINAL_RUNS",
+                "JdbcChainSql.SELECT_TERMINAL_RUNS",
                 "the chain outbox repair scan is fleet-wide and keyset-paged; each run is re-read with its tenant"
                         + " before the enqueue marker or any chain event is written");
         out.put(

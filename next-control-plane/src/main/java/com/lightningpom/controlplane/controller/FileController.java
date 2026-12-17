@@ -15,8 +15,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
 import java.util.List;
-import java.util.regex.Pattern;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -58,11 +56,6 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 @RequestMapping("/api/v1/agents/{agentId}/files")
 public class FileController {
-
-    /** Everything the person downloading does not need is replaced. A name is not a place to put a header. */
-    private static final Pattern UNSAFE_NAME = Pattern.compile("[^A-Za-z0-9._-]");
-
-    private static final int MAX_FILENAME_CHARS = 128;
 
     /**
      * {@code true} when the agent stopped at the listing window, so the client can say so.
@@ -146,14 +139,10 @@ public class FileController {
             @RequestParam String rootId,
             @RequestParam(name = "path", defaultValue = "") String path,
             @RequestParam(name = "limit", defaultValue = "200") int limit) {
-        if (limit < 1 || limit > FileManageRequest.MAX_LIST_ENTRIES) {
-            throw new IllegalArgumentException("limit must be between 1 and " + FileManageRequest.MAX_LIST_ENTRIES);
-        }
+        int window = FileApiSupport.bounded("limit", limit, FileManageRequest.MAX_LIST_ENTRIES);
         FileBrowseGateway.Listing listing =
-                browser.list(caller, caller.tenant(), AgentId.parse(agentId), rootId, path, limit);
-        return ResponseEntity.ok()
-                .header(TRUNCATED_HEADER, Boolean.toString(listing.truncated()))
-                .body(listing.entries());
+                browser.list(caller, caller.tenant(), AgentId.parse(agentId), rootId, path, window);
+        return FileApiSupport.listing(listing.truncated(), listing.entries());
     }
 
     /** A bounded text preview; binary files answer with {@code binary=true} and no text. */
@@ -165,14 +154,10 @@ public class FileController {
             @RequestParam String path,
             @RequestParam(name = "offset", defaultValue = "0") long offset,
             @RequestParam(name = "limit", defaultValue = "65536") int limit) {
-        if (offset < 0) {
-            throw new IllegalArgumentException("offset cannot be negative");
-        }
-        if (limit < 1 || limit > FileManageRequest.MAX_TEXT_BYTES) {
-            throw new IllegalArgumentException("limit must be between 1 and " + FileManageRequest.MAX_TEXT_BYTES);
-        }
+        long start = FileApiSupport.nonNegative("offset", offset);
+        int window = FileApiSupport.bounded("limit", limit, FileManageRequest.MAX_TEXT_BYTES);
         FileBrowseGateway.Text read =
-                browser.readText(caller, caller.tenant(), AgentId.parse(agentId), rootId, path, offset, limit);
+                browser.readText(caller, caller.tenant(), AgentId.parse(agentId), rootId, path, start, window);
         return new TextView(read.text(), read.sizeBytes(), read.truncated(), read.binary());
     }
 
@@ -255,38 +240,7 @@ public class FileController {
             throws IOException {
         Download download =
                 streams.pullFromAgent(caller, caller.tenant(), AgentId.parse(agentId), rootId, path, clock.instant());
-        response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
-        response.setContentLengthLong(download.sizeBytes());
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + downloadName(path) + "\"");
-        response.setHeader("X-File-Sha256", download.sha256().toHex());
+        FileApiSupport.describeDownload(download, DownloadNames.relative(path), response);
         streams.deliver(download, response.getOutputStream());
     }
-
-    /**
-     * The name a browser may see. It is the only part of a peer-supplied path that reaches a response header,
-     * so it is reduced to characters that cannot close the quote it sits in; a path whose last segment is not a
-     * name at all answers the literal {@code file}.
-     */
-    private static String downloadName(String relativePath) {
-        int lastSlash = Math.max(relativePath.lastIndexOf('/'), relativePath.lastIndexOf('\\'));
-        String name = UNSAFE_NAME.matcher(relativePath.substring(lastSlash + 1)).replaceAll("_");
-        if (name.isBlank() || name.chars().allMatch(c -> c == '.')) {
-            return "file";
-        }
-        return name.length() <= MAX_FILENAME_CHARS ? name : name.substring(0, MAX_FILENAME_CHARS);
-    }
-
-    public record PushView(String transferId, long sizeBytes, String sha256) {}
-
-    public record TextView(String text, long sizeBytes, boolean truncated, boolean binary) {}
-
-    public record WriteView(String backupPath) {}
-
-    public record TextWriteBody(String rootId, String path, String content) {}
-
-    public record PathBody(String rootId, String path) {}
-
-    public record RenameBody(String rootId, String path, String targetPath) {}
-
-    public record ChmodBody(String rootId, String path, String mode) {}
 }

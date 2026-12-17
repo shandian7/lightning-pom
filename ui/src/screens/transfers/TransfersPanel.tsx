@@ -1,8 +1,6 @@
-import { ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Descriptions, Input, Space, Typography } from 'antd';
-import { ReadableTable } from '../../components/ReadableTable';
 import type { UploadFile } from 'antd';
 import { useCallback, useState } from 'react';
+import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import {
   DEFAULT_PAGE_SIZE,
   cancelTransfer,
@@ -16,16 +14,11 @@ import {
   type PushAnswer,
   type TransferRow,
 } from '../../api/api';
-import { when } from '../../utils/time';
-import { PageBar } from '../../components/PageBar';
 import { useReport } from '../../components/FailureReporter';
-import { InlineFailures } from '../../components/InlineFailures';
-import { IdentifierText } from '../../components/IdentifierText';
 import { escalatedFailure } from '../../components/failurePolicy';
-import { t } from '../../i18n/i18n';
-import { ReadStamp, useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { ledgerColumns } from './ledgerColumns';
 import { PullCard, PushCard } from './PushPullCards';
+import { TransfersLedgerCard } from './TransfersLedgerCard';
 
 /**
  * One machine's transfer ledger and the two ways to make bytes move, as the machine page's 传输 tab.
@@ -52,10 +45,10 @@ export function TransfersPanel(props: { agentId: string }) {
   const [pushed, setPushed] = useState<PushAnswer | null>(null);
   const [pushing, setPushing] = useState(false);
   const [fileList, setFileList] = useState<UploadFile[]>([]);
-  const [pulled, setPulled] = useState<{ filename: string; bytes: number; sha256: string } | null>(
-    null,
-  );
-  const [pulling, setPulling] = useState(false);
+  const [pullState, setPullState] = useState<{
+    pulling: boolean;
+    result: { filename: string; bytes: number; sha256: string } | null;
+  }>({ pulling: false, result: null });
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -121,9 +114,9 @@ export function TransfersPanel(props: { agentId: string }) {
 
   const onPull = useCallback(
     async (values: { rootId: string; path: string }) => {
-      setPulling(true);
+      setPullState((state) => ({ ...state, pulling: true }));
       const answer = await pullFile(agentId, values.rootId, values.path);
-      setPulling(false);
+      setPullState((state) => ({ ...state, pulling: false }));
       if (isFailure(answer)) {
         onPullFailure(answer);
         return;
@@ -131,7 +124,10 @@ export function TransfersPanel(props: { agentId: string }) {
       onPullFailure(null);
       const digest = await crypto.subtle.digest('SHA-256', await answer.blob.arrayBuffer());
       const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-      setPulled({ filename: answer.filename, bytes: answer.blob.size, sha256: hex });
+      setPullState({
+        pulling: false,
+        result: { filename: answer.filename, bytes: answer.blob.size, sha256: hex },
+      });
       const url = URL.createObjectURL(answer.blob);
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -162,97 +158,24 @@ export function TransfersPanel(props: { agentId: string }) {
 
   return (
     <>
-      <Card
-        title={t('ledger.title')}
-        extra={
-          <Space size={8} wrap>
-            <ReadStamp lastReadAt={lastReadAt} stale={stale} />
-            <Button
-              size="small"
-              icon={<ReloadOutlined />}
-              loading={loading}
-              onClick={() => void refreshLedger()}
-            >
-              {t('common.refresh')}
-            </Button>
-          </Space>
-        }
-      >
-        <Alert
-          type="info"
-          showIcon
-          title={t('ledger.noPushChannel')}
-          style={{ marginBottom: 'var(--lp-space-3)' }}
-        />
-        {cancelled !== null ? (
-          <Alert
-            type="warning"
-            showIcon
-            closable
-            title={t('ledger.cancelled')}
-            description={cancelled.detail}
-            style={{ marginBottom: 'var(--lp-space-3)' }}
-            onClose={() => setCancelled(null)}
-          />
-        ) : null}
-        <Space style={{ marginBottom: 'var(--lp-space-3)' }}>
-          <Input
-            placeholder={t('ledger.cancelReason')}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            style={{ width: 320 }}
-          />
-        </Space>
-        <InlineFailures failures={[readFailures.ledger]} onRetry={() => void refreshLedger()} />
-        <ReadableTable
-          tableId="transfers"
-          rowKey="transferId"
-          size="small"
-          pagination={false}
-          loading={loading}
-          tableLayout="fixed"
-          scroll={{ x: 1100 }}
-          columns={columns}
-          reading={rows ?? null}
-          unreadText={t('ledger.loading')}
-          emptyText={t('ledger.empty')}
-          toolbarExtra={
-            <PageBar
-              page={rowPage}
-              marginTop={0}
-              onChange={(current, size) => {
-                setPageNo(current);
-                setPageSize(size);
-              }}
-            />
-          }
-          expandable={{
-            expandedRowRender: (row) => (
-              <Descriptions column={1} size="small">
-                <Descriptions.Item label={t('ledger.transferId')}>
-                  <IdentifierText id={row.transferId} copyable />
-                </Descriptions.Item>
-                <Descriptions.Item label={t('ledger.pathDigest')}>
-                  <Typography.Text code>{row.pathDigest}</Typography.Text>
-                </Descriptions.Item>
-                <Descriptions.Item label={t('ledger.openedAt')}>
-                  {when(row.openedAtEpochMillis)}
-                </Descriptions.Item>
-                <Descriptions.Item label={t('ledger.updatedAt')}>
-                  {when(row.updatedAtEpochMillis)}
-                </Descriptions.Item>
-                <Descriptions.Item label={t('ledger.progressAtFull')}>
-                  {when(row.progressAtEpochMillis)}
-                </Descriptions.Item>
-                <Descriptions.Item label={t('common.detail')}>
-                  {row.detail.length > 0 ? row.detail : t('common.empty')}
-                </Descriptions.Item>
-              </Descriptions>
-            ),
-          }}
-        />
-      </Card>
-
+      <TransfersLedgerCard
+        rowPage={rowPage}
+        rows={rows}
+        loading={loading}
+        reason={reason}
+        onReasonChange={setReason}
+        cancelled={cancelled}
+        onDismissCancelled={() => setCancelled(null)}
+        readFailure={readFailures.ledger}
+        columns={columns}
+        onRefresh={() => void refreshLedger()}
+        lastReadAt={lastReadAt}
+        stale={stale}
+        onPageChange={(current, size) => {
+          setPageNo(current);
+          setPageSize(size);
+        }}
+      />
       <PushCard
         agentId={agentId}
         fileList={fileList}
@@ -263,8 +186,8 @@ export function TransfersPanel(props: { agentId: string }) {
       />
       <PullCard
         agentId={agentId}
-        pulled={pulled}
-        pulling={pulling}
+        pulled={pullState.result}
+        pulling={pullState.pulling}
         onPull={(values) => void onPull(values)}
       />
     </>

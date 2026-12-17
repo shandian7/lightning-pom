@@ -3,7 +3,6 @@ package com.lightningpom.controlplane.config;
 import com.lightningpom.controlplane.pipeline.PipelineCancellationAudit;
 import com.lightningpom.controlplane.pipeline.PipelineCronScheduler;
 import com.lightningpom.controlplane.pipeline.PipelineReconciler;
-import com.lightningpom.controlplane.pipeline.StorePipelineTemplateBindingCatalog;
 import com.lightningpom.controlplane.session.AgentSessionHandler;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.alert.AlertChannelStore;
@@ -35,24 +34,16 @@ import com.lightningpom.core.pipeline.PipelineStageStore;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineSubPipelineCallResolver;
 import com.lightningpom.core.pipeline.PipelineSubRunEventStore;
-import com.lightningpom.core.pipeline.PipelineTemplateBindingCatalog;
 import com.lightningpom.core.pipeline.PipelineTemplateShareStore;
 import com.lightningpom.core.pipeline.PipelineTemplateStore;
 import com.lightningpom.core.pipeline.PipelineTriggerStore;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptStore;
-import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.usecase.DecidePipelineApprovalUseCase;
-import com.lightningpom.core.usecase.ManageCrossTenantInvitesUseCase;
-import com.lightningpom.core.usecase.ManagePipelineChainsUseCase;
-import com.lightningpom.core.usecase.ManagePipelineGrantsUseCase;
-import com.lightningpom.core.usecase.ManagePipelineQuotaUseCase;
-import com.lightningpom.core.usecase.ManagePipelineTemplateSharesUseCase;
 import com.lightningpom.core.usecase.ManagePipelineTemplatesUseCase;
 import com.lightningpom.core.usecase.ManagePipelineTriggersUseCase;
 import com.lightningpom.core.usecase.ManagePipelinesUseCase;
-import com.lightningpom.core.usecase.ReadPipelineRerunSourceUseCase;
 import com.lightningpom.core.usecase.ReceivePipelineHookUseCase;
 import com.lightningpom.core.usecase.RetryPipelineStageUseCase;
 import com.lightningpom.core.usecase.RunPipelineDeps;
@@ -135,83 +126,6 @@ public class PipelineConfiguration {
     @Bean
     CrossTenantInviteStore crossTenantInviteStore(JdbcTemplate jdbc) {
         return new JdbcCrossTenantInviteStore(jdbc);
-    }
-
-    @Bean
-    ManageCrossTenantInvitesUseCase manageCrossTenantInvitesUseCase(
-            CrossTenantInviteStore invites,
-            ManagePipelineGrantsUseCase grants,
-            PipelineStore definitions,
-            PipelineTemplateShareStore shares,
-            PipelineTemplateStore templates,
-            PipelineFeatures features,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork) {
-        return new ManageCrossTenantInvitesUseCase(
-                invites, grants, definitions, shares, templates, features, audit, unitOfWork);
-    }
-
-    @Bean
-    ReadPipelineRerunSourceUseCase readPipelineRerunSourceUseCase(PipelineStore store) {
-        return new ReadPipelineRerunSourceUseCase(store);
-    }
-
-    @Bean
-    ManagePipelineChainsUseCase managePipelineChainsUseCase(
-            PipelineChainStore chains,
-            PipelineDefinitionQueries definitions,
-            PipelineRunQueries runs,
-            PipelineDefinitionRevisionStore revisions,
-            PipelineGrantStore grants,
-            PipelineFeatures features,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork) {
-        return new ManagePipelineChainsUseCase(
-                chains, definitions, runs, revisions, grants, features, audit, unitOfWork);
-    }
-
-    @Bean
-    ManagePipelineQuotaUseCase managePipelineQuotaUseCase(
-            PipelineAdmissionStore admission,
-            PlatformAdminStore platformAdmins,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork) {
-        return new ManagePipelineQuotaUseCase(admission, platformAdmins, audit, unitOfWork);
-    }
-
-    @Bean
-    ManagePipelineGrantsUseCase managePipelineGrantsUseCase(
-            PipelineGrantStore grants,
-            PipelineStore definitions,
-            TenantStore tenants,
-            PipelineFeatures features,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork) {
-        return new ManagePipelineGrantsUseCase(grants, definitions, tenants, features, audit, unitOfWork);
-    }
-
-    @Bean
-    PipelineTemplateBindingCatalog pipelineTemplateBindingCatalog(
-            BuildConfigStore builds,
-            ScriptStore scripts,
-            AlertChannelStore channels,
-            AgentStore agents,
-            AssetStore assets) {
-        return new StorePipelineTemplateBindingCatalog(builds, scripts, channels, agents, assets);
-    }
-
-    @Bean
-    ManagePipelineTemplateSharesUseCase managePipelineTemplateSharesUseCase(
-            PipelineTemplateShareStore shares,
-            PipelineTemplateStore templates,
-            TenantStore tenants,
-            PipelineTemplateBindingCatalog catalog,
-            ManagePipelinesUseCase pipelines,
-            PipelineFeatures features,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork) {
-        return new ManagePipelineTemplateSharesUseCase(
-                shares, templates, tenants, catalog, pipelines::createFromTemplate, features, audit, unitOfWork);
     }
 
     @Bean

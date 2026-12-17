@@ -2,18 +2,11 @@ package com.lightningpom.agent.exec;
 
 import com.lightningpom.core.process.ProcessTermination;
 import com.lightningpom.core.security.Digests;
-import com.lightningpom.core.support.BestEffort;
 import com.lightningpom.protocol.CommandOutput;
 import com.lightningpom.protocol.CommandOutputStream;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.OpaqueBytes;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.nio.CharBuffer;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -21,12 +14,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -55,6 +46,7 @@ public final class CommandRunner {
     private static final System.Logger LOG = System.getLogger(CommandRunner.class.getName());
 
     private final int maxOutputBytes;
+    private final CommandRunPipes pipes;
 
     /**
      * What this machine is willing to run, and where. The policy is a collaborator rather than a branch inside
@@ -88,6 +80,7 @@ public final class CommandRunner {
     public CommandRunner(int maxOutputBytes, ExecutionPolicy policy) {
         ExecUser.requireNonRoot();
         this.maxOutputBytes = maxOutputBytes;
+        this.pipes = new CommandRunPipes(maxOutputBytes);
         this.policy = Objects.requireNonNull(policy, "policy");
     }
 
@@ -192,7 +185,7 @@ public final class CommandRunner {
         boolean timedOut = false;
 
         // Not try-with-resources on purpose. close() on an executor waits for its tasks to finish, and a
-        // reader parked in read() on a pipe some grandchild still holds the write end of would turn that
+        // reader parked in pipes.read() on a pipe some grandchild still holds the write end of would turn that
         // wait into a hang that outlives the command, the timeout and the abort: the entry in live would
         // never be removed and the machine would keep being asked about a command that already ended.
         // The executor is shut down with a deadline instead, and a reader that ignores both the closed pipe
@@ -209,7 +202,7 @@ public final class CommandRunner {
             // that whatever ended its loop was us.
             AtomicBoolean tearingDown = new AtomicBoolean();
             AtomicLong outputSeq = new AtomicLong();
-            Future<Captured> out = readers.submit(() -> read(
+            Future<Captured> out = readers.submit(() -> pipes.read(
                     process.getInputStream(),
                     outLatest::set,
                     tearingDown,
@@ -217,7 +210,7 @@ public final class CommandRunner {
                     commandId,
                     outputSeq,
                     CommandOutputStream.STDOUT));
-            Future<Captured> err = readers.submit(() -> read(
+            Future<Captured> err = readers.submit(() -> pipes.read(
                     process.getErrorStream(),
                     errLatest::set,
                     tearingDown,
@@ -233,7 +226,7 @@ public final class CommandRunner {
                 // Interrupted means we are shutting down. The child must die with us, otherwise the
                 // signal is swallowed and a command keeps running on a machine nobody is watching.
                 Thread.currentThread().interrupt();
-                kill(process);
+                pipes.kill(process);
                 throw new CommandExecutionException("interrupted while waiting for " + commandId, e);
             }
 
@@ -244,7 +237,7 @@ public final class CommandRunner {
             } else if (finished) {
                 exitCode = process.exitValue();
             } else {
-                kill(process);
+                pipes.kill(process);
                 timedOut = true;
             }
 
@@ -253,7 +246,7 @@ public final class CommandRunner {
             // left to send. Closing our ends releases them where the platform wakes a blocked read on
             // close, and costs nothing where it does not, because the joins below are bounded either way.
             tearingDown.set(true);
-            closePipes(process);
+            pipes.closePipes(process);
 
             // One budget for both readers, not one per reader. Two sequential five-second joins spent ten
             // seconds of wall clock on a run whose own timeout had been three hundred milliseconds, so a
@@ -261,20 +254,20 @@ public final class CommandRunner {
             // the child" for a child it had killed on time. The readers already run concurrently; the wall
             // clock only ever needed to be the longer of the two waits, never their sum.
             long joinDeadline = System.nanoTime() + READER_JOIN_BUDGET_NANOS;
-            stdout = join(out, outLatest, joinDeadline);
-            stderr = join(err, errLatest, joinDeadline);
+            stdout = pipes.join(out, outLatest, joinDeadline);
+            stderr = pipes.join(err, errLatest, joinDeadline);
         } finally {
             readers.shutdownNow();
-            awaitReaders(readers);
+            pipes.awaitReaders(readers);
         }
 
         return new CommandResult(
                 commandId,
                 exitCode,
                 stdout.digest(),
-                sized(stdout.totalBytes()),
+                pipes.sized(stdout.totalBytes()),
                 stderr.digest(),
-                sized(stderr.totalBytes()),
+                pipes.sized(stderr.totalBytes()),
                 stdout.truncated() || stderr.truncated(),
                 timedOut,
                 stdout.incomplete() || stderr.incomplete(),
@@ -290,176 +283,10 @@ public final class CommandRunner {
                 decision.refusalField());
     }
 
-    private static void kill(Process process) {
-        // A command may spawn children, and a service-style script leaves them behind: killing only the
-        // direct child would strand them on the customer's machine, still running and still holding the
-        // pipes this runner is about to close. The descendants are collected and destroyed before the
-        // child itself, and swept again after the destroy - a second generation forked between the first
-        // collection and the death would otherwise be adopted by init and survive it.
-        //
-        // That second sweep is a best effort, not a guarantee: a grandchild forked after it is adopted by
-        // init and outlives everything here. The complete answer is a process group the child owns -
-        // start under setsid on POSIX, kill the negative pgid, a Job Object on Windows - with the
-        // descendant walk as the fallback; this shape keeps the sweep without asking the deployment for
-        // anything the JVM cannot do by itself.
-        List<ProcessHandle> first = process.toHandle().descendants().toList();
-        for (ProcessHandle descendant : first) {
-            descendant.destroyForcibly();
-        }
-        process.destroyForcibly();
-        try {
-            process.waitFor(2, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        for (ProcessHandle descendant : process.toHandle().descendants().toList()) {
-            if (!first.contains(descendant)) {
-                descendant.destroyForcibly();
-            }
-        }
-    }
-
-    private static void closePipes(Process process) {
-        BestEffort.close(process.getInputStream(), "command process stdout");
-        BestEffort.close(process.getErrorStream(), "command process stderr");
-        BestEffort.close(process.getOutputStream(), "command process stdin");
-    }
-
-    private static void awaitReaders(ExecutorService readers) {
-        try {
-            readers.awaitTermination(2, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    private static int sized(long bytes) {
-        return bytes > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) bytes;
-    }
-
-    /**
-     * The reader's answer, or the honest admission that it never answered. Every failure path here used to
-     * say "empty output" - a zero-byte capture with a real digest of nothing - which reads exactly like a
-     * command that printed nothing and is a lie the operator cannot see through. Whatever this method
-     * returns, {@code incomplete} is the caller's instruction to say "the end never arrived".
-     */
-    private static Captured join(Future<Captured> future, AtomicReference<Captured> latest, long deadlineNanos) {
-        // A reader that already answered still answers when the budget is spent: get(0) returns a
-        // completed future's value instead of throwing, so only a reader that is genuinely still blocked
-        // on the pipe is reported as incomplete.
-        long remaining = Math.max(0L, deadlineNanos - System.nanoTime());
-        try {
-            return future.get(remaining, TimeUnit.NANOSECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return unseenOr(latest);
-        } catch (ExecutionException | TimeoutException e) {
-            return unseenOr(latest);
-        }
-    }
-
-    /**
-     * The join gave up; what the reader had already captured is reported rather than discarded, marked
-     * incomplete because its end never arrived. {@code UNSEEN} stands in only when the reader had read
-     * nothing at all - an empty capture that says so.
-     */
-    private static Captured unseenOr(AtomicReference<Captured> latest) {
-        Captured seen = latest.get();
-        if (seen == null) {
-            return Captured.UNSEEN;
-        }
-        return new Captured(seen.digest(), seen.totalBytes(), seen.truncated(), true);
-    }
-
-    private Captured read(
-            InputStream stream,
-            Consumer<Captured> progress,
-            AtomicBoolean tearingDown,
-            Consumer<CommandOutput> output,
-            String commandId,
-            AtomicLong outputSeq,
-            CommandOutputStream outputStream) {
-        MessageDigest digest = Digests.newSha256();
-        var decoder = StandardCharsets.UTF_8
-                .newDecoder()
-                .onMalformedInput(CodingErrorAction.REPLACE)
-                .onUnmappableCharacter(CodingErrorAction.REPLACE);
-        byte[] buffer = new byte[8_192];
-        CharBuffer chars = CharBuffer.allocate(CommandOutput.MAX_TEXT_CHARS * 4);
-        long total = 0L;
-        long retained = 0L;
-        try {
-            int read;
-            while ((read = stream.read(buffer)) >= 0) {
-                total += read;
-                if (retained < maxOutputBytes) {
-                    int keep = Math.min(read, maxOutputBytes - (int) retained);
-                    digest.update(buffer, 0, keep);
-                    retained += keep;
-                }
-                decoder.decode(ByteBuffer.wrap(buffer, 0, read), chars, false);
-                chars.flip();
-                emit(output, commandId, outputSeq, outputStream, chars);
-                chars.clear();
-                // Published as it grows, so a join that gives up waiting still reports what was seen.
-                // The snapshot is cloned rather than digesting the retained bytes again: memory stays
-                // O(1) no matter how much a command prints, and the progress digest still covers
-                // exactly the prefix the final result will name.
-                progress.accept(capture(digest, total, false));
-            }
-            decoder.decode(ByteBuffer.allocate(0), chars, true);
-            chars.flip();
-            emit(output, commandId, outputSeq, outputStream, chars);
-        } catch (IOException e) {
-            // The stream was ended from outside us - the process died, or this runner closed the pipe
-            // after the command had already exited. Whatever was captured stays valid, but the EOF was
-            // not the command's own, so its completeness is the caller's to be told about, not assumed.
-            return capture(digest, total, true);
-        }
-        // The loop ended the way a stream ends - but whose end was it? A natural EOF is the command's
-        // own; a wake that our teardown's close caused answers with a -1 that looks identical on the
-        // platforms where close wakes a reader. Only the command's own end vouches for completeness.
-        return capture(digest, total, tearingDown.get());
-    }
-
-    private static void emit(
-            Consumer<CommandOutput> output,
-            String commandId,
-            AtomicLong outputSeq,
-            CommandOutputStream stream,
-            CharBuffer chars) {
-        if (!chars.hasRemaining()) {
-            return;
-        }
-        output.accept(new CommandOutput(commandId, outputSeq.incrementAndGet(), stream, chars.toString(), false));
-    }
-
-    /**
-     * What the digest holds after the bytes seen so far. The digest itself is cloned for the snapshot,
-     * so the caller's copy is independent and the running digest keeps feeding; {@code digest()} on the
-     * clone resets only the clone.
-     */
-    private Captured capture(MessageDigest digest, long totalBytes, boolean incomplete) {
-        MessageDigest snapshot;
-        try {
-            snapshot = (MessageDigest) digest.clone();
-        } catch (CloneNotSupportedException e) {
-            // Every JDK provider supports clone(); if one does not, the honest answer is to fail the
-            // reader rather than report a digest that covers nothing.
-            throw new IllegalStateException("the SHA-256 provider does not support clone()", e);
-        }
-        return new Captured(OpaqueBytes.of(snapshot.digest()), totalBytes, totalBytes > maxOutputBytes, incomplete);
-    }
-
-    /**
-     * What one reader made of one stream. {@code truncated} is the cap's own fact; {@code incomplete} is
-     * the join's - the stream never showed an EOF inside the deadline, so even the bytes that did land
-     * cannot be vouched for as the whole of what the command wrote.
-     */
-    private record Captured(OpaqueBytes digest, long totalBytes, boolean truncated, boolean incomplete) {
-        private static final Captured EMPTY = new Captured(CommandResult.EMPTY_SHA256, 0L, false, false);
+    record Captured(OpaqueBytes digest, long totalBytes, boolean truncated, boolean incomplete) {
+        static final Captured EMPTY = new Captured(CommandResult.EMPTY_SHA256, 0L, false, false);
 
         /** The reader never answered; the capture is a placeholder, not a fact about the command. */
-        private static final Captured UNSEEN = new Captured(CommandResult.EMPTY_SHA256, 0L, false, true);
+        static final Captured UNSEEN = new Captured(CommandResult.EMPTY_SHA256, 0L, false, true);
     }
 }

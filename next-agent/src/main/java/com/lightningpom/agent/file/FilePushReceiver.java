@@ -60,7 +60,7 @@ public final class FilePushReceiver {
 
     private final FileRoots roots;
     private final Path workspace;
-    private final Map<String, Active> active = new LinkedHashMap<>();
+    private final Map<String, ActivePush> active = new LinkedHashMap<>();
     /**
      * Transfers this agent has published, keyed by id and valued by its own expiry. Reported in the heartbeat
      * so the control plane can close a row whose driver died after the bytes landed; survives session end,
@@ -149,7 +149,7 @@ public final class FilePushReceiver {
      * stop and forget, and "there was nothing here" is an answer worth hearing.
      */
     private void cancel(FileCancel cancel, TransferSink sink) {
-        Active transfer = takeActive(cancel.transferId());
+        ActivePush transfer = takeActive(cancel.transferId());
         discard(transfer);
         refuse(
                 sink,
@@ -164,7 +164,7 @@ public final class FilePushReceiver {
      * collects them.
      */
     public void sessionEnded() {
-        List<Active> open;
+        List<ActivePush> open;
         stateLock.lock();
         try {
             open = new ArrayList<>(active.values());
@@ -172,8 +172,8 @@ public final class FilePushReceiver {
         } finally {
             stateLock.unlock();
         }
-        for (Active transfer : open) {
-            closeQuietly(transfer);
+        for (ActivePush transfer : open) {
+            ActivePush.closeQuietly(transfer);
         }
     }
 
@@ -250,10 +250,10 @@ public final class FilePushReceiver {
                     open.chunkBytes(),
                     open.expiresAt(),
                     open.replaceExisting());
-            closeQuietly(takeActive(open.transferId()));
+            ActivePush.closeQuietly(takeActive(open.transferId()));
             stateLock.lock();
             try {
-                active.put(open.transferId(), new Active(transfer, open));
+                active.put(open.transferId(), new ActivePush(transfer, open));
             } finally {
                 stateLock.unlock();
             }
@@ -264,7 +264,7 @@ public final class FilePushReceiver {
     }
 
     private void chunk(FileChunk chunk, TransferSink sink) {
-        Active transfer = findActive(chunk.transferId());
+        ActivePush transfer = findActive(chunk.transferId());
         if (transfer == null) {
             refuse(
                     sink,
@@ -297,7 +297,7 @@ public final class FilePushReceiver {
     }
 
     private void finish(FileClose closing, TransferSink sink) {
-        Active transfer = findActive(closing.transferId());
+        ActivePush transfer = findActive(closing.transferId());
         if (transfer == null) {
             refuse(
                     sink,
@@ -321,7 +321,7 @@ public final class FilePushReceiver {
         List<Integer> missing = transfer.partial().missingBlocks();
         if (!missing.isEmpty()) {
             // The partial survives: a peer still sending is not a wrong file; its bytes make the next open a resume.
-            closeQuietly(transfer);
+            ActivePush.closeQuietly(transfer);
             takeActive(closing.transferId());
             sink.send(
                     MsgType.FILE_FINISHED,
@@ -349,7 +349,7 @@ public final class FilePushReceiver {
         sink.send(MsgType.FILE_FINISHED, FileFinished.failed(transferId, code, reason == null ? code.name() : reason));
     }
 
-    private Active findActive(String transferId) {
+    private ActivePush findActive(String transferId) {
         stateLock.lock();
         try {
             return active.get(transferId);
@@ -358,7 +358,7 @@ public final class FilePushReceiver {
         }
     }
 
-    private Active takeActive(String transferId) {
+    private ActivePush takeActive(String transferId) {
         stateLock.lock();
         try {
             return active.remove(transferId);
@@ -367,7 +367,7 @@ public final class FilePushReceiver {
         }
     }
 
-    private void discard(Active transfer) {
+    private void discard(ActivePush transfer) {
         if (transfer == null) {
             return;
         }
@@ -382,24 +382,4 @@ public final class FilePushReceiver {
                     .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
-
-    private static void closeQuietly(Active transfer) {
-        if (transfer == null) {
-            return;
-        }
-        try {
-            transfer.partial().close();
-        } catch (IOException bestEffortFailure) {
-            // Already the least important problem of a session that has ended.
-
-            System.getLogger(FilePushReceiver.class.getName())
-                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-        }
-    }
-
-    /**
-     * One transfer in flight. The ack prefix comes from the spool itself, so "what have I got" has one
-     * answer rather than a cursor that could drift from the bytes on disk.
-     */
-    private record Active(PartialTransfer partial, FileOpen open) {}
 }

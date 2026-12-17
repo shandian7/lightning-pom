@@ -90,7 +90,7 @@ class ProtocolWireInventoryTest {
     @Test
     void theCompatibilityBranchesSurviveOnBothEnds() throws IOException {
         String handler = read(
-                "next-control-plane-adapters/src/main/java/com/lightningpom/controlplane/session/AgentSessionHandler.java");
+                "next-control-plane-adapters/src/main/java/com/lightningpom/controlplane/session/AgentFrameRouter.java");
         assertTrue(handler.contains("UnknownFrameTypeException"), "the handler no longer catches unknown type codes");
         assertTrue(
                 handler.contains("metrics.frameIgnored(\"unknown-type\")"),

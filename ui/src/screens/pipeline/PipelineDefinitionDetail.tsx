@@ -1,5 +1,4 @@
-import { ArrowLeftOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Descriptions, Input, Modal, Space } from 'antd';
+import { Card, Descriptions, Space } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   exportPipelineDefinition,
@@ -11,25 +10,25 @@ import {
   startPipeline,
   type Failure,
   type PipelineDefinitionView,
-  type PipelineRunStatus,
   type PipelineRunSummaryView,
-  type PipelineTriggerSource,
 } from '../../api/api';
 import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
-import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { usePermissions } from '../../permissions/PermissionProvider';
-import { when } from '../../utils/time';
-import { triggerSourceKey } from './i18n/labels';
 import { PipelineChains } from './PipelineChains';
 import { PipelineDefinitionHeader } from './PipelineDefinitionHeader';
 import { PipelineEditor } from './PipelineEditor';
+import {
+  PipelineDefinitionDeniedCard,
+  PipelineDefinitionFailureCard,
+} from './PipelineDefinitionStates';
+import { PipelineDefinitionSaveModal } from './PipelineDefinitionSaveModal';
+import { PipelineDefinitionHistoryTable } from './PipelineDefinitionHistoryTable';
 import { PipelineRevisionPanel } from './PipelineRevisionPanel';
 import { PipelineStageCards } from './PipelineStageCards';
-import { PipelineStatusTag } from './PipelineStatusTag';
 import { PipelineTriggers } from './PipelineTriggers';
 
 export function PipelineDefinitionDetail(props: {
@@ -139,25 +138,16 @@ export function PipelineDefinitionDetail(props: {
 
   if (!definition && !loading && readFailures.definition !== undefined) {
     return (
-      <Card>
-        <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-          <InlineFailures failures={[readFailures.definition]} onRetry={() => void refresh()} />
-          <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
-            {t('pipelines.title')}
-          </Button>
-        </Space>
-      </Card>
+      <PipelineDefinitionFailureCard
+        failure={readFailures.definition}
+        onRetry={() => void refresh()}
+        onBack={props.onBack}
+      />
     );
   }
 
   if (!definition && !loading) {
-    return (
-      <Alert
-        type="error"
-        action={<Button onClick={props.onBack}>{t('common.close')}</Button>}
-        title={t('permission.denied')}
-      />
-    );
+    return <PipelineDefinitionDeniedCard onBack={props.onBack} />;
   }
 
   return (
@@ -219,56 +209,16 @@ export function PipelineDefinitionDetail(props: {
         ) : null}
         {definition ? <PipelineChains definitionId={definition.id} /> : null}
         <PipelineStageCards stages={definition?.stages ?? []} />
-        <h3 className="lp-section-title">{t('pipelines.history')}</h3>
-        <ReadableTable
-          tableId="pipeline-history"
-          rowKey="runNo"
-          loading={loading}
-          reading={history}
-          emptyText={t('pipelines.history.empty')}
-          columns={[
-            { title: t('pipelines.runNo'), dataIndex: 'runNo' },
-            {
-              title: t('common.status'),
-              dataIndex: 'status',
-              render: (status: PipelineRunStatus) => <PipelineStatusTag status={status} />,
-            },
-            {
-              title: t('pipelines.field.triggerSource'),
-              dataIndex: 'triggerSource',
-              render: (value: PipelineTriggerSource) => t(triggerSourceKey(value)),
-            },
-            {
-              title: t('pipelines.field.startedAt'),
-              dataIndex: 'startedAtEpochMillis',
-              render: (value: number) => when(value),
-            },
-            {
-              title: t('common.actions'),
-              render: (_: unknown, row: PipelineRunSummaryView) => {
-                const id = row.id;
-                return id ? (
-                  <Button onClick={() => props.onRun(id)}>{t('common.detail')}</Button>
-                ) : null;
-              },
-            },
-          ]}
-          pagination={false}
-        />
+        <PipelineDefinitionHistoryTable history={history} loading={loading} onRun={props.onRun} />
       </Space>
-      <Modal
-        title={t('pipelines.templates.save')}
+      <PipelineDefinitionSaveModal
         open={savingTemplate}
+        busy={busy}
+        name={templateName}
+        onNameChange={setTemplateName}
         onOk={() => void saveTemplate()}
-        confirmLoading={busy}
         onCancel={() => setSavingTemplate(false)}
-      >
-        <Input
-          value={templateName}
-          onChange={(event) => setTemplateName(event.target.value)}
-          placeholder={t('common.name')}
-        />
-      </Modal>
+      />
       {editor && definition ? (
         <PipelineEditor
           initial={definition}

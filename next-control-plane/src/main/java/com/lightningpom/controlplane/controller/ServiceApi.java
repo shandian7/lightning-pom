@@ -45,6 +45,7 @@ final class ServiceApiSupport {
         // The runtime mirror is read in the caller's own tenant: the definition row says which tenant the
         // service belongs to, and the tenant a request may read in is the caller's, not a row's.
         ServiceRuntime runtime = readRuntime.read(caller, definition.id());
+        ServiceProbe probe = definition.probe();
         return new ConstantServiceView(
                 definition.id(),
                 definition.agentId(),
@@ -61,11 +62,11 @@ final class ServiceApiSupport {
                 definition.autoStart(),
                 definition.logMaxBytes(),
                 definition.logKeepFiles(),
-                definition.probe().kind().name(),
-                definition.probe().port() == 0 ? null : definition.probe().port(),
-                definition.probe().path(),
-                definition.probe().intervalSeconds(),
-                definition.probe().failureThreshold(),
+                probe.kind().name(),
+                probe.port() == 0 ? null : probe.port(),
+                probe.path(),
+                probe.intervalSeconds(),
+                probe.failureThreshold(),
                 definition.version(),
                 definition.createdBy(),
                 definition.createdAt().toEpochMilli(),

@@ -20,25 +20,10 @@ public final class PipelineGrantValidator {
             UUID upstreamDefinitionId,
             UUID downstreamDefinitionId,
             Instant now) {
-        if (outbound == null
-                || inbound == null
-                || outbound.direction() != PipelineGrant.Direction.OUTBOUND
-                || inbound.direction() != PipelineGrant.Direction.INBOUND) {
-            return Optional.of("GRANT_REQUIRED");
-        }
-        if (!outbound.tenantId().equals(upstreamTenantId)
-                || !outbound.counterpartyTenantId().equals(inbound.tenantId())
-                || !inbound.counterpartyTenantId().equals(outbound.tenantId())) {
-            return Optional.of("GRANT_REQUIRED");
-        }
-        if (!outbound.upstreamDefinitionId().equals(upstreamDefinitionId)
-                || !outbound.downstreamDefinitionId().equals(downstreamDefinitionId)
-                || !inbound.upstreamDefinitionId().equals(upstreamDefinitionId)
-                || !inbound.downstreamDefinitionId().equals(downstreamDefinitionId)) {
-            return Optional.of("GRANT_REQUIRED");
-        }
-        if (outbound.expiredAt(now) || inbound.expiredAt(now)) {
-            return Optional.of("GRANT_EXPIRED");
+        Optional<String> blocker =
+                commonBlocker(outbound, inbound, upstreamTenantId, upstreamDefinitionId, downstreamDefinitionId, now);
+        if (blocker.isPresent()) {
+            return blocker;
         }
         if (!outbound.triggerableAt(now) || !inbound.triggerableAt(now)) {
             return Optional.of("GRANT_REQUIRED");
@@ -57,25 +42,10 @@ public final class PipelineGrantValidator {
             UUID upstreamDefinitionId,
             UUID downstreamDefinitionId,
             Instant now) {
-        if (outbound == null
-                || inbound == null
-                || outbound.direction() != PipelineGrant.Direction.OUTBOUND
-                || inbound.direction() != PipelineGrant.Direction.INBOUND) {
-            return Optional.of("GRANT_REQUIRED");
-        }
-        if (!outbound.tenantId().equals(upstreamTenantId)
-                || !outbound.counterpartyTenantId().equals(inbound.tenantId())
-                || !inbound.counterpartyTenantId().equals(outbound.tenantId())) {
-            return Optional.of("GRANT_REQUIRED");
-        }
-        if (!outbound.upstreamDefinitionId().equals(upstreamDefinitionId)
-                || !outbound.downstreamDefinitionId().equals(downstreamDefinitionId)
-                || !inbound.upstreamDefinitionId().equals(upstreamDefinitionId)
-                || !inbound.downstreamDefinitionId().equals(downstreamDefinitionId)) {
-            return Optional.of("GRANT_REQUIRED");
-        }
-        if (outbound.expiredAt(now) || inbound.expiredAt(now)) {
-            return Optional.of("GRANT_EXPIRED");
+        Optional<String> blocker =
+                commonBlocker(outbound, inbound, upstreamTenantId, upstreamDefinitionId, downstreamDefinitionId, now);
+        if (blocker.isPresent()) {
+            return blocker;
         }
         if (!callableAt(outbound, now) || !callableAt(inbound, now)) {
             return Optional.of("GRANT_REQUIRED");
@@ -92,9 +62,28 @@ public final class PipelineGrantValidator {
             UUID downstreamDefinitionId,
             PipelineGrant.Scope required,
             Instant now) {
+        if (outbound == null || inbound == null || !outbound.id().equals(inbound.id())) {
+            return Optional.of("GRANT_REQUIRED");
+        }
+        Optional<String> blocker =
+                commonBlocker(outbound, inbound, upstreamTenantId, upstreamDefinitionId, downstreamDefinitionId, now);
+        if (blocker.isPresent()) {
+            return blocker;
+        }
+        return readableAt(outbound, required, now) && readableAt(inbound, required, now)
+                ? Optional.empty()
+                : Optional.of("GRANT_REQUIRED");
+    }
+
+    private static Optional<String> commonBlocker(
+            PipelineGrant outbound,
+            PipelineGrant inbound,
+            UUID upstreamTenantId,
+            UUID upstreamDefinitionId,
+            UUID downstreamDefinitionId,
+            Instant now) {
         if (outbound == null
                 || inbound == null
-                || !outbound.id().equals(inbound.id())
                 || outbound.direction() != PipelineGrant.Direction.OUTBOUND
                 || inbound.direction() != PipelineGrant.Direction.INBOUND) {
             return Optional.of("GRANT_REQUIRED");
@@ -113,9 +102,7 @@ public final class PipelineGrantValidator {
         if (outbound.expiredAt(now) || inbound.expiredAt(now)) {
             return Optional.of("GRANT_EXPIRED");
         }
-        return readableAt(outbound, required, now) && readableAt(inbound, required, now)
-                ? Optional.empty()
-                : Optional.of("GRANT_REQUIRED");
+        return Optional.empty();
     }
 
     private static boolean callableAt(PipelineGrant grant, Instant now) {

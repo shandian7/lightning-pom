@@ -208,28 +208,8 @@ class ViewPipelineUseCaseTest {
                 parentDefinition,
                 childDefinition,
                 outbound.scopes());
-        PipelineCrossTenantRunLink link = new PipelineCrossTenantRunLink(
-                UUID.randomUUID(),
-                parentTenant.value(),
-                parentRun.id(),
-                UUID.randomUUID(),
-                parentDefinition,
-                childTenant.value(),
-                childRun.id(),
-                childDefinition,
-                outbound.id(),
-                "",
-                1,
-                PipelineCrossTenantRunLink.Mode.SYNC,
-                PipelineCrossTenantRunLink.State.APPLIED,
-                0,
-                NOW,
-                null,
-                null,
-                null,
-                NOW,
-                NOW,
-                NOW);
+        PipelineCrossTenantRunLink link =
+                childLink(parentTenant, childTenant, parentRun, childRun, parentDefinition, childDefinition, outbound);
         RecordingAudit audit = new RecordingAudit();
         ViewPipelineUseCase view = childView(parentRun, childRun, link, outbound, inbound, audit);
 
@@ -269,28 +249,8 @@ class ViewPipelineUseCaseTest {
                 parentDefinition,
                 childDefinition,
                 outbound.scopes());
-        PipelineCrossTenantRunLink link = new PipelineCrossTenantRunLink(
-                UUID.randomUUID(),
-                parentTenant.value(),
-                parentRun.id(),
-                UUID.randomUUID(),
-                parentDefinition,
-                childTenant.value(),
-                childRun.id(),
-                childDefinition,
-                outbound.id(),
-                "",
-                1,
-                PipelineCrossTenantRunLink.Mode.SYNC,
-                PipelineCrossTenantRunLink.State.APPLIED,
-                0,
-                NOW,
-                null,
-                null,
-                null,
-                NOW,
-                NOW,
-                NOW);
+        PipelineCrossTenantRunLink link =
+                childLink(parentTenant, childTenant, parentRun, childRun, parentDefinition, childDefinition, outbound);
         ViewPipelineUseCase view = childView(parentRun, childRun, link, outbound, inbound, new RecordingAudit());
 
         ViewPipelineUseCase.RunAccess access = view.runAccess(caller, parentTenant, childRun.id());
@@ -322,7 +282,28 @@ class ViewPipelineUseCaseTest {
                 parentDefinition,
                 childDefinition,
                 Set.of(PipelineGrant.Scope.CALL));
-        PipelineCrossTenantRunLink link = new PipelineCrossTenantRunLink(
+        PipelineCrossTenantRunLink link =
+                childLink(parentTenant, childTenant, parentRun, childRun, parentDefinition, childDefinition, outbound);
+        ViewPipelineUseCase view = childView(parentRun, childRun, link, outbound, inbound, new RecordingAudit());
+
+        assertThrows(PipelineNotFoundException.class, () -> view.runAccess(caller, parentTenant, childRun.id()));
+        ViewPipelineUseCase.ChildLinkAccess child =
+                view.crossTenantChildren(caller, parentTenant, parentRun.id()).getFirst();
+        assertFalse(child.readable());
+        assertNull(child.childRunId());
+        assertNull(child.childTenantId());
+        assertNull(child.childDefinitionId());
+    }
+
+    private static PipelineCrossTenantRunLink childLink(
+            TenantId parentTenant,
+            TenantId childTenant,
+            PipelineRun parentRun,
+            PipelineRun childRun,
+            UUID parentDefinition,
+            UUID childDefinition,
+            PipelineGrant outbound) {
+        return new PipelineCrossTenantRunLink(
                 UUID.randomUUID(),
                 parentTenant.value(),
                 parentRun.id(),
@@ -344,15 +325,6 @@ class ViewPipelineUseCaseTest {
                 NOW,
                 NOW,
                 NOW);
-        ViewPipelineUseCase view = childView(parentRun, childRun, link, outbound, inbound, new RecordingAudit());
-
-        assertThrows(PipelineNotFoundException.class, () -> view.runAccess(caller, parentTenant, childRun.id()));
-        ViewPipelineUseCase.ChildLinkAccess child =
-                view.crossTenantChildren(caller, parentTenant, parentRun.id()).getFirst();
-        assertFalse(child.readable());
-        assertNull(child.childRunId());
-        assertNull(child.childTenantId());
-        assertNull(child.childDefinitionId());
     }
 
     private static ViewPipelineUseCase childView(

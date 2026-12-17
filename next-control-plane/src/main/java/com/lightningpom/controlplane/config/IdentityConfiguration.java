@@ -2,9 +2,6 @@ package com.lightningpom.controlplane.config;
 
 import com.lightningpom.controlplane.security.Argon2PasswordHasher;
 import com.lightningpom.controlplane.security.BootstrapAdminRunner;
-import com.lightningpom.controlplane.security.MfaEnrollmentGuard;
-import com.lightningpom.controlplane.security.OidcMfaGuard;
-import com.lightningpom.controlplane.security.PasswordRotationGuard;
 import com.lightningpom.controlplane.security.TenantSelfServePolicy;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.identity.AcceptInvitationUseCase;
@@ -44,7 +41,6 @@ import com.lightningpom.core.usecase.ListRolesUseCase;
 import com.lightningpom.core.usecase.ListTenantMembersUseCase;
 import com.lightningpom.core.usecase.ManagePlatformAdminsUseCase;
 import com.lightningpom.core.usecase.ManageRolesUseCase;
-import com.lightningpom.core.usecase.MfaStatusUseCase;
 import com.lightningpom.core.usecase.RbacBootstrap;
 import com.lightningpom.core.usecase.ReadMemberRolesUseCase;
 import com.lightningpom.core.usecase.ReadOwnAccountTrailUseCase;
@@ -64,8 +60,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
-import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * Who the operators are and what they may do to each other: the password hasher both the sign-in and
@@ -239,28 +233,6 @@ public class IdentityConfiguration {
     @Bean
     UserDirectory userDirectory(UserStore users) {
         return new UserDirectory(users);
-    }
-
-    /**
-     * Registered as an interceptor rather than as another rule in the security chain, because the question it
-     * answers is about the signed-in account's state, not about the request: the chain has already decided who
-     * may reach a route, and this decides whether that person may do it <em>yet</em>.
-     */
-    @Bean
-    WebMvcConfigurer passwordRotationGuard(AwaitingPasswordChangeUseCase awaiting, MfaStatusUseCase mfaStatus) {
-        PasswordRotationGuard guard = new PasswordRotationGuard(awaiting);
-        MfaEnrollmentGuard mfaGuard = new MfaEnrollmentGuard(mfaStatus);
-        OidcMfaGuard oidcMfaGuard = new OidcMfaGuard();
-        return new WebMvcConfigurer() {
-            @Override
-            public void addInterceptors(InterceptorRegistry registry) {
-                registry.addInterceptor(guard).order(10);
-                registry.addInterceptor(mfaGuard).order(20);
-                // After the other two on purpose: an account that owes a password change sees that screen first,
-                // and the OIDC session's unfinished second factor comes after the account can act at all.
-                registry.addInterceptor(oidcMfaGuard).order(30);
-            }
-        };
     }
 
     @Bean

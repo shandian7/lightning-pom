@@ -196,6 +196,15 @@ class MysqlDialectTest {
     }
 
     @Test
+    void theFromZeroSchemaMatchesTheCommittedSnapshot() {
+        String snapshot = SchemaSnapshot.captureFreshMySql(
+                System.getProperty("lightningpom.test.mysql.url"),
+                System.getProperty("lightningpom.test.mysql.username", "root"),
+                System.getProperty("lightningpom.test.mysql.password", ""));
+        SchemaSnapshot.assertMatches("mysql", snapshot);
+    }
+
+    @Test
     void everyMigrationRanAndTheVendorWasDetectedFromTheConnection() throws SQLException {
         List<String> applied = jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank", String.class);

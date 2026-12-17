@@ -1,10 +1,7 @@
 package com.lightningpom.controlplane.mcp.client;
 
 import com.lightningpom.controlplane.mcp.client.McpHttpTransport.Exchange;
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -40,6 +37,7 @@ public final class RemoteMcpClient implements AutoCloseable {
     private volatile String sessionId;
     private volatile String protocolVersion;
     private final AtomicReference<RemoteMcpCall> currentCall = new AtomicReference<>();
+    private final McpResponseHandling responses;
 
     public RemoteMcpClient(RemoteMcpEndpoint endpoint, McpClientProperties properties) {
         this(endpoint, properties, new McpHttpTransport(properties), true, Clock.systemUTC());
@@ -74,6 +72,7 @@ public final class RemoteMcpClient implements AutoCloseable {
         this.ownsTransport = ownsTransport;
         this.resultMapper = new McpToolResultMapper(properties);
         this.clock = clock;
+        this.responses = new McpResponseHandling(endpoint, properties);
         if (!properties.enabled()) {
             throw new McpTransportException(McpTransportException.Category.DISABLED);
         }
@@ -147,7 +146,8 @@ public final class RemoteMcpClient implements AutoCloseable {
             if (cursor != null) {
                 params.put("cursor", cursor);
             }
-            JsonNode result = request(transport.nextRequestId(), "tools/list", params, null, timeoutForRequest(), true);
+            JsonNode result =
+                    request(transport.nextRequestId(), "tools/list", params, null, responses.timeoutForRequest(), true);
             JsonNode page = result.get("tools");
             if (page == null || !page.isArray()) {
                 throw new McpTransportException(McpTransportException.Category.PROTOCOL);
@@ -156,7 +156,7 @@ public final class RemoteMcpClient implements AutoCloseable {
                 if (tools.size() >= properties.maxToolsPerServer()) {
                     throw new McpTransportException(McpTransportException.Category.TOOL_BUDGET_EXCEEDED);
                 }
-                tools.add(parseTool(node));
+                tools.add(responses.parseTool(node));
             }
             JsonNode next = result.get("nextCursor");
             if (next == null || next.isNull()) {
@@ -171,29 +171,6 @@ public final class RemoteMcpClient implements AutoCloseable {
             }
         } while (cursor != null);
         return List.copyOf(tools);
-    }
-
-    private RemoteMcpTool parseTool(JsonNode node) {
-        if (!node.isObject()) {
-            throw new McpTransportException(McpTransportException.Category.PROTOCOL);
-        }
-        String name = node.path("name").asText("");
-        if (name.isEmpty() || name.length() > 200 || !name.matches("[A-Za-z0-9_.:-]+")) {
-            throw new McpTransportException(McpTransportException.Category.PROTOCOL);
-        }
-        JsonNode schema = node.get("inputSchema");
-        if (schema == null || !schema.isObject()) {
-            throw new McpTransportException(McpTransportException.Category.PROTOCOL);
-        }
-        if (McpClientJson.writeBytes(node).length > properties.maxToolDefinitionBytes()) {
-            throw new McpTransportException(McpTransportException.Category.TOOL_BUDGET_EXCEEDED);
-        }
-        Map<String, Object> definition = McpClientJson.map(node);
-        Map<String, Object> input = McpClientJson.map(schema);
-        JsonNode annotations = node.get("annotations");
-        Map<String, Object> annotationMap =
-                annotations != null && annotations.isObject() ? McpClientJson.map(annotations) : Map.of();
-        return new RemoteMcpTool(name, node.path("description").asText(""), input, annotationMap, definition);
     }
 
     public McpToolResult callTool(String name, Map<String, Object> arguments) {
@@ -221,7 +198,8 @@ public final class RemoteMcpClient implements AutoCloseable {
         call.attach(Thread.currentThread());
         call.onCancelNotify(() -> sendCancelledNotification(call));
         try {
-            JsonNode result = request(call.id(), call.method(), call.params(), call, timeoutForRequest(), false);
+            JsonNode result =
+                    request(call.id(), call.method(), call.params(), call, responses.timeoutForRequest(), false);
             if (call.cancelled()) {
                 throw new McpTransportException(McpTransportException.Category.CANCELLED);
             }
@@ -237,10 +215,6 @@ public final class RemoteMcpClient implements AutoCloseable {
             call.finish();
             currentCall.compareAndSet(call, null);
         }
-    }
-
-    private Duration timeoutForRequest() {
-        return properties.capRequestTimeout(endpoint.requestTimeout());
     }
 
     private JsonNode request(
@@ -296,16 +270,16 @@ public final class RemoteMcpClient implements AutoCloseable {
             }
             String contentType = exchange.contentType();
             if (contentType.contains("text/event-stream")) {
-                return readSse(exchange, id);
+                return responses.readSse(exchange, id);
             }
             if (contentType.contains("application/json")) {
                 byte[] bytes = exchange.readBoundedBody();
                 JsonNode response = McpClientJson.read(bytes);
-                return validateResponse(response, id);
+                return responses.validateResponse(response, id);
             }
             throw new McpTransportException(McpTransportException.Category.PROTOCOL);
         } catch (IOException failure) {
-            if (isTooLarge(failure)) {
+            if (responses.isTooLarge(failure)) {
                 throw new McpTransportException(McpTransportException.Category.RESPONSE_TOO_LARGE);
             }
             if (owner != null && owner.cancelled()) {
@@ -325,97 +299,6 @@ public final class RemoteMcpClient implements AutoCloseable {
                 exchange.close();
             }
         }
-    }
-
-    private boolean isTooLarge(Throwable failure) {
-        for (Throwable current = failure; current != null; current = current.getCause()) {
-            if (current instanceof ResponseTooLargeException) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private JsonNode readSse(Exchange exchange, long expectedId) throws IOException {
-        int events = 0;
-        int lines = 0;
-        try (BufferedReader reader =
-                new BufferedReader(new InputStreamReader(exchange.openBoundedStream(), StandardCharsets.UTF_8))) {
-            StringBuilder data = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (++lines > properties.maxSseLines()) {
-                    throw new McpTransportException(McpTransportException.Category.PROTOCOL);
-                }
-                if (line.length() > properties.maxSseLineBytes()) {
-                    throw new McpTransportException(McpTransportException.Category.RESPONSE_TOO_LARGE);
-                }
-                if (line.isEmpty()) {
-                    if (!data.isEmpty()) {
-                        if (++events > properties.maxSseEvents()) {
-                            throw new McpTransportException(McpTransportException.Category.PROTOCOL);
-                        }
-                        JsonNode response = McpClientJson.read(data.toString());
-                        data.setLength(0);
-                        if (isMatchingResponse(response, expectedId)) {
-                            return validateResponse(response, expectedId);
-                        }
-                    }
-                    continue;
-                }
-                if (line.startsWith(":")) {
-                    continue;
-                }
-                if (line.startsWith("data:")) {
-                    String value = line.substring(5);
-                    if (value.startsWith(" ")) {
-                        value = value.substring(1);
-                    }
-                    if (!data.isEmpty()) {
-                        data.append('\n');
-                    }
-                    data.append(value);
-                }
-                // event:, id:, retry: and unknown fields do not carry the JSON payload we need.
-            }
-            if (!data.isEmpty() && ++events <= properties.maxSseEvents()) {
-                JsonNode response = McpClientJson.read(data.toString());
-                if (isMatchingResponse(response, expectedId)) {
-                    return validateResponse(response, expectedId);
-                }
-            }
-        } catch (ResponseTooLargeException failure) {
-            throw new McpTransportException(McpTransportException.Category.RESPONSE_TOO_LARGE);
-        }
-        throw new McpTransportException(McpTransportException.Category.PROTOCOL);
-    }
-
-    private boolean isMatchingResponse(JsonNode response, long expectedId) {
-        return response != null
-                && response.isObject()
-                && response.has("id")
-                && response.get("id").isNumber()
-                && response.get("id").asLong() == expectedId;
-    }
-
-    private JsonNode validateResponse(JsonNode response, long expectedId) {
-        if (response == null
-                || !response.isObject()
-                || !"2.0".equals(response.path("jsonrpc").asText(null))
-                || !response.has("id")
-                || !response.get("id").isNumber()
-                || response.get("id").asLong() != expectedId
-                || response.has("result") == response.has("error")) {
-            throw new McpTransportException(McpTransportException.Category.PROTOCOL);
-        }
-        if (response.has("error")) {
-            JsonNode error = response.get("error");
-            if (error == null || !error.isObject() || !error.path("code").isNumber()) {
-                throw new McpTransportException(McpTransportException.Category.PROTOCOL);
-            }
-            throw McpTransportException.rpc(error.path("code").asInt());
-        }
-        return response.get("result");
     }
 
     private void sendCancelledNotification(RemoteMcpCall call) {

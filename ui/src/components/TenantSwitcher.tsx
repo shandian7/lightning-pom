@@ -1,5 +1,5 @@
 import { ApartmentOutlined, PlusOutlined } from '@ant-design/icons';
-import { App as AntApp, Button, Form, Input, Modal, Popover, Select, Tooltip } from 'antd';
+import { App as AntApp, Button, Form, Popover, Select, Tooltip } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import {
   createTenant,
@@ -14,6 +14,8 @@ import {
 import { t } from '../i18n/i18n';
 import { useReport } from './FailureReporter';
 import { tenantDisplayName } from './tenantName';
+import { TenantCreateDialog } from './TenantCreateDialog';
+import { useTenantSearch } from './useTenantSearch';
 
 /** The caller's own memberships are a short list; one wide page keeps a pager out of the rail. */
 const TENANT_PAGE_SIZE = 100;
@@ -151,26 +153,7 @@ export function TenantSwitcher(props: {
     });
   };
 
-  // Typing in the picker searches the server rather than this page: a person holding roles in more
-  // tenants than one page cannot switch to the hundred-and-first by scrolling. The list is short-circuited while
-  // typing, then the search runs once per pause.
-  const [search, setSearch] = useState('');
-  const [hits, setHits] = useState<TenantOption[] | null>(null);
-  useEffect(() => {
-    const term = search.trim();
-    if (!term) {
-      setHits(null);
-      return;
-    }
-    const timer = setTimeout(() => {
-      void listOwnTenants(1, 50, term).then((page) => {
-        if (!isFailure(page)) {
-          setHits(page.records);
-        }
-      });
-    }, 280);
-    return () => clearTimeout(timer);
-  }, [search]);
+  const { setSearch, hits } = useTenantSearch();
 
   const picker = (
     <div className="lp-tenant-picker">
@@ -208,28 +191,16 @@ export function TenantSwitcher(props: {
   );
 
   const createDialog = (
-    <Modal
+    <TenantCreateDialog
       open={createOpen}
-      title={t('org.tenant.createTitle')}
-      okText={t('org.tenant.create')}
-      cancelText={t('common.rethink')}
-      confirmLoading={creating}
-      onOk={() => form.submit()}
+      creating={creating}
+      form={form}
       onCancel={() => {
         setCreateOpen(false);
         form.resetFields();
       }}
-    >
-      <Form form={form} layout="vertical" onFinish={submitCreate} disabled={creating}>
-        <Form.Item
-          name="displayName"
-          label={t('common.name')}
-          rules={[{ required: true, message: t('org.tenant.needDisplayName') }]}
-        >
-          <Input placeholder={t('org.tenant.displayName')} />
-        </Form.Item>
-      </Form>
-    </Modal>
+      onFinish={(values) => void submitCreate(values)}
+    />
   );
 
   if (props.compact) {

@@ -3,7 +3,6 @@ package com.lightningpom.agent.exec;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -176,7 +175,7 @@ public final class ExecutionPolicy {
                     "workingDirectory",
                     "the working directory " + absolutePath + " is not inside a directory this machine allows");
         }
-        if (containsSymbolicLink(root, normalized)) {
+        if (ExecutionPathChecks.containsSymbolicLink(root, normalized)) {
             throw new CommandRefusedException(
                     "EXEC_PATH_SYMLINK",
                     "workingDirectory",
@@ -209,7 +208,7 @@ public final class ExecutionPolicy {
                     "workingDirectory",
                     "the working directory " + absolutePath + " is not a directory");
         }
-        if (Files.isWritable(real) && Files.isReadable(real) && worldWritable(real)) {
+        if (Files.isWritable(real) && Files.isReadable(real) && ExecutionPathChecks.worldWritable(real)) {
             throw new CommandRefusedException(
                     "EXEC_PATH_WORLD_WRITABLE",
                     "workingDirectory",
@@ -248,7 +247,7 @@ public final class ExecutionPolicy {
                     "relativePath",
                     "the working directory climbs out of the execution root '" + rootId + "'");
         }
-        if (containsSymbolicLink(normalizedRoot, candidate)) {
+        if (ExecutionPathChecks.containsSymbolicLink(normalizedRoot, candidate)) {
             throw new CommandRefusedException(
                     "EXEC_PATH_SYMLINK", "relativePath", "the working directory passes through a symbolic link");
         }
@@ -291,7 +290,7 @@ public final class ExecutionPolicy {
         if (expected == null || process == null) {
             return;
         }
-        Path actual = workingDirectoryOf(process);
+        Path actual = ExecutionPathChecks.workingDirectoryOf(process);
         if (actual == null) {
             // This platform does not expose a child's working directory, so the check has nothing to read.
             // The containment and symlink rules above still applied; what is missing here is the detection
@@ -314,23 +313,6 @@ public final class ExecutionPolicy {
         }
     }
 
-    /**
-     * Where a running child actually is, on the platforms that say. Linux exposes it as a symbolic link
-     * under {@code /proc}; nothing else is available through the JDK, so the answer is null there and the
-     * caller treats the check as unavailable rather than as passed.
-     */
-    private static Path workingDirectoryOf(Process process) {
-        try {
-            Path link = Path.of("/proc", Long.toString(process.pid()), "cwd");
-            if (!Files.isReadable(link)) {
-                return null;
-            }
-            return Files.readSymbolicLink(link);
-        } catch (IOException | RuntimeException unreadable) {
-            return null;
-        }
-    }
-
     /** The root a path sits inside, or null when it sits inside none of them. */
     private Path rootContaining(Path candidate) {
         Path best = null;
@@ -344,32 +326,6 @@ public final class ExecutionPolicy {
             }
         }
         return best;
-    }
-
-    /** Whether any segment between the root and the path is a symbolic link. */
-    private static boolean containsSymbolicLink(Path root, Path candidate) {
-        Path current = root;
-        for (Path segment : root.relativize(candidate)) {
-            current = current.resolve(segment);
-            if (Files.isSymbolicLink(current)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean worldWritable(Path directory) {
-        try {
-            Object permissions = Files.getAttribute(directory, "unix:mode", LinkOption.NOFOLLOW_LINKS);
-            if (permissions instanceof Integer mode) {
-                return (mode & 022) != 0;
-            }
-        } catch (IOException | UnsupportedOperationException | SecurityException notPosix) {
-            // A filesystem without POSIX permissions cannot be judged by them; the containment and symlink
-            // checks above still apply, and refusing everything would be worse than not judging this one.
-            return false;
-        }
-        return false;
     }
 
     /**

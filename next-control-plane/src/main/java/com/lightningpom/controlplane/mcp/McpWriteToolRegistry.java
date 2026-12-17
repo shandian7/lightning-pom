@@ -1,11 +1,7 @@
 package com.lightningpom.controlplane.mcp;
 
 import com.lightningpom.core.AgentId;
-import com.lightningpom.core.TenantId;
-import com.lightningpom.core.audit.AuditDetails;
-import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
-import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.command.CommandSpecFactory;
 import com.lightningpom.core.credential.CredentialKeyring;
 import com.lightningpom.core.mcp.McpConfirmationStore;
@@ -86,7 +82,7 @@ public final class McpWriteToolRegistry {
                 "Dispatch one argv command to an agent",
                 Action.DISPATCH_COMMAND,
                 false,
-                schema(commandProperties(), List.of("agentId", "argv", "confirm")),
+                McpToolSchemas.schema(McpToolSchemas.commandProperties(), List.of("agentId", "argv", "confirm")),
                 args -> dispatch.dispatch(
                         args.caller(),
                         args.tenant(),
@@ -107,13 +103,13 @@ public final class McpWriteToolRegistry {
                 "Write UTF-8 text under a registered agent root",
                 Action.MANAGE_FILES,
                 false,
-                schema(
+                McpToolSchemas.schema(
                         Map.of(
-                                "agentId", string("agent UUID"),
-                                "rootId", string("registered root id"),
-                                "path", string("relative path"),
-                                "content", string("UTF-8 content"),
-                                "confirm", bool("must be true to execute")),
+                                "agentId", McpToolSchemas.string("agent UUID"),
+                                "rootId", McpToolSchemas.string("registered root id"),
+                                "path", McpToolSchemas.string("relative path"),
+                                "content", McpToolSchemas.string("UTF-8 content"),
+                                "confirm", McpToolSchemas.bool("must be true to execute")),
                         List.of("agentId", "rootId", "path", "content", "confirm")),
                 args -> Map.of(
                         "backupPath",
@@ -131,10 +127,10 @@ public final class McpWriteToolRegistry {
                     "Start one pipeline definition",
                     Action.RUN_PIPELINES,
                     false,
-                    schema(
+                    McpToolSchemas.schema(
                             Map.of(
-                                    "definitionId", string("pipeline definition UUID"),
-                                    "confirm", bool("must be true to execute")),
+                                    "definitionId", McpToolSchemas.string("pipeline definition UUID"),
+                                    "confirm", McpToolSchemas.bool("must be true to execute")),
                             List.of("definitionId", "confirm")),
                     args -> pipelines.start(
                             args.caller(),
@@ -149,8 +145,12 @@ public final class McpWriteToolRegistry {
                     "Cancel one running pipeline",
                     Action.CANCEL_PIPELINES,
                     false,
-                    schema(
-                            Map.of("runId", string("pipeline run UUID"), "confirm", bool("must be true to execute")),
+                    McpToolSchemas.schema(
+                            Map.of(
+                                    "runId",
+                                    McpToolSchemas.string("pipeline run UUID"),
+                                    "confirm",
+                                    McpToolSchemas.bool("must be true to execute")),
                             List.of("runId", "confirm")),
                     args -> pipelines.cancel(args.caller(), args.tenant(), args.uuid("runId"), args.now()));
         }
@@ -159,11 +159,11 @@ public final class McpWriteToolRegistry {
                 "Start one build configuration",
                 Action.MANAGE_BUILDS,
                 false,
-                schema(
+                McpToolSchemas.schema(
                         Map.of(
-                                "configId", string("build configuration UUID"),
-                                "requestedRunnerId", string("optional runner id"),
-                                "confirm", bool("must be true to execute")),
+                                "configId", McpToolSchemas.string("build configuration UUID"),
+                                "requestedRunnerId", McpToolSchemas.string("optional runner id"),
+                                "confirm", McpToolSchemas.bool("must be true to execute")),
                         List.of("configId", "confirm")),
                 args -> builds.start(
                         args.caller(),
@@ -176,14 +176,14 @@ public final class McpWriteToolRegistry {
                 "Run one argv command inside a container",
                 Action.MANAGE_DOCKER,
                 true,
-                schema(
+                McpToolSchemas.schema(
                         Map.of(
-                                "agentId", string("agent UUID"),
-                                "containerId", string("container id"),
-                                "argv", array("argv, never a shell string"),
-                                "user", string("optional container user"),
-                                "timeoutMillis", integer("wait budget"),
-                                "confirm", bool("must be true to execute")),
+                                "agentId", McpToolSchemas.string("agent UUID"),
+                                "containerId", McpToolSchemas.string("container id"),
+                                "argv", McpToolSchemas.array("argv, never a shell string"),
+                                "user", McpToolSchemas.string("optional container user"),
+                                "timeoutMillis", McpToolSchemas.integer("wait budget"),
+                                "confirm", McpToolSchemas.bool("must be true to execute")),
                         List.of("agentId", "containerId", "argv", "confirm")),
                 this::dockerExec);
         register(
@@ -191,12 +191,12 @@ public final class McpWriteToolRegistry {
                 "Start, stop, restart or remove a service",
                 Action.MANAGE_SERVICES,
                 true,
-                schema(
+                McpToolSchemas.schema(
                         Map.of(
-                                "serviceId", string("service UUID"),
-                                "action", string("START, STOP, RESTART or REMOVE"),
-                                "confirmName", string("service name, required for REMOVE"),
-                                "confirm", bool("must be true to execute")),
+                                "serviceId", McpToolSchemas.string("service UUID"),
+                                "action", McpToolSchemas.string("START, STOP, RESTART or REMOVE"),
+                                "confirmName", McpToolSchemas.string("service name, required for REMOVE"),
+                                "confirm", McpToolSchemas.bool("must be true to execute")),
                         List.of("serviceId", "action", "confirm")),
                 args -> serviceAction(args, startService, stopService, restartService, deleteService));
         register(
@@ -204,15 +204,15 @@ public final class McpWriteToolRegistry {
                 "Publish a succeeded build run to one agent path",
                 Action.MANAGE_BUILDS,
                 true,
-                schema(
+                McpToolSchemas.schema(
                         Map.of(
-                                "configId", string("build configuration UUID"),
-                                "runId", string("build run UUID"),
-                                "targetAgentId", string("target agent UUID"),
-                                "rootId", string("registered root id"),
-                                "targetPath", string("path under the root"),
-                                "replaceExisting", bool("replace an existing file"),
-                                "confirm", bool("must be true to execute")),
+                                "configId", McpToolSchemas.string("build configuration UUID"),
+                                "runId", McpToolSchemas.string("build run UUID"),
+                                "targetAgentId", McpToolSchemas.string("target agent UUID"),
+                                "rootId", McpToolSchemas.string("registered root id"),
+                                "targetPath", McpToolSchemas.string("path under the root"),
+                                "replaceExisting", McpToolSchemas.bool("replace an existing file"),
+                                "confirm", McpToolSchemas.bool("must be true to execute")),
                         List.of("configId", "runId", "targetAgentId", "rootId", "targetPath", "confirm")),
                 args -> releases.start(
                         args.caller(),
@@ -256,8 +256,8 @@ public final class McpWriteToolRegistry {
                 preview.put("confirmationRequired", true);
                 preview.put("confirmationToken", issued.token());
                 preview.put("expiresAtEpochMillis", expiresAt.toEpochMilli());
-                preview.put("summary", entry.summary().apply(new Args(caller, clientId, args, now)));
-                record(name, caller.tenant(), clientId, entry.destructive(), "PREVIEW");
+                preview.put("summary", entry.summary().apply(new McpToolArgs(caller, clientId, args, now)));
+                McpWriteAudit.record(audit, clock, name, caller.tenant(), clientId, entry.destructive(), "PREVIEW");
                 return McpProtocol.CallResult.ok(McpJson.write(preview));
             }
             String tokenId = McpConfirmation.verify(
@@ -273,11 +273,11 @@ public final class McpWriteToolRegistry {
             if (!confirmations.consume(tokenId, now)) {
                 throw new IllegalArgumentException("a confirmation token was already used");
             }
-            Object value = entry.executor().apply(new Args(caller, clientId, args, now));
-            record(name, caller.tenant(), clientId, entry.destructive(), "OK");
+            Object value = entry.executor().apply(new McpToolArgs(caller, clientId, args, now));
+            McpWriteAudit.record(audit, clock, name, caller.tenant(), clientId, entry.destructive(), "OK");
             return McpProtocol.CallResult.ok(McpJson.write(value));
         } catch (Exception failure) {
-            record(name, caller.tenant(), clientId, entry.destructive(), "FAILED");
+            McpWriteAudit.record(audit, clock, name, caller.tenant(), clientId, entry.destructive(), "FAILED");
             if (failure instanceof RuntimeException runtime) {
                 throw runtime;
             }
@@ -285,7 +285,7 @@ public final class McpWriteToolRegistry {
         }
     }
 
-    private Map<String, Object> dockerExec(Args args) {
+    private Map<String, Object> dockerExec(McpToolArgs args) {
         String containerId = args.string("containerId");
         List<String> command = args.strings("argv");
         String user = args.optional("user");
@@ -352,7 +352,7 @@ public final class McpWriteToolRegistry {
     }
 
     private Map<String, Object> serviceAction(
-            Args args,
+            McpToolArgs args,
             StartServiceUseCase start,
             StopServiceUseCase stop,
             RestartServiceUseCase restart,
@@ -369,177 +369,24 @@ public final class McpWriteToolRegistry {
         return Map.of("serviceId", id.toString(), "action", action);
     }
 
-    private void record(String tool, TenantId tenant, String clientId, boolean destructive, String status) {
-        audit.append(AuditEvent.of(
-                tenant,
-                "mcp:" + clientId,
-                McpToolRegistry.ACTION,
-                AuditTargets.TENANT,
-                AuditDetails.of("tool", tool, "status", status, "kind", destructive ? "destructive" : "write"),
-                clock.instant()));
-    }
-
     private void register(
             String name,
             String description,
             Action action,
             boolean destructive,
             Map<String, Object> schema,
-            Function<Args, Object> executor) {
+            Function<McpToolArgs, Object> executor) {
         tools.add(new McpProtocol.Tool(name, description, schema));
         entries.put(name, new Entry(action, destructive, executor, preview(name)));
     }
 
-    private static Function<Args, Object> preview(String tool) {
+    private static Function<McpToolArgs, Object> preview(String tool) {
         return args -> Map.of("tool", tool, "arguments", args.preview());
     }
 
     private record Entry(
-            Action action, boolean destructive, Function<Args, Object> executor, Function<Args, Object> summary) {}
-
-    private record Args(Principal caller, String clientId, Map<String, Object> values, Instant now) {
-
-        /** How much of a written file the preview shows; the count carries the size, this carries the shape. */
-        private static final int CONTENT_PREVIEW_CHARS = 200;
-
-        TenantId tenant() {
-            return caller.tenant();
-        }
-
-        String string(String key) {
-            Object value = values.get(key);
-            if (!(value instanceof String text) || text.isBlank()) {
-                throw new IllegalArgumentException(key + " is required");
-            }
-            return text;
-        }
-
-        String optional(String key) {
-            Object value = values.get(key);
-            return value instanceof String text && !text.isBlank() ? text : null;
-        }
-
-        UUID uuid(String key) {
-            return UUID.fromString(string(key));
-        }
-
-        boolean bool(String key, boolean fallback) {
-            Object value = values.get(key);
-            return value instanceof Boolean flag ? flag : fallback;
-        }
-
-        int number(String key, int fallback) {
-            Object value = values.get(key);
-            if (value == null) {
-                return fallback;
-            }
-            if (!(value instanceof Number number)) {
-                throw new IllegalArgumentException(key + " must be a number");
-            }
-            return number.intValue();
-        }
-
-        /** A wait budget clamped to the range the agent can honour, rather than passed through as given. */
-        int boundedNumber(String key, int fallback, int min, int max) {
-            return Math.max(min, Math.min(number(key, fallback), max));
-        }
-
-        List<String> strings(String key) {
-            Object value = values.get(key);
-            if (!(value instanceof List<?> list) || list.isEmpty()) {
-                throw new IllegalArgumentException(key + " must be a non-empty array of strings");
-            }
-            List<String> out = new ArrayList<>();
-            for (Object item : list) {
-                if (!(item instanceof String text)) {
-                    throw new IllegalArgumentException(key + " must contain only strings");
-                }
-                out.add(text);
-            }
-            return out;
-        }
-
-        @SuppressWarnings("unchecked")
-        Map<String, String> stringMap(String key) {
-            Object value = values.get(key);
-            if (!(value instanceof Map<?, ?> map)) {
-                return Map.of();
-            }
-            Map<String, String> out = new LinkedHashMap<>();
-            map.forEach((k, v) -> {
-                if (k instanceof String name && v instanceof String text) {
-                    out.put(name, text);
-                }
-            });
-            return out;
-        }
-
-        /**
-         * What the human confirming the call is shown. The command and the shape of the write are the facts a
-         * confirmation is about: {@code argv} is the command that will run, and {@code content} is how much
-         * will be written and how it begins - truncated, because the point is recognisability, not a second
-         * copy of the payload. Values of {@code environment} stay masked: a name there can be recognised from
-         * the other fields, while a value is exactly what the platform's secret rule exists to keep out of a
-         * reader's hands.
-         */
-        Map<String, Object> preview() {
-            Map<String, Object> out = new LinkedHashMap<>();
-            values.forEach((key, value) -> {
-                if (key.equals("environment") || key.equals("confirmationToken")) {
-                    out.put(key, "***");
-                } else if (key.equals("content") && value instanceof String text) {
-                    out.put("contentChars", text.length());
-                    out.put(
-                            "contentPreview",
-                            text.length() <= CONTENT_PREVIEW_CHARS
-                                    ? text
-                                    : text.substring(0, CONTENT_PREVIEW_CHARS) + "…");
-                } else if (value instanceof List<?> list) {
-                    out.put(key, key.equals("argv") ? list : list.size() + " item(s)");
-                } else {
-                    out.put(key, value);
-                }
-            });
-            return out;
-        }
-    }
-
-    private static Map<String, Object> schema(Map<String, Object> properties, List<String> required) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("type", "object");
-        out.put("properties", properties);
-        out.put("required", required);
-        out.put("additionalProperties", false);
-        return out;
-    }
-
-    private static Map<String, Object> string(String description) {
-        return Map.of("type", "string", "description", description);
-    }
-
-    private static Map<String, Object> integer(String description) {
-        return Map.of("type", "integer", "description", description);
-    }
-
-    private static Map<String, Object> bool(String description) {
-        return Map.of("type", "boolean", "description", description);
-    }
-
-    private static Map<String, Object> array(String description) {
-        return Map.of("type", "array", "items", Map.of("type", "string"), "description", description);
-    }
-
-    private static Map<String, Object> commandProperties() {
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("agentId", string("agent UUID"));
-        out.put("argv", array("argv, never a shell string"));
-        out.put("rootId", string("optional registered root id"));
-        out.put("relativePath", string("optional path under the root"));
-        out.put(
-                "environment",
-                Map.of("type", "object", "description", "environment overlay; dropped without the grant"));
-        out.put("timeoutMillis", integer("command budget"));
-        out.put("confirm", bool("must be true to execute"));
-        return out;
-    }
+            Action action,
+            boolean destructive,
+            Function<McpToolArgs, Object> executor,
+            Function<McpToolArgs, Object> summary) {}
 }

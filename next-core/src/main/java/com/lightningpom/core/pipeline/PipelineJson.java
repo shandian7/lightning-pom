@@ -1,9 +1,7 @@
 package com.lightningpom.core.pipeline;
 
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /** Minimal deterministic JSON writer for immutable pipeline snapshots; parsing stays at the adapter boundary. */
 public final class PipelineJson {
@@ -13,15 +11,15 @@ public final class PipelineJson {
     public static String writeSnapshot(PipelineDefinitionSnapshot snapshot) {
         StringBuilder out = new StringBuilder(512);
         out.append("{\"name\":")
-                .append(quote(snapshot.name()))
+                .append(PipelineJsonWriter.quote(snapshot.name()))
                 .append(",\"description\":")
-                .append(quote(snapshot.description()))
+                .append(PipelineJsonWriter.quote(snapshot.description()))
                 .append(",\"enabled\":")
                 .append(snapshot.enabled())
                 .append(",\"definitionVersion\":")
                 .append(snapshot.definitionVersion())
                 .append(",\"executionMode\":")
-                .append(quote(snapshot.executionMode().name()))
+                .append(PipelineJsonWriter.quote(snapshot.executionMode().name()))
                 .append(",\"deliveryFailureAffectsRun\":")
                 .append(snapshot.deliveryFailureAffectsRun());
         if (snapshot.options().formatVersion() == 2) {
@@ -53,15 +51,15 @@ public final class PipelineJson {
     public static String writeConfig(PipelineStageConfig config) {
         StringBuilder out = new StringBuilder(256);
         out.append('{');
-        field(out, "buildConfigId", config.buildConfigId());
-        field(out, "scriptId", config.scriptId());
-        field(out, "agentId", config.agentId());
-        uuids(out, "agentIds", config.agentIds());
-        map(out, "variables", config.variables());
-        map(out, "secretRefs", config.secretRefs());
-        map(out, "environment", config.environment());
-        field(out, "upstreamStageKey", config.upstreamStageKey());
-        strings(out, "upstreamStageKeys", config.upstreamStageKeys());
+        PipelineJsonWriter.field(out, "buildConfigId", config.buildConfigId());
+        PipelineJsonWriter.field(out, "scriptId", config.scriptId());
+        PipelineJsonWriter.field(out, "agentId", config.agentId());
+        PipelineJsonWriter.uuids(out, "agentIds", config.agentIds());
+        PipelineJsonWriter.map(out, "variables", config.variables());
+        PipelineJsonWriter.map(out, "secretRefs", config.secretRefs());
+        PipelineJsonWriter.map(out, "environment", config.environment());
+        PipelineJsonWriter.field(out, "upstreamStageKey", config.upstreamStageKey());
+        PipelineJsonWriter.strings(out, "upstreamStageKeys", config.upstreamStageKeys());
         // `targets` is not a trailing field: it is preceded by fields that may all be absent (a NOTIFY config
         // has none of buildConfigId/scriptId/agentId/upstreamStageKey), so the comma is conditional. An
         // unconditional one produced `{,"targets":[]...}` - valid to the writer, unreadable to every parser,
@@ -77,33 +75,33 @@ public final class PipelineJson {
             }
             PipelineReleaseTargetConfig target = targets.get(index);
             out.append("{\"agentId\":")
-                    .append(quote(target.agentId().toString()))
+                    .append(PipelineJsonWriter.quote(target.agentId().toString()))
                     .append(",\"rootId\":")
-                    .append(quote(target.rootId()))
+                    .append(PipelineJsonWriter.quote(target.rootId()))
                     .append(",\"path\":")
-                    .append(quote(target.path()))
+                    .append(PipelineJsonWriter.quote(target.path()))
                     .append(",\"replaceExisting\":")
                     .append(target.replaceExisting())
                     .append(",\"upstreamStageKey\":")
-                    .append(quote(target.upstreamStageKey()))
+                    .append(PipelineJsonWriter.quote(target.upstreamStageKey()))
                     .append('}');
         }
         out.append(']');
-        field(out, "preScriptId", config.preScriptId());
-        field(out, "postScriptId", config.postScriptId());
-        field(out, "channelId", config.channelId());
-        field(out, "templateId", config.templateId());
-        uuids(out, "approverIds", config.approverIds());
-        field(out, "approvalTimeoutSeconds", config.approvalTimeoutSeconds());
-        field(out, "approvalTimeoutAction", config.approvalTimeoutAction());
+        PipelineJsonWriter.field(out, "preScriptId", config.preScriptId());
+        PipelineJsonWriter.field(out, "postScriptId", config.postScriptId());
+        PipelineJsonWriter.field(out, "channelId", config.channelId());
+        PipelineJsonWriter.field(out, "templateId", config.templateId());
+        PipelineJsonWriter.uuids(out, "approverIds", config.approverIds());
+        PipelineJsonWriter.field(out, "approvalTimeoutSeconds", config.approvalTimeoutSeconds());
+        PipelineJsonWriter.field(out, "approvalTimeoutAction", config.approvalTimeoutAction());
         return out.append('}').toString();
     }
 
     private static void writeStage(StringBuilder out, PipelineStageSnapshot stage) {
         out.append("{\"stageKey\":")
-                .append(quote(stage.stageKey()))
+                .append(PipelineJsonWriter.quote(stage.stageKey()))
                 .append(",\"kind\":")
-                .append(quote(stage.kind().name()))
+                .append(PipelineJsonWriter.quote(stage.kind().name()))
                 .append(",\"positionIndex\":")
                 .append(stage.positionIndex())
                 .append(",\"configVersion\":")
@@ -111,15 +109,15 @@ public final class PipelineJson {
                 .append(",\"config\":")
                 .append(writeConfig(stage.config()))
                 .append(",\"failurePolicy\":")
-                .append(quote(stage.failurePolicy().name()))
+                .append(PipelineJsonWriter.quote(stage.failurePolicy().name()))
                 .append(",\"runIf\":")
-                .append(quote(stage.runIf().name()))
+                .append(PipelineJsonWriter.quote(stage.runIf().name()))
                 .append(",\"timeoutSeconds\":")
                 .append(stage.timeoutSeconds())
                 .append(",\"enabled\":")
                 .append(stage.enabled())
                 .append(",\"parallelGroup\":")
-                .append(quote(stage.parallelGroup()));
+                .append(PipelineJsonWriter.quote(stage.parallelGroup()));
         if (!stage.dependsOn().isEmpty()) {
             out.append(",\"dependsOn\":");
             out.append(writeDependencies(stage.dependsOn()));
@@ -134,16 +132,17 @@ public final class PipelineJson {
     public static String writeDefinitionOptions(PipelineDefinitionOptions options) {
         StringBuilder out = new StringBuilder(256);
         out.append('{');
-        field(out, "formatVersion", options.formatVersion());
-        field(out, "maxParallelStages", options.maxParallelStages());
-        field(out, "maxParallelInstances", options.maxParallelInstances());
-        field(out, "defaultFailurePolicy", options.defaultFailurePolicy().name());
-        field(out, "runTimeoutSeconds", options.runTimeoutSeconds());
+        PipelineJsonWriter.field(out, "formatVersion", options.formatVersion());
+        PipelineJsonWriter.field(out, "maxParallelStages", options.maxParallelStages());
+        PipelineJsonWriter.field(out, "maxParallelInstances", options.maxParallelInstances());
+        PipelineJsonWriter.field(
+                out, "defaultFailurePolicy", options.defaultFailurePolicy().name());
+        PipelineJsonWriter.field(out, "runTimeoutSeconds", options.runTimeoutSeconds());
         if (!options.parameters().isEmpty()) {
-            rawField(out, "parameters", writeParameters(options.parameters()));
+            PipelineJsonWriter.rawField(out, "parameters", writeParameters(options.parameters()));
         }
         if (options.concurrency() != null) {
-            rawField(out, "concurrency", writeConcurrency(options.concurrency()));
+            PipelineJsonWriter.rawField(out, "concurrency", writeConcurrency(options.concurrency()));
         }
         return out.append('}').toString();
     }
@@ -157,19 +156,19 @@ public final class PipelineJson {
             }
             PipelineParameter parameter = parameters.get(index);
             out.append('{');
-            field(out, "name", parameter.name());
-            field(out, "type", parameter.type().name());
-            field(out, "required", parameter.required());
+            PipelineJsonWriter.field(out, "name", parameter.name());
+            PipelineJsonWriter.field(out, "type", parameter.type().name());
+            PipelineJsonWriter.field(out, "required", parameter.required());
             if (parameter.defaultValue() != null) {
-                rawField(out, "default", writeValue(parameter.defaultValue()));
+                PipelineJsonWriter.rawField(out, "default", writeValue(parameter.defaultValue()));
             }
             if (!parameter.enumValues().isEmpty()) {
-                rawField(out, "enum", writeValue(parameter.enumValues()));
+                PipelineJsonWriter.rawField(out, "enum", writeValue(parameter.enumValues()));
             }
             if (!parameter.description().isEmpty()) {
-                field(out, "description", parameter.description());
+                PipelineJsonWriter.field(out, "description", parameter.description());
             }
-            field(out, "secret", parameter.secret());
+            PipelineJsonWriter.field(out, "secret", parameter.secret());
             out.append('}');
         }
         return out.append(']').toString();
@@ -178,12 +177,12 @@ public final class PipelineJson {
     public static String writeConcurrency(PipelineConcurrency concurrency) {
         StringBuilder out = new StringBuilder(160);
         out.append('{');
-        field(out, "key", concurrency.key());
-        field(out, "maxActiveRuns", concurrency.maxActiveRuns());
-        field(out, "maxActiveStages", concurrency.maxActiveStages());
-        field(out, "onLimit", concurrency.onLimit().name());
-        field(out, "queueTtlSeconds", concurrency.queueTtlSeconds());
-        field(out, "priority", concurrency.priority());
+        PipelineJsonWriter.field(out, "key", concurrency.key());
+        PipelineJsonWriter.field(out, "maxActiveRuns", concurrency.maxActiveRuns());
+        PipelineJsonWriter.field(out, "maxActiveStages", concurrency.maxActiveStages());
+        PipelineJsonWriter.field(out, "onLimit", concurrency.onLimit().name());
+        PipelineJsonWriter.field(out, "queueTtlSeconds", concurrency.queueTtlSeconds());
+        PipelineJsonWriter.field(out, "priority", concurrency.priority());
         return out.append('}').toString();
     }
 
@@ -195,8 +194,10 @@ public final class PipelineJson {
                 out.append(',');
             }
             PipelineDependency dependency = dependencies.get(index);
-            out.append("{\"stageKey\":").append(quote(dependency.stageKey()));
-            out.append(",\"when\":").append(quote(dependency.when())).append('}');
+            out.append("{\"stageKey\":").append(PipelineJsonWriter.quote(dependency.stageKey()));
+            out.append(",\"when\":")
+                    .append(PipelineJsonWriter.quote(dependency.when()))
+                    .append('}');
         }
         return out.append(']').toString();
     }
@@ -209,55 +210,55 @@ public final class PipelineJson {
             PipelineStageOrchestration orchestration, PipelineFailurePolicy failurePolicy) {
         StringBuilder out = new StringBuilder(256);
         out.append('{');
-        field(out, "when", orchestration.when());
+        PipelineJsonWriter.field(out, "when", orchestration.when());
         PipelineJoin join = orchestration.join();
         if (join != null && join.declared()) {
             StringBuilder value = new StringBuilder(96);
             value.append('{');
-            field(value, "mode", join.mode().name());
-            field(value, "quorum", join.quorum());
-            field(value, "cancelRemaining", join.cancelRemaining());
-            rawField(out, "join", value.append('}').toString());
+            PipelineJsonWriter.field(value, "mode", join.mode().name());
+            PipelineJsonWriter.field(value, "quorum", join.quorum());
+            PipelineJsonWriter.field(value, "cancelRemaining", join.cancelRemaining());
+            PipelineJsonWriter.rawField(out, "join", value.append('}').toString());
         }
         if (orchestration.retry() != null) {
             PipelineRetry retry = orchestration.retry();
             StringBuilder value = new StringBuilder(160);
             value.append('{');
-            field(value, "maxAttempts", retry.maxAttempts());
-            field(value, "backoff", retry.backoff().name());
-            field(value, "initialDelaySeconds", retry.initialDelaySeconds());
-            field(value, "maxDelaySeconds", retry.maxDelaySeconds());
-            rawField(
+            PipelineJsonWriter.field(value, "maxAttempts", retry.maxAttempts());
+            PipelineJsonWriter.field(value, "backoff", retry.backoff().name());
+            PipelineJsonWriter.field(value, "initialDelaySeconds", retry.initialDelaySeconds());
+            PipelineJsonWriter.field(value, "maxDelaySeconds", retry.maxDelaySeconds());
+            PipelineJsonWriter.rawField(
                     value,
                     "retryOn",
                     writeValue(retry.retryOn().stream().map(Enum::name).toList()));
-            field(value, "retryIf", retry.retryIf());
-            rawField(out, "retry", value.append('}').toString());
+            PipelineJsonWriter.field(value, "retryIf", retry.retryIf());
+            PipelineJsonWriter.rawField(out, "retry", value.append('}').toString());
         }
         if (orchestration.matrix() != null) {
-            rawField(out, "matrix", writeMatrix(orchestration.matrix()));
+            PipelineJsonWriter.rawField(out, "matrix", writeMatrix(orchestration.matrix()));
         }
         if (orchestration.repeat() != null) {
-            rawField(out, "repeat", writeRepeat(orchestration.repeat()));
+            PipelineJsonWriter.rawField(out, "repeat", writeRepeat(orchestration.repeat()));
         }
         if (orchestration.pipeline() != null) {
-            rawField(out, "pipeline", writeSubPipeline(orchestration.pipeline()));
+            PipelineJsonWriter.rawField(out, "pipeline", writeSubPipeline(orchestration.pipeline()));
         }
         if (!orchestration.outputs().isEmpty()) {
-            rawField(out, "outputs", writeOutputs(orchestration.outputs()));
+            PipelineJsonWriter.rawField(out, "outputs", writeOutputs(orchestration.outputs()));
         }
-        field(out, "concurrencyKey", orchestration.concurrencyKey());
+        PipelineJsonWriter.field(out, "concurrencyKey", orchestration.concurrencyKey());
         if (orchestration.approval() != null) {
             PipelineApprovalPolicy approval = orchestration.approval();
             StringBuilder value = new StringBuilder(96);
             value.append('{');
-            field(value, "scope", approval.scope().name());
-            field(value, "quorum", approval.quorum());
-            field(value, "onReject", approval.onReject());
-            rawField(out, "approval", value.append('}').toString());
+            PipelineJsonWriter.field(value, "scope", approval.scope().name());
+            PipelineJsonWriter.field(value, "quorum", approval.quorum());
+            PipelineJsonWriter.field(value, "onReject", approval.onReject());
+            PipelineJsonWriter.rawField(out, "approval", value.append('}').toString());
         }
         if (requiresFailurePolicyProjection(failurePolicy)) {
-            field(out, "failurePolicy", failurePolicy.name());
+            PipelineJsonWriter.field(out, "failurePolicy", failurePolicy.name());
         }
         return out.append('}').toString();
     }
@@ -265,52 +266,52 @@ public final class PipelineJson {
     private static String writeMatrix(PipelineMatrix matrix) {
         StringBuilder out = new StringBuilder(256);
         out.append('{');
-        rawField(out, "axes", writeValue(matrix.axes()));
+        PipelineJsonWriter.rawField(out, "axes", writeValue(matrix.axes()));
         if (!matrix.include().isEmpty()) {
-            rawField(out, "include", writeValue(matrix.include()));
+            PipelineJsonWriter.rawField(out, "include", writeValue(matrix.include()));
         }
         if (!matrix.exclude().isEmpty()) {
-            rawField(out, "exclude", writeValue(matrix.exclude()));
+            PipelineJsonWriter.rawField(out, "exclude", writeValue(matrix.exclude()));
         }
-        field(out, "maxInstances", matrix.maxInstances());
-        field(out, "failureMode", matrix.failureMode().name());
-        field(out, "quorum", matrix.quorum());
-        field(out, "maxFailures", matrix.maxFailures());
-        field(out, "collect", matrix.collect().name());
+        PipelineJsonWriter.field(out, "maxInstances", matrix.maxInstances());
+        PipelineJsonWriter.field(out, "failureMode", matrix.failureMode().name());
+        PipelineJsonWriter.field(out, "quorum", matrix.quorum());
+        PipelineJsonWriter.field(out, "maxFailures", matrix.maxFailures());
+        PipelineJsonWriter.field(out, "collect", matrix.collect().name());
         return out.append('}').toString();
     }
 
     private static String writeRepeat(PipelineRepeat repeat) {
         StringBuilder out = new StringBuilder(192);
         out.append('{');
-        field(out, "mode", repeat.mode().name());
-        field(out, "items", repeat.items());
-        field(out, "when", repeat.when());
-        field(out, "breakWhen", repeat.breakWhen());
-        field(out, "maxIterations", repeat.maxIterations());
-        field(out, "maxParallel", repeat.maxParallel());
-        field(out, "collect", repeat.collect());
-        field(out, "failureMode", repeat.failureMode().name());
-        field(out, "maxFailures", repeat.maxFailures());
+        PipelineJsonWriter.field(out, "mode", repeat.mode().name());
+        PipelineJsonWriter.field(out, "items", repeat.items());
+        PipelineJsonWriter.field(out, "when", repeat.when());
+        PipelineJsonWriter.field(out, "breakWhen", repeat.breakWhen());
+        PipelineJsonWriter.field(out, "maxIterations", repeat.maxIterations());
+        PipelineJsonWriter.field(out, "maxParallel", repeat.maxParallel());
+        PipelineJsonWriter.field(out, "collect", repeat.collect());
+        PipelineJsonWriter.field(out, "failureMode", repeat.failureMode().name());
+        PipelineJsonWriter.field(out, "maxFailures", repeat.maxFailures());
         return out.append('}').toString();
     }
 
     private static String writeSubPipeline(PipelineSubPipeline pipeline) {
         StringBuilder out = new StringBuilder(192);
         out.append('{');
-        field(out, "definitionId", pipeline.definitionId());
-        field(out, "version", pipeline.version());
-        field(out, "mode", pipeline.mode().name());
+        PipelineJsonWriter.field(out, "definitionId", pipeline.definitionId());
+        PipelineJsonWriter.field(out, "version", pipeline.version());
+        PipelineJsonWriter.field(out, "mode", pipeline.mode().name());
         if (!pipeline.parameters().isEmpty()) {
-            rawField(out, "parameters", writeValue(pipeline.parameters()));
+            PipelineJsonWriter.rawField(out, "parameters", writeValue(pipeline.parameters()));
         }
         if (!pipeline.outputMapping().isEmpty()) {
-            rawField(out, "outputMapping", writeValue(pipeline.outputMapping()));
+            PipelineJsonWriter.rawField(out, "outputMapping", writeValue(pipeline.outputMapping()));
         }
         if (!pipeline.artifactMapping().isEmpty()) {
-            rawField(out, "artifactMapping", writeValue(pipeline.artifactMapping()));
+            PipelineJsonWriter.rawField(out, "artifactMapping", writeValue(pipeline.artifactMapping()));
         }
-        field(out, "cancelChildren", pipeline.cancelChildren());
+        PipelineJsonWriter.field(out, "cancelChildren", pipeline.cancelChildren());
         return out.append('}').toString();
     }
 
@@ -323,15 +324,15 @@ public final class PipelineJson {
             }
             PipelineOutput output = outputs.get(index);
             out.append('{');
-            field(out, "name", output.name());
-            field(out, "type", output.type().name());
-            field(out, "from", output.from());
-            field(out, "secret", output.secret());
-            field(out, "description", output.description());
+            PipelineJsonWriter.field(out, "name", output.name());
+            PipelineJsonWriter.field(out, "type", output.type().name());
+            PipelineJsonWriter.field(out, "from", output.from());
+            PipelineJsonWriter.field(out, "secret", output.secret());
+            PipelineJsonWriter.field(out, "description", output.description());
             if (!output.schema().isEmpty()) {
-                rawField(out, "schema", writeValue(output.schema()));
+                PipelineJsonWriter.rawField(out, "schema", writeValue(output.schema()));
             }
-            field(out, "collect", output.collect().name());
+            PipelineJsonWriter.field(out, "collect", output.collect().name());
             out.append('}');
         }
         return out.append(']').toString();
@@ -342,7 +343,7 @@ public final class PipelineJson {
             return "null";
         }
         if (value instanceof String || value instanceof Enum<?>) {
-            return quote(value.toString());
+            return PipelineJsonWriter.quote(value.toString());
         }
         if (value instanceof Boolean || value instanceof Number) {
             return value.toString();
@@ -354,8 +355,10 @@ public final class PipelineJson {
                     .map(entry -> Map.entry(String.valueOf(entry.getKey()), entry.getValue()))
                     .sorted(Map.Entry.comparingByKey())
                     .forEach(entry -> {
-                        comma(out);
-                        out.append(quote(entry.getKey())).append(':').append(writeValue(entry.getValue()));
+                        PipelineJsonWriter.comma(out);
+                        out.append(PipelineJsonWriter.quote(entry.getKey()))
+                                .append(':')
+                                .append(writeValue(entry.getValue()));
                     });
             return out.append('}').toString();
         }
@@ -392,104 +395,5 @@ public final class PipelineJson {
                         || !orchestration.outputs().isEmpty()
                         || orchestration.concurrencyKey() != null
                         || orchestration.approval() != null);
-    }
-
-    private static void rawField(StringBuilder out, String name, String json) {
-        comma(out);
-        out.append(quote(name)).append(':').append(json);
-    }
-
-    private static void uuids(StringBuilder out, String name, List<UUID> values) {
-        if (values.isEmpty()) {
-            return;
-        }
-        comma(out);
-        out.append(quote(name)).append(":[");
-        for (int index = 0; index < values.size(); index++) {
-            if (index > 0) {
-                out.append(',');
-            }
-            out.append(quote(values.get(index).toString()));
-        }
-        out.append(']');
-    }
-
-    private static void strings(StringBuilder out, String name, List<String> values) {
-        if (values.isEmpty()) {
-            return;
-        }
-        comma(out);
-        out.append(quote(name)).append(":[");
-        for (int index = 0; index < values.size(); index++) {
-            if (index > 0) {
-                out.append(',');
-            }
-            out.append(quote(values.get(index)));
-        }
-        out.append(']');
-    }
-
-    private static void comma(StringBuilder out) {
-        if (out.charAt(out.length() - 1) != '{') {
-            out.append(',');
-        }
-    }
-
-    private static void field(StringBuilder out, String name, Object value) {
-        if (value == null) {
-            return;
-        }
-        if (out.charAt(out.length() - 1) != '{') {
-            out.append(',');
-        }
-        out.append(quote(name))
-                .append(':')
-                .append(value instanceof UUID || value instanceof String ? quote(value.toString()) : value);
-    }
-
-    private static void map(StringBuilder out, String name, Map<String, String> values) {
-        if (values.isEmpty()) {
-            return;
-        }
-        if (out.charAt(out.length() - 1) != '{') {
-            out.append(',');
-        }
-        out.append(quote(name)).append(":{");
-        boolean first = true;
-        for (Map.Entry<String, String> entry : values.entrySet()) {
-            if (!first) {
-                out.append(',');
-            }
-            first = false;
-            out.append(quote(entry.getKey())).append(':').append(quote(entry.getValue()));
-        }
-        out.append('}');
-    }
-
-    private static String quote(String value) {
-        if (value == null) {
-            return "null";
-        }
-        StringBuilder out = new StringBuilder(value.length() + 16).append('\"');
-        for (int index = 0; index < value.length(); index++) {
-            char current = value.charAt(index);
-            switch (current) {
-                case '\"' -> out.append("\\\"");
-                case '\\' -> out.append("\\\\");
-                case '\b' -> out.append("\\b");
-                case '\f' -> out.append("\\f");
-                case '\n' -> out.append("\\n");
-                case '\r' -> out.append("\\r");
-                case '\t' -> out.append("\\t");
-                default -> {
-                    if (current < 0x20) {
-                        out.append("\\u").append(HexFormat.of().toHexDigits(current));
-                    } else {
-                        out.append(current);
-                    }
-                }
-            }
-        }
-        return out.append('\"').toString();
     }
 }

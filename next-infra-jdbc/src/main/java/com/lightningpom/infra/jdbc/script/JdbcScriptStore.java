@@ -10,11 +10,9 @@ import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
 import com.lightningpom.infra.jdbc.PagedQuery;
-import com.lightningpom.infra.jdbc.ScopeSql;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,25 +41,13 @@ public class JdbcScriptStore implements ScriptStore {
 
     private static final String SELECT_ALL = "SELECT " + COLUMNS + " FROM script WHERE tenant_id = ? ORDER BY name";
 
+    private static final PagedQuery.ScopedTable PAGE = new PagedQuery.ScopedTable("script", COLUMNS, "created_by");
+
     @Override
     public PageResult<Script> page(
             TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
-        ScopeSql scoped = ScopeSql.of(scope, callerId, "id", "created_by");
-        String predicate = " FROM script WHERE tenant_id = ? AND " + scoped.sql();
-        List<Object> args = new ArrayList<>();
-        args.add(tenant.toString());
-        args.addAll(scoped.args());
-        if (query != null && !query.isBlank()) {
-            predicate += " AND name LIKE ?";
-            args.add("%" + query.trim() + "%");
-        }
-        return PagedQuery.fetch(
-                jdbc,
-                "SELECT COUNT(*)" + predicate,
-                "SELECT " + COLUMNS + predicate + " ORDER BY name LIMIT ? OFFSET ?",
-                MAPPER,
-                request,
-                args);
+        return PagedQuery.fetchByName(
+                jdbc, PAGE, new PagedQuery.ScopedSearch(tenant, scope, callerId, query, request), MAPPER);
     }
 
     /**

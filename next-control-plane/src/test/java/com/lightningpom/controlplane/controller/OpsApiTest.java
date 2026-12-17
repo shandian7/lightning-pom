@@ -165,13 +165,34 @@ class OpsApiTest {
 
         AgentId fresh = AgentId.random();
         agents.save(new AgentRecord(
-                fresh, tenant, "never-spoke", "key-never", "1.0.0", now.minus(Duration.ofHours(2)), now.minus(Duration.ofHours(2)), null));
+                fresh,
+                tenant,
+                "never-spoke",
+                "key-never",
+                "1.0.0",
+                now.minus(Duration.ofHours(2)),
+                now.minus(Duration.ofHours(2)),
+                null));
         AgentId quiet = AgentId.random();
         agents.save(new AgentRecord(
-                quiet, tenant, "quiet", "key-quiet", "1.0.0", now.minus(Duration.ofHours(2)), now.minus(Duration.ofMinutes(30)), null));
+                quiet,
+                tenant,
+                "quiet",
+                "key-quiet",
+                "1.0.0",
+                now.minus(Duration.ofHours(2)),
+                now.minus(Duration.ofMinutes(30)),
+                null));
         AgentId active = AgentId.random();
         agents.save(new AgentRecord(
-                active, tenant, "active", "key-active", "1.0.0", now.minus(Duration.ofHours(2)), now.minusSeconds(30), null));
+                active,
+                tenant,
+                "active",
+                "key-active",
+                "1.0.0",
+                now.minus(Duration.ofHours(2)),
+                now.minusSeconds(30),
+                null));
         AgentId retired = AgentId.random();
         agents.save(new AgentRecord(
                 retired,

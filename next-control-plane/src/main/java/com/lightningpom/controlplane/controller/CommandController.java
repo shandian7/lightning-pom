@@ -1,13 +1,12 @@
 package com.lightningpom.controlplane.controller;
 
+import com.lightningpom.controlplane.controller.CommandApi.*;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.Uuids;
 import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunSnapshot;
 import com.lightningpom.core.command.CommandSpecFactory;
-import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.CommandGateway;
-import com.lightningpom.core.port.RunningCommandStore.Running;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.AbortCommandUseCase;
 import com.lightningpom.core.usecase.ListRunningCommandsUseCase;
@@ -17,7 +16,6 @@ import com.lightningpom.core.usecase.ViewCommandRunUseCase;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -150,24 +148,6 @@ public class CommandController {
                 observedAt.toEpochMilli(), heartbeatIntervalMillis, mirror.runningCommandsAdvertised(), commands);
     }
 
-    public record RunningCommandsView(
-            long observedAtEpochMillis,
-            long heartbeatIntervalMillis,
-            boolean runningCommandsAdvertised,
-            List<RunningCommandView> commands) {}
-
-    public record RunningCommandView(
-            String commandId, String agentId, long firstReportedAtEpochMillis, long reportedAtEpochMillis) {
-
-        static RunningCommandView of(Running row) {
-            return new RunningCommandView(
-                    row.commandId(),
-                    row.agent().toString(),
-                    row.firstReportedAt().toEpochMilli(),
-                    row.reportedAt().toEpochMilli());
-        }
-    }
-
     /**
      * Asks that one command be stopped. 202 rather than 200 for the same reason a transfer cancel is 202: the
      * answer is about an instruction, not about a process that has already gone. Since {@code T104} the body says
@@ -223,50 +203,5 @@ public class CommandController {
                 .read(caller, caller.tenant(), AgentId.parse(agentId), commandId)
                 .map(FiledInstructionView::of)
                 .orElseGet(() -> FiledInstructionView.absent(commandId));
-    }
-
-    public record FiledInstructionView(
-            String commandId,
-            String state,
-            Long requestedAtEpochMillis,
-            Long expiresAtEpochMillis,
-            Long stateAtEpochMillis) {
-
-        static FiledInstructionView of(CommandAbortStore.Instruction filed) {
-            return new FiledInstructionView(
-                    filed.commandId(),
-                    filed.state().name(),
-                    ViewTimes.epochMilli(filed.requestedAt()),
-                    ViewTimes.epochMilli(
-                            filed.requestedAt() == null
-                                    ? null
-                                    : filed.requestedAt().plus(CommandAbortStore.INSTRUCTION_KEEP)),
-                    ViewTimes.epochMilli(filed.stateAt()));
-        }
-
-        static FiledInstructionView absent(String commandId) {
-            return new FiledInstructionView(commandId, "ABSENT", null, null, null);
-        }
-    }
-
-    public record AbortView(String commandId, String outcome, String detail) {}
-
-    /**
-     * A command request. A rooted command names {@code rootId} and an optional {@code relativePath}, which only
-     * the target machine can turn into a path; a request with neither runs in the agent's own working directory.
-     * An absolute path is not accepted - the meaning of a directory exists only on the machine that runs the
-     * command, so naming one from here is the ambiguity protocol 2.0 removed.
-     */
-    public record CommandRequest(
-            List<String> argv,
-            long timeoutMillis,
-            Map<String, String> environment,
-            String rootId,
-            String relativePath,
-            List<String> pathPrepend) {
-
-        public CommandRequest(List<String> argv, long timeoutMillis, Map<String, String> environment) {
-            this(argv, timeoutMillis, environment, null, null, List.of());
-        }
     }
 }

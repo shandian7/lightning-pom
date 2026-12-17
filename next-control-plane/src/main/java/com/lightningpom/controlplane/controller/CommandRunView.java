@@ -167,33 +167,35 @@ public record CommandRunView(
     public static CommandRunView of(CommandRunSnapshot snapshot) {
         CommandRun run = snapshot.run();
         return new CommandRunView(
-                run.id().toString(),
-                run.agent().value().toString(),
-                run.commandId(),
-                run.scriptId() == null ? null : run.scriptId().toString(),
-                run.status().name(),
-                run.failureReason(),
-                run.exitCode(),
-                run.stdoutSha256(),
-                run.stdoutBytes(),
-                run.stderrSha256(),
-                run.stderrBytes(),
-                run.truncated(),
-                run.outputIncomplete(),
-                run.environmentDropped(),
-                // What decided and under which directory and environment: a reader of this row can see
-                // that a command ran without walking the audit trail first. Null means no proof reported.
-                run.policyId(),
-                run.cwdRootId(),
-                run.cwdRelative(),
-                run.envNames(),
-                run.envSha256(),
-                run.refusalCode(),
-                run.refusalField(),
-                run.createdAt().toEpochMilli(),
-                ViewTimes.epochMilli(run.startedAt()),
-                ViewTimes.epochMilli(run.finishedAt()),
-                snapshot.events().stream().map(Transition::of).toList());
+                new CmdRunViewIdentity(
+                        run.id().toString(),
+                        run.agent().value().toString(),
+                        run.commandId(),
+                        run.scriptId() == null ? null : run.scriptId().toString()),
+                new CmdRunViewSummary(run.status().name(), run.failureReason(), run.exitCode()),
+                new CmdRunViewOutput(
+                        run.stdoutSha256(),
+                        run.stdoutBytes(),
+                        run.stderrSha256(),
+                        run.stderrBytes(),
+                        run.truncated(),
+                        run.outputIncomplete()),
+                new CmdRunViewProof(
+                        run.environmentDropped(),
+                        // What decided and under which directory and environment: a reader of this row can see
+                        // that a command ran without walking the audit trail first. Null means no proof reported.
+                        run.policyId(),
+                        run.cwdRootId(),
+                        run.cwdRelative(),
+                        run.envNames(),
+                        run.envSha256(),
+                        run.refusalCode(),
+                        run.refusalField()),
+                new CmdRunViewTimeline(
+                        run.createdAt().toEpochMilli(),
+                        ViewTimes.epochMilli(run.startedAt()),
+                        ViewTimes.epochMilli(run.finishedAt()),
+                        snapshot.events().stream().map(Transition::of).toList()));
     }
 
     /** One state transition; {@code sequence} is the caller's next {@code after} value. */

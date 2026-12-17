@@ -17,7 +17,6 @@ import java.io.InputStream;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -52,11 +51,6 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 @RequestMapping("/api/v1/assets/{assetId}/files")
 public class AssetFileController {
-
-    /** A path segment is not a place to put a header: everything a browser does not need is replaced. */
-    private static final Pattern UNSAFE_NAME = Pattern.compile("[^A-Za-z0-9._-]");
-
-    private static final int MAX_FILENAME_CHARS = 128;
 
     private final ListAssetFilesUseCase listFiles;
     private final ReadAssetFileUseCase readFile;
@@ -101,7 +95,8 @@ public class AssetFileController {
         Download download = streams.pullFromAsset(caller, assetId, path, clock.instant());
         response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
         response.setContentLengthLong(download.sizeBytes());
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + downloadName(path) + "\"");
+        response.setHeader(
+                HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + DownloadNames.posix(path) + "\"");
         response.setHeader("X-File-Sha256", download.sha256().toHex());
         streams.deliver(download, response.getOutputStream());
     }
@@ -192,15 +187,6 @@ public class AssetFileController {
             @AuthenticationPrincipal Principal caller, @PathVariable UUID assetId, @RequestBody Compress body) {
         return WrittenView.of(
                 writeFile.compress(caller, assetId, body.paths(), body.targetPath(), body.replace(), clock.instant()));
-    }
-
-    private static String downloadName(String remotePath) {
-        int lastSlash = remotePath.lastIndexOf('/');
-        String name = UNSAFE_NAME.matcher(remotePath.substring(lastSlash + 1)).replaceAll("_");
-        if (name.isBlank() || name.chars().allMatch(c -> c == '.')) {
-            return "file";
-        }
-        return name.length() <= MAX_FILENAME_CHARS ? name : name.substring(0, MAX_FILENAME_CHARS);
     }
 
     /** The editor's answer: the text plus the digest the optimistic write has to present back. */

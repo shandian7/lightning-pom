@@ -12,7 +12,6 @@ import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDraft;
 import com.lightningpom.core.pipeline.PipelineFeatures;
-import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineParameterResolver;
@@ -21,7 +20,6 @@ import com.lightningpom.core.pipeline.PipelineTemplateBindingCatalog;
 import com.lightningpom.core.pipeline.PipelineTemplateBindingInvalidException;
 import com.lightningpom.core.pipeline.PipelineTemplatePortability;
 import com.lightningpom.core.pipeline.PipelineTemplatePortability.Binding;
-import com.lightningpom.core.pipeline.PipelineTemplatePortability.ResourceType;
 import com.lightningpom.core.pipeline.PipelineTemplatePortable;
 import com.lightningpom.core.pipeline.PipelineTemplateShare;
 import com.lightningpom.core.pipeline.PipelineTemplateShare.Scope;
@@ -33,10 +31,7 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -72,6 +67,7 @@ public final class ManagePipelineTemplateSharesUseCase {
     private final PipelineFeatures features;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
+    private final TemplateShareAccess access;
 
     public ManagePipelineTemplateSharesUseCase(
             PipelineTemplateShareStore shares,
@@ -90,6 +86,7 @@ public final class ManagePipelineTemplateSharesUseCase {
         this.features = features;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
+        this.access = new TemplateShareAccess(shares, templates, catalog, features, audit, unitOfWork);
     }
 
     public PipelineTemplateShare create(
@@ -101,7 +98,7 @@ public final class ManagePipelineTemplateSharesUseCase {
             Long expiresAtEpochMillis,
             Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
-        requireCrossTenantTemplates();
+        access.requireCrossTenantTemplates();
         if (granteeTenantId == null) {
             throw new PipelineTemplateBindingInvalidException("granteeTenantId is required");
         }
@@ -111,9 +108,9 @@ public final class ManagePipelineTemplateSharesUseCase {
         if (tenants.displayNameOf(new TenantId(granteeTenantId)).isEmpty()) {
             throw new PipelineTemplateBindingInvalidException("grantee tenant does not exist");
         }
-        PipelineTemplate template = requireTemplate(tenant.value(), templateId);
+        PipelineTemplate template = access.requireTemplate(tenant.value(), templateId);
         PipelineTemplatePortability.requirePortable(template.stages());
-        requireWithinSize(template);
+        access.requireWithinSize(template);
         Set<Scope> effectiveScopes = scopes == null || scopes.isEmpty() ? Set.of(Scope.READ) : Set.copyOf(scopes);
         Instant expiresAt = expiresAtEpochMillis == null ? null : Instant.ofEpochMilli(expiresAtEpochMillis);
         if (expiresAt != null && !expiresAt.isAfter(now)) {
@@ -178,7 +175,7 @@ public final class ManagePipelineTemplateSharesUseCase {
     /** The recipient approves; the owner is told through an audit row on its own chain. */
     public PipelineTemplateShare approve(Principal caller, TenantId tenant, UUID shareId, Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
-        requireCrossTenantTemplates();
+        access.requireCrossTenantTemplates();
         PipelineTemplateShare share = shares.findReceived(tenant.value(), shareId)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline template share not found"));
         if (share.approved()) {
@@ -258,7 +255,7 @@ public final class ManagePipelineTemplateSharesUseCase {
 
     /** The portable view of one share the caller received. */
     public PipelineTemplatePortable portable(Principal caller, TenantId tenant, UUID shareId, Instant now) {
-        return portable(caller, tenant, requireVisibleShare(tenant, shareId, now), now);
+        return access.portable(caller, tenant, access.requireVisibleShare(tenant, shareId, now), now);
     }
 
     /**
@@ -271,7 +268,7 @@ public final class ManagePipelineTemplateSharesUseCase {
         PipelineTemplateShare share = shares.findVisibleForGrantee(tenant.value(), templateId, now)
                 .filter(candidate -> candidate.visibleAt(now))
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline template not found"));
-        return portable(caller, tenant, share, now);
+        return access.portable(caller, tenant, share, now);
     }
 
     /** Approved shares are library entries too; their bodies stay portable and their owner stays opaque. */
@@ -283,7 +280,7 @@ public final class ManagePipelineTemplateSharesUseCase {
         String filter = name == null ? "" : name.trim();
         return shares.shares(tenant.value(), Direction.INBOUND).stream()
                 .filter(share -> share.visibleAt(now))
-                .map(share -> requireTemplate(share.tenantId(), share.templateId()))
+                .map(share -> access.requireTemplate(share.tenantId(), share.templateId()))
                 .filter(template ->
                         filter.isEmpty() || template.name().toLowerCase().contains(filter.toLowerCase()))
                 .sorted((left, right) -> right.updatedAt().compareTo(left.updatedAt()))
@@ -318,7 +315,7 @@ public final class ManagePipelineTemplateSharesUseCase {
             Map<String, Object> parameterValues,
             Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
-        requireCrossTenantTemplates();
+        access.requireCrossTenantTemplates();
         PipelineTemplateShare share = shares.findVisibleForGrantee(tenant.value(), templateId, now)
                 .filter(candidate -> candidate.visibleAt(now))
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline template not found"));
@@ -336,13 +333,13 @@ public final class ManagePipelineTemplateSharesUseCase {
             Map<String, Object> parameterValues,
             Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
-        requireCrossTenantTemplates();
-        PipelineTemplateShare share = requireVisibleShare(tenant, shareId, now);
+        access.requireCrossTenantTemplates();
+        PipelineTemplateShare share = access.requireVisibleShare(tenant, shareId, now);
         if (!share.instantiableAt(now)) {
             throw new PipelineTemplateBindingInvalidException("this share does not grant instantiation");
         }
-        PipelineTemplate template = requireTemplate(share.tenantId(), share.templateId());
-        bindAndValidate(tenant, template, bindings);
+        PipelineTemplate template = access.requireTemplate(share.tenantId(), share.templateId());
+        access.bindAndValidate(tenant, template, bindings);
         List<com.lightningpom.core.pipeline.PipelineStageSnapshot> bound =
                 PipelineTemplatePortability.bind(template.stages(), bindings);
         PipelineDraft draft = new PipelineDraft(
@@ -370,108 +367,6 @@ public final class ManagePipelineTemplateSharesUseCase {
     }
 
     public record VisibleTemplate(UUID shareId, PipelineTemplate template, PipelineTemplatePortable portable) {}
-
-    private PipelineTemplatePortable portable(
-            Principal caller, TenantId tenant, PipelineTemplateShare share, Instant now) {
-        PipelineTemplate template = requireTemplate(share.tenantId(), share.templateId());
-        unitOfWork.run(() -> {
-            audit.append(AuditEvent.of(
-                    tenant,
-                    caller.id(),
-                    SHARE,
-                    AuditTargets.PIPELINE_TEMPLATE_SHARE + share.id(),
-                    AuditDetails.of(
-                            "templateId", share.templateId().toString(),
-                            "counterpartyTenantId", share.tenantId().toString(),
-                            "outcome", "preview"),
-                    now));
-            audit.append(AuditEvent.of(
-                    new TenantId(share.tenantId()),
-                    caller.id(),
-                    SHARE,
-                    AuditTargets.PIPELINE_TEMPLATE_SHARE + share.id(),
-                    AuditDetails.of(
-                            "templateId", share.templateId().toString(),
-                            "counterpartyTenantId", tenant.value().toString(),
-                            "outcome", "preview"),
-                    now));
-            return null;
-        });
-        return requireWithinSize(template, PipelineTemplatePortability.portable(template));
-    }
-
-    /** A portable body larger than 4 MiB is refused before it is stored or handed to another tenant. */
-    private static void requireWithinSize(PipelineTemplate template) {
-        requireWithinSize(template, null);
-    }
-
-    private static <T> T requireWithinSize(PipelineTemplate template, T portable) {
-        int bytes = PipelineJson.writeStages(template.stages()).getBytes(StandardCharsets.UTF_8).length;
-        if (bytes > 4 * 1024 * 1024) {
-            throw new PipelineLimitExceededException("portable template exceeds 4 MiB");
-        }
-        return portable;
-    }
-
-    private PipelineTemplateShare requireVisibleShare(TenantId tenant, UUID shareId, Instant now) {
-        PipelineTemplateShare share = shares.findReceived(tenant.value(), shareId)
-                .orElseThrow(() -> new PipelineNotFoundException("pipeline template share not found"));
-        if (!share.visibleAt(now)) {
-            throw new PipelineTemplateBindingInvalidException("this template share is not active");
-        }
-        return share;
-    }
-
-    private PipelineTemplate requireTemplate(UUID tenantId, UUID templateId) {
-        return templates
-                .find(tenantId, templateId)
-                .orElseThrow(() -> new PipelineNotFoundException("pipeline template " + templateId + " not found"));
-    }
-
-    private void bindAndValidate(TenantId tenant, PipelineTemplate template, List<Binding> bindings) {
-        Set<String> required = PipelineTemplatePortability.placeholders(template.stages());
-        Map<String, Binding> provided = new LinkedHashMap<>();
-        for (Binding binding : bindings == null ? List.<Binding>of() : bindings) {
-            if (provided.put(binding.placeholder(), binding) != null) {
-                throw new PipelineTemplateBindingInvalidException(
-                        "placeholder " + binding.placeholder() + " is bound twice");
-            }
-        }
-        Set<String> missing = new LinkedHashSet<>(required);
-        missing.removeAll(provided.keySet());
-        Set<String> unknown = new LinkedHashSet<>(provided.keySet());
-        unknown.removeAll(required);
-        if (!missing.isEmpty() || !unknown.isEmpty()) {
-            throw new PipelineTemplateBindingInvalidException(
-                    "resource bindings do not cover the template: missing=" + missing + " unknown=" + unknown);
-        }
-        for (String placeholder : required) {
-            Binding binding = provided.get(placeholder);
-            ResourceType expected = PipelineTemplatePortability.slots(template.stages()).stream()
-                    .filter(slot -> slot.placeholder().equals(placeholder))
-                    .map(PipelineTemplatePortability.Slot::resourceType)
-                    .findFirst()
-                    .orElseThrow();
-            if (binding.resourceType() != expected) {
-                throw new PipelineTemplateBindingInvalidException(
-                        "placeholder " + placeholder + " needs a " + expected + " binding");
-            }
-            requireTenantResource(tenant, binding);
-        }
-    }
-
-    private void requireTenantResource(TenantId tenant, Binding binding) {
-        if (!catalog.exists(tenant, binding.resourceType(), binding.resourceId())) {
-            throw new PipelineTemplateBindingInvalidException("binding " + binding.placeholder() + " names a "
-                    + binding.resourceType() + " that does not belong to this tenant");
-        }
-    }
-
-    private void requireCrossTenantTemplates() {
-        if (!features.crossTenantTemplates()) {
-            throw new PipelineTemplateBindingInvalidException("cross-tenant template sharing is disabled");
-        }
-    }
 
     private static String details(PipelineTemplateShare share, UUID templateId) {
         return AuditDetails.of(

@@ -4,14 +4,12 @@ import com.lightningpom.protocol.ServiceLogResult;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.RandomAccessFile;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -39,8 +37,6 @@ public final class ServiceLogStore {
 
     /** How many bytes one tail reads at most across all segments; the frame's own ceiling is chars. */
     static final int MAX_TAIL_BYTES = ServiceLogResult.MAX_TEXT_CHARS;
-
-    private static final int READ_BUFFER = 8 * 1024;
 
     private static final Pattern SERVICE_ID = Pattern.compile("[A-Za-z0-9-]{1,64}");
 
@@ -107,7 +103,7 @@ public final class ServiceLogStore {
 
     private Tail tailLocked(String serviceId, int tailLines) {
         Path directory = directory(serviceId);
-        List<Path> segments = segmentsNewestFirst(directory);
+        List<Path> segments = ServiceLogFiles.segmentsNewestFirst(directory);
         if (segments.isEmpty()) {
             return new Tail("", false, 0);
         }
@@ -127,9 +123,9 @@ public final class ServiceLogStore {
             }
             int want = (int) Math.min(length, remainingBytes);
             long from = length - want;
-            String chunk = readRange(segment, from, want);
+            String chunk = ServiceLogFiles.readRange(segment, from, want);
             remainingBytes -= want;
-            List<String> lines = splitLines(chunk, from > 0);
+            List<String> lines = ServiceLogFiles.splitLines(chunk, from > 0);
             if (lines.isEmpty()) {
                 continue;
             }
@@ -164,7 +160,7 @@ public final class ServiceLogStore {
             return 0;
         }
         synchronized (lock) {
-            return deleteTree(directory(serviceId));
+            return ServiceLogFiles.deleteTree(directory(serviceId));
         }
     }
 
@@ -178,65 +174,6 @@ public final class ServiceLogStore {
             throw new IllegalArgumentException("a service id is not a safe directory name");
         }
         return root.resolve(serviceId);
-    }
-
-    private List<Path> segmentsNewestFirst(Path directory) {
-        List<Path> segments = new ArrayList<>();
-        Path current = directory.resolve(CURRENT_NAME);
-        if (Files.isRegularFile(current)) {
-            segments.add(current);
-        }
-        for (int index = 1; Files.isRegularFile(directory.resolve(CURRENT_NAME + "." + index)); index++) {
-            segments.add(directory.resolve(CURRENT_NAME + "." + index));
-        }
-        return segments;
-    }
-
-    private static String readRange(Path file, long from, int bytes) {
-        try (RandomAccessFile handle = new RandomAccessFile(file.toFile(), "r")) {
-            handle.seek(from);
-            byte[] buffer = new byte[bytes];
-            int read = handle.read(buffer);
-            if (read < 0) {
-                return "";
-            }
-            return new String(buffer, 0, read, StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot read the service log " + file, e);
-        }
-    }
-
-    /** Splits one chunk into lines; a chunk that starts mid-file drops its partial first line. */
-    private static List<String> splitLines(String text, boolean dropFirstPartial) {
-        if (text.isEmpty()) {
-            return List.of();
-        }
-        String normal = text.replace("\r\n", "\n").replace('\r', '\n');
-        String[] raw = normal.split("\n", -1);
-        int end = raw[raw.length - 1].isEmpty() ? raw.length - 1 : raw.length;
-        return Arrays.stream(raw, dropFirstPartial ? 1 : 0, end).toList();
-    }
-
-    private static int deleteTree(Path directory) {
-        if (!Files.isDirectory(directory)) {
-            return 0;
-        }
-        int removed = 0;
-        try (Stream<Path> walk = Files.walk(directory)) {
-            List<Path> files = walk.filter(Files::isRegularFile).toList();
-            for (Path file : files) {
-                Files.deleteIfExists(file);
-                removed++;
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot clear the service logs under " + directory, e);
-        }
-        try {
-            Files.deleteIfExists(directory);
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot remove the service log directory " + directory, e);
-        }
-        return removed;
     }
 
     private void append(Sink sink, byte[] bytes) {
@@ -347,7 +284,7 @@ public final class ServiceLogStore {
         private void open() {
             Path current = directory.resolve(CURRENT_NAME);
             try {
-                this.out = new BufferedOutputStream(Files.newOutputStream(current), READ_BUFFER);
+                this.out = new BufferedOutputStream(Files.newOutputStream(current), ServiceLogFiles.READ_BUFFER);
                 this.size = Files.size(current);
             } catch (IOException e) {
                 throw new UncheckedIOException("cannot open the service log " + current, e);

@@ -108,7 +108,7 @@ public class DockerController {
             @AuthenticationPrincipal Principal caller, @PathVariable String agentId) {
         DockerListing<DockerContainersResult.Container> listing =
                 containers.list(caller, caller.tenant(), AgentId.parse(agentId));
-        return listing(
+        return DockerListingResponses.ok(
                 listing,
                 listing.items().stream()
                         .map(row -> new ContainerView(row.id(), row.name(), row.image(), row.state(), row.status()))
@@ -119,7 +119,7 @@ public class DockerController {
     public ResponseEntity<List<ImageView>> images(
             @AuthenticationPrincipal Principal caller, @PathVariable String agentId) {
         DockerListing<DockerImagesResult.Image> listing = images.list(caller, caller.tenant(), AgentId.parse(agentId));
-        return listing(
+        return DockerListingResponses.ok(
                 listing,
                 listing.items().stream()
                         .map(row -> new ImageView(row.id(), row.repoTags(), row.sizeBytes(), row.createdEpochSeconds()))
@@ -131,7 +131,7 @@ public class DockerController {
             @AuthenticationPrincipal Principal caller, @PathVariable String agentId) {
         DockerListing<DockerNetworksResult.Network> listing =
                 networks.list(caller, caller.tenant(), AgentId.parse(agentId));
-        return listing(
+        return DockerListingResponses.ok(
                 listing,
                 listing.items().stream()
                         .map(row -> new NetworkView(row.id(), row.name(), row.driver(), row.scope()))
@@ -143,7 +143,7 @@ public class DockerController {
             @AuthenticationPrincipal Principal caller, @PathVariable String agentId) {
         DockerListing<DockerVolumesResult.Volume> listing =
                 volumes.list(caller, caller.tenant(), AgentId.parse(agentId));
-        return listing(
+        return DockerListingResponses.ok(
                 listing,
                 listing.items().stream()
                         .map(row -> new VolumeView(row.name(), row.driver(), row.mountpoint()))
@@ -160,17 +160,6 @@ public class DockerController {
             @RequestParam(defaultValue = "false") boolean follow,
             HttpServletResponse response) {
         return DockerLogResponses.container(logs, caller, agentId, containerId, tail, follow, response);
-    }
-
-    /**
-     * The body keeps the array shape every client already reads; the fact that the machine stopped early
-     * travels in a header. A truncated list that looked complete would be a lie the UI cannot detect - and a
-     * body wrapper would be a breaking change for a fact that is advisory.
-     */
-    private static <T> ResponseEntity<List<T>> listing(DockerListing<?> listing, List<T> body) {
-        return ResponseEntity.ok()
-                .header(TRUNCATED_HEADER, Boolean.toString(listing.truncated()))
-                .body(body);
     }
 
     @PostMapping("/containers/{containerId}/start")

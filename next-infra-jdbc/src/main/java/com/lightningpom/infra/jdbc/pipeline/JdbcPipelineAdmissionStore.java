@@ -4,8 +4,6 @@ import com.lightningpom.core.pipeline.PipelineAdmissionStore;
 import com.lightningpom.core.pipeline.PipelineConcurrencyPolicy;
 import com.lightningpom.core.pipeline.PipelineQueueItem;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -111,8 +109,9 @@ public class JdbcPipelineAdmissionStore implements PipelineAdmissionStore {
             "UPDATE pipeline_concurrency_policy SET max_active_runs = ?, max_active_stages = ?,"
                     + " weight = ?, version = version + 1, updated_by = ?, updated_at_epoch_millis = ?"
                     + " WHERE tenant_id = ? AND scope = ? AND scope_key = ? AND version = ?";
-    private static final RowMapper<PipelineQueueItem> QUEUE_ROW = (row, index) -> queue(row);
-    private static final RowMapper<PipelineConcurrencyPolicy> POLICY_ROW = (row, index) -> policy(row);
+    private static final RowMapper<PipelineQueueItem> QUEUE_ROW = (row, index) -> JdbcPipelineAdmissionRows.queue(row);
+    private static final RowMapper<PipelineConcurrencyPolicy> POLICY_ROW =
+            (row, index) -> JdbcPipelineAdmissionRows.policy(row);
 
     private final JdbcTemplate jdbc;
     private final DatabaseVendor vendor;
@@ -387,47 +386,5 @@ public class JdbcPipelineAdmissionStore implements PipelineAdmissionStore {
 
     private String currentRead(String sql) {
         return vendor == DatabaseVendor.SQLITE ? sql : sql + " FOR UPDATE";
-    }
-
-    private static PipelineQueueItem queue(ResultSet row) throws SQLException {
-        return new PipelineQueueItem(
-                UUID.fromString(row.getString("id")),
-                UUID.fromString(row.getString("tenant_id")),
-                PipelineQueueItem.SubjectType.valueOf(row.getString("subject_type")),
-                UUID.fromString(row.getString("subject_id")),
-                UUID.fromString(row.getString("run_id")),
-                uuid(row, "stage_run_id"),
-                row.getString("concurrency_key"),
-                row.getInt("priority"),
-                PipelineQueueItem.State.valueOf(row.getString("state")),
-                Instant.ofEpochMilli(row.getLong("queued_at_epoch_millis")),
-                Instant.ofEpochMilli(row.getLong("expires_at_epoch_millis")),
-                row.getString("claim_token"),
-                instant(row, "claim_expires_at_epoch_millis"),
-                Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
-                Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")));
-    }
-
-    private static PipelineConcurrencyPolicy policy(ResultSet row) throws SQLException {
-        return new PipelineConcurrencyPolicy(
-                UUID.fromString(row.getString("tenant_id")),
-                PipelineConcurrencyPolicy.Scope.valueOf(row.getString("scope")),
-                row.getString("scope_key"),
-                row.getInt("max_active_runs"),
-                row.getInt("max_active_stages"),
-                row.getInt("weight"),
-                row.getLong("version"),
-                row.getString("updated_by"),
-                Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")));
-    }
-
-    private static UUID uuid(ResultSet row, String column) throws SQLException {
-        String value = row.getString(column);
-        return value == null ? null : UUID.fromString(value);
-    }
-
-    private static Instant instant(ResultSet row, String column) throws SQLException {
-        long value = row.getLong(column);
-        return row.wasNull() ? null : Instant.ofEpochMilli(value);
     }
 }

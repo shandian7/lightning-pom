@@ -26,6 +26,7 @@ import org.springframework.context.annotation.Import;
 @Import({
     PersistenceConfiguration.class,
     IdentityConfiguration.class,
+    IdentityGuardConfiguration.class,
     AgentSessionConfiguration.class,
     ClusterAgentSessionConfiguration.class,
     AgentUpgradeConfiguration.class,
@@ -42,6 +43,7 @@ import org.springframework.context.annotation.Import;
     MetricsConfiguration.class,
     OidcConfiguration.class,
     PipelineConfiguration.class,
+    PipelineManagementConfiguration.class,
     SchedulerObservationConfiguration.class,
     ScriptConfiguration.class,
     ServiceConfiguration.class,

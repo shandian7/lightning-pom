@@ -2,7 +2,6 @@ package com.lightningpom.controlplane.pipeline;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.build.BuildConfig;
 import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildReleaseBatch;
 import com.lightningpom.core.build.BuildReleaseBatchStatus;
@@ -10,31 +9,24 @@ import com.lightningpom.core.build.BuildReleaseStore;
 import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.BuildRunStore;
-import com.lightningpom.core.build.GitRepository;
 import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
-import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
 import com.lightningpom.core.pipeline.PipelineRun;
-import com.lightningpom.core.pipeline.PipelineStageConfig;
-import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStageUpstreamArtifact;
 import com.lightningpom.core.pipeline.PipelineStore;
-import com.lightningpom.core.pipeline.PipelineSubPipeline;
-import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.port.BuildGateway;
 import com.lightningpom.core.port.CommandOutputSink;
 import com.lightningpom.core.port.UnitOfWork;
-import com.lightningpom.core.script.ScriptKind;
 import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.usecase.RunScriptUseCase;
 import com.lightningpom.core.usecase.StartBuildReleaseUseCase;
@@ -47,9 +39,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -102,9 +92,6 @@ final class PipelineStageDispatcher {
     private final Clock clock;
     private final PipelineExecutionIdentity identity;
     private final PipelineLogSink logs;
-    private final BuildConfigStore buildConfigs;
-    private final GitRepositoryStore repositories;
-    private final ScriptStore scripts;
     private final BuildRunStore buildRuns;
     private final BuildGateway buildGateway;
     private final StartBuildRunUseCase startBuild;
@@ -116,6 +103,7 @@ final class PipelineStageDispatcher {
     private final PipelineArtifactCollector artifactCollector;
     private final PipelineApprovalGate approvalGate;
     private final Host host;
+    private final StageInputResolver inputs;
 
     PipelineStageDispatcher(
             PipelineStore store,
@@ -144,9 +132,6 @@ final class PipelineStageDispatcher {
         this.clock = clock;
         this.identity = identity;
         this.logs = logs;
-        this.buildConfigs = buildConfigs;
-        this.repositories = repositories;
-        this.scripts = scripts;
         this.buildRuns = buildRuns;
         this.buildGateway = buildGateway;
         this.startBuild = startBuild;
@@ -158,6 +143,7 @@ final class PipelineStageDispatcher {
         this.artifactCollector = artifactCollector;
         this.approvalGate = approvalGate;
         this.host = host;
+        this.inputs = new StageInputResolver(store, store, buildConfigs, repositories, scripts, host);
     }
 
     void execute(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, Resolved resolved) {
@@ -346,175 +332,11 @@ final class PipelineStageDispatcher {
     }
 
     Resolved resolveGraph(PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing) {
-        try {
-            return resolve(run, definition, existing);
-        } catch (RuntimeException failure) {
-            throw new PipelineExecutor.ReferenceGoneException(failure);
-        }
+        return inputs.resolveGraph(run, definition, existing);
     }
 
     Resolved resolve(PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing) {
-        TenantId tenant = TenantId.parse(run.tenantId().toString());
-        PipelineStageConfig config = definition.config();
-        Map<String, Object> resolved = new LinkedHashMap<>();
-        PipelineTargetKind targetKind = null;
-        UUID targetId = null;
-        UUID upstreamStageRunId = null;
-        UUID buildRunId = null;
-        UUID configId = null;
-        List<ReleaseSource> releaseSources = new ArrayList<>();
-        switch (definition.kind()) {
-            case BUILD -> {
-                BuildConfig build = buildConfigs
-                        .find(tenant, config.buildConfigId())
-                        .orElseThrow(() -> new IllegalStateException("build configuration is gone"));
-                GitRepository repository = repositories
-                        .find(tenant, build.repositoryId())
-                        .orElseThrow(() -> new IllegalStateException("repository is gone"));
-                resolved.put("buildConfigId", build.id().toString());
-                resolved.put("repositoryId", repository.id().toString());
-                resolved.put("ref", build.branch());
-                resolved.put("svnDepth", repository.svnDepth());
-                resolved.put(
-                        "commandSummary",
-                        build.type() + " commandChars="
-                                + (build.buildCommand() == null
-                                        ? 0
-                                        : build.buildCommand().length()));
-                resolved.put("artifactPaths", build.artifactPaths());
-                resolved.put("environmentKeys", List.of());
-                resolved.put("secretRefs", Map.of());
-                resolved.put("timeoutSeconds", definition.timeoutSeconds());
-                targetKind = PipelineTargetKind.RUNNER;
-            }
-            case SCRIPT -> {
-                var script = scripts.find(tenant, config.scriptId())
-                        .orElseThrow(() -> new IllegalStateException("script is gone"));
-                resolved.put("scriptId", script.id().toString());
-                resolved.put("agentId", config.agentId().toString());
-                resolved.put("kind", script.kind() == ScriptKind.ARGV ? "ARGV" : "SHELL");
-                resolved.put("timeoutSeconds", definition.timeoutSeconds());
-                resolved.put(
-                        "environmentKeys",
-                        config.environment().keySet().stream().sorted().toList());
-                resolved.put("secretRefs", config.secretRefs());
-                targetKind = PipelineTargetKind.AGENT;
-                targetId = config.agentId();
-            }
-            case RELEASE -> {
-                for (String upstreamKey : config.upstreams()) {
-                    int sourcesBefore = releaseSources.size();
-                    PipelineStageRun upstream = existing.stream()
-                            .filter(stage -> stage.stageKey().equals(upstreamKey))
-                            .findFirst()
-                            .orElseThrow(() -> new IllegalStateException("upstream stage did not run"));
-                    List<PipelineStageRun> sourceStages = new ArrayList<>();
-                    if (run.execution().definitionFormatVersion() == 2
-                            && upstream.rowRole() == PipelineStageRowRole.AGGREGATE) {
-                        List<PipelineStageRun> all = store.stages(run.tenantId(), run.id());
-                        List<PipelineStageRun> instances = all.stream()
-                                .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                                        && upstream.id()
-                                                .equals(stage.execution().parentStageRunId()))
-                                .toList();
-                        if (instances.isEmpty()) {
-                            all.stream()
-                                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
-                                            && upstream.id().equals(stage.aggregateStageRunId())
-                                            && stage.currentAttempt() == upstream.currentAttempt())
-                                    .forEach(sourceStages::add);
-                        } else {
-                            for (PipelineStageRun instance : instances) {
-                                all.stream()
-                                        .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
-                                                && instance.id().equals(stage.aggregateStageRunId())
-                                                && stage.currentAttempt() == instance.currentAttempt())
-                                        .forEach(sourceStages::add);
-                            }
-                        }
-                    } else {
-                        sourceStages.add(upstream);
-                    }
-                    if (sourceStages.isEmpty()) {
-                        throw new PipelineExecutor.UpstreamNotBuiltException();
-                    }
-                    for (PipelineStageRun sourceStage : sourceStages) {
-                        if (sourceStage.status() != PipelineStageStatus.SUCCEEDED || sourceStage.buildRunId() == null) {
-                            continue;
-                        }
-                        List<PipelineArtifactIndex> artifacts = store.artifacts(run.tenantId(), run.id()).stream()
-                                .filter(index -> index.stageRunId().equals(sourceStage.id()))
-                                .toList();
-                        if (artifacts.isEmpty()) {
-                            continue;
-                        }
-                        UUID upstreamConfigId = buildConfigs
-                                .find(tenant, upstreamBuildConfig(run, sourceStage))
-                                .orElseThrow()
-                                .id();
-                        releaseSources.add(new ReleaseSource(
-                                upstreamKey, sourceStage.id(), sourceStage.buildRunId(), upstreamConfigId, artifacts));
-                    }
-                    if (releaseSources.size() == sourcesBefore) {
-                        throw new PipelineExecutor.UpstreamNotBuiltException();
-                    }
-                }
-                if (releaseSources.isEmpty()) {
-                    throw new PipelineExecutor.UpstreamNotBuiltException();
-                }
-                resolved.put("upstreamStageKeys", config.upstreams());
-                resolved.put(
-                        "buildRuns",
-                        releaseSources.stream()
-                                .map(source -> source.buildRunId().toString())
-                                .toList());
-                resolved.put(
-                        "artifactRoots",
-                        releaseSources.stream()
-                                .flatMap(source -> source.artifacts().stream())
-                                .map(PipelineArtifactIndex::artifactRoot)
-                                .toList());
-                resolved.put("targets", config.targets());
-                resolved.put("preScriptId", config.preScriptId());
-                resolved.put("postScriptId", config.postScriptId());
-                ReleaseSource first = releaseSources.getFirst();
-                upstreamStageRunId = first.upstreamStageRunId();
-                buildRunId = first.buildRunId();
-                configId = first.configId();
-            }
-            case NOTIFY -> {
-                resolved.put("channelId", config.channelId().toString());
-                resolved.put("templateId", config.templateId());
-                resolved.put("variables", config.variables());
-                resolved.put(
-                        "deliveryFailureAffectsRun",
-                        host.definitionSnapshot(run).deliveryFailureAffectsRun());
-                targetKind = PipelineTargetKind.CHANNEL;
-                targetId = config.channelId();
-            }
-            case PIPELINE -> {
-                PipelineSubPipeline pipeline = definition.orchestration().pipeline();
-                resolved.put("definitionId", pipeline.definitionId());
-                resolved.put("version", pipeline.version());
-                resolved.put("mode", pipeline.mode().name());
-                resolved.put("cancelChildren", pipeline.cancelChildren());
-            }
-            case APPROVAL -> {
-                resolved.put(
-                        "approverIds",
-                        config.approverIds().stream().map(UUID::toString).toList());
-                resolved.put("timeoutSeconds", config.approvalTimeoutSeconds());
-                resolved.put("timeoutAction", config.approvalTimeoutAction());
-            }
-        }
-        return new Resolved(
-                host.writeJson(resolved),
-                targetKind,
-                targetId,
-                upstreamStageRunId,
-                buildRunId,
-                configId,
-                releaseSources);
+        return inputs.resolve(run, definition, existing);
     }
 
     private CommandOutputSink scriptOutputSink(PipelineRun run, PipelineStageRun stage) {
@@ -666,11 +488,6 @@ final class PipelineStageDispatcher {
                             + " failed=" + batch.failedCount() + "\n");
         }
         host.finishStage(run, definition, stage, status, failureReason, failureDetail, null);
-    }
-
-    private UUID upstreamBuildConfig(PipelineRun run, PipelineStageRun upstream) {
-        PipelineStageSnapshot definition = host.definition(run, upstream);
-        return definition == null ? null : definition.config().buildConfigId();
     }
 
     private PipelineStageRun withBuildCursor(PipelineStageRun stage, long cursor) {

@@ -246,16 +246,4 @@ public class TenantController {
     public void revokeMember(@AuthenticationPrincipal Principal caller, @RequestBody MemberRequest body) {
         revokeMembership.revoke(caller, body.userId(), body.roleSet(), clock.instant());
     }
-
-    /**
-     * Adding takes either an id or a login name, exactly one. The login name is the answer to a measured gap
-     * (T163): an account that has never held a role in this tenant is invisible to every read this delivery
-     * allows, and re-creating it fails on the globally unique login name. Revoking still takes an id only —
-     * the roster already shows the id of everyone it can revoke.
-     */
-    /**
-     * One row of the caller's own tenant list. {@code roles} is what this person could do there and
-     * {@code current} is which row the session is standing in; {@code displayName} is what the registry has
-     * recorded as the tenant's name, and null is the answer for a tenant that was never registered.
-     */
 }

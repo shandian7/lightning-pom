@@ -27,7 +27,6 @@ import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineSubPipeline;
-import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.BuildGateway;
 import com.lightningpom.core.port.CommandAbortRefusedException;
 import com.lightningpom.core.port.CommandGateway;
@@ -69,6 +68,7 @@ public class PipelineCancellationDispatcher {
     private final Clock clock;
     private static final Logger LOG = LoggerFactory.getLogger(PipelineCancellationDispatcher.class);
     private final ObjectMapper mapper = new ObjectMapper();
+    private final CancellationStopSender stopSender;
     private PipelineChildRunResolver childRuns;
 
     @Autowired(required = false)
@@ -103,6 +103,7 @@ public class PipelineCancellationDispatcher {
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.clock = clock;
+        this.stopSender = new CancellationStopSender(this, builds, commands, commandRuns, agents, clock);
     }
 
     public void dispatch(PipelineRun run) {
@@ -152,52 +153,7 @@ public class PipelineCancellationDispatcher {
      * @return the token the frame carried, or null when this kind of stage has no process to stop
      */
     public String stopReported(PipelineRun run, PipelineStageRun stage) {
-        TenantId tenant = TenantId.parse(run.tenantId().toString());
-        String token = stage.cancelAckToken() != null ? stage.cancelAckToken() : "late-" + stage.id();
-        try {
-            switch (kind(run, stage)) {
-                case BUILD -> {
-                    if (stage.runnerId() == null || stage.buildRunId() == null) {
-                        return null;
-                    }
-                    builds.cancel(
-                            AgentId.parse(stage.runnerId().toString()),
-                            stage.buildRunId().toString(),
-                            run.id().toString(),
-                            stage.id().toString(),
-                            stage.attempt(),
-                            token,
-                            true);
-                }
-                case SCRIPT -> {
-                    if (stage.targetId() == null || stage.commandRunId() == null) {
-                        return null;
-                    }
-                    commands.abort(
-                            agents.findById(tenant, new AgentId(stage.targetId()))
-                                    .orElseThrow(),
-                            commandRuns
-                                    .find(tenant, stage.commandRunId())
-                                    .orElseThrow()
-                                    .commandId(),
-                            "pipeline recovery reconciliation",
-                            clock.instant(),
-                            run.id().toString(),
-                            stage.id().toString(),
-                            stage.attempt(),
-                            token,
-                            true);
-                }
-                default -> {
-                    return null;
-                }
-            }
-            return token;
-        } catch (CommandAbortRefusedException | AgentUnreachableException _) {
-            // The command is not running on that machine any more (or the machine is already gone): the report
-            // was stale, and a stop that was already carried out needs no second frame.
-            return null;
-        }
+        return stopSender.stopReported(run, stage);
     }
 
     private void cancelPipeline(PipelineRun run, PipelineStageRun stage) {
@@ -399,7 +355,7 @@ public class PipelineCancellationDispatcher {
                 run.tenantId(), run.id(), stage.id(), run.fencingToken(), status, code, null, reason, clock.instant()));
     }
 
-    private PipelineStageKind kind(PipelineRun run, PipelineStageRun stage) {
+    PipelineStageKind kind(PipelineRun run, PipelineStageRun stage) {
         return definition(run, stage).map(PipelineStageSnapshot::kind).orElseGet(() -> inferKind(stage));
     }
 

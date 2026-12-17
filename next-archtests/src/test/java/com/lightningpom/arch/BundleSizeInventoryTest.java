@@ -81,8 +81,12 @@ class BundleSizeInventoryTest {
      * (AiModels/Pipelines/PipelineGrants components, api/pipeline sub-domain modules and the refreshed
      * API contract). No dependency was added; the growth is module wiring in the lazy screen chunks and
      * the largest chunk remains 414,714 bytes.
+     *
+     * <p>3,400,000 -> 3,410,000 on 2026-12-17: measured 3,404,664 after splitting the remaining 20
+     * oversized console components into hooks, columns and dialogs. No dependency was added; vendor chunks
+     * and the 414,714-byte largest chunk are unchanged.
      */
-    private static final long JS_CEILING = 3_400_000L;
+    private static final long JS_CEILING = 3_410_000L;
 
     /**
      * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before

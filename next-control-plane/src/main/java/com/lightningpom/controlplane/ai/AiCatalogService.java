@@ -269,35 +269,14 @@ public final class AiCatalogService {
             Preference preference = preferences.get(model.id());
             boolean hasKey = credentials.containsKey(provider.id());
             boolean tenantEnabled = preference != null && preference.enabled();
-            boolean usable = model.enabled()
-                    && provider.enabled()
-                    && tenantEnabled
-                    && hasKey
-                    && properties.isValidBaseUrl(provider.baseUrl());
+            boolean usable = isUsable(model, provider, preference, hasKey);
             if (!isPlatformAdmin() && (!provider.enabled() || !model.enabled())) {
                 continue;
             }
             if (!manager && (!usable || !"CHAT".equals(model.modelType()))) {
                 continue;
             }
-            out.add(new ModelView(
-                    model.id(),
-                    provider.id(),
-                    provider.providerCode(),
-                    provider.name(),
-                    provider.enabled(),
-                    model.modelType(),
-                    model.modelName(),
-                    model.displayName(),
-                    model.defaultParams(),
-                    model.extData(),
-                    model.sortOrder(),
-                    model.enabled(),
-                    tenantEnabled,
-                    preference != null && preference.defaultModel(),
-                    preference == null ? Map.of() : preference.paramsOverride(),
-                    hasKey,
-                    usable));
+            out.add(modelView(model, provider, preference, hasKey, tenantEnabled, usable));
         }
         out.sort(Comparator.comparingInt((ModelView view) -> providers
                         .getOrDefault(
@@ -327,11 +306,26 @@ public final class AiCatalogService {
         boolean hasCredential =
                 store.findCredential(caller.tenant(), provider.id()).isPresent();
         boolean tenantEnabled = preference != null && preference.enabled();
-        boolean usable = model.enabled()
+        boolean usable = isUsable(model, provider, preference, hasCredential);
+        return modelView(model, provider, preference, hasCredential, tenantEnabled, usable);
+    }
+
+    private boolean isUsable(Model model, Provider provider, Preference preference, boolean hasKey) {
+        return model.enabled()
                 && provider.enabled()
-                && tenantEnabled
-                && hasCredential
+                && preference != null
+                && preference.enabled()
+                && hasKey
                 && properties.isValidBaseUrl(provider.baseUrl());
+    }
+
+    private static ModelView modelView(
+            Model model,
+            Provider provider,
+            Preference preference,
+            boolean hasKey,
+            boolean tenantEnabled,
+            boolean usable) {
         return new ModelView(
                 model.id(),
                 provider.id(),
@@ -348,7 +342,7 @@ public final class AiCatalogService {
                 tenantEnabled,
                 preference != null && preference.defaultModel(),
                 preference == null ? Map.of() : preference.paramsOverride(),
-                hasCredential,
+                hasKey,
                 usable);
     }
 

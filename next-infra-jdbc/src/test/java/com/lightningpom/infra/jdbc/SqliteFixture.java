@@ -4,8 +4,6 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.nio.file.Path;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.output.MigrateResult;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -53,11 +51,7 @@ public final class SqliteFixture implements AutoCloseable {
         config.setMaximumPoolSize(1);
         this.dataSource = new HikariDataSource(config);
 
-        MigrateResult result = Flyway.configure()
-                .dataSource(this.dataSource)
-                .locations("classpath:db/migration/sqlite")
-                .load()
-                .migrate();
+        new FlywayMigrator(this.dataSource);
 
         this.jdbc = new JdbcTemplate(this.dataSource);
 
@@ -65,8 +59,7 @@ public final class SqliteFixture implements AutoCloseable {
             Integer counted = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?", Integer.class, table);
             if (counted == null || counted != 1) {
-                throw new IllegalStateException("migrations did not create " + table + " (migrations executed: "
-                        + result.migrationsExecuted + ")");
+                throw new IllegalStateException("migrations did not create " + table);
             }
         }
     }

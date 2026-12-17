@@ -381,9 +381,15 @@ class EvaluateAlertsUseCaseTest {
             return new Summary(
                     visible.size(),
                     (int) visible.stream().filter(AlertRule::enabled).count(),
-                    (int) visible.stream().filter(rule -> rule.severity() == AlertSeverity.CRITICAL).count(),
-                    (int) visible.stream().filter(rule -> rule.severity() == AlertSeverity.WARNING).count(),
-                    (int) visible.stream().filter(rule -> rule.severity() == AlertSeverity.INFO).count());
+                    (int) visible.stream()
+                            .filter(rule -> rule.severity() == AlertSeverity.CRITICAL)
+                            .count(),
+                    (int) visible.stream()
+                            .filter(rule -> rule.severity() == AlertSeverity.WARNING)
+                            .count(),
+                    (int) visible.stream()
+                            .filter(rule -> rule.severity() == AlertSeverity.INFO)
+                            .count());
         }
     }
 
@@ -416,14 +422,19 @@ class EvaluateAlertsUseCaseTest {
 
         @Override
         public Summary summary(TenantId tenant) {
-            List<AlertDelivery> visible = rows.stream()
-                    .filter(row -> row.tenant().equals(tenant))
-                    .toList();
+            List<AlertDelivery> visible =
+                    rows.stream().filter(row -> row.tenant().equals(tenant)).toList();
             return new Summary(
                     visible.size(),
-                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.PENDING).count(),
-                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.SENT).count(),
-                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.DEAD).count());
+                    (int) visible.stream()
+                            .filter(row -> row.status() == AlertDeliveryStatus.PENDING)
+                            .count(),
+                    (int) visible.stream()
+                            .filter(row -> row.status() == AlertDeliveryStatus.SENT)
+                            .count(),
+                    (int) visible.stream()
+                            .filter(row -> row.status() == AlertDeliveryStatus.DEAD)
+                            .count());
         }
     }
 

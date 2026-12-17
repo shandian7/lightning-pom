@@ -1,36 +1,32 @@
-import { ArrowLeftOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Flex, Popconfirm, Space, Spin, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Popconfirm, Space, Spin, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import {
   deleteBuildConfig,
   isFailure,
   readBuildConfig,
-  repositoryUrl,
   startBuildRun,
   type BuildConfigView,
   type BuildRepositoryView,
 } from '../../api/api';
-import { when } from '../../utils/time';
 import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 import { ConfigDrawer } from './ConfigDrawer';
-import { HookPanel } from './HookPanel';
-import { ReleasePanel } from './ReleasePanel';
+import { BuildConfigHeader } from './BuildConfigHeader';
+import { BuildConfigTabs } from './BuildConfigTabs';
 import { RunModal } from './BuildsTables';
-import { RunsPanel } from './RunsPanel';
 import { useReadFailure } from '../../hooks/useReadFailure';
 
-export const BUILD_CONFIG_SECTIONS = ['runs', 'hook', 'release'] as const;
-export type BuildConfigSection = (typeof BUILD_CONFIG_SECTIONS)[number];
+import {
+  BUILD_CONFIG_SECTIONS,
+  buildConfigSectionOf,
+  type BuildConfigSection,
+} from './buildConfigSections';
 
-export function buildConfigSectionOf(value: string | undefined): BuildConfigSection {
-  return (BUILD_CONFIG_SECTIONS as readonly string[]).includes(value ?? '')
-    ? (value as BuildConfigSection)
-    : 'runs';
-}
+export { BUILD_CONFIG_SECTIONS, buildConfigSectionOf };
+export type { BuildConfigSection };
 
 /**
  * One build configuration as its own page. The builds screen used to stack the repository table and the
@@ -155,36 +151,7 @@ export function BuildConfigDetail(props: {
 
   return (
     <>
-      <div className="lp-detail-head">
-        <Button
-          type="text"
-          className="lp-detail-back"
-          icon={<ArrowLeftOutlined />}
-          onClick={props.onBack}
-        >
-          {t('builds.detail.back')}
-        </Button>
-        {config !== null ? (
-          <Flex vertical gap={4}>
-            <Typography.Title level={2} className="lp-detail-title">
-              {config.name}
-            </Typography.Title>
-            <Space size={10} wrap className="lp-detail-meta">
-              <Tag>{config.type}</Tag>
-              <Typography.Text type="secondary">
-                {repository === undefined ? '—' : repositoryUrl(repository)}
-              </Typography.Text>
-              <Typography.Text type="secondary">
-                {t('builds.configs.branch')}: {config.branch}
-              </Typography.Text>
-              <Typography.Text type="secondary">
-                {t('builds.configs.updatedAt')}: {when(config.updatedAtEpochMillis)}
-              </Typography.Text>
-            </Space>
-          </Flex>
-        ) : null}
-      </div>
-
+      <BuildConfigHeader config={config} repository={repository} onBack={props.onBack} />
       {loading ? (
         <Card>
           <Spin description={t('builds.configs.loading')} />
@@ -244,30 +211,12 @@ export function BuildConfigDetail(props: {
               </Can>
             </Space>
           </div>
-          <Tabs
-            className="lp-page-tabs"
-            activeKey={props.section}
-            onChange={(key) => props.onSection(buildConfigSectionOf(key))}
-            destroyOnHidden
-            items={[
-              {
-                key: 'runs',
-                label: t('builds.section.runs'),
-                children: <RunsPanel config={config} autoOpenRunId={openRunId} />,
-              },
-              {
-                key: 'hook',
-                label: t('builds.hook.button'),
-                children: <HookPanel config={config} />,
-              },
-              {
-                key: 'release',
-                label: t('builds.section.release'),
-                children: (
-                  <ReleasePanel config={config} autoOpenBatchId={props.autoOpenReleaseId} />
-                ),
-              },
-            ]}
+          <BuildConfigTabs
+            config={config}
+            section={props.section}
+            autoOpenRunId={openRunId}
+            autoOpenReleaseId={props.autoOpenReleaseId}
+            onSection={props.onSection}
           />
         </>
       )}

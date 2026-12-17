@@ -100,26 +100,10 @@ final class PipelineStagePlanner {
         if (item != null && item.state() == PipelineQueueItem.State.ADMITTED) {
             return Admission.ADMIT;
         }
-        PipelineConcurrencyPolicy tenant = admission
-                .findPolicyForUpdate(
-                        run.tenantId(),
-                        PipelineConcurrencyPolicy.Scope.TENANT,
-                        run.tenantId().toString())
-                .orElseGet(() -> PipelineConcurrencyPolicy.defaults(
-                        run.tenantId(),
-                        PipelineConcurrencyPolicy.Scope.TENANT,
-                        run.tenantId().toString()));
-        PipelineConcurrencyPolicy global = admission
-                .findPolicyForUpdate(
-                        PipelineConcurrencyPolicy.GLOBAL_TENANT, PipelineConcurrencyPolicy.Scope.GLOBAL, "*")
-                .orElseGet(() -> PipelineConcurrencyPolicy.defaults(
-                        PipelineConcurrencyPolicy.GLOBAL_TENANT, PipelineConcurrencyPolicy.Scope.GLOBAL, "*"));
-        PipelineConcurrencyPolicy definition = admission
-                .findPolicyForUpdate(
-                        run.tenantId(),
-                        PipelineConcurrencyPolicy.Scope.DEFINITION,
-                        run.definitionId().toString())
-                .orElse(null);
+        Policies policies = policiesFor(run);
+        PipelineConcurrencyPolicy tenant = policies.tenant();
+        PipelineConcurrencyPolicy global = policies.global();
+        PipelineConcurrencyPolicy definition = policies.definition();
         PipelineConcurrency concurrency = runConcurrency(run);
         boolean keyLimited = concurrency != null
                 && store.countActiveRunsByKey(run.tenantId(), run.execution().concurrencyKey())
@@ -173,6 +157,15 @@ final class PipelineStagePlanner {
         if (admission == null) {
             return true;
         }
+        Policies policies = policiesFor(run);
+        return store.countActiveStages(run.tenantId()) < policies.tenant().maxActiveStages()
+                && store.countAllActiveStages() < policies.global().maxActiveStages()
+                && (policies.definition() == null
+                        || store.countActiveStagesByDefinition(run.tenantId(), run.definitionId())
+                                < policies.definition().maxActiveStages());
+    }
+
+    private Policies policiesFor(PipelineRun run) {
         PipelineConcurrencyPolicy tenant = admission
                 .findPolicyForUpdate(
                         run.tenantId(),
@@ -193,11 +186,7 @@ final class PipelineStagePlanner {
                         PipelineConcurrencyPolicy.Scope.DEFINITION,
                         run.definitionId().toString())
                 .orElse(null);
-        return store.countActiveStages(run.tenantId()) < tenant.maxActiveStages()
-                && store.countAllActiveStages() < global.maxActiveStages()
-                && (definition == null
-                        || store.countActiveStagesByDefinition(run.tenantId(), run.definitionId())
-                                < definition.maxActiveStages());
+        return new Policies(tenant, global, definition);
     }
 
     PipelineQueueItem stageQueueItem(PipelineStageRun stage) {
@@ -263,4 +252,7 @@ final class PipelineStagePlanner {
     }
 
     record AdmissionClaim(Admission decision, boolean claimed) {}
+
+    private record Policies(
+            PipelineConcurrencyPolicy tenant, PipelineConcurrencyPolicy global, PipelineConcurrencyPolicy definition) {}
 }

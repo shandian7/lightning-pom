@@ -1,4 +1,4 @@
-import { Alert, Button, Drawer, Grid, Layout, Result, Spin } from 'antd';
+import { Alert, Drawer, Grid, Layout } from 'antd';
 import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import type { Failure, Principal } from '../api/api';
 import { useFocusableTableScroll } from '../hooks/useFocusableTableScroll';
@@ -12,6 +12,7 @@ import { PreferenceScopeProvider } from '../preferences/PreferenceScope';
 import { ScreenOutlet } from '../screens/ScreenOutlet';
 import { TABS, type Tab } from '../tabs';
 import { ConsoleMenu } from './ConsoleMenu';
+import { ConsolePermissionLoading, ConsolePermissionUnavailable } from './ConsoleGates';
 import { FailureAlerts } from './FailureAlerts';
 import { useReport } from './FailureReporter';
 import { MeCard } from './MeCard';
@@ -150,33 +151,16 @@ function ConsoleBody(props: {
   }, [onPermissionsFailure, permissions.failure, permissions.loaded, permissions.permissions]);
 
   if (!permissions.loaded) {
-    return (
-      <Layout.Content className="lp-content lp-standby">
-        <Spin description={t('permission.loading')} />
-      </Layout.Content>
-    );
+    return <ConsolePermissionLoading />;
   }
 
   if (permissions.failed || permissions.permissions === null) {
-    // The alert region and the reconnect banner stay: the reason this page is closed is exactly what the
-    // operator needs to read, and a bare 403 would make an outage indistinguishable from a refusal.
     return (
-      <Layout className="lp-console">
-        <Layout.Content className="lp-content">
-          <div className="lp-page">
-            <FailureAlerts failures={props.failures} reconnecting={props.reconnecting} />
-            <Result
-              status="403"
-              title={t('permission.unavailable')}
-              extra={
-                <Button type="primary" onClick={() => void permissions.reload()}>
-                  {t('common.refresh')}
-                </Button>
-              }
-            />
-          </div>
-        </Layout.Content>
-      </Layout>
+      <ConsolePermissionUnavailable
+        failures={props.failures}
+        reconnecting={props.reconnecting}
+        onReload={() => void permissions.reload()}
+      />
     );
   }
 

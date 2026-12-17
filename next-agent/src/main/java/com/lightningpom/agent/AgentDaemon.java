@@ -12,8 +12,6 @@ import com.lightningpom.agent.upgrade.UpgradeTrust;
 import com.lightningpom.core.port.DockerDaemon;
 import com.lightningpom.credential.AgentKeyStore;
 import com.lightningpom.protocol.HelloAck;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.net.URISyntaxException;
@@ -43,7 +41,7 @@ public final class AgentDaemon {
     }
 
     public void run() {
-        AgentKeyStore.AgentIdentity identity = loadIdentity();
+        AgentKeyStore.AgentIdentity identity = DaemonSupport.loadIdentity(settings.dataDirectory());
         ReconnectPolicy policy = ReconnectPolicy.standard();
 
         // Partials live under the agent's own data directory, never inside a root it exposes: a half
@@ -82,7 +80,7 @@ public final class AgentDaemon {
                 if (!enroll(client, identity, policy)) {
                     return;
                 }
-                HelloAck ack = open(client, policy);
+                HelloAck ack = DaemonSupport.open(client, settings.attemptTimeout(), policy, LOG);
                 if (ack == null) {
                     return;
                 }
@@ -123,7 +121,7 @@ public final class AgentDaemon {
                         Level.WARNING,
                         () -> "enrollment is not done; trying again in " + delay.toMillis() + " ms for "
                                 + settings.agentName());
-                if (!pause(delay)) {
+                if (!DaemonSupport.pause(delay)) {
                     return false;
                 }
                 continue;
@@ -211,37 +209,6 @@ public final class AgentDaemon {
     private static ScheduledExecutorService beatScheduler() {
         return Executors.newSingleThreadScheduledExecutor(
                 Thread.ofPlatform().name("lightningpom-heartbeat").daemon().factory());
-    }
-
-    /** @return false when the wait was interrupted and the daemon should stop. */
-    private static boolean pause(Duration delay) {
-        try {
-            Thread.sleep(delay);
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
-    }
-
-    private HelloAck open(AgentSessionClient client, ReconnectPolicy policy) {
-        try {
-            return client.connect(settings.attemptTimeout(), Integer.MAX_VALUE, policy);
-        } catch (IllegalStateException e) {
-            if (Thread.currentThread().isInterrupted()) {
-                LOG.log(Level.INFO, "shutting down");
-                return null;
-            }
-            throw e;
-        }
-    }
-
-    private AgentKeyStore.AgentIdentity loadIdentity() {
-        try {
-            return new AgentKeyStore(settings.dataDirectory()).loadOrGenerate();
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot open the identity store at " + settings.dataDirectory(), e);
-        }
     }
 
     /**

@@ -12,6 +12,7 @@ import com.lightningpom.infra.jdbc.ConstraintViolations;
 import com.lightningpom.infra.jdbc.PagedQuery;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -140,21 +141,7 @@ public class JdbcAlertRuleStore implements AlertRuleStore {
     @Override
     public void update(AlertRule rule) {
         try {
-            jdbc.update(
-                    UPDATE,
-                    rule.name(),
-                    rule.type().name(),
-                    rule.severity().name(),
-                    rule.enabled(),
-                    AlertRuleParamsCodec.encode(rule.params()),
-                    rule.repeatMinutes(),
-                    rule.resolveAfterClean(),
-                    rule.notifyOnResolve(),
-                    rule.silentUntil() == null ? null : rule.silentUntil().toEpochMilli(),
-                    rule.updatedBy(),
-                    rule.updatedAt().toEpochMilli(),
-                    rule.tenant().toString(),
-                    rule.id().toString());
+            jdbc.update(UPDATE, updateArgs(rule));
             jdbc.update(DELETE_OWNERS, rule.tenant().toString(), rule.id().toString());
             jdbc.update(DELETE_CHANNELS, rule.tenant().toString(), rule.id().toString());
             writeLinks(rule);
@@ -176,25 +163,7 @@ public class JdbcAlertRuleStore implements AlertRuleStore {
     @Override
     public boolean updateIfUnchanged(AlertRule rule, Instant expectedUpdatedAt) {
         try {
-            boolean moved = jdbc.update(
-                            UPDATE_IF_UNCHANGED,
-                            rule.name(),
-                            rule.type().name(),
-                            rule.severity().name(),
-                            rule.enabled(),
-                            AlertRuleParamsCodec.encode(rule.params()),
-                            rule.repeatMinutes(),
-                            rule.resolveAfterClean(),
-                            rule.notifyOnResolve(),
-                            rule.silentUntil() == null
-                                    ? null
-                                    : rule.silentUntil().toEpochMilli(),
-                            rule.updatedBy(),
-                            rule.updatedAt().toEpochMilli(),
-                            rule.tenant().toString(),
-                            rule.id().toString(),
-                            expectedUpdatedAt.toEpochMilli())
-                    == 1;
+            boolean moved = jdbc.update(UPDATE_IF_UNCHANGED, updateIfUnchangedArgs(rule, expectedUpdatedAt)) == 1;
             if (!moved) {
                 return false;
             }
@@ -208,6 +177,31 @@ public class JdbcAlertRuleStore implements AlertRuleStore {
             }
             throw e;
         }
+    }
+
+    private static Object[] updateArgs(AlertRule rule) {
+        return new Object[] {
+            rule.name(),
+            rule.type().name(),
+            rule.severity().name(),
+            rule.enabled(),
+            AlertRuleParamsCodec.encode(rule.params()),
+            rule.repeatMinutes(),
+            rule.resolveAfterClean(),
+            rule.notifyOnResolve(),
+            rule.silentUntil() == null ? null : rule.silentUntil().toEpochMilli(),
+            rule.updatedBy(),
+            rule.updatedAt().toEpochMilli(),
+            rule.tenant().toString(),
+            rule.id().toString()
+        };
+    }
+
+    private static Object[] updateIfUnchangedArgs(AlertRule rule, Instant expectedUpdatedAt) {
+        Object[] base = updateArgs(rule);
+        Object[] args = Arrays.copyOf(base, base.length + 1);
+        args[base.length] = expectedUpdatedAt.toEpochMilli();
+        return args;
     }
 
     @Override

@@ -1,4 +1,4 @@
-import { App as AntApp, Button, Card, Pagination, Space, Tag, Typography } from 'antd';
+import { App as AntApp, Card, Pagination, Space, Tag } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import {
   copyPipeline,
@@ -21,8 +21,9 @@ import { useReadFailure } from '../../hooks/useReadFailure';
 import { usePermissions } from '../../permissions/PermissionProvider';
 import { PipelineEditor } from './PipelineEditor';
 import { PipelineCopyDialog } from './PipelineCopyDialog';
+import { PipelineListEmpty } from './PipelineListEmpty';
 import { PipelineListToolbar } from './PipelineListToolbar';
-import { clearReturnContext, readReturnContext } from './navigation';
+import { usePipelineListReturnFocus } from './usePipelineListReturnFocus';
 import { usePipelineListColumns } from './pipelineListColumns';
 
 export function PipelineList(props: {
@@ -46,38 +47,7 @@ export function PipelineList(props: {
   const [readFailure, setReadFailure] = useReadFailure();
   const [page, setPage] = useState<Page<PipelineDefinitionSummaryView> | null>(null);
   const { current, size, name } = props;
-  // Opening a row unmounts this list; the fragment keeps page/filter, and this bookmark restores the
-  // scroll position and puts focus back on the same row's Detail control. Consume it only once the row
-  // exists: the first paint can still be a skeleton or a previous page while the answer is in flight.
-  useEffect(() => {
-    if (page === null) return;
-    const target = readReturnContext();
-    const prefix = props.listPrefix || props.listContext;
-    // Browser Back/Forward restores focus itself. A forward navigation has usually already restored the
-    // button and consumed the bookmark; do not steal focus again from the history-restored element.
-    if (target === null || target.prefix !== prefix) return;
-    let frame = 0;
-    let cancelled = false;
-    const restore = () => {
-      if (cancelled) return;
-      const button = document.querySelector<HTMLElement>(`[data-pipeline-return="${target.id}"]`);
-      if (button) {
-        const scroller =
-          document.querySelector<HTMLElement>('.lp-page') ??
-          document.querySelector<HTMLElement>('.lp-content');
-        if (scroller) scroller.scrollTop = target.scrollTop;
-        if (!button.matches(':focus')) button.focus({ preventScroll: true });
-        clearReturnContext();
-        return;
-      }
-      frame = requestAnimationFrame(restore);
-    };
-    frame = requestAnimationFrame(restore);
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(frame);
-    };
-  }, [page, props.listPrefix, props.listContext]);
+  usePipelineListReturnFocus(page, props.listPrefix, props.listContext);
   const [loading, setLoading] = useState(true);
   const [editor, setEditor] = useState<PipelineDefinitionView | 'new' | null>(null);
   const [copying, setCopying] = useState<PipelineDefinitionSummaryView | null>(null);
@@ -229,18 +199,7 @@ export function PipelineList(props: {
           pagination={false}
           tableLabelKey="pipelines.title"
           unreadText={t('pipelines.list.unread')}
-          emptyText={
-            name.trim().length > 0 ? (
-              <Space orientation="vertical" size={8}>
-                <Typography.Text>{t('pipelines.list.filterEmpty', { name })}</Typography.Text>
-                <Button size="small" onClick={() => props.onNameChange('')}>
-                  {t('common.clearFilter')}
-                </Button>
-              </Space>
-            ) : (
-              <Typography.Text>{t('pipelines.empty')}</Typography.Text>
-            )
-          }
+          emptyText={<PipelineListEmpty name={name} onClear={() => props.onNameChange('')} />}
         />
         <Space>
           <Pagination

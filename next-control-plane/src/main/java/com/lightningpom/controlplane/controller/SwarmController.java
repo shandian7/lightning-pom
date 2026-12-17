@@ -83,7 +83,7 @@ public class SwarmController {
     public ResponseEntity<List<NodeView>> nodes(
             @AuthenticationPrincipal Principal caller, @PathVariable String agentId) {
         DockerListing<SwarmNodesResult.Node> listing = nodes.list(caller, caller.tenant(), AgentId.parse(agentId));
-        return listing(
+        return DockerListingResponses.ok(
                 listing,
                 listing.items().stream()
                         .map(row -> new NodeView(
@@ -96,7 +96,7 @@ public class SwarmController {
             @AuthenticationPrincipal Principal caller, @PathVariable String agentId) {
         DockerListing<SwarmServicesResult.Service> listing =
                 services.list(caller, caller.tenant(), AgentId.parse(agentId));
-        return listing(
+        return DockerListingResponses.ok(
                 listing,
                 listing.items().stream()
                         .map(row -> new ServiceView(
@@ -114,7 +114,7 @@ public class SwarmController {
     public ResponseEntity<List<TaskView>> tasks(
             @AuthenticationPrincipal Principal caller, @PathVariable String agentId) {
         DockerListing<SwarmTasksResult.Task> listing = tasks.list(caller, caller.tenant(), AgentId.parse(agentId));
-        return listing(
+        return DockerListingResponses.ok(
                 listing,
                 listing.items().stream()
                         .map(row -> new TaskView(
@@ -227,12 +227,6 @@ public class SwarmController {
         return DockerLogResponses.swarm(logs, caller, agentId, SwarmLogTarget.TASK, taskId, tail, follow, response);
     }
 
-    private static <T> ResponseEntity<List<T>> listing(DockerListing<?> listing, List<T> body) {
-        return ResponseEntity.ok()
-                .header(TRUNCATED_HEADER, Boolean.toString(listing.truncated()))
-                .body(body);
-    }
-
     /**
      * The row an operator reads, plus the whole spec and engine version so the edit drawer can change one
      * service without dropping the field groups it does not show. Both trailing fields are null from an agent
@@ -249,5 +243,4 @@ public class SwarmController {
     /** Joining needs the token and at least one manager address, plus an explicit acknowledgement. */
     /** Leaving needs the swarm-id echo and an explicit force flag. */
     /** Removing a node needs the operator's echo of the node id. */
-    /** A node update names availability, role, or both; the wire record refuses an empty change. */
 }

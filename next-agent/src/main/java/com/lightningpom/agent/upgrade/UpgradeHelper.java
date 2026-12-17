@@ -54,6 +54,22 @@ public final class UpgradeHelper {
         String prefix =
                 serviceManagerPrefix == null || serviceManagerPrefix.isBlank() ? "" : serviceManagerPrefix.trim() + " ";
         List<String> lines = new ArrayList<>();
+        lines.addAll(posixPreamble(appHome, packagePath, newVersion, oldVersion, serviceManager, prefix, resultFile));
+        lines.addAll(posixExtract());
+        lines.addAll(posixStopAndMigrate());
+        lines.addAll(posixSwapAndVerify());
+        return String.join("\n", lines) + "\n";
+    }
+
+    private static List<String> posixPreamble(
+            String appHome,
+            String packagePath,
+            String newVersion,
+            String oldVersion,
+            String serviceManager,
+            String prefix,
+            String resultFile) {
+        List<String> lines = new ArrayList<>();
         lines.add("#!/bin/sh");
         lines.add("# Detached self-upgrade helper (M15-10). Swaps current, restarts, rolls back on local failure.");
         lines.add("set -u");
@@ -90,6 +106,11 @@ public final class UpgradeHelper {
         lines.add("}");
         lines.add("point() { rm -f current && ln -s \"releases/$1\" current; }");
         lines.add("");
+        return lines;
+    }
+
+    private static List<String> posixExtract() {
+        List<String> lines = new ArrayList<>();
         lines.add("# Extract the new release before touching the running one.");
         lines.add("mkdir -p \"releases/$NEW_VER\" || { echo \"LOCAL_FAILED mkdir\" > \"$RESULT\"; exit 1; }");
         lines.add(
@@ -109,6 +130,11 @@ public final class UpgradeHelper {
         lines.add("  rm -rf \"releases/$NEW_VER/releases\" \"releases/$NEW_VER/current\"");
         lines.add("fi");
         lines.add("");
+        return lines;
+    }
+
+    private static List<String> posixStopAndMigrate() {
+        List<String> lines = new ArrayList<>();
         lines.add("# The agent that launched this helper answers APPLY_ACK and then exits. Stopping the");
         lines.add("# service under it would SIGTERM the process before that answer left and make its exit");
         lines.add("# code non-zero, so give it a short window to let go first.");
@@ -147,6 +173,11 @@ public final class UpgradeHelper {
         lines.add("fi");
         lines.add("rm -rf \"releases/$NEW_VER/.outer-bin\"");
         lines.add("");
+        return lines;
+    }
+
+    private static List<String> posixSwapAndVerify() {
+        List<String> lines = new ArrayList<>();
         lines.add("if ! point \"$NEW_VER\"; then");
         lines.add("  echo \"LOCAL_FAILED swap\" > \"$RESULT\"; point \"$OLD_VER\"; start_service; exit 1;");
         lines.add("fi");
@@ -163,9 +194,8 @@ public final class UpgradeHelper {
         lines.add("else");
         lines.add("  echo \"ROLLED_BACK not-alive\" > \"$RESULT\"; point \"$OLD_VER\"; start_service");
         lines.add("fi");
-        return String.join("\n", lines) + "\n";
+        return lines;
     }
-
     /**
      * The Windows helper via cmd. {@code current} is a junction (mklink /J), path-transparent so WinSW's static
      * arguments keep resolving; a text pointer file would not. Service control needs the ACL the runbook grants.

@@ -1,5 +1,5 @@
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Flex, Popconfirm, Space, Spin, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Flex, Popconfirm, Space, Spin, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isFailure, readAgent, revokeAgent, type Agent } from '../../api/api';
 import { when } from '../../utils/time';
@@ -9,31 +9,13 @@ import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { Can } from '../../permissions/PermissionProvider';
-import { DockerCard } from './docker/DockerCard';
-import { FileBrowserCard } from './FileBrowserCard';
-import { MachineCommands } from './MachineCommands';
-import { MachineOverview } from './MachineOverview';
-import { MetricHistoryCard } from './MetricHistoryCard';
-import { ServiceCard } from './ServiceCard';
-import { TransfersPanel } from '../transfers/TransfersPanel';
 import { useReadFailure } from '../../hooks/useReadFailure';
+import { MachineSectionsTabs } from './MachineSectionsTabs';
 
-export const MACHINE_SECTIONS = [
-  'overview',
-  'commands',
-  'services',
-  'docker',
-  'files',
-  'transfers',
-  'metrics',
-] as const;
-export type MachineSection = (typeof MACHINE_SECTIONS)[number];
+import { MACHINE_SECTIONS, machineSectionOf, type MachineSection } from './machineSections';
 
-export function machineSectionOf(value: string | undefined): MachineSection {
-  return (MACHINE_SECTIONS as readonly string[]).includes(value ?? '')
-    ? (value as MachineSection)
-    : 'overview';
-}
+export { MACHINE_SECTIONS, machineSectionOf };
+export type { MachineSection };
 
 /**
  * One machine as its own page. The list used to render this whole stack below itself; the tab bar is the
@@ -222,53 +204,7 @@ export function MachineDetail(props: {
               </Popconfirm>
             </Can>
           </div>
-          <Tabs
-            className="lp-page-tabs"
-            activeKey={props.section}
-            onChange={(key) => props.onSection(machineSectionOf(key))}
-            destroyOnHidden
-            items={[
-              {
-                key: 'overview',
-                label: t('agents.section.overview'),
-                children: <MachineOverview agent={agent} />,
-              },
-              {
-                key: 'commands',
-                label: t('agents.section.commands'),
-                children: <MachineCommands agent={agent} />,
-              },
-              {
-                key: 'services',
-                label: t('agents.section.services'),
-                children: <ServiceCard agent={agent} />,
-              },
-              {
-                key: 'docker',
-                label: t('agents.section.docker'),
-                children: <DockerCard agent={agent} />,
-              },
-              {
-                key: 'files',
-                label: t('agents.section.files'),
-                children: <FileBrowserCard agent={agent} />,
-              },
-              {
-                key: 'transfers',
-                label: t('agents.section.transfers'),
-                children: <TransfersPanel agentId={agent.id} />,
-              },
-              {
-                key: 'metrics',
-                label: t('agents.section.metrics'),
-                children: (
-                  <Flex vertical gap={16}>
-                    <MetricHistoryCard agent={agent} />
-                  </Flex>
-                ),
-              },
-            ]}
-          />
+          <MachineSectionsTabs agent={agent} section={props.section} onSection={props.onSection} />
         </>
       )}
     </>

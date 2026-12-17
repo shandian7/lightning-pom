@@ -1,20 +1,6 @@
 import { KeyOutlined, ReloadOutlined } from '@ant-design/icons';
-import {
-  Alert,
-  Button,
-  Card,
-  Checkbox,
-  Flex,
-  Form,
-  Input,
-  Popconfirm,
-  Space,
-  Tag,
-  Typography,
-} from 'antd';
-import { IdentifierText } from '../../components/IdentifierText';
+import { Alert, Button, Card, Checkbox, Flex, Form, Input, Space, Typography } from 'antd';
 import { ReadableTable } from '../../components/ReadableTable';
-import type { TableProps } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
@@ -25,13 +11,13 @@ import {
   type Page,
   type TenantVariableView,
 } from '../../api/api';
-import { when } from '../../utils/time';
 import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { PageBar } from '../../components/PageBar';
 import { t } from '../../i18n/i18n';
 import { useReadFailure } from '../../hooks/useReadFailure';
+import { tenantVariableColumns } from './tenantVariableColumns';
 
 /**
  * The tenant's environment variables (M15-5).
@@ -111,66 +97,7 @@ export function TenantVariablesCard() {
     [onWrite, reload],
   );
 
-  const columns: TableProps<TenantVariableView>['columns'] = useMemo(
-    () => [
-      { title: t('variables.key'), dataIndex: 'key', key: 'key', width: 220 },
-      {
-        title: t('variables.secret'),
-        dataIndex: 'secret',
-        key: 'secret',
-        width: 120,
-        render: (value: boolean) => (
-          <Tag color={value ? 'gold' : undefined}>
-            {t(value ? 'variables.sealed' : 'variables.plain')}
-          </Tag>
-        ),
-      },
-      {
-        title: t('variables.updatedAt'),
-        dataIndex: 'updatedAtEpochMillis',
-        key: 'updatedAt',
-        width: 180,
-        render: when,
-      },
-      {
-        title: t('variables.updatedBy'),
-        dataIndex: 'updatedBy',
-        key: 'updatedBy',
-        width: 180,
-        render: (value: string, row: TenantVariableView) => (
-          <IdentifierText id={value} label={row.updatedByName} />
-        ),
-      },
-      {
-        title: t('common.actions'),
-        key: 'actions',
-        width: 100,
-        render: (_: unknown, row: TenantVariableView) => (
-          <Popconfirm
-            title={t('variables.deleteConfirmTitle')}
-            description={
-              <Space orientation="vertical" size={4}>
-                <span>{t('variables.deleteConfirmBody', { key: row.key })}</span>
-                {row.secret ? (
-                  <Typography.Text type="secondary">
-                    {t('variables.deleteSealedNote')}
-                  </Typography.Text>
-                ) : null}
-              </Space>
-            }
-            okText={t('variables.deleteOk')}
-            cancelText={t('common.rethink')}
-            onConfirm={() => void onDelete(row)}
-          >
-            <Button size="small" danger loading={busy === `delete:${row.key}`}>
-              {t('common.delete')}
-            </Button>
-          </Popconfirm>
-        ),
-      },
-    ],
-    [t, when, onDelete, busy],
-  );
+  const columns = useMemo(() => tenantVariableColumns({ busy, onDelete }), [busy, onDelete]);
 
   return (
     <Card

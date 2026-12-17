@@ -1,92 +1,21 @@
-import {
-  Button,
-  Drawer,
-  Form,
-  Input,
-  InputNumber,
-  Radio,
-  Select,
-  Space,
-  Switch,
-  Typography,
-} from 'antd';
+import { Drawer, Form } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import {
   createBuildConfig,
   isFailure,
-  repositoryUrl,
   unreachableFailure,
   updateBuildConfig,
   type BuildConfigView,
   type BuildConfigWrite,
   type BuildRepositoryView,
-  type BuildType,
 } from '../../api/api';
 import { useReporter } from '../../components/FailureReporter';
 import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
 import { parseArtifactPaths } from './constants';
-
-type ConfigForm = {
-  name: string;
-  repositoryId: string;
-  branch: string;
-  type: BuildType;
-  buildCommand?: string;
-  dockerfile?: string;
-  imageTag?: string;
-  artifactPaths: string;
-  retentionDays: number;
-  scheduleCron?: string;
-  newCommitOnly?: boolean;
-};
-
-/** Normalize absent optional fields: an untouched `undefined` and `null` from the row are the same draft. */
-function snapshot(values: Partial<ConfigForm> | undefined): string {
-  return JSON.stringify({
-    name: values?.name ?? '',
-    repositoryId: values?.repositoryId ?? '',
-    branch: values?.branch ?? '',
-    type: values?.type ?? 'SHELL',
-    buildCommand: values?.buildCommand ?? '',
-    dockerfile: values?.dockerfile ?? '',
-    imageTag: values?.imageTag ?? '',
-    artifactPaths: values?.artifactPaths ?? '',
-    retentionDays: values?.retentionDays ?? 14,
-    scheduleCron: values?.scheduleCron ?? '',
-    newCommitOnly: values?.newCommitOnly === true,
-  });
-}
-
-function initialFor(
-  config: BuildConfigView | 'new',
-  repositories: BuildRepositoryView[],
-): ConfigForm {
-  if (config === 'new') {
-    return {
-      name: '',
-      repositoryId: repositories[0]?.id ?? '',
-      branch: repositories[0]?.kind === 'SVN' ? 'HEAD' : 'main',
-      type: 'SHELL',
-      artifactPaths: '',
-      retentionDays: 14,
-    };
-  }
-  return {
-    name: config.name,
-    repositoryId: config.repositoryId,
-    branch: config.branch,
-    type: config.type,
-    buildCommand: config.buildCommand ?? undefined,
-    dockerfile: config.dockerfile ?? undefined,
-    imageTag: config.imageTag ?? undefined,
-    artifactPaths: config.artifactPaths.join('\n'),
-    retentionDays: config.retentionDays,
-    scheduleCron: config.scheduleCron ?? undefined,
-    newCommitOnly: config.newCommitOnly,
-  };
-}
+import { ConfigFormFields } from './ConfigFormFields';
+import { initialFor, snapshot, type ConfigForm } from './configDrawerModel';
 
 /**
  * One configuration's form. It owns the request and the two shapes: a shell build has a command and no
@@ -196,124 +125,17 @@ export function ConfigDrawer(props: {
       onClose={requestClose}
     >
       <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
-      <Form
+      <ConfigFormFields
         form={form}
-        layout="vertical"
         initialValues={initialValues}
-        onFinish={onSubmit}
-        onValuesChange={(_, values) => setDraft(values)}
-        disabled={saving}
-      >
-        <Form.Item
-          name="name"
-          label={t('builds.configs.name')}
-          rules={[
-            { required: true, message: t('builds.configs.needName') },
-            { max: 64, message: t('builds.configs.nameTooLong') },
-          ]}
-        >
-          <Input />
-        </Form.Item>
-        <Form.Item
-          name="repositoryId"
-          label={t('builds.configs.repository')}
-          rules={[{ required: true, message: t('builds.configs.needRepository') }]}
-        >
-          <Select
-            options={props.repositories.map((repository) => ({
-              value: repository.id,
-              label: repositoryUrl(repository),
-            }))}
-            placeholder={t('builds.configs.noRepository')}
-          />
-        </Form.Item>
-        <Form.Item
-          name="branch"
-          label={t(svn ? 'builds.configs.revision' : 'builds.configs.branch')}
-          rules={[
-            {
-              required: true,
-              message: t(svn ? 'builds.configs.needRevision' : 'builds.configs.needBranch'),
-            },
-          ]}
-          extra={svn ? t('builds.configs.revisionHint') : undefined}
-        >
-          <Input placeholder={svn ? 'HEAD' : 'main'} />
-        </Form.Item>
-        <Form.Item name="type" label={t('builds.configs.type')}>
-          <Radio.Group
-            options={[
-              { label: t('builds.configs.type.shell'), value: 'SHELL' },
-              ...(svn ? [] : [{ label: t('builds.configs.type.docker'), value: 'DOCKER' }]),
-            ]}
-          />
-        </Form.Item>
-        {type === 'SHELL' ? (
-          <Form.Item
-            name="buildCommand"
-            label={t('builds.configs.command')}
-            rules={[{ required: true, message: t('builds.configs.needCommand') }]}
-          >
-            <Input.TextArea rows={6} spellCheck={false} />
-          </Form.Item>
-        ) : (
-          <>
-            <Form.Item name="dockerfile" label={t('builds.configs.dockerfile')}>
-              <Input placeholder="Dockerfile" />
-            </Form.Item>
-            <Form.Item
-              name="imageTag"
-              label={t('builds.configs.imageTag')}
-              rules={[{ required: true, message: t('builds.configs.needImageTag') }]}
-            >
-              <Input placeholder="registry.example.com/team/app:1.2" />
-            </Form.Item>
-          </>
-        )}
-        <Form.Item
-          name="artifactPaths"
-          label={t('builds.configs.artifactPaths')}
-          rules={[{ required: true, message: t('builds.configs.needArtifacts') }]}
-          extra={t('builds.configs.artifactHint')}
-        >
-          <Input.TextArea rows={4} spellCheck={false} placeholder={'target/app.jar\ndist'} />
-        </Form.Item>
-        <Form.Item
-          name="retentionDays"
-          label={t('builds.configs.retentionDays')}
-          rules={[{ required: true, message: t('builds.configs.needRetention') }]}
-        >
-          <InputNumber min={1} max={365} style={{ width: 160 }} />
-        </Form.Item>
-        <Form.Item
-          name="scheduleCron"
-          label={t('builds.configs.scheduleCron')}
-          extra={t('builds.configs.scheduleHint')}
-        >
-          <Input placeholder="0 3 * * *" />
-        </Form.Item>
-        <Form.Item
-          name="newCommitOnly"
-          label={t('builds.configs.newCommitOnly')}
-          valuePropName="checked"
-          extra={t(
-            svn ? 'builds.configs.newCommitOnlySvnHint' : 'builds.configs.newCommitOnlyHint',
-          )}
-        >
-          <Switch />
-        </Form.Item>
-        <Space>
-          <Button type="primary" htmlType="submit" loading={saving}>
-            {t('common.save')}
-          </Button>
-          <Button onClick={requestClose}>{t('common.cancel')}</Button>
-        </Space>
-        {props.repositories.length === 0 ? (
-          <Typography.Paragraph type="warning" style={{ marginTop: 'var(--lp-space-3)' }}>
-            {t('builds.configs.noRepository')}
-          </Typography.Paragraph>
-        ) : null}
-      </Form>
+        saving={saving}
+        repositories={props.repositories}
+        svn={svn}
+        type={type}
+        onDraft={setDraft}
+        onFinish={(values) => void onSubmit(values)}
+        onCancel={requestClose}
+      />
     </Drawer>
   );
 }

@@ -3,7 +3,6 @@
 # with tools/clone-baseline.sh after -Pquality produced target/cpd.xml. A new pair reds, and a
 # registered pair that disappeared reds too: the baseline only shrinks.
 # count 	 files (repo-relative, sorted, joined by |)
-1	next-agent/src/main/java/com/lightningpom/agent/AgentDaemon.java|next-runner/src/main/java/com/lightningpom/runner/RunnerDaemon.java
 1	next-agent/src/test/java/com/lightningpom/agent/AgentDaemonDockerProbeTest.java|next-agent/src/test/java/com/lightningpom/agent/session/AgentDockerExecWireTest.java
 1	next-agent/src/test/java/com/lightningpom/agent/AgentDaemonDockerProbeTest.java|next-agent/src/test/java/com/lightningpom/agent/session/AgentDockerWireTest.java
 1	next-agent/src/test/java/com/lightningpom/agent/AgentDaemonDockerProbeTest.java|next-agent/src/test/java/com/lightningpom/agent/session/AgentSessionWireTest.java
@@ -50,12 +49,6 @@
 1	next-control-plane-adapters/src/test/java/com/lightningpom/controlplane/session/WebSocketDockerGatewayExecTest.java|next-control-plane-adapters/src/test/java/com/lightningpom/controlplane/session/WebSocketServiceGatewayTest.java
 1	next-control-plane-adapters/src/test/java/com/lightningpom/controlplane/session/WebSocketDockerGatewayLogTest.java|next-control-plane-adapters/src/test/java/com/lightningpom/controlplane/session/WebSocketServiceGatewayTest.java
 1	next-control-plane-adapters/src/test/java/com/lightningpom/controlplane/session/WebSocketDockerGatewayTest.java|next-control-plane-adapters/src/test/java/com/lightningpom/controlplane/session/WebSocketServiceGatewayTest.java
-1	next-control-plane/src/main/java/com/lightningpom/controlplane/ai/AiCatalogService.java
-1	next-control-plane/src/main/java/com/lightningpom/controlplane/controller/BuildTriggerReceiverController.java|next-control-plane/src/main/java/com/lightningpom/controlplane/controller/ScriptTriggerReceiverController.java
-1	next-control-plane/src/main/java/com/lightningpom/controlplane/controller/CommandRunView.java|next-infra-jdbc/src/main/java/com/lightningpom/infra/jdbc/command/JdbcCommandRunStore.java
-1	next-control-plane/src/main/java/com/lightningpom/controlplane/controller/ServiceApi.java|next-infra-jdbc/src/main/java/com/lightningpom/infra/jdbc/service/JdbcServiceDefinitionStore.java
-1	next-control-plane/src/main/java/com/lightningpom/controlplane/mcp/McpToolRegistry.java|next-control-plane/src/main/java/com/lightningpom/controlplane/mcp/McpWriteToolRegistry.java
-1	next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineStagePlanner.java
 1	next-control-plane/src/test/java/com/lightningpom/controlplane/ClusterAssemblyTest.java|next-control-plane/src/test/java/com/lightningpom/controlplane/ClusterSessionStoreTest.java
 1	next-control-plane/src/test/java/com/lightningpom/controlplane/ClusterTransferOnMysqlTest.java|next-control-plane/src/test/java/com/lightningpom/controlplane/TenantMembershipOnMysqlTest.java
 1	next-control-plane/src/test/java/com/lightningpom/controlplane/TenantMembershipOnMysqlTest.java
@@ -182,9 +175,6 @@
 1	next-core/src/test/java/com/lightningpom/core/usecase/ScriptTriggerUseCaseTest.java|next-core/src/test/java/com/lightningpom/core/usecase/StartCommandRunUseCaseTest.java
 1	next-core/src/test/java/com/lightningpom/core/usecase/SetAccountStatusUseCaseTest.java|next-core/src/test/java/com/lightningpom/core/usecase/StubUserStore.java
 1	next-core/src/test/java/com/lightningpom/core/usecase/StartCommandRunUseCaseTest.java|next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/usecase/RunScriptSecretWitnessTest.java
-1	next-infra-jdbc/src/main/java/com/lightningpom/infra/jdbc/alert/JdbcAlertRuleStore.java
-1	next-infra-jdbc/src/main/java/com/lightningpom/infra/jdbc/asset/JdbcAssetStore.java|next-infra-jdbc/src/main/java/com/lightningpom/infra/jdbc/build/JdbcBuildConfigStore.java|next-infra-jdbc/src/main/java/com/lightningpom/infra/jdbc/script/JdbcScriptStore.java
-1	next-infra-jdbc/src/main/java/com/lightningpom/infra/jdbc/asset/JdbcAssetStore.java|next-infra-jdbc/src/main/java/com/lightningpom/infra/jdbc/script/JdbcScriptStore.java
 1	next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/audit/AuditEventActionDomainConstraintOnMysqlTest.java|next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/transfer/FileTransferDomainConstraintOnMysqlTest.java
 1	next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/JdbcBuildReleaseRollbackStoreTest.java|next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/JdbcBuildReleaseStepStoreTest.java|next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/JdbcBuildReleaseStoreTest.java|next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/JdbcBuildRunStoreTest.java
 1	next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/JdbcBuildReleaseRollbackStoreTest.java|next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/JdbcBuildReleaseStoreTest.java
@@ -222,13 +212,12 @@
 2	next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/JdbcPipelineCrossTenantArtifactLinkStoreTest.java|next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/MysqlPipelineCrossTenantStoreTest.java
 3	next-control-plane/src/test/java/com/lightningpom/controlplane/application/CommandBatchServiceTest.java|next-control-plane/src/test/java/com/lightningpom/controlplane/application/MysqlCommandBatchDispatcherTest.java
 3	next-control-plane/src/test/java/com/lightningpom/controlplane/controller/BuildReleaseCancelControllerTest.java|next-core/src/test/java/com/lightningpom/core/usecase/CancelBuildReleaseUseCaseTest.java
-3	next-core/src/main/java/com/lightningpom/core/pipeline/PipelineGrantValidator.java
 3	next-core/src/test/java/com/lightningpom/core/usecase/ChangePasswordUseCaseTest.java|next-core/src/test/java/com/lightningpom/core/usecase/ResetMemberPasswordUseCaseTest.java
 3	next-core/src/test/java/com/lightningpom/core/usecase/ManagePipelineTemplateSharesUseCaseTest.java
 3	next-core/src/test/java/com/lightningpom/core/usecase/ResetMemberPasswordUseCaseTest.java|next-core/src/test/java/com/lightningpom/core/usecase/SetAccountStatusUseCaseTest.java
 4	next-agent/src/test/java/com/lightningpom/agent/session/AgentDockerExecWireTest.java|next-agent/src/test/java/com/lightningpom/agent/session/AgentDockerWireTest.java
 4	next-control-plane/src/test/java/com/lightningpom/controlplane/application/BuildReleaseRunnerTest.java|next-core/src/test/java/com/lightningpom/core/usecase/StartBuildReleaseUseCaseTest.java
 5	next-control-plane/src/test/java/com/lightningpom/controlplane/pipeline/PipelineExecutorChainTest.java
+5	next-core/src/test/java/com/lightningpom/core/usecase/ViewPipelineUseCaseTest.java
 5	next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/MysqlDialectTest.java|next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/PostgresDialectTest.java
 5	next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/identity/JdbcAccountInvitationStoreTest.java|next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/identity/MysqlAccountInvitationStoreTest.java
-7	next-core/src/test/java/com/lightningpom/core/usecase/ViewPipelineUseCaseTest.java

@@ -109,6 +109,15 @@ class PostgresDialectTest {
     }
 
     @Test
+    void theFromZeroSchemaMatchesTheCommittedSnapshot() {
+        String snapshot = SchemaSnapshot.captureFreshPostgres(
+                System.getProperty("lightningpom.test.postgresql.url"),
+                System.getProperty("lightningpom.test.postgresql.username", "pz"),
+                System.getProperty("lightningpom.test.postgresql.password", ""));
+        SchemaSnapshot.assertMatches("postgresql", snapshot);
+    }
+
+    @Test
     void theSingleBaselineRanAndTheVendorWasDetectedFromTheConnection() throws SQLException {
         List<String> applied = jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success = true ORDER BY installed_rank", String.class);

@@ -1,25 +1,9 @@
 import { MailOutlined, ReloadOutlined } from '@ant-design/icons';
-import {
-  Alert,
-  Button,
-  Card,
-  Flex,
-  Form,
-  Input,
-  InputNumber,
-  Modal,
-  Popconfirm,
-  Select,
-  Space,
-  Tag,
-  Typography,
-} from 'antd';
+import { Alert, Button, Card, Flex, Form, Space, Typography } from 'antd';
 import { ReadableTable } from '../../components/ReadableTable';
-import type { TableProps } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
-  TENANT_ROLES,
   createInvitation,
   isFailure,
   listInvitations,
@@ -31,11 +15,12 @@ import {
 import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
-import { when } from '../../utils/time';
 import { PageBar } from '../../components/PageBar';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 import { useReadFailure } from '../../hooks/useReadFailure';
+import { invitationColumns } from './invitationColumns';
+import { InvitationCreateModal, InvitationIssuedModal } from './InvitationModals';
 
 /**
  * The invitations waiting in this tenant, and the one dialog that ever shows a secret.
@@ -151,60 +136,7 @@ export function InvitationsCard() {
     }
   }, [inviteLink, onWrite]);
 
-  const columns: TableProps<Invitation>['columns'] = useMemo(
-    () => [
-      { title: t('org.invitations.loginName'), dataIndex: 'loginName', key: 'loginName' },
-      { title: t('org.invitations.displayName'), dataIndex: 'displayName', key: 'displayName' },
-      {
-        title: t('org.invitations.roles'),
-        dataIndex: 'roles',
-        key: 'roles',
-        render: (roles: string[]) => (
-          <Space size={4} wrap>
-            {roles.map((role) => (
-              <Tag key={role}>{role}</Tag>
-            ))}
-          </Space>
-        ),
-      },
-      {
-        title: t('org.invitations.createdAt'),
-        dataIndex: 'createdAtEpochMillis',
-        key: 'createdAt',
-        render: when,
-      },
-      {
-        title: t('org.invitations.expiresAt'),
-        dataIndex: 'expiresAtEpochMillis',
-        key: 'expiresAt',
-        render: (value: string, row: Invitation) => (
-          <Space size={6}>
-            <span>{when(value)}</span>
-            {row.expired ? <Tag color="red">{t('org.invitations.expired')}</Tag> : null}
-          </Space>
-        ),
-      },
-      {
-        title: t('common.actions'),
-        key: 'actions',
-        width: 110,
-        render: (_: unknown, row: Invitation) => (
-          <Popconfirm
-            title={t('org.invitations.revokeConfirmTitle')}
-            description={t('org.invitations.revokeConfirmBody')}
-            okText={t('org.invitations.revoke')}
-            cancelText={t('common.rethink')}
-            onConfirm={() => void onRevoke(row)}
-          >
-            <Button size="small" danger loading={revoking === row.id}>
-              {t('org.invitations.revoke')}
-            </Button>
-          </Popconfirm>
-        ),
-      },
-    ],
-    [t, when, onRevoke, revoking],
-  );
+  const columns = useMemo(() => invitationColumns({ revoking, onRevoke }), [revoking, onRevoke]);
 
   return (
     <Card
@@ -264,74 +196,20 @@ export function InvitationsCard() {
         />
       </Flex>
 
-      <Modal
+      <InvitationCreateModal
         open={creating}
-        title={t('org.invitations.createTitle')}
-        okText={t('org.invitations.create')}
-        cancelText={t('common.rethink')}
-        confirmLoading={submitting}
+        submitting={submitting}
+        form={form}
         onCancel={() => setCreating(false)}
         onOk={() => form.submit()}
-        destroyOnHidden
-      >
-        <Typography.Paragraph type="secondary">
-          {t('org.invitations.createExplainer')}
-        </Typography.Paragraph>
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={onCreate}
-          initialValues={{ roles: ['OPERATOR'], ttlHours: 72 }}
-        >
-          <Form.Item
-            name="loginName"
-            label={t('org.invitations.loginName')}
-            rules={[{ required: true, message: t('org.accounts.needLoginName') }]}
-          >
-            <Input autoComplete="off" />
-          </Form.Item>
-          <Form.Item
-            name="displayName"
-            label={t('org.invitations.displayName')}
-            rules={[{ required: true, message: t('org.accounts.needDisplayName') }]}
-          >
-            <Input autoComplete="off" />
-          </Form.Item>
-          <Form.Item name="roles" label={t('org.invitations.roles')} rules={[{ required: true }]}>
-            <Select
-              mode="multiple"
-              options={TENANT_ROLES.map((role) => ({ value: role, label: role }))}
-            />
-          </Form.Item>
-          <Form.Item
-            name="ttlHours"
-            label={t('org.invitations.ttlHours')}
-            extra={t('org.invitations.ttlHint')}
-            rules={[{ required: true }]}
-          >
-            <InputNumber min={1} max={168} style={{ width: 160 }} />
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      <Modal
-        open={issued !== null}
-        title={t('org.invitations.secretTitle')}
-        onCancel={() => setIssued(null)}
-        onOk={() => setIssued(null)}
-        okText={t('common.close')}
-        cancelButtonProps={{ style: { display: 'none' } }}
-      >
-        <Typography.Paragraph type="secondary">
-          {t('org.invitations.secretExplainer')}
-        </Typography.Paragraph>
-        <Typography.Paragraph>
-          <Typography.Text code copyable={{ text: inviteLink }}>
-            {inviteLink}
-          </Typography.Text>
-        </Typography.Paragraph>
-        <Button onClick={() => void copyLink()}>{t('org.invitations.copy')}</Button>
-      </Modal>
+        onFinish={(values) => void onCreate(values)}
+      />
+      <InvitationIssuedModal
+        issued={issued}
+        inviteLink={inviteLink}
+        onClose={() => setIssued(null)}
+        onCopy={() => void copyLink()}
+      />
     </Card>
   );
 }

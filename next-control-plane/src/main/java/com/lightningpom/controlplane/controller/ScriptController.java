@@ -19,7 +19,6 @@ import com.lightningpom.core.usecase.UpdateScriptUseCase;
 import com.lightningpom.core.usecase.ViewCommandRunUseCase;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -97,7 +96,7 @@ public class ScriptController {
     public ScriptView create(@AuthenticationPrincipal Principal caller, @RequestBody ScriptRequest body) {
         Script script = create.create(
                 caller, body.name(), body.description(), body.body(), body.kind(), body.defaultArgs(), clock.instant());
-        return ScriptView.of(script, namesOf(script));
+        return ScriptView.of(script, ScriptApiSupport.namesOf(users, script));
     }
 
     @GetMapping
@@ -119,12 +118,7 @@ public class ScriptController {
     @GetMapping("/{id}")
     public ScriptView find(@AuthenticationPrincipal Principal caller, @PathVariable UUID id) {
         Script script = read.find(caller, id);
-        return ScriptView.of(script, namesOf(script));
-    }
-
-    /** The readable names behind this script's two actor ids, in one read. */
-    private Map<String, String> namesOf(Script script) {
-        return users.namesOf(List.of(script.createdBy(), script.updatedBy()));
+        return ScriptView.of(script, ScriptApiSupport.namesOf(users, script));
     }
 
     /**
@@ -145,7 +139,7 @@ public class ScriptController {
                 body.defaultArgs(),
                 Instant.ofEpochMilli(body.expectedUpdatedAtEpochMillis()),
                 clock.instant());
-        return ScriptView.of(script, namesOf(script));
+        return ScriptView.of(script, ScriptApiSupport.namesOf(users, script));
     }
 
     @DeleteMapping("/{id}")
@@ -161,9 +155,7 @@ public class ScriptController {
     @PostMapping("/{id}/run")
     public ResponseEntity<CommandRunAccepted> run(
             @AuthenticationPrincipal Principal caller, @PathVariable UUID id, @RequestBody ScriptRunRequest body) {
-        if (body.agentId() == null || body.agentId().isBlank()) {
-            throw new IllegalArgumentException("agentId is required");
-        }
+        ScriptApiSupport.requireAgentId(body.agentId());
         var run = this.run.start(
                 caller,
                 id,
@@ -213,12 +205,8 @@ public class ScriptController {
     @ResponseStatus(HttpStatus.CREATED)
     public ScriptTriggerCreatedView createTrigger(
             @AuthenticationPrincipal Principal caller, @PathVariable UUID id, @RequestBody ScriptTriggerRequest body) {
-        if (body.name() == null || body.name().isBlank()) {
-            throw new IllegalArgumentException("name is required");
-        }
-        if (body.agentId() == null || body.agentId().isBlank()) {
-            throw new IllegalArgumentException("agentId is required");
-        }
+        ScriptApiSupport.requireName(body.name());
+        ScriptApiSupport.requireAgentId(body.agentId());
         var created = newTrigger.create(
                 caller,
                 id,
@@ -255,14 +243,4 @@ public class ScriptController {
         var revoked = closeTrigger.revoke(caller, id, triggerId, clock.instant());
         return new ScriptTriggerRevokedView(revoked.id().toString(), revoked.revoked());
     }
-
-    /** The readable names ride beside their ids; one is absent when no account answers, and the console keeps the id. */
-    /** What the history keeps: the command id is the handle the abort and instruction routes understand. */
-    /**
-     * A trigger's write shape. There is no token field: the platform mints it, and a caller that could choose
-     * one would be choosing a credential. {@code variables} is the fixed parameter set, plaintext by design.
-     */
-    /** What a list row shows: the prefix, the target, the state and the last use. Never the token. */
-    /** The one answer that carries the plaintext. Everything after this reads the prefix only. */
-    /** {@code revoked} is false when this call found the door already closed, not when it failed. */
 }

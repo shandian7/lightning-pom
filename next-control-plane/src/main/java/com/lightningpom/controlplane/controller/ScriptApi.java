@@ -1,10 +1,12 @@
 package com.lightningpom.controlplane.controller;
 
+import com.lightningpom.core.identity.UserDirectory;
 import com.lightningpom.core.script.Script;
 import com.lightningpom.core.script.ScriptKind;
 import com.lightningpom.core.script.ScriptRun;
 import com.lightningpom.core.script.ScriptTrigger;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 record ScriptRequest(String name, String description, String body, ScriptKind kind, String defaultArgs) {}
@@ -115,3 +117,25 @@ record ScriptTriggerView(
 record ScriptTriggerCreatedView(ScriptTriggerView trigger, String token) {}
 
 record ScriptTriggerRevokedView(String id, boolean revoked) {}
+
+/** Shared request checks and actor-name lookup for the script routes. */
+final class ScriptApiSupport {
+
+    private ScriptApiSupport() {}
+
+    static void requireName(String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("name is required");
+        }
+    }
+
+    static void requireAgentId(String agentId) {
+        if (agentId == null || agentId.isBlank()) {
+            throw new IllegalArgumentException("agentId is required");
+        }
+    }
+
+    static Map<String, String> namesOf(UserDirectory users, Script script) {
+        return users.namesOf(List.of(script.createdBy(), script.updatedBy()));
+    }
+}

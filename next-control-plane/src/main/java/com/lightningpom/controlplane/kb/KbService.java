@@ -1,6 +1,5 @@
 package com.lightningpom.controlplane.kb;
 
-import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
@@ -21,12 +20,7 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /** Ingestion, dataset management and the three retrieval modes the test bench compares. */
@@ -47,15 +41,17 @@ public final class KbService {
         HYBRID
     }
 
-    private static final double VECTOR_WEIGHT = 0.65;
-    private static final double TEXT_WEIGHT = 0.35;
-    private static final int MAX_CONTENT_CHARS = 1_048_576;
-    private static final int MAX_HITS = 50;
+    static final double VECTOR_WEIGHT = 0.65;
+    static final double TEXT_WEIGHT = 0.35;
+    static final int MAX_CONTENT_CHARS = 1_048_576;
+    static final int MAX_HITS = 50;
 
     private final KbStore store;
     private final KbEmbedder embedder;
     private final AuditRecorder audit;
     private final Clock clock;
+    private final KbSearchSupport searchSupport;
+    private final KbIngestSupport ingestSupport;
 
     public KbService(KbStore store, KbEmbedder embedder, AuditRecorder audit, Clock clock) {
         this.store = store;
@@ -69,6 +65,8 @@ public final class KbService {
         }
         this.audit = audit;
         this.clock = clock;
+        this.searchSupport = new KbSearchSupport(store, embedder, audit, clock, this);
+        this.ingestSupport = new KbIngestSupport(store, embedder, audit, clock, this);
     }
 
     // ---------------------------------------------------------------- documents
@@ -93,67 +91,7 @@ public final class KbService {
 
     public DocumentView ingest(
             Principal caller, UUID datasetId, String title, KbSourceType sourceType, String sourceRef, String content) {
-        requireManage(caller);
-        KbDataset dataset = datasetId == null ? ensureDefaultDataset(caller) : requireDataset(caller, datasetId);
-        if (title == null || title.isBlank() || title.length() > 200) {
-            throw new IllegalArgumentException("a document title is required and at most 200 characters");
-        }
-        if (content == null || content.isBlank() || content.length() > MAX_CONTENT_CHARS) {
-            throw new IllegalArgumentException("document content is required and at most 1 MiB");
-        }
-        if (sourceType == null) {
-            throw new IllegalArgumentException("a document source type is required");
-        }
-        if (sourceRef != null && sourceRef.length() > 200) {
-            throw new IllegalArgumentException("a source reference is at most 200 characters");
-        }
-        Instant now = clock.instant();
-        UUID documentId = UUID.randomUUID();
-        List<KbEmbedding.Split> splits = KbEmbedding.split(title, content);
-        if (splits.isEmpty()) {
-            throw new IllegalArgumentException("the document produced no chunks");
-        }
-        List<KbChunk> chunks = new ArrayList<>();
-        for (int i = 0; i < splits.size(); i++) {
-            KbEmbedding.Split split = splits.get(i);
-            chunks.add(new KbChunk(
-                    caller.tenant(),
-                    UUID.randomUUID(),
-                    dataset.id(),
-                    documentId,
-                    title,
-                    sourceType,
-                    i,
-                    split.heading(),
-                    split.content(),
-                    embedder.embed(caller.tenant(), split.content()),
-                    KbEmbedding.tokens(split.content()).size(),
-                    now));
-        }
-        KbDocument document = new KbDocument(
-                caller.tenant(),
-                documentId,
-                dataset.id(),
-                title,
-                sourceType,
-                sourceRef,
-                chunks.size(),
-                caller.id(),
-                now,
-                now);
-        store.createDocument(document, chunks);
-        audit.append(AuditEvent.of(
-                caller.tenant(),
-                caller.id(),
-                CREATE_ACTION,
-                AuditTargets.TENANT,
-                AuditDetails.of(
-                        "subject", title,
-                        "kind", sourceType.name(),
-                        "count", chunks.size(),
-                        "datasetId", dataset.id().toString()),
-                now));
-        return DocumentView.of(document);
+        return ingestSupport.ingest(caller, datasetId, title, sourceType, sourceRef, content);
     }
 
     public boolean delete(Principal caller, UUID id) {
@@ -262,7 +200,7 @@ public final class KbService {
                 now));
     }
 
-    private KbDataset ensureDefaultDataset(Principal caller) {
+    KbDataset ensureDefaultDataset(Principal caller) {
         return store.findDataset(caller.tenant(), DEFAULT_DATASET_ID).orElseGet(() -> {
             Instant now = clock.instant();
             KbDataset dataset = new KbDataset(
@@ -282,7 +220,7 @@ public final class KbService {
         });
     }
 
-    private KbDataset requireDataset(Principal caller, UUID id) {
+    KbDataset requireDataset(Principal caller, UUID id) {
         return store.findDataset(caller.tenant(), id)
                 .filter(dataset -> dataset.status() == KbDatasetStatus.ACTIVE)
                 .orElseThrow(() -> new IllegalArgumentException("the dataset does not exist or is archived"));
@@ -326,114 +264,14 @@ public final class KbService {
 
     public SearchView retrieve(
             Principal caller, String query, Mode mode, Integer topK, List<UUID> datasetIds, String source) {
-        requireRead(caller);
-        if (query == null || query.isBlank()) {
-            throw new IllegalArgumentException("a search query is required");
-        }
-        long started = System.nanoTime();
-        List<UUID> resolved = resolveDatasetIds(caller, datasetIds);
-        Map<UUID, KbDataset> datasets = new LinkedHashMap<>();
-        for (UUID id : resolved) {
-            datasets.put(id, requireDataset(caller, id));
-        }
-        int limit = topK == null ? MAX_HITS : Math.min(Math.max(topK, 1), MAX_HITS);
-        List<KbHit> hits =
-                retrieveHits(caller, query, mode == null ? Mode.HYBRID : mode, resolved, datasets, limit, topK == null);
-        long tookMillis = (System.nanoTime() - started) / 1_000_000;
-        audit.append(AuditEvent.of(
-                caller.tenant(),
-                caller.id(),
-                QUERY_ACTION,
-                AuditTargets.TENANT,
-                AuditDetails.of(
-                        "mode", (mode == null ? Mode.HYBRID : mode).name(),
-                        "count", hits.size(),
-                        "millis", tookMillis,
-                        "source", source,
-                        "datasets", resolved.size()),
-                clock.instant()));
-        List<HitView> views = new ArrayList<>();
-        for (int i = 0; i < hits.size(); i++) {
-            views.add(HitView.of(hits.get(i), i + 1));
-        }
-        return new SearchView(mode == null ? Mode.HYBRID : mode, tookMillis, hits.size(), views);
+        return searchSupport.retrieve(caller, query, mode, topK, datasetIds, source);
     }
 
-    private List<UUID> resolveDatasetIds(Principal caller, List<UUID> datasetIds) {
-        if (datasetIds == null || datasetIds.isEmpty()) {
-            return store.listDatasets(caller.tenant(), KbDatasetStatus.ACTIVE).stream()
-                    .map(KbDataset::id)
-                    .toList();
-        }
-        return new ArrayList<>(new LinkedHashSet<>(datasetIds));
-    }
-
-    private List<KbHit> retrieveHits(
-            Principal caller,
-            String query,
-            Mode mode,
-            List<UUID> datasetIds,
-            Map<UUID, KbDataset> datasets,
-            int limit,
-            boolean perDatasetLimit) {
-        List<KbHit> candidates = switch (mode) {
-            case VECTOR ->
-                store.searchVector(caller.tenant(), datasetIds, embedder.embed(caller.tenant(), query), limit * 3);
-            case FULLTEXT -> store.searchText(caller.tenant(), datasetIds, query, limit * 3);
-            case HYBRID -> hybrid(caller.tenant(), datasetIds, query, limit * 3);
-        };
-        List<KbHit> filtered = candidates.stream()
-                .filter(hit -> hit.chunk().datasetId() != null)
-                .filter(hit -> {
-                    KbDataset dataset = datasets.get(hit.chunk().datasetId());
-                    return dataset != null && hit.score() >= dataset.scoreThreshold();
-                })
-                .toList();
-        if (!perDatasetLimit) {
-            return filtered.stream()
-                    .sorted(Comparator.comparingDouble(KbHit::score).reversed())
-                    .limit(limit)
-                    .toList();
-        }
-        List<KbHit> out = new ArrayList<>();
-        for (Map.Entry<UUID, KbDataset> entry : datasets.entrySet()) {
-            UUID id = entry.getKey();
-            filtered.stream()
-                    .filter(hit -> id.equals(hit.chunk().datasetId()))
-                    .sorted(Comparator.comparingDouble(KbHit::score).reversed())
-                    .limit(Math.max(1, Math.min(entry.getValue().topK(), MAX_HITS)))
-                    .forEach(out::add);
-        }
-        return out.stream()
-                .sorted(Comparator.comparingDouble(KbHit::score).reversed())
-                .limit(MAX_HITS)
-                .toList();
-    }
-
-    private List<KbHit> hybrid(TenantId tenant, List<UUID> datasetIds, String query, int limit) {
-        float[] vector = embedder.embed(tenant, query);
-        Map<UUID, KbChunk> chunks = new LinkedHashMap<>();
-        Map<UUID, Double> scores = new LinkedHashMap<>();
-        for (KbHit hit : store.searchVector(tenant, datasetIds, vector, limit)) {
-            chunks.put(hit.chunk().id(), hit.chunk());
-            scores.merge(hit.chunk().id(), VECTOR_WEIGHT * hit.score(), Double::sum);
-        }
-        for (KbHit hit : store.searchText(tenant, datasetIds, query, limit)) {
-            chunks.putIfAbsent(hit.chunk().id(), hit.chunk());
-            scores.merge(hit.chunk().id(), TEXT_WEIGHT * (hit.score() / (1 + hit.score())), Double::sum);
-        }
-        return scores.entrySet().stream()
-                .map(entry -> new KbHit(chunks.get(entry.getKey()), entry.getValue()))
-                .sorted((left, right) -> Double.compare(right.score(), left.score()))
-                .limit(limit)
-                .toList();
-    }
-
-    private static void requireRead(Principal caller) {
+    static void requireRead(Principal caller) {
         RoleBasedAuthorizer.require(caller, Action.USE_KB_SEARCH, caller.tenant());
     }
 
-    private static void requireManage(Principal caller) {
+    static void requireManage(Principal caller) {
         RoleBasedAuthorizer.require(caller, Action.MANAGE_KB, caller.tenant());
     }
 

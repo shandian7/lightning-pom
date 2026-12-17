@@ -5,10 +5,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,181 +31,35 @@ public final class PipelineGraphPlanner {
             ZoneId timezone,
             PipelineFeatures features,
             Duration expressionTimeout) {
-        List<PipelineStageSnapshot> ordered = snapshot.stages().stream()
-                .sorted(Comparator.comparingInt(PipelineStageSnapshot::positionIndex))
+        GraphPlanDraft.Draft draft = new GraphPlanDraft.Draft(snapshot, aggregates, now);
+        draft.context =
+                context(draft.definitions, draft.rows, outputs, parameters, runId, trigger, chainDepth, now, timezone);
+        draft.features = features;
+        draft.expressionTimeout = expressionTimeout;
+        GraphPlanDraft.planOnSuccess(draft);
+        GraphPlanDraft.planFinalizers(draft);
+
+        List<Ready> effectiveReady = draft.ready.stream()
+                .filter(item ->
+                        !draft.shortCircuitKeys.contains(item.definition().stageKey()))
                 .toList();
-        Map<String, PipelineStageSnapshot> definitions = new LinkedHashMap<>();
-        Map<String, PipelineStageRun> rows = new HashMap<>();
-        for (PipelineStageSnapshot definition : ordered) {
-            definitions.put(definition.stageKey(), definition);
-        }
-        for (PipelineStageRun row : aggregates) {
-            if (row.rowRole() == PipelineStageRowRole.AGGREGATE
-                    && row.execution().parentStageRunId() == null) {
-                rows.put(row.stageKey(), row);
-            }
-        }
-        Map<String, Set<String>> ancestors = ancestors(definitions, ordered);
-        Map<String, Object> context =
-                context(definitions, rows, outputs, parameters, runId, trigger, chainDepth, now, timezone);
-        List<Ready> ready = new ArrayList<>();
-        List<Skip> skipped = new ArrayList<>();
-        List<Failure> failures = new ArrayList<>();
-        List<DependencyAction> dependencyActions = new ArrayList<>();
-        Set<String> shortCircuitKeys = new HashSet<>();
-        boolean waiting = false;
-        Set<String> blocked = blockedKeys(definitions, rows, snapshot.options().defaultFailurePolicy());
-
-        for (PipelineStageSnapshot definition : ordered) {
-            if (definition.runIf() != PipelineRunIf.ON_SUCCESS) {
-                continue;
-            }
-            PipelineStageRun row = rows.get(definition.stageKey());
-            ExistingAttempt existing = existingAttempt(row);
-            row = existing.row();
-            ExistingRowDecision decision = existingRowDecision(row, now);
-            if (decision.terminal()) {
-                continue;
-            }
-            if (decision.readyAttempt() != null) {
-                ready.add(new Ready(
-                        definition,
-                        row.execution().conditionResult(),
-                        row.execution().joinResult(),
-                        decision.readyAttempt()));
-                continue;
-            }
-            if (decision.waiting()) {
-                waiting = true;
-            }
-            if (row != null) {
-                continue;
-            }
-            if (definition.runIf() == PipelineRunIf.ON_SUCCESS && blocked.contains(definition.stageKey())) {
-                skipped.add(new Skip(definition, "PREVIOUS_FAILED"));
-                continue;
-            }
-            JoinResult join = join(
-                    definition, definitions, rows, ancestors, snapshot.options(), context, features, expressionTimeout);
-            if (join.failure() != null) {
-                failures.add(join.failure());
-                continue;
-            }
-            if (join.state() == JoinState.SKIP) {
-                skipped.add(new Skip(definition, "JOIN_NOT_MET"));
-                continue;
-            }
-            if (join.state() == JoinState.WAITING) {
-                waiting = true;
-                continue;
-            }
-            if (definition.orchestration().when() != null) {
-                try {
-                    Object value = evaluate(
-                            definition.orchestration().when(),
-                            definition.stageKey(),
-                            ancestors.get(definition.stageKey()),
-                            definitions,
-                            snapshot.options(),
-                            context,
-                            expressionTimeout);
-                    if (!(value instanceof Boolean bool) || !bool) {
-                        skipped.add(new Skip(definition, "CONDITION_FALSE"));
-                        continue;
-                    }
-                } catch (RuntimeException failure) {
-                    failures.add(new Failure(definition, "EXPRESSION_ERROR", failure.getMessage()));
-                    continue;
-                }
-            }
-            if (!join.remaining().isEmpty()) {
-                for (String dependencyKey : join.remaining()) {
-                    if (!shortCircuitKeys.add(dependencyKey)) {
-                        continue;
-                    }
-                    PipelineStageRun dependencyRow = rows.get(dependencyKey);
-                    boolean cancel = dependencyRow != null
-                            && (dependencyRow.status() == PipelineStageStatus.RUNNING
-                                    || dependencyRow.status() == PipelineStageStatus.WAITING_APPROVAL);
-                    dependencyActions.add(
-                            new DependencyAction(definitions.get(dependencyKey), cancel, "JOIN_SHORT_CIRCUIT"));
-                }
-            }
-            ready.add(new Ready(definition, "TRUE", join.result(), existing.retryAttempt()));
-        }
-
-        boolean nonFinalTerminal = ordered.stream()
-                .filter(definition -> definition.runIf() == PipelineRunIf.ON_SUCCESS)
-                .allMatch(definition -> {
-                    PipelineStageRun row = rows.get(definition.stageKey());
-                    return row != null && row.isTerminal();
-                });
-        boolean abnormal = rows.values().stream().anyMatch(row -> row.status() == PipelineStageStatus.ABNORMAL);
-        boolean finalizerStarted = false;
-        for (PipelineStageSnapshot definition : ordered) {
-            if (definition.runIf() == PipelineRunIf.ON_SUCCESS) {
-                continue;
-            }
-            PipelineStageRun row = rows.get(definition.stageKey());
-            ExistingAttempt existing = existingAttempt(row);
-            row = existing.row();
-            ExistingRowDecision decision = existingRowDecision(row, now);
-            if (decision.terminal()) {
-                continue;
-            }
-            if (decision.readyAttempt() != null) {
-                ready.add(new Ready(definition, "TRUE", "FINALIZER", decision.readyAttempt()));
-                finalizerStarted = true;
-                continue;
-            }
-            if (decision.waiting()) {
-                waiting = true;
-            }
-            if (row != null) {
-                finalizerStarted = true;
-                continue;
-            }
-            if (!nonFinalTerminal) {
-                waiting = true;
-                continue;
-            }
-            if (abnormal) {
-                skipped.add(new Skip(definition, "ABNORMAL"));
-                continue;
-            }
-            boolean failureLike = rows.values().stream()
-                    .anyMatch(item -> item.status() == PipelineStageStatus.FAILED
-                            || item.status() == PipelineStageStatus.PARTIAL);
-            if (definition.runIf() == PipelineRunIf.ON_FAILURE && !failureLike) {
-                skipped.add(new Skip(definition, "RUN_IF_NOT_MET"));
-                continue;
-            }
-            if (finalizerStarted) {
-                waiting = true;
-                continue;
-            }
-            ready.add(new Ready(definition, "TRUE", "FINALIZER", existing.retryAttempt()));
-            finalizerStarted = true;
-        }
-
-        List<Ready> effectiveReady = ready.stream()
-                .filter(item -> !shortCircuitKeys.contains(item.definition().stageKey()))
-                .toList();
-        boolean pending = rows.values().stream().anyMatch(row -> !row.isTerminal())
+        boolean pending = draft.rows.values().stream().anyMatch(row -> !row.isTerminal())
                 || effectiveReady.stream()
-                        .anyMatch(item ->
-                                definitions.get(item.definition().stageKey()).runIf() == PipelineRunIf.ON_SUCCESS);
-        boolean stalled = pending && !waiting && effectiveReady.isEmpty() && failures.isEmpty();
+                        .anyMatch(item -> draft.definitions
+                                        .get(item.definition().stageKey())
+                                        .runIf()
+                                == PipelineRunIf.ON_SUCCESS);
+        boolean stalled = pending && !draft.waiting && effectiveReady.isEmpty() && draft.failures.isEmpty();
         return new Plan(
                 List.copyOf(effectiveReady),
-                List.copyOf(skipped),
-                List.copyOf(failures),
-                List.copyOf(dependencyActions),
-                waiting,
+                List.copyOf(draft.skipped),
+                List.copyOf(draft.failures),
+                List.copyOf(draft.dependencyActions),
+                draft.waiting,
                 stalled);
     }
 
-    private static JoinResult join(
+    static JoinResult join(
             PipelineStageSnapshot definition,
             Map<String, PipelineStageSnapshot> definitions,
             Map<String, PipelineStageRun> rows,
@@ -287,7 +139,7 @@ public final class PipelineGraphPlanner {
         };
     }
 
-    private static Set<String> blockedKeys(
+    static Set<String> blockedKeys(
             Map<String, PipelineStageSnapshot> definitions,
             Map<String, PipelineStageRun> rows,
             PipelineFailurePolicy defaultPolicy) {
@@ -328,14 +180,14 @@ public final class PipelineGraphPlanner {
         return blocked;
     }
 
-    private static ExistingAttempt existingAttempt(PipelineStageRun row) {
+    static ExistingAttempt existingAttempt(PipelineStageRun row) {
         if (row != null && row.status() == PipelineStageStatus.PENDING) {
             return new ExistingAttempt(null, row.currentAttempt() + 1);
         }
         return new ExistingAttempt(row, 1);
     }
 
-    private static ExistingRowDecision existingRowDecision(PipelineStageRun row, Instant now) {
+    static ExistingRowDecision existingRowDecision(PipelineStageRun row, Instant now) {
         if (row == null) {
             return new ExistingRowDecision(null, false, false);
         }
@@ -351,11 +203,11 @@ public final class PipelineGraphPlanner {
         return new ExistingRowDecision(null, true, false);
     }
 
-    private record ExistingRowDecision(Integer readyAttempt, boolean waiting, boolean terminal) {}
+    record ExistingRowDecision(Integer readyAttempt, boolean waiting, boolean terminal) {}
 
-    private record ExistingAttempt(PipelineStageRun row, int retryAttempt) {}
+    record ExistingAttempt(PipelineStageRun row, int retryAttempt) {}
 
-    private static Map<String, Set<String>> ancestors(
+    static Map<String, Set<String>> ancestors(
             Map<String, PipelineStageSnapshot> definitions, List<PipelineStageSnapshot> ordered) {
         Map<String, Set<String>> result = new HashMap<>();
         int remaining = ordered.size();
@@ -386,7 +238,7 @@ public final class PipelineGraphPlanner {
     }
 
     @SuppressWarnings("unchecked")
-    private static Object evaluate(
+    static Object evaluate(
             String expression,
             String currentStage,
             Set<String> allowedStages,
@@ -463,14 +315,14 @@ public final class PipelineGraphPlanner {
             boolean waiting,
             boolean stalled) {}
 
-    private enum JoinState {
+    enum JoinState {
         READY,
         WAITING,
         SKIP,
         FAILURE
     }
 
-    private record JoinResult(JoinState state, String result, Failure failure, List<String> remaining) {
+    record JoinResult(JoinState state, String result, Failure failure, List<String> remaining) {
         private JoinResult(JoinState state, String result, Failure failure) {
             this(state, result, failure, List.of());
         }

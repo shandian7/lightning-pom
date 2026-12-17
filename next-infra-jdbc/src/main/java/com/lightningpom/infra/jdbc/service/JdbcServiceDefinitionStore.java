@@ -105,6 +105,7 @@ public class JdbcServiceDefinitionStore implements ServiceDefinitionStore {
 
     @Override
     public void update(ServiceDefinition definition) {
+        ServiceProbe probe = definition.probe();
         try {
             jdbc.update(
                     UPDATE,
@@ -126,11 +127,11 @@ public class JdbcServiceDefinitionStore implements ServiceDefinitionStore {
                     definition.autoStart(),
                     definition.logMaxBytes(),
                     definition.logKeepFiles(),
-                    definition.probe().kind().name(),
-                    definition.probe().port() == 0 ? null : definition.probe().port(),
-                    definition.probe().path(),
-                    definition.probe().intervalSeconds(),
-                    definition.probe().failureThreshold(),
+                    probe.kind().name(),
+                    probe.port() == 0 ? null : probe.port(),
+                    probe.path(),
+                    probe.intervalSeconds(),
+                    probe.failureThreshold(),
                     definition.version(),
                     definition.updatedBy(),
                     definition.updatedAt().toEpochMilli(),
@@ -155,6 +156,7 @@ public class JdbcServiceDefinitionStore implements ServiceDefinitionStore {
     }
 
     private static Object[] params(ServiceDefinition d) {
+        ServiceProbe probe = d.probe();
         return new Object[] {
             d.tenant().toString(),
             d.id().toString(),
@@ -173,11 +175,11 @@ public class JdbcServiceDefinitionStore implements ServiceDefinitionStore {
             d.autoStart(),
             d.logMaxBytes(),
             d.logKeepFiles(),
-            d.probe().kind().name(),
-            d.probe().port() == 0 ? null : d.probe().port(),
-            d.probe().path(),
-            d.probe().intervalSeconds(),
-            d.probe().failureThreshold(),
+            probe.kind().name(),
+            probe.port() == 0 ? null : probe.port(),
+            probe.path(),
+            probe.intervalSeconds(),
+            probe.failureThreshold(),
             d.version(),
             d.createdAt().toEpochMilli(),
             d.createdBy(),

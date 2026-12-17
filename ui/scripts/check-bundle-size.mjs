@@ -32,7 +32,10 @@ const ASSETS = fileURLToPath(
 // (AiModels/Pipelines/PipelineGrants components, api/pipeline sub-domain modules, shared stream/search
 // helpers and the refreshed API contract). The extra modules cost ~5.7 KB of chunk wiring; no
 // dependency was added, the vendor chunks are unchanged, and the largest chunk is still 414,714 bytes.
-const BUDGET_TOTAL_BYTES = 3_400_000;
+// 3,400,000 -> 3,410,000 on 2026-12-17: measured 3,404,664 after splitting the remaining 20 oversized
+// console components into hooks, columns and dialogs. No dependency was added; vendor chunks and the
+// 414,714-byte largest chunk are unchanged, and the growth is wiring in the lazy screen chunks.
+const BUDGET_TOTAL_BYTES = 3_410_000;
 const BUDGET_CHUNK_BYTES = 600 * 1024;
 
 // The total is the trend ceiling; first paint is a different question. Sum the chunks the built

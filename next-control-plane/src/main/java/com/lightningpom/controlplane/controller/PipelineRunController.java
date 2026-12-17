@@ -4,13 +4,11 @@ import static com.lightningpom.controlplane.pipeline.view.PipelineRunViews.*;
 
 import com.lightningpom.controlplane.pipeline.view.PipelineRunView;
 import com.lightningpom.controlplane.pipeline.view.PipelineRunViewAssembler;
+import com.lightningpom.controlplane.pipeline.view.PipelineRunViews.PipelineApprovalView;
 import com.lightningpom.controlplane.pipeline.view.PipelineStageView;
 import com.lightningpom.core.Uuids;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
-import com.lightningpom.core.pipeline.PipelineCancelOutcome;
-import com.lightningpom.core.pipeline.PipelineConflictException;
-import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageRetryAccepted;
@@ -23,12 +21,10 @@ import com.lightningpom.core.usecase.ReadPipelineRerunSourceUseCase;
 import com.lightningpom.core.usecase.RetryPipelineStageUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.ViewPipelineUseCase;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -148,14 +144,7 @@ public class PipelineRunController {
             @PathVariable String runId,
             @PathVariable String stageRunId,
             @RequestBody(required = false) DecideApproval body) {
-        return views.approval(approvalDecisions.decide(
-                caller,
-                caller.tenant(),
-                Uuids.repository(runId),
-                Uuids.repository(stageRunId),
-                true,
-                body == null ? null : body.comment(),
-                clock.instant()));
+        return decide(caller, runId, stageRunId, true, body);
     }
 
     @PostMapping("/{runId}/stages/{stageRunId}/reject")
@@ -164,14 +153,7 @@ public class PipelineRunController {
             @PathVariable String runId,
             @PathVariable String stageRunId,
             @RequestBody(required = false) DecideApproval body) {
-        return views.approval(approvalDecisions.decide(
-                caller,
-                caller.tenant(),
-                Uuids.repository(runId),
-                Uuids.repository(stageRunId),
-                false,
-                body == null ? null : body.comment(),
-                clock.instant()));
+        return decide(caller, runId, stageRunId, false, body);
     }
 
     @PostMapping("/{runId}/approvals/{approvalId}/approve")
@@ -180,14 +162,7 @@ public class PipelineRunController {
             @PathVariable String runId,
             @PathVariable String approvalId,
             @RequestBody(required = false) DecideApproval body) {
-        return views.approval(approvalDecisions.decideByApprovalId(
-                caller,
-                caller.tenant(),
-                Uuids.repository(runId),
-                Uuids.repository(approvalId),
-                true,
-                body == null ? null : body.comment(),
-                clock.instant()));
+        return decideById(caller, runId, approvalId, true, body);
     }
 
     @PostMapping("/{runId}/approvals/{approvalId}/reject")
@@ -196,12 +171,29 @@ public class PipelineRunController {
             @PathVariable String runId,
             @PathVariable String approvalId,
             @RequestBody(required = false) DecideApproval body) {
+        return decideById(caller, runId, approvalId, false, body);
+    }
+
+    private PipelineApprovalView decide(
+            Principal caller, String runId, String stageRunId, boolean approved, DecideApproval body) {
+        return views.approval(approvalDecisions.decide(
+                caller,
+                caller.tenant(),
+                Uuids.repository(runId),
+                Uuids.repository(stageRunId),
+                approved,
+                body == null ? null : body.comment(),
+                clock.instant()));
+    }
+
+    private PipelineApprovalView decideById(
+            Principal caller, String runId, String approvalId, boolean approved, DecideApproval body) {
         return views.approval(approvalDecisions.decideByApprovalId(
                 caller,
                 caller.tenant(),
                 Uuids.repository(runId),
                 Uuids.repository(approvalId),
-                false,
+                approved,
                 body == null ? null : body.comment(),
                 clock.instant()));
     }
@@ -211,12 +203,7 @@ public class PipelineRunController {
             @AuthenticationPrincipal Principal caller,
             @PathVariable String runId,
             @RequestBody(required = false) PausePipeline body) {
-        return views.runView(runs.pause(
-                caller,
-                caller.tenant(),
-                Uuids.repository(runId),
-                body == null ? null : body.reason(),
-                clock.instant()));
+        return PipelineRunResponses.pause(runs, views, clock, caller, runId, body);
     }
 
     @PostMapping("/{runId}/resume")
@@ -229,11 +216,7 @@ public class PipelineRunController {
             @AuthenticationPrincipal Principal caller,
             @PathVariable String runId,
             @RequestBody(required = false) RerunPipeline body) {
-        PipelineRun original = rerunSources.read(caller, Uuids.repository(runId));
-        if (original.execution().definitionFormatVersion() != 2) {
-            throw new PipelineConflictException("v1 runs use the rerun operation", null);
-        }
-        return rerunAccepted(caller, original, body);
+        return PipelineRunResponses.retry(runs, views, rerunSources, clock, caller, runId, body);
     }
 
     @PostMapping("/{runId}/stages/{stageRunId}/retry")
@@ -242,25 +225,13 @@ public class PipelineRunController {
             @PathVariable String runId,
             @PathVariable String stageRunId,
             @RequestBody RetryStage body) {
-        PipelineStageRetryAccepted accepted = stageRetries.retry(
-                caller,
-                caller.tenant(),
-                Uuids.repository(runId),
-                Uuids.repository(stageRunId),
-                body == null ? null : body.instanceKey(),
-                body == null ? null : body.targetKey(),
-                body == null ? null : body.idempotencyKey(),
-                clock.instant());
-        return ResponseEntity.accepted().body(accepted);
+        return PipelineRunResponses.retryStage(stageRetries, clock, caller, runId, stageRunId, body);
     }
 
     @PostMapping("/{runId}/cancel")
     public ResponseEntity<PipelineCancelView> cancel(
             @AuthenticationPrincipal Principal caller, @PathVariable String runId) {
-        var result = runs.cancel(caller, caller.tenant(), Uuids.repository(runId), clock.instant());
-        return ResponseEntity.status(
-                        result.outcome() == PipelineCancelOutcome.ACCEPTED ? HttpStatus.ACCEPTED : HttpStatus.OK)
-                .body(views.cancel(result));
+        return PipelineRunResponses.cancel(runs, views, clock, caller, runId);
     }
 
     @PostMapping("/{runId}/rerun")
@@ -268,24 +239,7 @@ public class PipelineRunController {
             @AuthenticationPrincipal Principal caller,
             @PathVariable String runId,
             @RequestBody(required = false) RerunPipeline body) {
-        return rerunAccepted(caller, rerunSources.read(caller, Uuids.repository(runId)), body);
-    }
-
-    private ResponseEntity<PipelineRerunAccepted> rerunAccepted(
-            Principal caller, PipelineRun original, RerunPipeline body) {
-        boolean current = body != null && Boolean.TRUE.equals(body.useCurrentDefinition());
-        PipelineDefinitionSnapshot selected = current ? null : views.snapshotOf(original);
-        var result = runs.rerun(
-                caller,
-                caller.tenant(),
-                original.id(),
-                current,
-                selected,
-                current ? null : original.definitionSnapshotJson(),
-                body == null ? null : body.idempotencyKey(),
-                clock.instant());
-        return ResponseEntity.accepted()
-                .location(URI.create("/api/v1/pipeline-runs/" + result.run().id()))
-                .body(views.rerunAccepted(result.run().id()));
+        return PipelineRunResponses.accepted(
+                runs, views, clock, caller, rerunSources.read(caller, Uuids.repository(runId)), body);
     }
 }

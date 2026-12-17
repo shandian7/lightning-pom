@@ -1,7 +1,6 @@
 import { ThunderboltOutlined } from '@ant-design/icons';
 import { Layout } from 'antd';
 import type { Failure, SignInCredentials } from '../api/api';
-import type { Reporter } from '../components/FailureAlert';
 import { FailureAlerts } from '../components/FailureAlerts';
 import type { GateScreen } from '../hooks/useSessionMachine';
 import { t } from '../i18n/i18n';
@@ -31,7 +30,6 @@ export function SignInGate(props: {
   /** The console is waiting for a platform that stopped answering; see `components/FailureAlerts`. */
   reconnecting: boolean;
   failures: Record<string, Failure>;
-  report: Reporter;
   onSignIn: (values: SignInCredentials, code?: string) => Promise<SignInOutcome>;
   onAcceptInvite: (password: string) => Promise<'signedIn' | 'failed'>;
   onDiscardInvite: () => void;
@@ -67,11 +65,7 @@ export function SignInGate(props: {
           <div className="lp-gate-brand" aria-hidden="true">
             <ThunderboltOutlined />
           </div>
-          <FailureAlerts
-            failures={props.failures}
-            report={props.report}
-            reconnecting={props.reconnecting}
-          />
+          <FailureAlerts failures={props.failures} reconnecting={props.reconnecting} />
           {props.screen.stage === 'signedOut' ? (
             props.inviteCode === null ? (
               <SignInCard
@@ -90,7 +84,7 @@ export function SignInGate(props: {
           ) : props.screen.stage === 'mustRotate' ? (
             <RotateCard busy={props.busy} why={props.screen.why} onRotate={props.onRotate} />
           ) : props.screen.stage === 'mustEnrollMfa' ? (
-            <MfaEnrollCard report={props.report} onEnrolled={props.onMfaEnrolled} />
+            <MfaEnrollCard onEnrolled={props.onMfaEnrolled} />
           ) : (
             <VerifyMfaCard
               busy={props.busy}

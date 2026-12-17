@@ -1,5 +1,4 @@
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Button, Select, Space, Tabs, Typography } from 'antd';
+import { Tabs } from 'antd';
 import { PageBar } from '../../components/PageBar';
 import { ReadableTable } from '../../components/ReadableTable';
 import { InlineFailures } from '../../components/InlineFailures';
@@ -13,7 +12,11 @@ import type {
   PageOf,
 } from '../../api/api';
 import { t } from '../../i18n/i18n';
-import { AlertSeverityChart, DeliveryStatusChart } from '../../components/charts/HomeCharts';
+import { AlertSeverityChart } from '../../components/charts/HomeCharts';
+import { DeliveriesPane } from './DeliveriesPane';
+import { EventsPane } from './EventsPane';
+
+export { AlertsExtra } from './AlertsExtra';
 
 type PageSetter = (current: number, size: number) => void;
 
@@ -89,61 +92,17 @@ export function AlertsTabs(props: {
           key: 'events',
           label: t('alerts.tab.events'),
           children: (
-            <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-              <InlineFailures
-                failures={[props.failures.events]}
-                onRetry={() => props.onRetry('events')}
-              />
-              <Space size={8} wrap>
-                <Select
-                  allowClear
-                  showSearch
-                  optionFilterProp="label"
-                  aria-label={t('alerts.filterRule')}
-                  placeholder={t('alerts.filterRule')}
-                  style={{ width: 320 }}
-                  value={props.eventRule}
-                  onChange={props.onEventRuleChange}
-                  options={props.ruleOptions.map((rule) => ({
-                    value: rule.id,
-                    label: rule.name,
-                  }))}
-                />
-                {props.ruleOptionsTruncated ? (
-                  <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
-                    {t('alerts.filterRuleScope', { shown: props.ruleOptions.length })}
-                  </Typography.Text>
-                ) : null}
-              </Space>
-              <ReadableTable<AlertEventView>
-                tableId="alerts-events"
-                rowKey="id"
-                size="small"
-                loading={props.events === null}
-                reading={props.events?.records ?? null}
-                unreadText={t('alerts.events.unread')}
-                emptyText={
-                  props.eventRule !== null &&
-                  props.events !== null &&
-                  props.events.records.length === 0 ? (
-                    <Space orientation="vertical" size={8}>
-                      <Typography.Text>{t('alerts.events.filterNoMatch')}</Typography.Text>
-                      <Button size="small" onClick={() => props.onEventRuleChange(null)}>
-                        {t('common.clearFilter')}
-                      </Button>
-                    </Space>
-                  ) : (
-                    t('alerts.events.empty')
-                  )
-                }
-                columns={props.eventColumns}
-                pagination={false}
-                scroll={{ x: 1080 }}
-                toolbarExtra={
-                  <PageBar page={props.events} marginTop={0} onChange={props.onEventsPage} />
-                }
-              />
-            </Space>
+            <EventsPane
+              failure={props.failures.events}
+              onRetry={() => props.onRetry('events')}
+              events={props.events}
+              eventColumns={props.eventColumns}
+              onEventsPage={props.onEventsPage}
+              eventRule={props.eventRule}
+              onEventRuleChange={props.onEventRuleChange}
+              ruleOptions={props.ruleOptions}
+              ruleOptionsTruncated={props.ruleOptionsTruncated}
+            />
           ),
         },
         {
@@ -177,117 +136,19 @@ export function AlertsTabs(props: {
           key: 'deliveries',
           label: t('alerts.tab.deliveries'),
           children: (
-            <>
-              <InlineFailures
-                failures={[props.failures.deliveries]}
-                onRetry={() => props.onRetry('deliveries')}
-              />
-              <Space size={8} wrap>
-                <Select
-                  allowClear
-                  aria-label={t('alerts.deliveries.filterStatus')}
-                  placeholder={t('alerts.deliveries.filterStatus')}
-                  style={{ minWidth: 170 }}
-                  value={props.deliveryStatus ?? undefined}
-                  onChange={(value) =>
-                    props.onDeliveryStatusChange(
-                      value === undefined ? null : (value as AlertDeliveryView['status']),
-                    )
-                  }
-                  options={[
-                    { value: 'PENDING', label: t('alerts.deliveries.status.PENDING') },
-                    { value: 'DEAD', label: t('alerts.deliveries.status.DEAD') },
-                    { value: 'SENT', label: t('alerts.deliveries.status.SENT') },
-                  ]}
-                />
-                {props.deliveryStatus !== null ? (
-                  <Button size="small" onClick={() => props.onDeliveryStatusChange(null)}>
-                    {t('common.clearFilter')}
-                  </Button>
-                ) : null}
-                {props.deliveryStatus !== null && props.deliveries !== null ? (
-                  <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
-                    {t('alerts.deliveries.filterScoped', {
-                      matched: props.visibleDeliveries.length,
-                      total: props.deliveries.records.length,
-                    })}
-                  </Typography.Text>
-                ) : null}
-              </Space>
-              <DeliveryStatusChart deliveries={props.deliveries?.records ?? []} />
-              <ReadableTable<AlertDeliveryView>
-                tableId="alerts-deliveries"
-                rowKey="id"
-                size="small"
-                loading={props.deliveries === null}
-                reading={
-                  props.deliveries === null
-                    ? null
-                    : props.visibleDeliveries.length === 0 &&
-                        props.deliveryStatus !== null &&
-                        props.deliveries.records.length > 0
-                      ? []
-                      : props.visibleDeliveries
-                }
-                unreadText={t('alerts.deliveries.unread')}
-                emptyText={
-                  props.deliveryStatus !== null && props.visibleDeliveries.length === 0
-                    ? t('alerts.deliveries.filterNoMatch')
-                    : t('alerts.deliveries.empty')
-                }
-                columns={props.deliveryColumns}
-                pagination={false}
-                scroll={{ x: 830 }}
-                toolbarExtra={
-                  <PageBar
-                    page={props.deliveries}
-                    marginTop={0}
-                    onChange={props.onDeliveriesPage}
-                  />
-                }
-              />
-            </>
+            <DeliveriesPane
+              failure={props.failures.deliveries}
+              onRetry={() => props.onRetry('deliveries')}
+              deliveries={props.deliveries}
+              visibleDeliveries={props.visibleDeliveries}
+              deliveryStatus={props.deliveryStatus}
+              onDeliveryStatusChange={props.onDeliveryStatusChange}
+              deliveryColumns={props.deliveryColumns}
+              onDeliveriesPage={props.onDeliveriesPage}
+            />
           ),
         },
       ]}
     />
-  );
-}
-
-/** The header actions that follow the active tab: one create per writable domain, and the tab's own refresh. */
-export function AlertsExtra(props: {
-  tab: string;
-  canWriteRules: boolean;
-  canWriteChannels: boolean;
-  onCreateRule: () => void;
-  onCreateChannel: () => void;
-  onRefresh: () => void;
-}) {
-  return (
-    <Space>
-      {props.tab === 'rules' ? (
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          disabled={!props.canWriteRules}
-          onClick={props.onCreateRule}
-        >
-          {t('alerts.action.create')}
-        </Button>
-      ) : null}
-      {props.tab === 'channels' ? (
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          disabled={!props.canWriteChannels}
-          onClick={props.onCreateChannel}
-        >
-          {t('alerts.action.createChannel')}
-        </Button>
-      ) : null}
-      <Button icon={<ReloadOutlined />} onClick={props.onRefresh}>
-        {t('common.refresh')}
-      </Button>
-    </Space>
   );
 }

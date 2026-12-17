@@ -102,6 +102,7 @@ class PipelineUseCasesTest {
         InMemoryRevisions revisions = new InMemoryRevisions();
         ManagePipelinesUseCase manage = new ManagePipelinesUseCase(
                 store.proxy(),
+                store.proxy(),
                 validator(),
                 new PipelineGraphValidator(validator(), store.proxy(), PipelineFeatures.disabled()),
                 audit,
@@ -355,7 +356,7 @@ class PipelineUseCasesTest {
         Store store = new Store();
         ManagePipelinesUseCase manage = manage(store, new RecordingAudit());
         RunPipelineUseCase run = runs(store);
-        ViewPipelineUseCase view = new ViewPipelineUseCase(store.proxy());
+        ViewPipelineUseCase view = new ViewPipelineUseCase(store.proxy(), store.proxy(), store.proxy(), store.proxy());
         PipelineDefinition definition = manage.create(OWNER, TENANT, draft("release", buildStage()), NOW);
         PipelineRun active =
                 run.start(OWNER, TENANT, definition.id(), null, NOW).run();
@@ -478,6 +479,7 @@ class PipelineUseCasesTest {
                 new PipelineFeatures(true, true, false, true, false, false, false, false, false, false, false);
         return new ManagePipelinesUseCase(
                 store.proxy(),
+                store.proxy(),
                 validator,
                 new PipelineGraphValidator(validator, store.proxy(), features),
                 audit,
@@ -512,13 +514,16 @@ class PipelineUseCasesTest {
     }
 
     private static ManagePipelinesUseCase manage(Store store, RecordingAudit audit) {
-        return new ManagePipelinesUseCase(store.proxy(), validator(), audit, NoTransactionUnitOfWork.INSTANCE);
+        return new ManagePipelinesUseCase(
+                store.proxy(), store.proxy(), validator(), audit, NoTransactionUnitOfWork.INSTANCE);
     }
 
     private static RunPipelineUseCase runsV2(Store store) {
         PipelineFeatures features =
                 new PipelineFeatures(true, true, false, true, false, false, true, false, false, false, false);
         return new RunPipelineUseCase(RunPipelineDeps.minimal(
+                        store.proxy(),
+                        store.proxy(),
                         store.proxy(),
                         validator(),
                         new RecordingAudit(),
@@ -530,6 +535,8 @@ class PipelineUseCasesTest {
 
     private static RunPipelineUseCase runs(Store store) {
         return new RunPipelineUseCase(RunPipelineDeps.minimal(
+                store.proxy(),
+                store.proxy(),
                 store.proxy(),
                 validator(),
                 new RecordingAudit(),

@@ -1,5 +1,11 @@
 package com.lightningpom.controlplane.controller;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.lightningpom.controlplane.api.groups.CommandRunViewGroups.CmdRunViewIdentity;
+import com.lightningpom.controlplane.api.groups.CommandRunViewGroups.CmdRunViewOutput;
+import com.lightningpom.controlplane.api.groups.CommandRunViewGroups.CmdRunViewProof;
+import com.lightningpom.controlplane.api.groups.CommandRunViewGroups.CmdRunViewSummary;
+import com.lightningpom.controlplane.api.groups.CommandRunViewGroups.CmdRunViewTimeline;
 import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunEvent;
 import com.lightningpom.core.command.CommandRunSnapshot;
@@ -9,32 +15,154 @@ import java.util.List;
  * One poll of a command or script run: the row as it stands now and the transitions after the caller's
  * cursor. The result fields are the command channel's digest summary; no argv or output text is carried.
  */
+@SuppressWarnings("PMD.ExcessiveParameterList")
 public record CommandRunView(
-        String runId,
-        String agentId,
-        String commandId,
-        String scriptId,
-        String status,
-        String failureReason,
-        Integer exitCode,
-        String stdoutSha256,
-        int stdoutBytes,
-        String stderrSha256,
-        int stderrBytes,
-        boolean truncated,
-        boolean outputIncomplete,
-        boolean environmentDropped,
-        String policyId,
-        String cwdRootId,
-        String cwdRelative,
-        List<String> envNames,
-        String envSha256,
-        String refusalCode,
-        String refusalField,
-        long createdAtEpochMillis,
-        Long startedAtEpochMillis,
-        Long finishedAtEpochMillis,
-        List<Transition> events) {
+        @JsonUnwrapped CmdRunViewIdentity identity,
+        @JsonUnwrapped CmdRunViewSummary summary,
+        @JsonUnwrapped CmdRunViewOutput output,
+        @JsonUnwrapped CmdRunViewProof proof,
+        @JsonUnwrapped CmdRunViewTimeline timeline) {
+    public CommandRunView(
+            String runId,
+            String agentId,
+            String commandId,
+            String scriptId,
+            String status,
+            String failureReason,
+            Integer exitCode,
+            String stdoutSha256,
+            int stdoutBytes,
+            String stderrSha256,
+            int stderrBytes,
+            boolean truncated,
+            boolean outputIncomplete,
+            boolean environmentDropped,
+            String policyId,
+            String cwdRootId,
+            String cwdRelative,
+            List<String> envNames,
+            String envSha256,
+            String refusalCode,
+            String refusalField,
+            long createdAtEpochMillis,
+            Long startedAtEpochMillis,
+            Long finishedAtEpochMillis,
+            List<Transition> events) {
+        this(
+                new CmdRunViewIdentity(runId, agentId, commandId, scriptId),
+                new CmdRunViewSummary(status, failureReason, exitCode),
+                new CmdRunViewOutput(stdoutSha256, stdoutBytes, stderrSha256, stderrBytes, truncated, outputIncomplete),
+                new CmdRunViewProof(
+                        environmentDropped,
+                        policyId,
+                        cwdRootId,
+                        cwdRelative,
+                        envNames,
+                        envSha256,
+                        refusalCode,
+                        refusalField),
+                new CmdRunViewTimeline(createdAtEpochMillis, startedAtEpochMillis, finishedAtEpochMillis, events));
+    }
+
+    public String runId() {
+        return identity.runId();
+    }
+
+    public String agentId() {
+        return identity.agentId();
+    }
+
+    public String commandId() {
+        return identity.commandId();
+    }
+
+    public String scriptId() {
+        return identity.scriptId();
+    }
+
+    public String status() {
+        return summary.status();
+    }
+
+    public String failureReason() {
+        return summary.failureReason();
+    }
+
+    public Integer exitCode() {
+        return summary.exitCode();
+    }
+
+    public String stdoutSha256() {
+        return output.stdoutSha256();
+    }
+
+    public int stdoutBytes() {
+        return output.stdoutBytes();
+    }
+
+    public String stderrSha256() {
+        return output.stderrSha256();
+    }
+
+    public int stderrBytes() {
+        return output.stderrBytes();
+    }
+
+    public boolean truncated() {
+        return output.truncated();
+    }
+
+    public boolean outputIncomplete() {
+        return output.outputIncomplete();
+    }
+
+    public boolean environmentDropped() {
+        return proof.environmentDropped();
+    }
+
+    public String policyId() {
+        return proof.policyId();
+    }
+
+    public String cwdRootId() {
+        return proof.cwdRootId();
+    }
+
+    public String cwdRelative() {
+        return proof.cwdRelative();
+    }
+
+    public List<String> envNames() {
+        return proof.envNames();
+    }
+
+    public String envSha256() {
+        return proof.envSha256();
+    }
+
+    public String refusalCode() {
+        return proof.refusalCode();
+    }
+
+    public String refusalField() {
+        return proof.refusalField();
+    }
+
+    public long createdAtEpochMillis() {
+        return timeline.createdAtEpochMillis();
+    }
+
+    public Long startedAtEpochMillis() {
+        return timeline.startedAtEpochMillis();
+    }
+
+    public Long finishedAtEpochMillis() {
+        return timeline.finishedAtEpochMillis();
+    }
+
+    public List<Transition> events() {
+        return timeline.events();
+    }
 
     public static CommandRunView of(CommandRunSnapshot snapshot) {
         CommandRun run = snapshot.run();

@@ -21,7 +21,8 @@ import {
   type RoleView,
 } from '../../api/api';
 import { PageBar } from '../../components/PageBar';
-import { FailureAlert, type Reporter } from '../../components/FailureAlert';
+import { FailureAlert } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure, shouldEscalate } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
@@ -36,9 +37,9 @@ import { memberColumns } from './memberColumns';
  * `MemberModals`, `memberColumns`); what stays here is the state, the reads and the one `act` runner
  * every write goes through.
  */
-export function MembersCard(props: { report: Reporter; epoch: number }) {
-  const onReadFailure = props.report('org-members');
-  const onWrite = props.report('org-member-write');
+export function MembersCard(props: { epoch: number }) {
+  const onReadFailure = useReport('org-members');
+  const onWrite = useReport('org-member-write');
   const [members, setMembers] = useState<Page<Member> | null>(null);
   const [former, setFormer] = useState<FormerMembers | null>(null);
   const [readFailures, setReadFailures] = useState<{
@@ -58,7 +59,6 @@ export function MembersCard(props: { report: Reporter; epoch: number }) {
   const [roleOptions, setRoleOptions] = useState<RoleView[]>([]);
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
   const [roleBusy, setRoleBusy] = useState(false);
-
   const [pageNo, setPageNo] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 

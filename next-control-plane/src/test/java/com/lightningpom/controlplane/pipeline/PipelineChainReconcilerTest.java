@@ -447,6 +447,8 @@ class PipelineChainReconcilerTest {
                     new PipelineFeatures(true, true, true, true, false, false, true, true, false, false, false);
             starts = new RunPipelineUseCase(RunPipelineDeps.minimal(
                             runs,
+                            runs,
+                            runs,
                             mock(PipelineValidator.class),
                             audit,
                             unitOfWork,

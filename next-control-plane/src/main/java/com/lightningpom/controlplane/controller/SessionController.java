@@ -3,12 +3,9 @@ package com.lightningpom.controlplane.controller;
 import com.lightningpom.controlplane.security.OidcMfaGuard;
 import com.lightningpom.controlplane.security.OperatorLoginToken;
 import com.lightningpom.controlplane.security.OperatorSessionEstablisher;
-import com.lightningpom.core.TenantId;
-import com.lightningpom.core.identity.MfaStatus;
 import com.lightningpom.core.identity.OperatorDisplayNameUseCase;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
-import com.lightningpom.core.port.SessionRegistry;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.SessionTokens;
 import com.lightningpom.core.usecase.AwaitingPasswordChangeUseCase;
@@ -21,7 +18,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.time.Clock;
 import java.util.Arrays;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -144,19 +140,6 @@ public class SessionController {
                 caller, body.current().toCharArray(), body.newPassword().toCharArray(), digest, clock.instant());
     }
 
-    public record PasswordChange(String current, String newPassword) {
-
-        public PasswordChange {
-            if (current == null || current.isBlank()) {
-                throw new IllegalArgumentException("current is required: the change proves who is typing, "
-                        + "not only that somebody logged in earlier");
-            }
-            if (newPassword == null || newPassword.isBlank()) {
-                throw new IllegalArgumentException("newPassword is required");
-            }
-        }
-    }
-
     @GetMapping("/session")
     public OperatorView current(@AuthenticationPrincipal Principal caller, HttpSession session) {
         return OperatorView.of(
@@ -207,25 +190,6 @@ public class SessionController {
      * One row of the online list. Timestamps are epoch millis like every other read; {@code id} is the public
      * session id the eviction route takes, never the token.
      */
-    public record SessionView(
-            String id,
-            String userId,
-            String loginName,
-            String displayName,
-            long createdAtEpochMillis,
-            long lastSeenAtEpochMillis) {
-
-        static SessionView of(SessionRegistry.Session session) {
-            return new SessionView(
-                    session.id().toString(),
-                    session.userId().toString(),
-                    session.loginName(),
-                    session.displayName(),
-                    session.createdAt().toEpochMilli(),
-                    session.lastSeenAt().toEpochMilli());
-        }
-    }
-
     /**
      * The CSRF token a client needs before it can POST anything, and the names it must present it under.
      *
@@ -242,8 +206,6 @@ public class SessionController {
         return new CsrfView(token.getToken(), token.getHeaderName(), token.getParameterName());
     }
 
-    public record CsrfView(String token, String headerName, String parameterName) {}
-
     /**
      * {@code tenant} is optional: a standalone deployment has one tenant and does not need to be told
      * which one. Passing it is only meaningful once a person can belong to several, and a tenant the
@@ -253,19 +215,6 @@ public class SessionController {
      * {@code MFA_REQUIRED}, and the browser re-submits the same credentials with the six-digit code. Keeping it
      * on the same route means the password is proved again rather than a half-authenticated ticket being minted.
      */
-    public record LoginRequest(String loginName, char[] password, String tenant, String code) {
-
-        public LoginRequest {
-            if (loginName == null || loginName.isBlank()) {
-                throw new IllegalArgumentException("loginName is required");
-            }
-        }
-
-        public TenantId tenantOrStandalone() {
-            return tenant == null || tenant.isBlank() ? TenantId.STANDALONE : TenantId.parse(tenant);
-        }
-    }
-
     /**
      * {@code passwordChangeRequired} is here so the answer is readable before a client has to be refused for
      * it: the guard blocks everything else, and a login that returns 200 with no hint of what happens next is
@@ -275,31 +224,4 @@ public class SessionController {
      * second means the session exists but is confined to the enrollment routes by {@code MfaEnrollmentGuard};
      * it is reported here for the same reason as the password flag.
      */
-    public record OperatorView(
-            String id,
-            String tenant,
-            List<String> roles,
-            boolean passwordChangeRequired,
-            boolean mfaEnrolled,
-            boolean mfaEnrollmentRequired,
-            boolean mfaVerifyRequired,
-            String displayName) {
-
-        static OperatorView of(
-                Principal principal,
-                boolean passwordChangeRequired,
-                MfaStatus mfa,
-                boolean mfaVerifyRequired,
-                String displayName) {
-            return new OperatorView(
-                    principal.id(),
-                    principal.tenant().toString(),
-                    principal.roles().stream().map(Enum::name).sorted().toList(),
-                    passwordChangeRequired,
-                    mfa.enrolled(),
-                    mfa.required() && !mfa.enrolled(),
-                    mfaVerifyRequired,
-                    displayName);
-        }
-    }
 }

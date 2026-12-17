@@ -1,4 +1,3 @@
-import type { ServiceProbeKind, ServiceRestartPolicy, ServiceRunMode } from '../../api/api';
 import { Alert, Button, Drawer, Form, Input, InputNumber, Select, Space, Switch } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import type { ConstantServiceView, Failure } from '../../api/api';
@@ -6,6 +5,9 @@ import { LocalWriteFailure } from '../../components/LocalWriteFailure';
 import { ScriptSelect } from '../../components/selectors/domainSelectors';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
+import { initialValues, sameDraft, type ServiceFormValues } from './serviceFormModel';
+
+export type { ServiceFormValues } from './serviceFormModel';
 
 export function ServiceFormDrawer(props: {
   open: boolean;
@@ -185,91 +187,4 @@ export function ServiceFormDrawer(props: {
       </Form>
     </Drawer>
   );
-}
-
-function initialValues(service: ConstantServiceView | null): ServiceFormValues {
-  if (service === null) {
-    return {
-      name: '',
-      runMode: 'FILE',
-      workingDirectory: '',
-      restartPolicy: 'ON_FAILURE',
-      autoStart: false,
-      logMaxBytes: 10 * 1024 * 1024,
-      logKeepFiles: 5,
-      probeKind: 'NONE',
-      probeIntervalSeconds: 30,
-      probeFailureThreshold: 3,
-    };
-  }
-  return {
-    name: service.name,
-    runMode: service.runMode,
-    workingDirectory: service.workingDirectory,
-    mainClass: service.mainClass ?? undefined,
-    jvmArgs: service.jvmArgs ?? undefined,
-    args: service.args ?? undefined,
-    command: service.command ?? undefined,
-    scriptId: service.scriptId ?? undefined,
-    restartPolicy: service.restartPolicy,
-    autoStart: service.autoStart,
-    logMaxBytes: service.logMaxBytes,
-    logKeepFiles: service.logKeepFiles,
-    probeKind: service.probeKind,
-    probePort: service.probePort ?? undefined,
-    probePath: service.probePath ?? undefined,
-    probeIntervalSeconds: service.probeIntervalSeconds,
-    probeFailureThreshold: service.probeFailureThreshold,
-  };
-}
-
-/** Hidden fields are not part of the write for the selected mode/probe, so they must not count as dirty. */
-function sameDraft(draft: Partial<ServiceFormValues>, initial: ServiceFormValues): boolean {
-  const keys: (keyof ServiceFormValues)[] = [
-    'name',
-    'runMode',
-    'workingDirectory',
-    'restartPolicy',
-    'autoStart',
-    'logMaxBytes',
-    'logKeepFiles',
-    'probeKind',
-    'probeIntervalSeconds',
-    'probeFailureThreshold',
-  ];
-  if (draft.runMode === 'JAR') {
-    keys.push('mainClass', 'jvmArgs', 'args');
-  } else if (draft.runMode === 'FILE' || draft.runMode === 'SCRIPT') {
-    keys.push('command');
-  }
-  if (draft.runMode === 'SCRIPT') {
-    keys.push('scriptId');
-  }
-  if (draft.probeKind !== 'NONE') {
-    keys.push('probePort');
-    if (draft.probeKind === 'HTTP') {
-      keys.push('probePath');
-    }
-  }
-  return keys.every((key) => (draft[key] ?? '') === (initial[key] ?? ''));
-}
-
-export interface ServiceFormValues {
-  name: string;
-  runMode: ServiceRunMode;
-  workingDirectory: string;
-  mainClass?: string;
-  jvmArgs?: string;
-  args?: string;
-  command?: string;
-  scriptId?: string;
-  restartPolicy: ServiceRestartPolicy;
-  autoStart: boolean;
-  logMaxBytes?: number;
-  logKeepFiles?: number;
-  probeKind: ServiceProbeKind;
-  probePort?: number;
-  probePath?: string;
-  probeIntervalSeconds: number;
-  probeFailureThreshold: number;
 }

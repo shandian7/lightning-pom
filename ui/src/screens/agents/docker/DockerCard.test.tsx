@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DockerCard } from './DockerCard';
 import type { Reporter } from '../../../components/FailureAlert';
+import { FailureReporterProvider } from '../../../components/FailureReporter';
 import { GrantAll } from '../../../test/permissions';
 
 /**
@@ -158,7 +159,9 @@ describe('the containers tab', () => {
     };
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <DockerCard agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText('web');
@@ -180,7 +183,9 @@ describe('the containers tab', () => {
     };
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <DockerCard agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText('web');
@@ -216,7 +221,9 @@ describe('the log stream', () => {
     routeLogs([{ text: 'line one' }, { closed: 'COMPLETED' }]);
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <DockerCard agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     fireEvent.click(screen.getByRole('tab', { name: '日志' }));
@@ -232,7 +239,9 @@ describe('the log stream', () => {
     routeLogs([{ text: 'half a line' }, { failed: 'SLOW_CONSUMER' }]);
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <DockerCard agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     fireEvent.click(screen.getByRole('tab', { name: '日志' }));
@@ -273,7 +282,9 @@ describe('the exec terminal', () => {
     });
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <DockerCard agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
@@ -293,7 +304,9 @@ describe('the exec terminal', () => {
     routeExec({ chunks: [], exitCode: null, failed: null, running: true });
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <DockerCard agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
@@ -345,7 +358,9 @@ describe('the exec terminal', () => {
     };
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <DockerCard agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
@@ -379,7 +394,9 @@ describe('the exec terminal', () => {
     routeExec({ chunks: [], exitCode: null, failed: null, running: true });
     const first = render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <DockerCard agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
@@ -397,7 +414,9 @@ describe('the exec terminal', () => {
     // off, instead of opening a second session onto a slot that may still be busy.
     const second = render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <DockerCard agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
@@ -469,7 +488,9 @@ describe('the images tab', () => {
     };
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <DockerCard agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     fireEvent.click(screen.getByRole('tab', { name: '镜像' }));
@@ -511,7 +532,9 @@ describe('the images tab', () => {
     };
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <DockerCard agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 
@@ -550,7 +573,9 @@ describe('the networks tab', () => {
     };
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <DockerCard agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 
@@ -592,7 +617,9 @@ describe('the image list', () => {
     };
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <DockerCard agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 

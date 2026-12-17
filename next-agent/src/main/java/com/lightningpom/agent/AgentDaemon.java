@@ -79,31 +79,8 @@ public final class AgentDaemon {
                         upgradeConfig,
                         executionPolicy)) {
             while (!Thread.currentThread().isInterrupted()) {
-                // Checked every round, not once at boot: a machine whose control plane was not reachable yet may
-                // still have to spend its code, while one that already did has a marker and pays a file stat.
-                // A 503 or a dead port is not a reason to exit: retry the enrollment itself with backoff,
-                // instead of walking into a handshake that would be refused for a key nobody registered.
-                AgentEnrollment.Outcome enrollment = AgentEnrollment.ensureEnrolled(settings, identity);
-                if (enrollment == AgentEnrollment.Outcome.FATAL) {
+                if (!enroll(client, identity, policy)) {
                     return;
-                }
-                if (enrollment == AgentEnrollment.Outcome.RECONCILE) {
-                    enrollment =
-                            AgentEnrollment.reconcile(client, settings.dataDirectory(), identity, settings.agentName());
-                }
-                if (enrollment == AgentEnrollment.Outcome.FATAL) {
-                    return;
-                }
-                if (enrollment == AgentEnrollment.Outcome.RETRY) {
-                    Duration delay = policy.nextDelay();
-                    LOG.log(
-                            Level.WARNING,
-                            () -> "enrollment is not done; trying again in " + delay.toMillis() + " ms for "
-                                    + settings.agentName());
-                    if (!pause(delay)) {
-                        return;
-                    }
-                    continue;
                 }
                 HelloAck ack = open(client, policy);
                 if (ack == null) {
@@ -112,21 +89,61 @@ public final class AgentDaemon {
                 LOG.log(
                         Level.INFO,
                         () -> "session accepted for " + settings.agentName() + " as agent " + ack.credentialId());
-
-                ScheduledExecutorService beats = beatScheduler();
-                Instant episodeStartedAt = Instant.now();
-                long interval = ack.heartbeatIntervalMillis();
-                beats.scheduleAtFixedRate(
-                        () -> beat(client, episodeStartedAt), interval, interval, TimeUnit.MILLISECONDS);
-                HostMetricsSampler sampler = new HostMetricsSampler(settings.dataDirectory());
-                beats.scheduleAtFixedRate(() -> sample(client, sampler), 0, 30, TimeUnit.SECONDS);
-                try {
-                    client.awaitSessionEnd();
-                } finally {
-                    beats.shutdownNow();
-                }
+                runSession(client, ack);
                 LOG.log(Level.WARNING, "session ended; reconnecting");
             }
+        }
+    }
+
+    /**
+     * Drives enrollment until the shell is accepted, paused or interrupted.
+     *
+     * @return true when enrollment is done, false when the daemon should stop
+     */
+    private boolean enroll(AgentSessionClient client, AgentKeyStore.AgentIdentity identity, ReconnectPolicy policy) {
+        while (!Thread.currentThread().isInterrupted()) {
+            // Checked every round, not once at boot: a machine whose control plane was not reachable yet may
+            // still have to spend its code, while one that already did has a marker and pays a file stat.
+            // A 503 or a dead port is not a reason to exit: retry the enrollment itself with backoff,
+            // instead of walking into a handshake that would be refused for a key nobody registered.
+            AgentEnrollment.Outcome enrollment = AgentEnrollment.ensureEnrolled(settings, identity);
+            if (enrollment == AgentEnrollment.Outcome.FATAL) {
+                return false;
+            }
+            if (enrollment == AgentEnrollment.Outcome.RECONCILE) {
+                enrollment =
+                        AgentEnrollment.reconcile(client, settings.dataDirectory(), identity, settings.agentName());
+            }
+            if (enrollment == AgentEnrollment.Outcome.FATAL) {
+                return false;
+            }
+            if (enrollment == AgentEnrollment.Outcome.RETRY) {
+                Duration delay = policy.nextDelay();
+                LOG.log(
+                        Level.WARNING,
+                        () -> "enrollment is not done; trying again in " + delay.toMillis() + " ms for "
+                                + settings.agentName());
+                if (!pause(delay)) {
+                    return false;
+                }
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void runSession(AgentSessionClient client, HelloAck ack) {
+        ScheduledExecutorService beats = beatScheduler();
+        Instant episodeStartedAt = Instant.now();
+        long interval = ack.heartbeatIntervalMillis();
+        beats.scheduleAtFixedRate(() -> beat(client, episodeStartedAt), interval, interval, TimeUnit.MILLISECONDS);
+        HostMetricsSampler sampler = new HostMetricsSampler(settings.dataDirectory());
+        beats.scheduleAtFixedRate(() -> sample(client, sampler), 0, 30, TimeUnit.SECONDS);
+        try {
+            client.awaitSessionEnd();
+        } finally {
+            beats.shutdownNow();
         }
     }
 

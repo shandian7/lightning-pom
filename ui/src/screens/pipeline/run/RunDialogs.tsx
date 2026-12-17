@@ -1,5 +1,5 @@
 import { Button, Empty, Input, Modal } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   getPipelineManifest,
   isFailure,
@@ -7,7 +7,7 @@ import {
   type PipelineManifestEntry,
 } from '../../../api/api';
 import { EnumTag } from '../../../components/EnumTag';
-import type { Reporter } from '../../../components/FailureAlert';
+import { useReport } from '../../../components/FailureReporter';
 import { InlineFailures } from '../../../components/InlineFailures';
 import { ReadableTable } from '../../../components/ReadableTable';
 import { escalatedFailure } from '../../../components/failurePolicy';
@@ -47,10 +47,8 @@ export function ManifestModal(props: {
   runId: string;
   onClose: () => void;
   onDownload: (entry: PipelineManifestEntry) => void;
-  report: Reporter;
 }) {
-  const onReadFailureRef = useRef(props.report('pipeline-manifest'));
-  onReadFailureRef.current = props.report('pipeline-manifest');
+  const onReadFailure = useReport('pipeline-manifest');
   const [readFailure, setReadFailure] = useReadFailure();
   const [entries, setEntries] = useState<PipelineManifestEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -60,13 +58,13 @@ export function ManifestModal(props: {
     setLoading(false);
     if (isFailure(answer)) {
       setReadFailure(answer);
-      onReadFailureRef.current(escalatedFailure([answer]));
+      onReadFailure(escalatedFailure([answer]));
       return;
     }
     setReadFailure(null);
-    onReadFailureRef.current(null);
+    onReadFailure(null);
     setEntries(answer.entries);
-  }, [props.runId, props.artifact.id, setReadFailure]);
+  }, [props.runId, props.artifact.id, setReadFailure, onReadFailure]);
   useEffect(() => {
     void load();
   }, [load]);

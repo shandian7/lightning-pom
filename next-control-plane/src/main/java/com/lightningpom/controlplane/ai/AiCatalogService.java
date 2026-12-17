@@ -84,25 +84,6 @@ public final class AiCatalogService {
             long createdAtEpochMillis,
             long updatedAtEpochMillis) {}
 
-    public record ModelView(
-            UUID id,
-            UUID providerId,
-            String providerCode,
-            String providerName,
-            boolean providerEnabled,
-            String modelType,
-            String modelName,
-            String displayName,
-            Map<String, Object> defaultParams,
-            Map<String, Object> extData,
-            int sortOrder,
-            boolean enabled,
-            boolean tenantEnabled,
-            boolean isDefault,
-            Map<String, Object> paramsOverride,
-            boolean hasCredential,
-            boolean usable) {}
-
     public List<ProviderView> providers(Principal caller) {
         requireRead(caller);
         // Only the platform administrator maintains the catalogue and therefore needs to see disabled

@@ -353,12 +353,18 @@ public final class SystemBackupService {
             stream.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {
                     Files.deleteIfExists(path);
-                } catch (IOException _) {
+                } catch (IOException bestEffortFailure) {
                     // best effort on the temporary tree
+
+                    System.getLogger(SystemBackupService.class.getName())
+                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                 }
             });
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // same
+
+            System.getLogger(SystemBackupService.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 

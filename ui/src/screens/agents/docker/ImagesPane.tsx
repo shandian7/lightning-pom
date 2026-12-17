@@ -15,7 +15,7 @@ import {
   type PullView,
   type RegistryView,
 } from '../../../api/api';
-import type { Reporter } from '../../../components/FailureAlert';
+import { useReport } from '../../../components/FailureReporter';
 import { InlineFailures } from '../../../components/InlineFailures';
 import { escalatedFailure } from '../../../components/failurePolicy';
 import { TruncationNotice } from '../../../components/TruncationNotice';
@@ -57,13 +57,11 @@ export function pullStateKey(state: PullView['state']): MessageKey {
  * pick from the tenant's own rows, never free text - the backend refuses a host it cannot find, and the
  * console saying so up front is cheaper than a 404 after a minute of downloading.
  */
-export function ImagesPane(props: { agent: Agent; report: Reporter }) {
+export function ImagesPane(props: { agent: Agent }) {
   const { agent } = props;
-  // The reporter is a fresh closure each render; the ref keeps the read callback from looping on it.
-  const readReporter = useRef(props.report('docker.images'));
-  readReporter.current = props.report('docker.images');
+  const onReadFailure = useReport('docker.images');
   // Pulls, deletes and the pull watch are operations; their refusals keep going to the shell.
-  const onWriteFailure = props.report('docker.images-write');
+  const onWriteFailure = useReport('docker.images-write');
   const [readFailure, setReadFailure] = useReadFailure();
   const [rows, setRows] = useState<ImageView[] | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -80,15 +78,15 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
     setLoaded(true);
     if (isFailure(answer)) {
       setReadFailure(answer);
-      readReporter.current(escalatedFailure([answer]));
+      onReadFailure(escalatedFailure([answer]));
       return false;
     }
-    readReporter.current(null);
+    onReadFailure(null);
     setReadFailure(null);
     setRows(answer.rows);
     setTruncated(answer.truncated);
     return true;
-  }, [agent.id, setReadFailure]);
+  }, [agent.id, setReadFailure, onReadFailure]);
 
   const reloadRegistries = useCallback(async () => {
     const answer = await listRegistries(1, 200);

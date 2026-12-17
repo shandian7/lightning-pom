@@ -352,7 +352,7 @@ class DecidePipelineApprovalUseCaseTest {
                 return null;
             });
             useCase = new DecidePipelineApprovalUseCase(
-                    approvals, runs, audit, NoTransactionUnitOfWork.INSTANCE, Duration.ofSeconds(90));
+                    approvals, runs, runs, audit, NoTransactionUnitOfWork.INSTANCE, Duration.ofSeconds(90));
         }
     }
 

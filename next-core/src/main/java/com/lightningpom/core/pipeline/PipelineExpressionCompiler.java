@@ -57,72 +57,13 @@ public final class PipelineExpressionCompiler {
                 continue;
             }
             if (Character.isLetter(current) || current == '_') {
-                int start = index++;
-                boolean propertyName = !out.isEmpty() && out.getLast().text().equals(".");
-                while (index < source.length()
-                        && (Character.isLetterOrDigit(source.charAt(index))
-                                || source.charAt(index) == '_'
-                                || (propertyName && source.charAt(index) == '-'))) {
-                    index++;
-                }
-                out.add(new Token(TokenKind.IDENTIFIER, source.substring(start, index), start));
+                index = scanIdentifier(source, index, out);
             } else if (Character.isDigit(current)) {
-                int start = index++;
-                while (index < source.length() && Character.isDigit(source.charAt(index))) {
-                    index++;
-                }
-                if (index < source.length() && source.charAt(index) == '.') {
-                    index++;
-                    while (index < source.length() && Character.isDigit(source.charAt(index))) {
-                        index++;
-                    }
-                }
-                out.add(new Token(TokenKind.NUMBER, source.substring(start, index), start));
+                index = scanNumber(source, index, out);
             } else if (current == '\'' || current == '"') {
-                int start = index;
-                char quote = current;
-                index++;
-                StringBuilder value = new StringBuilder();
-                boolean closed = false;
-                while (index < source.length()) {
-                    char item = source.charAt(index++);
-                    if (item == quote) {
-                        closed = true;
-                        break;
-                    }
-                    if (item == '\\') {
-                        if (index >= source.length()) {
-                            break;
-                        }
-                        char escaped = source.charAt(index++);
-                        value.append(
-                                switch (escaped) {
-                                    case 'n' -> '\n';
-                                    case 'r' -> '\r';
-                                    case 't' -> '\t';
-                                    case 'b' -> '\b';
-                                    case 'f' -> '\f';
-                                    default -> escaped;
-                                });
-                    } else {
-                        value.append(item);
-                    }
-                }
-                if (!closed) {
-                    throw invalid(source, start, "unterminated string literal");
-                }
-                out.add(new Token(TokenKind.STRING, value.toString(), start));
+                index = scanString(source, index, out);
             } else {
-                String pair = index + 1 < source.length() ? source.substring(index, index + 2) : "";
-                if (Set.of("==", "!=", ">=", "<=", "&&", "||").contains(pair)) {
-                    out.add(new Token(TokenKind.OPERATOR, pair, index));
-                    index += 2;
-                } else if ("()+-*/%!<>[],.".indexOf(current) >= 0) {
-                    out.add(new Token(TokenKind.OPERATOR, String.valueOf(current), index));
-                    index++;
-                } else {
-                    throw invalid(source, index, "unsupported token '" + current + "'");
-                }
+                index = scanOperator(source, index, out);
             }
             if (out.size() > MAX_TOKENS) {
                 throw new PipelineConditionInvalidException("condition expression has too many tokens");
@@ -130,6 +71,84 @@ public final class PipelineExpressionCompiler {
         }
         out.add(new Token(TokenKind.EOF, "", source.length()));
         return List.copyOf(out);
+    }
+
+    private static int scanIdentifier(String source, int index, List<Token> out) {
+        int start = index++;
+        boolean propertyName = !out.isEmpty() && out.getLast().text().equals(".");
+        while (index < source.length()
+                && (Character.isLetterOrDigit(source.charAt(index))
+                        || source.charAt(index) == '_'
+                        || (propertyName && source.charAt(index) == '-'))) {
+            index++;
+        }
+        out.add(new Token(TokenKind.IDENTIFIER, source.substring(start, index), start));
+        return index;
+    }
+
+    private static int scanNumber(String source, int index, List<Token> out) {
+        int start = index++;
+        while (index < source.length() && Character.isDigit(source.charAt(index))) {
+            index++;
+        }
+        if (index < source.length() && source.charAt(index) == '.') {
+            index++;
+            while (index < source.length() && Character.isDigit(source.charAt(index))) {
+                index++;
+            }
+        }
+        out.add(new Token(TokenKind.NUMBER, source.substring(start, index), start));
+        return index;
+    }
+
+    private static int scanString(String source, int index, List<Token> out) {
+        int start = index;
+        char quote = source.charAt(index++);
+        StringBuilder value = new StringBuilder();
+        boolean closed = false;
+        while (index < source.length()) {
+            char item = source.charAt(index++);
+            if (item == quote) {
+                closed = true;
+                break;
+            }
+            if (item == '\\') {
+                if (index >= source.length()) {
+                    break;
+                }
+                char escaped = source.charAt(index++);
+                value.append(
+                        switch (escaped) {
+                            case 'n' -> '\n';
+                            case 'r' -> '\r';
+                            case 't' -> '\t';
+                            case 'b' -> '\b';
+                            case 'f' -> '\f';
+                            default -> escaped;
+                        });
+            } else {
+                value.append(item);
+            }
+        }
+        if (!closed) {
+            throw invalid(source, start, "unterminated string literal");
+        }
+        out.add(new Token(TokenKind.STRING, value.toString(), start));
+        return index;
+    }
+
+    private static int scanOperator(String source, int index, List<Token> out) {
+        String pair = index + 1 < source.length() ? source.substring(index, index + 2) : "";
+        if (Set.of("==", "!=", ">=", "<=", "&&", "||").contains(pair)) {
+            out.add(new Token(TokenKind.OPERATOR, pair, index));
+            return index + 2;
+        }
+        char current = source.charAt(index);
+        if ("()+-*/%!<>[],.".indexOf(current) >= 0) {
+            out.add(new Token(TokenKind.OPERATOR, String.valueOf(current), index));
+            return index + 1;
+        }
+        throw invalid(source, index, "unsupported token '" + current + "'");
     }
 
     static void validateRegex(String regex) {
@@ -520,103 +539,118 @@ public final class PipelineExpressionCompiler {
             String name = function.name();
             List<PipelineCompiledExpression.Node> args = function.arguments();
             int count = args.size();
-            if (name.equals("coalesce")) {
-                if (count < 1) {
-                    throw new PipelineConditionInvalidException("coalesce needs at least one argument");
-                }
-                PipelineExpressionType result = PipelineExpressionType.NULL;
-                for (PipelineCompiledExpression.Node argument : args) {
-                    PipelineExpressionType type = check(argument);
-                    if (type != PipelineExpressionType.NULL) {
-                        if (result != PipelineExpressionType.NULL
-                                && result != type
-                                && result != PipelineExpressionType.ANY
-                                && type != PipelineExpressionType.ANY) {
-                            throw new PipelineConditionInvalidException("coalesce arguments have incompatible types");
-                        }
-                        result = result == PipelineExpressionType.ANY ? result : type;
+            return switch (name) {
+                case "coalesce" -> coalesceType(args, count);
+                case "contains", "startsWith", "endsWith", "matches" -> stringPredicateType(name, args, count);
+                case "size", "isEmpty" -> sizeOrEmptinessType(name, args, count);
+                case "toNumber" -> toNumberType(name, args, count);
+                case "isAvailable", "isSet" -> availabilityType(name, args, count);
+                case "toString" -> toTextType(name, args, count);
+                case "jsonPath" -> jsonPathType(name, args, count);
+                case "sha256" -> sha256Type(name, args, count);
+                default -> throw new PipelineConditionInvalidException("unknown condition function '" + name + "'");
+            };
+        }
+
+        private PipelineExpressionType coalesceType(List<PipelineCompiledExpression.Node> args, int count) {
+            if (count < 1) {
+                throw new PipelineConditionInvalidException("coalesce needs at least one argument");
+            }
+            PipelineExpressionType result = PipelineExpressionType.NULL;
+            for (PipelineCompiledExpression.Node argument : args) {
+                PipelineExpressionType type = check(argument);
+                if (type != PipelineExpressionType.NULL) {
+                    if (result != PipelineExpressionType.NULL
+                            && result != type
+                            && result != PipelineExpressionType.ANY
+                            && type != PipelineExpressionType.ANY) {
+                        throw new PipelineConditionInvalidException("coalesce arguments have incompatible types");
                     }
+                    result = result == PipelineExpressionType.ANY ? result : type;
                 }
-                return result;
             }
-            if (Set.of("contains", "startsWith", "endsWith", "matches").contains(name)) {
-                arity(name, count, 2);
-                require(
-                        args.getFirst(),
-                        check(args.getFirst()),
-                        PipelineExpressionType.STRING,
-                        name + " needs strings");
-                require(args.get(1), check(args.get(1)), PipelineExpressionType.STRING, name + " needs strings");
-                if (name.equals("matches")
-                        && args.get(1) instanceof PipelineCompiledExpression.Literal literal
-                        && literal.value() instanceof String regex) {
-                    validateRegex(regex);
-                }
-                return PipelineExpressionType.BOOLEAN;
+            return result;
+        }
+
+        private PipelineExpressionType stringPredicateType(
+                String name, List<PipelineCompiledExpression.Node> args, int count) {
+            arity(name, count, 2);
+            require(args.getFirst(), check(args.getFirst()), PipelineExpressionType.STRING, name + " needs strings");
+            require(args.get(1), check(args.get(1)), PipelineExpressionType.STRING, name + " needs strings");
+            if (name.equals("matches")
+                    && args.get(1) instanceof PipelineCompiledExpression.Literal literal
+                    && literal.value() instanceof String regex) {
+                validateRegex(regex);
             }
-            if (name.equals("size") || name.equals("isEmpty")) {
-                arity(name, count, 1);
-                PipelineExpressionType type = check(args.getFirst());
-                if (!Set.of(
-                                PipelineExpressionType.STRING,
-                                PipelineExpressionType.LIST,
-                                PipelineExpressionType.JSON,
-                                PipelineExpressionType.ANY)
-                        .contains(type)) {
-                    throw new PipelineConditionInvalidException(name + " needs a string, list or JSON value");
-                }
-                return name.equals("size") ? PipelineExpressionType.NUMBER : PipelineExpressionType.BOOLEAN;
+            return PipelineExpressionType.BOOLEAN;
+        }
+
+        private PipelineExpressionType sizeOrEmptinessType(
+                String name, List<PipelineCompiledExpression.Node> args, int count) {
+            arity(name, count, 1);
+            PipelineExpressionType type = check(args.getFirst());
+            if (!Set.of(
+                            PipelineExpressionType.STRING,
+                            PipelineExpressionType.LIST,
+                            PipelineExpressionType.JSON,
+                            PipelineExpressionType.ANY)
+                    .contains(type)) {
+                throw new PipelineConditionInvalidException(name + " needs a string, list or JSON value");
             }
-            if (name.equals("toNumber")) {
-                arity(name, count, 1);
-                PipelineExpressionType type = check(args.getFirst());
-                if (!Set.of(
-                                PipelineExpressionType.STRING,
-                                PipelineExpressionType.NUMBER,
-                                PipelineExpressionType.BOOLEAN,
-                                PipelineExpressionType.ANY)
-                        .contains(type)) {
-                    throw new PipelineConditionInvalidException("toNumber cannot read this value type");
-                }
-                return PipelineExpressionType.NUMBER;
+            return name.equals("size") ? PipelineExpressionType.NUMBER : PipelineExpressionType.BOOLEAN;
+        }
+
+        private PipelineExpressionType toNumberType(
+                String name, List<PipelineCompiledExpression.Node> args, int count) {
+            arity(name, count, 1);
+            PipelineExpressionType type = check(args.getFirst());
+            if (!Set.of(
+                            PipelineExpressionType.STRING,
+                            PipelineExpressionType.NUMBER,
+                            PipelineExpressionType.BOOLEAN,
+                            PipelineExpressionType.ANY)
+                    .contains(type)) {
+                throw new PipelineConditionInvalidException("toNumber cannot read this value type");
             }
-            if (name.equals("isAvailable") || name.equals("isSet")) {
-                arity(name, count, 1);
-                PipelineExpressionType type = check(args.getFirst());
-                if (!Set.of(PipelineExpressionType.SECRET, PipelineExpressionType.ANY, PipelineExpressionType.NULL)
-                        .contains(type)) {
-                    throw new PipelineConditionInvalidException(name + " needs a secret reference");
-                }
-                return PipelineExpressionType.BOOLEAN;
+            return PipelineExpressionType.NUMBER;
+        }
+
+        private PipelineExpressionType availabilityType(
+                String name, List<PipelineCompiledExpression.Node> args, int count) {
+            arity(name, count, 1);
+            PipelineExpressionType type = check(args.getFirst());
+            if (!Set.of(PipelineExpressionType.SECRET, PipelineExpressionType.ANY, PipelineExpressionType.NULL)
+                    .contains(type)) {
+                throw new PipelineConditionInvalidException(name + " needs a secret reference");
             }
-            if (name.equals("toString")) {
-                arity(name, count, 1);
-                PipelineExpressionType type = check(args.getFirst());
-                if (type == PipelineExpressionType.SECRET) {
-                    throw new PipelineConditionInvalidException("toString cannot expose a secret");
-                }
-                return PipelineExpressionType.STRING;
+            return PipelineExpressionType.BOOLEAN;
+        }
+
+        private PipelineExpressionType toTextType(String name, List<PipelineCompiledExpression.Node> args, int count) {
+            arity(name, count, 1);
+            PipelineExpressionType type = check(args.getFirst());
+            if (type == PipelineExpressionType.SECRET) {
+                throw new PipelineConditionInvalidException("toString cannot expose a secret");
             }
-            if (name.equals("jsonPath")) {
-                arity(name, count, 2);
-                PipelineExpressionType source = check(args.getFirst());
-                if (!Set.of(PipelineExpressionType.JSON, PipelineExpressionType.STRING, PipelineExpressionType.ANY)
-                        .contains(source)) {
-                    throw new PipelineConditionInvalidException("jsonPath needs JSON or text");
-                }
-                require(args.get(1), check(args.get(1)), PipelineExpressionType.STRING, "jsonPath needs a string path");
-                return PipelineExpressionType.ANY;
+            return PipelineExpressionType.STRING;
+        }
+
+        private PipelineExpressionType jsonPathType(
+                String name, List<PipelineCompiledExpression.Node> args, int count) {
+            arity(name, count, 2);
+            PipelineExpressionType source = check(args.getFirst());
+            if (!Set.of(PipelineExpressionType.JSON, PipelineExpressionType.STRING, PipelineExpressionType.ANY)
+                    .contains(source)) {
+                throw new PipelineConditionInvalidException("jsonPath needs JSON or text");
             }
-            if (name.equals("sha256")) {
-                arity(name, count, 1);
-                require(
-                        args.getFirst(),
-                        check(args.getFirst()),
-                        PipelineExpressionType.STRING,
-                        "sha256 needs a string");
-                return PipelineExpressionType.STRING;
-            }
-            throw new PipelineConditionInvalidException("unknown condition function '" + name + "'");
+            require(args.get(1), check(args.get(1)), PipelineExpressionType.STRING, "jsonPath needs a string path");
+            return PipelineExpressionType.ANY;
+        }
+
+        private PipelineExpressionType sha256Type(String name, List<PipelineCompiledExpression.Node> args, int count) {
+            arity(name, count, 1);
+            require(args.getFirst(), check(args.getFirst()), PipelineExpressionType.STRING, "sha256 needs a string");
+            return PipelineExpressionType.STRING;
         }
 
         private PipelineExpressionType variable(List<String> path) {

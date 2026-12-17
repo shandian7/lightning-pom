@@ -8,7 +8,7 @@ import {
   type BuildReleaseRollbackView,
   type BuildReleaseView,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
@@ -40,12 +40,11 @@ const ROLLBACK_STATUS_COLOR: Record<BuildReleaseRollbackView['status'], string> 
 export function RollbackModal(props: {
   release: BuildReleaseView;
   agentName: (id: string) => string;
-  report: Reporter;
   onClose: () => void;
   onDone: () => void;
 }) {
-  const onWriteFailure = props.report('build-release-rollback');
-  const onHistoryFailure = props.report('build-release-rollback-history');
+  const onWriteFailure = useReport('build-release-rollback');
+  const onHistoryFailure = useReport('build-release-rollback-history');
   const [selected, setSelected] = useState<string[]>(
     props.release.targets.map((target) => target.id),
   );

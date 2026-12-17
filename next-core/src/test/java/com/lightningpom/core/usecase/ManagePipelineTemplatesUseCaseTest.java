@@ -70,8 +70,8 @@ class ManagePipelineTemplatesUseCaseTest {
             case "createDefinition" -> null;
             default -> throw new UnsupportedOperationException(method.getName());
         });
-        ManagePipelinesUseCase pipelines =
-                new ManagePipelinesUseCase(definitions, validator(), audit, NoTransactionUnitOfWork.INSTANCE);
+        ManagePipelinesUseCase pipelines = new ManagePipelinesUseCase(
+                definitions, definitions, validator(), audit, NoTransactionUnitOfWork.INSTANCE);
         ManagePipelineTemplatesUseCase templates = new ManagePipelineTemplatesUseCase(
                 store, pipelines, validator(), audit, NoTransactionUnitOfWork.INSTANCE);
 
@@ -104,8 +104,8 @@ class ManagePipelineTemplatesUseCaseTest {
             case "createDefinition" -> null;
             default -> throw new UnsupportedOperationException(method.getName());
         });
-        ManagePipelinesUseCase pipelines =
-                new ManagePipelinesUseCase(definitions, validator(), audit, NoTransactionUnitOfWork.INSTANCE);
+        ManagePipelinesUseCase pipelines = new ManagePipelinesUseCase(
+                definitions, definitions, validator(), audit, NoTransactionUnitOfWork.INSTANCE);
         ManagePipelineTemplatesUseCase templates = new ManagePipelineTemplatesUseCase(
                 store, pipelines, validator(), audit, NoTransactionUnitOfWork.INSTANCE);
 
@@ -131,7 +131,8 @@ class ManagePipelineTemplatesUseCaseTest {
         PipelineStore definitions = proxy(PipelineStore.class, (proxy, method, args) -> Optional.empty());
         ManagePipelineTemplatesUseCase templates = new ManagePipelineTemplatesUseCase(
                 store,
-                new ManagePipelinesUseCase(definitions, validator(), audit, NoTransactionUnitOfWork.INSTANCE),
+                new ManagePipelinesUseCase(
+                        definitions, definitions, validator(), audit, NoTransactionUnitOfWork.INSTANCE),
                 validator(),
                 audit,
                 NoTransactionUnitOfWork.INSTANCE);

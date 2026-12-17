@@ -1,4 +1,4 @@
-import { Button, Input, Popconfirm, Select, Space, Switch, Typography } from 'antd';
+import { Button, Card, Input, Popconfirm, Select, Space, Switch, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import type {
   PipelineFailurePolicy,
@@ -94,6 +94,39 @@ export function StageEditorFields(props: {
         onChange={(value) => updateStage(index, { enabled: value })}
       />
     </Space>
+  );
+}
+
+export function StageCard(props: {
+  stage: PipelineStageWrite;
+  stages: PipelineStageWrite[];
+  index: number;
+  onDelete: () => void;
+  children: ReactNode;
+}) {
+  const { stage, stages, index } = props;
+  const dependentCount = stages.filter(
+    (row) =>
+      row.stageKey !== stage.stageKey &&
+      (row.dependsOn ?? []).some((dependency) => dependency.stageKey === stage.stageKey),
+  ).length;
+  return (
+    <Card
+      data-stage-editor-key={stage.stageKey}
+      size="small"
+      title={`${index + 1}. ${stage.stageKey || t('pipelines.stageUnnamed')}`}
+      extra={
+        <StageDeleteButton
+          stage={stage}
+          dependentCount={dependentCount}
+          onDelete={props.onDelete}
+        />
+      }
+    >
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        {props.children}
+      </Space>
+    </Card>
   );
 }
 

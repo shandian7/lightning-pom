@@ -6,7 +6,7 @@ import {
   type PipelineLogEntry,
   type PipelineStageView,
 } from '../../../api/api';
-import type { Reporter } from '../../../components/FailureAlert';
+import { useReport } from '../../../components/FailureReporter';
 import { InlineFailures } from '../../../components/InlineFailures';
 import { escalatedFailure } from '../../../components/failurePolicy';
 import { t } from '../../../i18n/i18n';
@@ -36,7 +36,6 @@ export function StageLogModal(props: {
   scriptStage: boolean;
   runId: string;
   onClose: () => void;
-  report: Reporter;
 }) {
   const [readFailure, setReadFailure] = useReadFailure();
   const [readEpoch, setReadEpoch] = useState(0);
@@ -50,8 +49,7 @@ export function StageLogModal(props: {
   const bytes = useRef(0);
   const droppedRef = useRef(0);
   const generation = useRef(0);
-  const onFailureRef = useRef(props.report('pipeline-logs'));
-  onFailureRef.current = props.report('pipeline-logs');
+  const onFailure = useReport('pipeline-logs');
 
   const readPage = useCallback(
     async (currentGeneration: number): Promise<LogReadResult> => {
@@ -66,7 +64,7 @@ export function StageLogModal(props: {
       }
       if (isFailure(answer)) {
         setReadFailure(answer);
-        onFailureRef.current(escalatedFailure([answer]));
+        onFailure(escalatedFailure([answer]));
         return 'failed';
       }
       setReadFailure(null);
@@ -99,13 +97,13 @@ export function StageLogModal(props: {
       setDropped(droppedRef.current);
       setDone(answer.done);
       setTruncated(answer.truncated);
-      onFailureRef.current(null);
+      onFailure(null);
       if (answer.done) {
         return 'done';
       }
       return answer.entries.length < LOG_PAGE_LIMIT ? 'caught' : 'page';
     },
-    [props.runId, props.stage.stageRunId, setReadFailure],
+    [props.runId, props.stage.stageRunId, setReadFailure, onFailure],
   );
 
   useEffect(() => {

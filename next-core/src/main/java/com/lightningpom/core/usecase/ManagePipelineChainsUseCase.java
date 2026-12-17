@@ -15,6 +15,7 @@ import com.lightningpom.core.pipeline.PipelineChainTrigger;
 import com.lightningpom.core.pipeline.PipelineChainValidator;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
+import com.lightningpom.core.pipeline.PipelineDefinitionQueries;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineFeatures;
@@ -24,7 +25,7 @@ import com.lightningpom.core.pipeline.PipelineGrantInvalidException;
 import com.lightningpom.core.pipeline.PipelineGrantStore;
 import com.lightningpom.core.pipeline.PipelineGrantValidator;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
-import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineRunQueries;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
@@ -44,7 +45,8 @@ public final class ManagePipelineChainsUseCase {
     public static final String DELETE = "pipeline.chain.delete";
 
     private final PipelineChainStore chains;
-    private final PipelineStore definitions;
+    private final PipelineDefinitionQueries definitions;
+    private final PipelineRunQueries runs;
     private final PipelineDefinitionRevisionStore revisions;
     private final PipelineGrantStore grants;
     private final PipelineFeatures features;
@@ -53,7 +55,8 @@ public final class ManagePipelineChainsUseCase {
 
     public ManagePipelineChainsUseCase(
             PipelineChainStore chains,
-            PipelineStore definitions,
+            PipelineDefinitionQueries definitions,
+            PipelineRunQueries runs,
             PipelineDefinitionRevisionStore revisions,
             PipelineGrantStore grants,
             PipelineFeatures features,
@@ -61,6 +64,7 @@ public final class ManagePipelineChainsUseCase {
             UnitOfWork unitOfWork) {
         this.chains = chains;
         this.definitions = definitions;
+        this.runs = runs;
         this.revisions = revisions;
         this.grants = grants;
         this.features = features;
@@ -201,7 +205,7 @@ public final class ManagePipelineChainsUseCase {
 
     public PageResult<PipelineChainEvent> events(Principal caller, TenantId tenant, UUID runId, PageRequest page) {
         RoleBasedAuthorizer.require(caller, Action.READ_PIPELINE_DETAILS, tenant);
-        if (definitions.findRun(tenant.value(), runId).isEmpty()) {
+        if (runs.findRun(tenant.value(), runId).isEmpty()) {
             throw new PipelineNotFoundException("pipeline run not found");
         }
         return chains.events(tenant.value(), runId, page);

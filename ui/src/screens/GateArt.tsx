@@ -1,40 +1,23 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { t } from '../i18n/i18n';
+import { polyline } from './gate/iso';
 import {
-  boxEdges,
-  boxFaces,
-  boxOutline,
-  floorMatrix,
-  groundCylinder,
-  groundDisc,
-  iso,
-  placeTransform,
-  polyline,
-  polygon,
-  roundPolygon,
-  wallMatrix,
-} from './gate/iso';
-import type { Box, Point } from './gate/iso';
-import {
-  BLADES,
   CABINET,
   CENTERS,
   CONSOLE,
   DECK,
-  DECK_CENTER,
-  FIGURES,
-  HITS,
   HULLS,
   LABEL_GAP,
   LABELS,
   LEGS,
   RUNNER,
-  SATELLITES,
   SCENE,
   STATIONS,
   STOPS,
 } from './gate/layout';
 import type { StationId } from './gate/layout';
+import { CabinetFigure, DeckFigure } from './gate/CabinetDeckFigures';
+import { ConsoleFigure, RunnerFigure } from './gate/RunnerConsoleFigures';
 
 /**
  * The sign-in brand panel's figure: the four processes LightningPom is made of, drawn in one isometric
@@ -54,20 +37,6 @@ import type { StationId } from './gate/layout';
  * focus takes over; `prefers-reduced-motion` and touch keep the still drawing.
  */
 
-/** The corner radius every drawn object carries, in scene units. */
-const CORNER = 3;
-
-/** The drawing is authored around each figure's own origin; the scene transform carries it into place. */
-const LOCAL: Point = { x: 0, y: 0 };
-
-/** The window's lines of code, and the prompt under them. */
-const CODE_LINES = [
-  { y: 28, width: 46 },
-  { y: 35, width: 30 },
-  { y: 42, width: 54 },
-  { y: 49, width: 38 },
-] as const;
-
 /** How long the carrier lingers at a station, as a share of the loop. */
 const DWELL = 0.09;
 
@@ -86,293 +55,6 @@ function stationAt(progress: number, arrivals: Record<StationId, number>): Stati
 /** A scene coordinate as a share of the canvas, so an HTML label rides the same scale as the SVG. */
 function percent(value: number, axis: number): string {
   return `${((value / axis) * 100).toFixed(3)}%`;
-}
-
-/** The rounded silhouette of a box, the way a drawn object is outlined. */
-function silhouette(box: Box, radius: number = CORNER): string {
-  return roundPolygon(boxOutline(box, LOCAL), radius);
-}
-
-/** The three edges a box's visible faces meet on. */
-function faceEdges(box: Box): string {
-  return boxEdges(box, LOCAL).internal;
-}
-
-/** The wall a shape stands on: the transform that draws it flat against the left-front plane. */
-function wallTransform(depth: number, top: number): string {
-  const anchor = iso(0, depth, top);
-  return `translate(${anchor.x} ${anchor.y}) ${wallMatrix()}`;
-}
-
-function HitArea(props: { bounds: { x: number; y: number; width: number; height: number } }) {
-  return (
-    <rect
-      className="lp-gate-hit"
-      x={props.bounds.x}
-      y={props.bounds.y}
-      width={props.bounds.width}
-      height={props.bounds.height}
-    />
-  );
-}
-
-function CabinetFigure(props: { active: boolean; onEnter: () => void; onLeave: () => void }) {
-  const spec = FIGURES.machines;
-  return (
-    <g
-      className="lp-gate-figure lp-gate-figure--machines"
-      data-active={props.active}
-      transform={placeTransform(spec.origin, spec.scale)}
-      onPointerEnter={props.onEnter}
-      onPointerLeave={props.onLeave}
-    >
-      <HitArea bounds={HITS.machines} />
-      {/* The rack is a solid cabinet; its blades stand on the panel in front of it, each one overlapping
-          the one behind it, and the fourth stands further out. */}
-      <path className="lp-gate-plate" d={boxFaces(CABINET.box, LOCAL).top} />
-      <path className="lp-gate-plate" d={boxFaces(CABINET.box, LOCAL).front} />
-      <path className="lp-gate-plate" d={boxFaces(CABINET.box, LOCAL).side} />
-      <path className="lp-gate-line lp-gate-outline" d={silhouette(CABINET.box)} />
-      <path className="lp-gate-line" d={faceEdges(CABINET.box)} />
-      {BLADES.map((blade) => (
-        <g key={blade.index} className="lp-gate-blade" data-pulled={blade.pulled}>
-          <path
-            className="lp-gate-plate"
-            d={polygon([
-              iso(blade.x0, blade.back, blade.z1),
-              iso(blade.x0 + blade.width, blade.back, blade.z1),
-              iso(blade.x0 + blade.width, blade.front, blade.z1),
-              iso(blade.x0, blade.front, blade.z1),
-            ])}
-          />
-          <g transform={wallTransform(blade.front, CABINET.box.z1)}>
-            <rect
-              className="lp-gate-plate"
-              x={blade.x0}
-              y={CABINET.box.z1 - blade.z1}
-              width={blade.width}
-              height={blade.z1 - blade.z0}
-              rx={2}
-            />
-          </g>
-          {[0, 1, 2].map((step) => {
-            const hole = iso(blade.x0 + 2.4 + step * 1.8, blade.front, blade.z1 - 8);
-            return <circle key={step} className="lp-gate-dot" cx={hole.x} cy={hole.y} r={0.9} />;
-          })}
-        </g>
-      ))}
-    </g>
-  );
-}
-
-function DeckFigure(props: { active: boolean; onEnter: () => void; onLeave: () => void }) {
-  const spec = FIGURES.plane;
-  const drum = groundCylinder(
-    DECK_CENTER.x,
-    DECK_CENTER.y,
-    DECK.hub.radius,
-    DECK.hub.height,
-    LOCAL,
-  );
-  const store = groundCylinder(
-    DECK_CENTER.x,
-    DECK_CENTER.y - DECK.store.distance,
-    DECK.store.radius,
-    DECK.store.height,
-    LOCAL,
-  );
-  const rim = groundDisc(DECK.floor.x1 / 2 - 2);
-  /** The deck's rim ticks, just inside the edge: the fine detail that says it is an instrument. */
-  const ticks = Array.from({ length: DECK.ticks }, (_unused, index) => {
-    const angle = (index * 2 * Math.PI) / DECK.ticks;
-    const inner = DECK.floor.x1 / 2 - 8;
-    const outer = DECK.floor.x1 / 2 - 2;
-    return polyline([
-      iso(DECK_CENTER.x + inner * Math.cos(angle), DECK_CENTER.y + inner * Math.sin(angle), 0),
-      iso(DECK_CENTER.x + outer * Math.cos(angle), DECK_CENTER.y + outer * Math.sin(angle), 0),
-    ]);
-  });
-  /** The spokes from the hub out to the fleet it holds a session with. */
-  const spokes = SATELLITES.map((satellite) =>
-    polyline([
-      iso(DECK_CENTER.x, DECK_CENTER.y, DECK.hub.height),
-      iso(satellite.x, satellite.y, DECK.satellite.height),
-    ]),
-  );
-  return (
-    <g
-      className="lp-gate-figure lp-gate-figure--plane"
-      data-active={props.active}
-      transform={placeTransform(spec.origin, spec.scale)}
-      onPointerEnter={props.onEnter}
-      onPointerLeave={props.onLeave}
-    >
-      <HitArea bounds={HITS.plane} />
-      <g className="lp-gate-deck" transform={floorMatrix()}>
-        <rect
-          className="lp-gate-plate"
-          x={DECK.floor.x0}
-          y={DECK.floor.y0}
-          width={DECK.floor.x1 - DECK.floor.x0}
-          height={DECK.floor.y1 - DECK.floor.y0}
-          rx={14}
-        />
-      </g>
-      {ticks.map((tick) => (
-        <path key={tick} className="lp-gate-line lp-gate-line--faint" d={tick} />
-      ))}
-      {spokes.map((spoke) => (
-        <path key={spoke} className="lp-gate-spoke" d={spoke} />
-      ))}
-      {/* The hub at the centre: its base, its two silhouette lines and its top. */}
-      <ellipse
-        className="lp-gate-plate"
-        cx={drum.base.cx}
-        cy={drum.base.cy}
-        rx={drum.base.rx}
-        ry={drum.base.ry}
-      />
-      <path className="lp-gate-line" d={drum.sides} />
-      <ellipse
-        className="lp-gate-plate"
-        cx={drum.top.cx}
-        cy={drum.top.cy}
-        rx={drum.top.rx}
-        ry={drum.top.ry}
-      />
-      <circle className="lp-gate-dot" cx={drum.top.cx} cy={drum.top.cy} r={2.4} />
-      {/* The store the hub keeps its state in. */}
-      <ellipse
-        className="lp-gate-plate"
-        cx={store.base.cx}
-        cy={store.base.cy}
-        rx={store.base.rx}
-        ry={store.base.ry}
-      />
-      <path className="lp-gate-line" d={store.sides} />
-      <ellipse
-        className="lp-gate-plate"
-        cx={store.top.cx}
-        cy={store.top.cy}
-        rx={store.top.rx}
-        ry={store.top.ry}
-      />
-      {SATELLITES.map((satellite) => (
-        <g key={`${satellite.x}-${satellite.y}`} className="lp-gate-satellite">
-          <path className="lp-gate-plate" d={silhouette(satellite.box, 2)} />
-          <path className="lp-gate-line" d={faceEdges(satellite.box)} />
-        </g>
-      ))}
-      <ellipse
-        className="lp-gate-line lp-gate-line--faint"
-        cx={LOCAL.x}
-        cy={DECK.floor.y1 / 2}
-        rx={rim.rx}
-        ry={rim.ry}
-      />
-    </g>
-  );
-}
-
-function RunnerFigure(props: { active: boolean; onEnter: () => void; onLeave: () => void }) {
-  const spec = FIGURES.builds;
-  const { mast, pad } = RUNNER;
-  const arm: Box = {
-    x0: 0,
-    x1: mast.span + mast.width,
-    y0: 0,
-    y1: mast.width,
-    z0: mast.height - 5,
-    z1: mast.height,
-  };
-  const legs: Box[] = [
-    { x0: 0, x1: mast.width, y0: 0, y1: mast.width, z0: pad.z1, z1: mast.height },
-    {
-      x0: mast.span,
-      x1: mast.span + mast.width,
-      y0: 0,
-      y1: mast.width,
-      z0: pad.z1,
-      z1: mast.height,
-    },
-  ];
-  const cable = polyline([
-    iso(RUNNER.hook.x, mast.width / 2, arm.z0),
-    iso(RUNNER.hook.x, mast.width / 2, RUNNER.hook.drop),
-  ]);
-  const hook = iso(RUNNER.hook.x, mast.width / 2, RUNNER.hook.drop);
-  return (
-    <g
-      className="lp-gate-figure lp-gate-figure--builds"
-      data-active={props.active}
-      transform={placeTransform(spec.origin, spec.scale)}
-      onPointerEnter={props.onEnter}
-      onPointerLeave={props.onLeave}
-    >
-      <HitArea bounds={HITS.builds} />
-      <path className="lp-gate-plate" d={silhouette(RUNNER.pad, 2)} />
-      {legs.map((leg) => (
-        <path key={leg.x0} className="lp-gate-plate" d={silhouette(leg, 1.5)} />
-      ))}
-      <path className="lp-gate-plate" d={silhouette(arm, 1.5)} />
-      {RUNNER.crates.map((crate) => (
-        <g key={crate.z0} className="lp-gate-crate">
-          <path className="lp-gate-plate" d={silhouette(crate, 2)} />
-          <path className="lp-gate-line" d={faceEdges(crate)} />
-        </g>
-      ))}
-      <path className="lp-gate-line" d={cable} />
-      <circle className="lp-gate-dot" cx={hook.x} cy={hook.y} r={1.8} />
-      <path className="lp-gate-plate" d={silhouette(RUNNER.hanging, 2)} />
-      <path className="lp-gate-line" d={faceEdges(RUNNER.hanging)} />
-    </g>
-  );
-}
-
-function ConsoleFigure(props: { active: boolean; onEnter: () => void; onLeave: () => void }) {
-  const spec = FIGURES.console;
-  const transform = wallTransform(CONSOLE.panel.depth, CONSOLE.panel.height);
-  return (
-    <g
-      className="lp-gate-figure lp-gate-figure--console"
-      data-active={props.active}
-      transform={placeTransform(spec.origin, spec.scale)}
-      onPointerEnter={props.onEnter}
-      onPointerLeave={props.onLeave}
-    >
-      <HitArea bounds={HITS.console} />
-      <g className="lp-gate-console" transform={transform}>
-        <rect
-          className="lp-gate-plate"
-          x={0}
-          y={0}
-          width={CONSOLE.panel.width}
-          height={CONSOLE.panel.height}
-          rx={8}
-        />
-        <rect
-          className="lp-gate-line lp-gate-line--faint"
-          x={9}
-          y={19}
-          width={CONSOLE.panel.width - 18}
-          height={44}
-          rx={4}
-        />
-        <path
-          className="lp-gate-line lp-gate-line--faint"
-          d={`M 9 16 H ${CONSOLE.panel.width - 9}`}
-        />
-        <circle className="lp-gate-dot" cx={14} cy={8.5} r={2.1} />
-        <circle className="lp-gate-dot" cx={23} cy={8.5} r={2.1} />
-        <circle className="lp-gate-dot" cx={32} cy={8.5} r={2.1} />
-        <path className="lp-gate-line lp-gate-line--faint" d="M 22 19 V 63" />
-        {CODE_LINES.map((line) => (
-          <path key={line.y} className="lp-gate-code" d={`M 27 ${line.y} H ${27 + line.width}`} />
-        ))}
-        <path className="lp-gate-caret" d="M 27 54 V 60" />
-      </g>
-    </g>
-  );
 }
 
 export function GateArt() {

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vite
 import type { Failure } from '../api/api';
 import { ScriptsScreen } from './Scripts';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 import { GrantAll } from '../test/permissions';
 
 /**
@@ -109,7 +110,11 @@ describe('the script library', () => {
     };
     const { report, slots } = reporter();
 
-    render(<ScriptsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ScriptsScreen />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('没读到脚本列表');
     expect(screen.queryByText('这个租户还没有脚本')).toBeNull();
@@ -163,7 +168,9 @@ describe('the script library', () => {
 
     render(
       <GrantAll>
-        <ScriptsScreen report={report} />
+        <FailureReporterProvider report={report}>
+          <ScriptsScreen />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText('deploy');
@@ -227,7 +234,9 @@ describe('the script library', () => {
 
     render(
       <GrantAll>
-        <ScriptsScreen report={report} />
+        <FailureReporterProvider report={report}>
+          <ScriptsScreen />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText('deploy');
@@ -327,7 +336,9 @@ describe('the script library', () => {
 
     render(
       <GrantAll>
-        <ScriptsScreen report={report} />
+        <FailureReporterProvider report={report}>
+          <ScriptsScreen />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 
@@ -416,7 +427,9 @@ describe('the script library', () => {
 
     render(
       <GrantAll>
-        <ScriptsScreen report={report} />
+        <FailureReporterProvider report={report}>
+          <ScriptsScreen />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText('deploy');
@@ -492,7 +505,9 @@ describe('the script library', () => {
     const { report, slots } = reporter();
     render(
       <GrantAll>
-        <ScriptsScreen report={report} />
+        <FailureReporterProvider report={report}>
+          <ScriptsScreen />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText(/这个租户还没有脚本/);
@@ -543,7 +558,9 @@ describe('the script library', () => {
     const { report } = reporter();
     render(
       <GrantAll>
-        <ScriptsScreen report={report} />
+        <FailureReporterProvider report={report}>
+          <ScriptsScreen />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     await screen.findByText(/这个租户还没有脚本/);

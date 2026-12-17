@@ -83,6 +83,9 @@ public final class ProcessLauncher {
             Files.setPosixFilePermissions(directory, ownerOnly);
         } catch (UnsupportedOperationException notPosix) {
             // The platform does not expose POSIX permissions; the process environment remains the boundary.
+
+            System.getLogger(ProcessLauncher.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", notPosix);
         }
         return directory;
     }
@@ -94,10 +97,16 @@ public final class ProcessLauncher {
                     Files.deleteIfExists(path);
                 } catch (IOException ignored) {
                     // A scratch file a dead child still holds is the operating system's to reclaim.
+
+                    System.getLogger(ProcessLauncher.class.getName())
+                            .log(System.Logger.Level.WARNING, "best-effort operation failed", ignored);
                 }
             });
         } catch (IOException ignored) {
             // Already gone, or the platform refuses to enumerate it; neither is a reason to fail the command.
+
+            System.getLogger(ProcessLauncher.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", ignored);
         }
     }
 }

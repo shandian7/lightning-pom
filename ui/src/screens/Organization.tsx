@@ -1,6 +1,5 @@
 import { Flex, Tabs, Typography } from 'antd';
 import { useCallback, useState } from 'react';
-import type { Reporter } from '../components/FailureAlert';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { t } from '../i18n/i18n';
 import { scrollToTop } from '../utils/scroll';
@@ -27,7 +26,7 @@ function sectionOf(segment: string | undefined): Section {
   return (SECTIONS as readonly string[]).includes(segment ?? '') ? (segment as Section) : 'members';
 }
 
-export function OrganizationScreen(props: { report: Reporter }) {
+export function OrganizationScreen() {
   const { segments, navigate } = useHashRoute('org');
   const section = sectionOf(segments[1]);
   const [membersEpoch, setMembersEpoch] = useState(0);
@@ -61,8 +60,8 @@ export function OrganizationScreen(props: { report: Reporter }) {
             label: t('org.tabs.members'),
             children: (
               <Flex vertical gap={16}>
-                <MembersCard report={props.report} epoch={membersEpoch} />
-                <AccountsCard report={props.report} onCreated={bumpMembers} />
+                <MembersCard epoch={membersEpoch} />
+                <AccountsCard onCreated={bumpMembers} />
               </Flex>
             ),
           },
@@ -71,23 +70,23 @@ export function OrganizationScreen(props: { report: Reporter }) {
             label: t('org.tabs.access'),
             children: (
               <Flex vertical gap={16}>
-                <InvitationsCard report={props.report} />
-                <SessionsCard report={props.report} />
+                <InvitationsCard />
+                <SessionsCard />
               </Flex>
             ),
           },
           {
             key: 'roles',
             label: t('org.tabs.roles'),
-            children: <RolesCard report={props.report} />,
+            children: <RolesCard />,
           },
           {
             key: 'settings',
             label: t('org.tabs.settings'),
             children: (
               <Flex vertical gap={16}>
-                <TenantsCard report={props.report} />
-                <TenantVariablesCard report={props.report} />
+                <TenantsCard />
+                <TenantVariablesCard />
               </Flex>
             ),
           },

@@ -5,7 +5,7 @@ import type { TableProps } from 'antd';
 import { ReadableTable } from '../../components/ReadableTable';
 import { PageBar } from '../../components/PageBar';
 import { usePagedRead } from '../../hooks/usePagedRead';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { listOwnTenants, type Failure, type TenantOption } from '../../api/api';
@@ -18,8 +18,8 @@ import { useReadFailure } from '../../hooks/useReadFailure';
  * switch itself lives in the rail's global tenant control; this card is what an operator reads when they
  * need an id or want to confirm the roles they hold here, so it has no competing switch button.
  */
-export function TenantsCard(props: { report: Reporter }) {
-  const onReadFailure = props.report('org-tenants');
+export function TenantsCard() {
+  const onReadFailure = useReport('org-tenants');
   const [readFailure, setReadFailure] = useReadFailure();
   const handleFailure = useCallback(
     (failure: Failure | null) => {

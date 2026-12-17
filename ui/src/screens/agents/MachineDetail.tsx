@@ -5,7 +5,7 @@ import { isFailure, readAgent, revokeAgent, type Agent } from '../../api/api';
 import { when } from '../../utils/time';
 import { ReadStamp } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { Can } from '../../permissions/PermissionProvider';
@@ -46,13 +46,10 @@ export function MachineDetail(props: {
   section: MachineSection;
   onSection: (next: MachineSection) => void;
   onBack: () => void;
-  report: Reporter;
 }) {
-  // The reporter is a fresh closure each render; the ref keeps the read effect from re-running on it.
-  const readReporter = useRef(props.report('machine-detail'));
-  readReporter.current = props.report('machine-detail');
+  const onReadFailure = useReport('machine-detail');
   // Revoking is a write, and its refusal is the shell's business, not this card's.
-  const onWriteFailure = props.report('machine-detail-write');
+  const onWriteFailure = useReport('machine-detail-write');
   const [agent, setAgent] = useState<Agent | null>(() =>
     props.initialAgent !== null && props.initialAgent.id === props.agentId
       ? props.initialAgent
@@ -90,15 +87,15 @@ export function MachineDetail(props: {
     setLoading(false);
     if (isFailure(answer)) {
       setReadFailure(answer);
-      readReporter.current(escalatedFailure([answer]));
+      onReadFailure(escalatedFailure([answer]));
       setAgent(null);
       return;
     }
-    readReporter.current(null);
+    onReadFailure(null);
     setReadFailure(null);
     setAgent(answer);
     setLastReadAt(new Date());
-  }, [props.agentId, setReadFailure]);
+  }, [props.agentId, setReadFailure, onReadFailure]);
 
   useEffect(() => {
     if (agent !== null && agent.id === props.agentId) {
@@ -239,34 +236,34 @@ export function MachineDetail(props: {
               {
                 key: 'commands',
                 label: t('agents.section.commands'),
-                children: <MachineCommands agent={agent} report={props.report} />,
+                children: <MachineCommands agent={agent} />,
               },
               {
                 key: 'services',
                 label: t('agents.section.services'),
-                children: <ServiceCard agent={agent} report={props.report} />,
+                children: <ServiceCard agent={agent} />,
               },
               {
                 key: 'docker',
                 label: t('agents.section.docker'),
-                children: <DockerCard agent={agent} report={props.report} />,
+                children: <DockerCard agent={agent} />,
               },
               {
                 key: 'files',
                 label: t('agents.section.files'),
-                children: <FileBrowserCard agent={agent} report={props.report} />,
+                children: <FileBrowserCard agent={agent} />,
               },
               {
                 key: 'transfers',
                 label: t('agents.section.transfers'),
-                children: <TransfersPanel agentId={agent.id} report={props.report} />,
+                children: <TransfersPanel agentId={agent.id} />,
               },
               {
                 key: 'metrics',
                 label: t('agents.section.metrics'),
                 children: (
                   <Flex vertical gap={16}>
-                    <MetricHistoryCard agent={agent} report={props.report} />
+                    <MetricHistoryCard agent={agent} />
                   </Flex>
                 ),
               },

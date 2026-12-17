@@ -76,9 +76,8 @@ class RowScopeInventoryTest {
         Path core = repoRoot().resolve("next-core/src/main/java");
         Map<String, Declaration> declarations = new HashMap<>();
         try (Stream<Path> files = Files.walk(core)) {
-            for (Path file : files.filter(p -> p.getFileName().toString().endsWith("Store.java"))
-                    .sorted()
-                    .toList()) {
+            for (Path file :
+                    files.filter(RowScopeInventoryTest::isStorePort).sorted().toList()) {
                 for (Declaration declaration : declarations(file)) {
                     Declaration previous = declarations.put(declaration.key(), declaration);
                     assertTrue(
@@ -173,9 +172,8 @@ class RowScopeInventoryTest {
         Path core = repoRoot().resolve("next-core/src/main/java");
         Map<String, List<int[]>> shapes = new HashMap<>();
         try (Stream<Path> files = Files.walk(core)) {
-            for (Path file : files.filter(path -> path.getFileName().toString().endsWith("Store.java"))
-                    .sorted()
-                    .toList()) {
+            for (Path file :
+                    files.filter(RowScopeInventoryTest::isStorePort).sorted().toList()) {
                 for (Declaration declaration : declarations(file)) {
                     if (declaration.scopeCarrying()) {
                         shapes.computeIfAbsent(declaration.method(), key -> new ArrayList<>())
@@ -324,6 +322,16 @@ class RowScopeInventoryTest {
         String describe() {
             return key() + " [" + kind + "] " + reason;
         }
+    }
+
+    /**
+     * The pipeline aggregate was split along its consumers, so its read faces ({@code *Queries}) and write
+     * faces ({@code *Writer}) are store ports too; a list-shaped read on any of them is the same tenant-scoped
+     * surface the registry exists to classify.
+     */
+    private static boolean isStorePort(Path file) {
+        String name = file.getFileName().toString();
+        return name.endsWith("Store.java") || name.endsWith("Queries.java") || name.endsWith("Writer.java");
     }
 
     /**

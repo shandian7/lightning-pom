@@ -886,6 +886,10 @@ export const API_REQUEST_FIELDS = {
     'enabled',
     'minIntervalSeconds',
   ],
+  'SaveDefinitionTemplate': [
+    'name',
+    'description',
+  ],
   'SaveGrant': [
     'direction',
     'counterpartyTenantId',
@@ -4315,7 +4319,7 @@ export const API_RECORD_TYPES = {
     'id': 'string',
     'parentId': 'string',
     'stageKey': 'string',
-    'kind': 'unknown',
+    'kind': 'string',
     'positionIndex': 'number',
     'status': 'string',
     'reason': 'string',

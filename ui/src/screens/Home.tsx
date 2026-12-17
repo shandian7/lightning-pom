@@ -1,7 +1,6 @@
 import { Tabs } from 'antd';
 import { useEffect, type ReactNode } from 'react';
 import { InlineFailures } from '../components/InlineFailures';
-import type { Reporter } from '../components/FailureAlert';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { t } from '../i18n/i18n';
 import { scrollToTop } from '../utils/scroll';
@@ -23,11 +22,11 @@ import { useHomeSummary } from './home/useHomeSummary';
  * the page survives a reload on the tab an operator was reading. This container owns those segments and the
  * aggregate reads; the panels below only render the data they receive.
  */
-export function HomeScreen(props: { report: Reporter }) {
+export function HomeScreen() {
   const { segments, navigate } = useHashRoute('home');
   const windowDays = windowOf(segments[1]);
   const page = pageOf(segments[2]);
-  const { data, refresh, lastReadAt, stale } = useHomeSummary(windowDays, props.report);
+  const { data, refresh, lastReadAt, stale } = useHomeSummary(windowDays);
 
   // A one-segment link from before this page had tabs stays valid, and a typo lands on the overview rather
   // than an empty body; either way the address bar is repaired to name the tab that is actually on screen.

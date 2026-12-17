@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { UpgradePanel } from './UpgradePanel';
 
 const AGENT = {
@@ -68,7 +69,11 @@ describe('the upgrade ledger', () => {
     };
     const { report, slot } = reporter();
 
-    render(<UpgradePanel agent={AGENT} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <UpgradePanel agent={AGENT} />
+      </FailureReporterProvider>,
+    );
 
     await waitFor(() => expect(document.querySelector('.lp-inline-failures')).not.toBeNull());
     expect(slot.mock.calls.some(([answer]) => answer !== null)).toBe(false);

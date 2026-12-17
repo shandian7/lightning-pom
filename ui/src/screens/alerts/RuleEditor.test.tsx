@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { RuleEditor } from './RuleEditor';
 import type { AlertRuleView } from '../../api/api';
 
@@ -51,15 +52,16 @@ function renderEditor(
   const onClose = props.onClose ?? vi.fn();
   const onSaved = props.onSaved ?? vi.fn();
   const view = render(
-    <RuleEditor
-      open
-      editing={RULE}
-      channels={[{ id: 'channel-1', name: 'ops' } as never]}
-      report={report}
-      onClose={onClose}
-      onSaved={onSaved}
-      {...props}
-    />,
+    <FailureReporterProvider report={report}>
+      <RuleEditor
+        open
+        editing={RULE}
+        channels={[{ id: 'channel-1', name: 'ops' } as never]}
+        onClose={onClose}
+        onSaved={onSaved}
+        {...props}
+      />
+    </FailureReporterProvider>,
   );
   return { ...view, onClose, onSaved };
 }

@@ -383,6 +383,9 @@ class ViewPipelineUseCaseTest {
                 });
         return new ViewPipelineUseCase(
                 store,
+                store,
+                store,
+                store,
                 grants,
                 new PipelineFeatures(true, true, true, true, true, true, true, true, true, true, true),
                 audit,
@@ -448,11 +451,17 @@ class ViewPipelineUseCaseTest {
         return unitOfWork == null
                 ? new ViewPipelineUseCase(
                         store,
+                        store,
+                        store,
+                        store,
                         grants,
                         new PipelineFeatures(true, true, true, true, true, true, true, true, true, true, true),
                         audit,
                         CLOCK)
                 : new ViewPipelineUseCase(
+                        store,
+                        store,
+                        store,
                         store,
                         grants,
                         new PipelineFeatures(true, true, true, true, true, true, true, true, true, true, true),

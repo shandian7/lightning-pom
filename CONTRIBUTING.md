@@ -59,6 +59,32 @@ claiming a change is safe.
 - **Contract changes are enforced by tests.** Update `docs/API.md`, `docs/API.en.md`,
   the generated frontend contract and `next-archtests/contract-baseline.tsv` in the same
   change. Route, field, migration and vocabulary inventories must stay in sync.
+  The one-command refresh is `bash tools/regen-contract.sh` (regenerate the contract, refresh
+  the baseline, rebuild the UI slot); review the diff and append the new baseline digest to the
+  breaking-change section of both API documents when it moved.
+- **Console/contract sync checklist** (for any change under `ui/src` or a controller record/route):
+  - [ ] `bash tools/regen-contract.sh` (or regenerate the contract, then `pnpm build` in `ui/`)
+  - [ ] `docs/API.md` and `docs/API.en.md` updated for response/route changes
+  - [ ] `next-archtests/contract-baseline.tsv` + `.sha256` regenerated via `bash tools/contract-baseline.sh`
+        and the digest line added to both API documents
+  - [ ] `cd ui && pnpm check && pnpm test:coverage && pnpm typecheck && pnpm build` passes
+  - [ ] the rebuilt `next-control-plane/src/main/resources/static/` slot and `ui-src.stamp` are committed
+- **Migrations are authored for all three dialects.** SQLite and MySQL must add the same versioned
+  file; PostgreSQL must receive the equivalent change in its baseline/incremental set or an explicit
+  parity note. New columns must state nullability and defaults that are compatible across SQLite,
+  MySQL and PostgreSQL, and must not add a dialect-only index or constraint outside the registered
+  exceptions in `docs/QUALITY-BASELINE.md`. Regenerate/add the migration parity fixtures together
+  with the migration.
+- **Static-analysis baselines only shrink.** `RecordShapeInventoryTest`, `ControllerSizeInventoryTest`,
+  `SourceSizeInventoryTest` and `EmptyCatchInventoryTest` record current wide records, oversized
+  controllers, main-source files above 400 lines and empty catch blocks. `PmdInventoryTest` ratchets
+  the PMD reports produced by `tools/pmd/lightningpom-ruleset.xml` (`pmd-baseline.tsv`),
+  `SpotBugsInventoryTest` ratchets the Low-priority SpotBugs reports filtered by
+  `tools/spotbugs/lightningpom-exclude.xml` (`spotbugs-baseline.tsv`), and main
+  compilation enforces the curated Error Prone checks. Split the code first, then
+  regenerate a baseline with its write flag; never raise a count or leave a new `next-*` file above the
+  ceiling. A SQLite/MySQL migration above V150 also needs a PostgreSQL increment naming it or a reviewed
+  row in `next-archtests/postgresql-parity-exemptions.tsv`.
 - **Do not weaken a gate to make it pass.** If a gate is wrong, change the gate and say so
   in the pull request.
 

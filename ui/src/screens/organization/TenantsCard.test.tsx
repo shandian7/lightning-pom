@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { TenantsCard } from './TenantsCard';
 
 const listOwnTenants = vi.fn(async () => ({
@@ -43,7 +44,11 @@ afterEach(() => {
 
 describe('the own-tenants card', () => {
   it('shows the tenant id, the current marker and the suspended marker', async () => {
-    render(<TenantsCard report={reporter()} />);
+    render(
+      <FailureReporterProvider report={reporter()}>
+        <TenantsCard />
+      </FailureReporterProvider>,
+    );
 
     expect(await screen.findByText('运营租户')).toBeTruthy();
     expect(screen.getByText('当前')).toBeTruthy();
@@ -64,7 +69,11 @@ describe('the own-tenants card', () => {
     );
     const user = userEvent.setup();
 
-    render(<TenantsCard report={reporter()} />);
+    render(
+      <FailureReporterProvider report={reporter()}>
+        <TenantsCard />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('FORBIDDEN');
     await user.click(screen.getByRole('button', { name: /重\s*试/ }));

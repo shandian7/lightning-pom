@@ -188,9 +188,12 @@ public final class AgentUpgradeObserver implements AgentUpgradeReports {
                         now));
                 return null;
             });
-        } catch (RuntimeException _) {
+        } catch (RuntimeException bestEffortFailure) {
             // swallow: the state is already in the ledger; a chain that could not take the line is a gap the
             // platform's own metrics count, not a reason to undo the state.
+
+            System.getLogger(AgentUpgradeObserver.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 }

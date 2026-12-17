@@ -15,6 +15,7 @@ import {
   type Failure,
   type Page,
 } from './core';
+import { downloadFile } from './requests';
 import type { ApiCallPath } from './routes';
 
 /**
@@ -114,23 +115,14 @@ export async function pullFile(
   path: string,
 ): Promise<{ blob: Blob; filename: string } | Failure> {
   const query = `rootId=${encodeURIComponent(rootId)}&path=${encodeURIComponent(path)}`;
-  const response = await call(`/api/v1/agents/${agentId}/files/content?${query}`, undefined, {
-    timeoutMillis: 0,
-  });
-  if (isFailure(response)) {
-    return response;
+  const file = await downloadFile(
+    `/api/v1/agents/${agentId}/files/content?${query}` as ApiCallPath,
+    path,
+  );
+  if (isFailure(file)) {
+    return file;
   }
-  if (!response.ok) {
-    return classify(response, await answered(response));
-  }
-  const disposition = response.headers.get('Content-Disposition') ?? '';
-  const named = /filename="([^"]+)"/.exec(disposition);
-  const fallback =
-    path
-      .split('/')
-      .filter((part) => part.length > 0)
-      .pop() ?? 'download';
-  return { blob: await response.blob(), filename: named?.[1] ?? fallback };
+  return { blob: file.blob, filename: file.filename };
 }
 
 /** 202, and the outcome says only that the peer was told: the terminal row is written by the driving thread. */

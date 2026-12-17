@@ -191,7 +191,8 @@ class JdbcPipelineApprovalStoreTest {
                     AuditRecorder.class.getClassLoader(),
                     new Class<?>[] {AuditRecorder.class},
                     (proxy, method, args) -> null);
-            decisions = new DecidePipelineApprovalUseCase(approvals, store, audit, unitOfWork, Duration.ofSeconds(90));
+            decisions = new DecidePipelineApprovalUseCase(
+                    approvals, store, store, audit, unitOfWork, Duration.ofSeconds(90));
         }
 
         private Pending pause(UUID approver, Instant deadline) {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { GrantAll } from '../../test/permissions';
 import { MachineCommands } from './MachineCommands';
 
@@ -83,7 +84,9 @@ describe('the running-command mirror', () => {
 
     render(
       <GrantAll>
-        <MachineCommands agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <MachineCommands agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 
@@ -115,7 +118,9 @@ describe('the running-command mirror', () => {
 
     render(
       <GrantAll>
-        <MachineCommands agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <MachineCommands agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 

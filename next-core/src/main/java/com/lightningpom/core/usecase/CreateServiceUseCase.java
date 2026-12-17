@@ -111,6 +111,9 @@ public final class CreateServiceUseCase {
             gateway.deliverDefinition(agent, payload);
         } catch (AgentUnreachableException offline) {
             // The row stands; the reconcile on the agent's next connect delivers it.
+
+            System.getLogger(CreateServiceUseCase.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", offline);
         }
     }
 }

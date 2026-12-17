@@ -89,8 +89,7 @@ class ReadOpsSummaryUseCaseTest {
         users.put(HOME, Set.of(Role.OPERATOR), UserAccount.Status.DISABLED, false);
         users.put(ELSEWHERE, Set.of(Role.OWNER, Role.OPERATOR, Role.OBSERVER), UserAccount.Status.ACTIVE, true);
 
-        ReadOpsSummaryUseCase.OpsSummary summary =
-                new ReadOpsSummaryUseCase(users, new Fleet(), new Ledger()).read(owner, FIFTEEN, NOW);
+        OpsSummary summary = new ReadOpsSummaryUseCase(users, new Fleet(), new Ledger()).read(owner, FIFTEEN, NOW);
 
         assertEquals(3, summary.members(), "one member of the other tenant is not this tenant's business");
         assertEquals(1, summary.activeOwners());
@@ -110,8 +109,7 @@ class ReadOpsSummaryUseCaseTest {
         users.put(HOME, Set.of(Role.OWNER), UserAccount.Status.DISABLED, false);
         users.put(HOME, Set.of(Role.OPERATOR), UserAccount.Status.ACTIVE, false);
 
-        ReadOpsSummaryUseCase.OpsSummary summary =
-                new ReadOpsSummaryUseCase(users, new Fleet(), new Ledger()).read(owner, FIFTEEN, NOW);
+        OpsSummary summary = new ReadOpsSummaryUseCase(users, new Fleet(), new Ledger()).read(owner, FIFTEEN, NOW);
 
         assertEquals(
                 0,
@@ -152,8 +150,7 @@ class ReadOpsSummaryUseCaseTest {
         Fleet fleet = new Fleet();
         fleet.put(HOME, "web-on-time", NOW.minus(FIFTEEN));
 
-        ReadOpsSummaryUseCase.OpsSummary summary =
-                new ReadOpsSummaryUseCase(users, fleet, new Ledger()).read(owner, FIFTEEN, NOW);
+        OpsSummary summary = new ReadOpsSummaryUseCase(users, fleet, new Ledger()).read(owner, FIFTEEN, NOW);
 
         assertEquals(
                 0,
@@ -182,8 +179,7 @@ class ReadOpsSummaryUseCaseTest {
                 NOW.minus(Duration.ofHours(2)),
                 NOW.minus(Duration.ofHours(1)));
 
-        ReadOpsSummaryUseCase.OpsSummary summary =
-                new ReadOpsSummaryUseCase(users, fleet, new Ledger()).read(owner, FIFTEEN, NOW);
+        OpsSummary summary = new ReadOpsSummaryUseCase(users, fleet, new Ledger()).read(owner, FIFTEEN, NOW);
 
         assertEquals(4, summary.agents());
         assertEquals(1, summary.revokedAgents());
@@ -192,10 +188,7 @@ class ReadOpsSummaryUseCaseTest {
         assertEquals(1, summary.heartbeatStaleAgents(), "quiet spoke once, then went silent; retired is excluded");
         assertEquals(
                 1,
-                summary.agents()
-                        - summary.revokedAgents()
-                        - summary.neverSeenAgents()
-                        - summary.heartbeatStaleAgents(),
+                summary.agents() - summary.revokedAgents() - summary.neverSeenAgents() - summary.heartbeatStaleAgents(),
                 "the subtraction the page performs leaves exactly the fresh machine");
     }
 
@@ -207,8 +200,7 @@ class ReadOpsSummaryUseCaseTest {
         fleet.put(HOME, "live", NOW);
         fleet.putRevoked(HOME, "gone", NOW.minus(Duration.ofHours(2)));
 
-        ReadOpsSummaryUseCase.OpsSummary summary =
-                new ReadOpsSummaryUseCase(users, fleet, new Ledger()).read(owner, FIFTEEN, NOW);
+        OpsSummary summary = new ReadOpsSummaryUseCase(users, fleet, new Ledger()).read(owner, FIFTEEN, NOW);
 
         assertEquals(2, summary.agents());
         assertEquals(1, summary.revokedAgents());
@@ -228,8 +220,7 @@ class ReadOpsSummaryUseCaseTest {
         ledger.put(ended(agent, "broken", TransferLedger.State.FAILED, NOW.minus(Duration.ofHours(1))));
         ledger.cancelRequested.add("busy");
 
-        ReadOpsSummaryUseCase.OpsSummary summary =
-                new ReadOpsSummaryUseCase(users, fleet, ledger).read(owner, FIFTEEN, NOW);
+        OpsSummary summary = new ReadOpsSummaryUseCase(users, fleet, ledger).read(owner, FIFTEEN, NOW);
 
         assertEquals(2, summary.inFlightTransfers(), "a completed and a failed row are history, not movement");
         assertEquals(
@@ -259,8 +250,7 @@ class ReadOpsSummaryUseCaseTest {
         ledger.put(touchedButNotMoved(agent, "abandoned", NOW.minus(Duration.ofMinutes(40)), NOW.minusSeconds(3)));
         ledger.cancelRequested.add("abandoned");
 
-        ReadOpsSummaryUseCase.OpsSummary summary =
-                new ReadOpsSummaryUseCase(users, fleet, ledger).read(owner, FIFTEEN, NOW);
+        OpsSummary summary = new ReadOpsSummaryUseCase(users, fleet, ledger).read(owner, FIFTEEN, NOW);
 
         assertEquals(1, summary.inFlightTransfers());
         assertEquals(1, summary.cancelRequestedTransfers(), "the instruction is on the row");
@@ -285,8 +275,7 @@ class ReadOpsSummaryUseCaseTest {
         Roster users = new Roster();
         users.put(HOME, Set.of(Role.OWNER), UserAccount.Status.ACTIVE, false);
 
-        ReadOpsSummaryUseCase.OpsSummary summary =
-                new ReadOpsSummaryUseCase(users, fleet, ledger).read(owner, FIFTEEN, NOW);
+        OpsSummary summary = new ReadOpsSummaryUseCase(users, fleet, ledger).read(owner, FIFTEEN, NOW);
 
         assertEquals(1, summary.inFlightTransfers());
         assertEquals(1, summary.cancelRequestedTransfers());
@@ -353,13 +342,12 @@ class ReadOpsSummaryUseCaseTest {
 
         ReadOpsSummaryUseCase useCase = new ReadOpsSummaryUseCase(users, fleet, ledger);
 
-        ReadOpsSummaryUseCase.OpsSummary unasked = useCase.read(owner, FIFTEEN, NOW);
+        OpsSummary unasked = useCase.read(owner, FIFTEEN, NOW);
         assertEquals(1, unasked.stalledInFlightTransfers(), "the row is stalled either way; only the verdict is new");
         assertFalse(unasked.judged());
         assertTrue(unasked.flags().isEmpty());
 
-        ReadOpsSummaryUseCase.OpsSummary asked =
-                useCase.read(owner, FIFTEEN, new ReadOpsSummaryUseCase.Limits(0, null), NOW);
+        OpsSummary asked = useCase.read(owner, FIFTEEN, new ReadOpsSummaryUseCase.Limits(0, null), NOW);
         assertTrue(asked.judged(), "this is the half that says somebody actually asked");
         assertEquals(
                 List.of("stalledInFlightTransfers=1>0"),
@@ -376,13 +364,13 @@ class ReadOpsSummaryUseCaseTest {
         Roster users = new Roster();
         users.put(HOME, Set.of(Role.OWNER), UserAccount.Status.ACTIVE, false);
 
-        ReadOpsSummaryUseCase.OpsSummary summary = new ReadOpsSummaryUseCase(users, fleet, ledger)
+        OpsSummary summary = new ReadOpsSummaryUseCase(users, fleet, ledger)
                 .read(owner, FIFTEEN, new ReadOpsSummaryUseCase.Limits(5, null), NOW);
 
         assertTrue(summary.judged());
         assertTrue(summary.flags().isEmpty(), "one stalled row against a ceiling of five is the clear answer");
 
-        ReadOpsSummaryUseCase.OpsSummary exactlyAtTheCeiling = new ReadOpsSummaryUseCase(users, fleet, ledger)
+        OpsSummary exactlyAtTheCeiling = new ReadOpsSummaryUseCase(users, fleet, ledger)
                 .read(owner, FIFTEEN, new ReadOpsSummaryUseCase.Limits(1, null), NOW);
         assertTrue(
                 exactlyAtTheCeiling.flags().isEmpty(),
@@ -405,7 +393,7 @@ class ReadOpsSummaryUseCaseTest {
         Roster users = new Roster();
         users.put(HOME, Set.of(Role.OWNER), UserAccount.Status.ACTIVE, false);
 
-        ReadOpsSummaryUseCase.OpsSummary summary = new ReadOpsSummaryUseCase(users, fleet, ledger)
+        OpsSummary summary = new ReadOpsSummaryUseCase(users, fleet, ledger)
                 .read(owner, FIFTEEN, new ReadOpsSummaryUseCase.Limits(99, null), NOW);
 
         assertEquals(1, summary.cancelRequestedTransfers(), "the count is still reported, unasked and unjudged");
@@ -506,7 +494,7 @@ class ReadOpsSummaryUseCaseTest {
         ReadOpsSummaryUseCase useCase = new ReadOpsSummaryUseCase(users, fleet, ledger);
         ReadOpsSummaryUseCase.Limits ceilings = new ReadOpsSummaryUseCase.Limits(0, 0);
 
-        ReadOpsSummaryUseCase.OpsSummary page = useCase.read(owner, FIFTEEN, ceilings, NOW);
+        OpsSummary page = useCase.read(owner, FIFTEEN, ceilings, NOW);
         ReadOpsSummaryUseCase.OpsWatch watch = useCase.watch(owner, FIFTEEN, ceilings, NOW);
 
         assertEquals(page.agents(), watch.agents());
@@ -600,8 +588,7 @@ class ReadOpsSummaryUseCaseTest {
         Roster users = new Roster();
         users.put(HOME, Set.of(Role.OWNER), UserAccount.Status.ACTIVE, false);
 
-        ReadOpsSummaryUseCase.OpsSummary summary =
-                new ReadOpsSummaryUseCase(users, fleet, ledger).read(owner, FIFTEEN, NOW);
+        OpsSummary summary = new ReadOpsSummaryUseCase(users, fleet, ledger).read(owner, FIFTEEN, NOW);
 
         assertEquals(1, ledger.fleetReads, "two machines, one fleet read");
         assertEquals(2, summary.inFlightTransfers(), "and both machines' rows are in that one answer");
@@ -770,8 +757,7 @@ class ReadOpsSummaryUseCaseTest {
             return put(tenant, name, enrolledAt, lastSeenAt, revokedAt);
         }
 
-        private AgentId put(
-                TenantId tenant, String name, Instant enrolledAt, Instant lastSeenAt, Instant revokedAt) {
+        private AgentId put(TenantId tenant, String name, Instant enrolledAt, Instant lastSeenAt, Instant revokedAt) {
             AgentId id = AgentId.random();
             records.add(new AgentRecord(id, tenant, name, "key-" + name, "1.0.0", enrolledAt, lastSeenAt, revokedAt));
             return id;

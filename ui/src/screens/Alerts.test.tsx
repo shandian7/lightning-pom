@@ -16,6 +16,7 @@ const render = (ui: ReactNode) => rtlRender(<GrantAll>{ui}</GrantAll>);
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlertsScreen } from './Alerts';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 
 const RULE = {
   id: 'rule-1',
@@ -168,7 +169,11 @@ afterEach(() => {
 
 describe('the alert console', () => {
   it('renders rules and channels and previews a rule', async () => {
-    render(<AlertsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <AlertsScreen />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('agents stale');
 
@@ -178,7 +183,11 @@ describe('the alert console', () => {
   });
 
   it('lists events and resends a dead delivery', async () => {
-    render(<AlertsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <AlertsScreen />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('agents stale');
 
     fireEvent.click(screen.getByRole('tab', { name: '事件' }));
@@ -206,7 +215,11 @@ describe('the alert console', () => {
 
   it('restores the delivery status from the home attention link', async () => {
     window.location.hash = '#/alerts/deliveries/status/DEAD';
-    render(<AlertsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <AlertsScreen />
+      </FailureReporterProvider>,
+    );
 
     expect(await screen.findByText(/状态筛选只作用于已载入的页/)).toBeTruthy();
     expect(screen.getByText(/本页 1 \/ 1 条命中/)).toBeTruthy();
@@ -214,7 +227,11 @@ describe('the alert console', () => {
 
   it('says when the rule filter matched no event and clears it again', async () => {
     emptyFilteredEvents = true;
-    render(<AlertsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <AlertsScreen />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('agents stale');
 
     fireEvent.click(screen.getByRole('tab', { name: '事件' }));
@@ -240,7 +257,11 @@ describe('the alert console', () => {
 
   it('keeps a refused rules read on the rules pane and retries it there', async () => {
     refuseRules = true;
-    render(<AlertsScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <AlertsScreen />
+      </FailureReporterProvider>,
+    );
 
     expect(await screen.findByText('这个账号在当前租户里做不了这件事')).toBeTruthy();
     const reads = calls.filter((call) => call.url.includes('/alert-rules?')).length;

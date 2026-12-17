@@ -69,6 +69,10 @@ stages:
           # it. It reads the root pom at the ratchet base and at HEAD, so a push cannot carry an empty
           # release. Mirrored in the GitHub twin and compared by CiCommandListInventoryTest.
           - bash tools/version-bump-gate.sh
+          # Clone detection (CPD) over every module's main and test sources. The report lands in
+          # target/cpd.xml, which CloneBaselineInventoryTest compares with clone-baseline.tsv during the
+          # verify run below; without this step that test skips rather than checking the ratchet.
+          - ./mvnw -B -ntp -s tools/maven-settings.xml -Pquality validate
           # The format ratchet base comes from tools/format-ratchet-base.sh. Gitee Go exposes no
           # pre-push variable and checks out depth 1, so when the parent cannot be fetched the script
           # deliberately emits an empty base: Spotless then checks the whole tree, which is kept clean.

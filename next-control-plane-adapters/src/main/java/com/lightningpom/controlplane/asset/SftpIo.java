@@ -64,8 +64,11 @@ final class SftpIo {
         }
         try {
             Files.deleteIfExists(file);
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // A temp file that cannot be removed is the JVM's cleanup's problem, not this request's answer.
+
+            System.getLogger(SftpIo.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -77,12 +80,18 @@ final class SftpIo {
             walk.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {
                     Files.deleteIfExists(path);
-                } catch (IOException _) {
+                } catch (IOException bestEffortFailure) {
                     // Same as above: swallow the cleanup, keep the request's own answer.
+
+                    System.getLogger(SftpIo.class.getName())
+                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                 }
             });
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // Same as above.
+
+            System.getLogger(SftpIo.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 }

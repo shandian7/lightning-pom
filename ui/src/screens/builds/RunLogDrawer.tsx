@@ -8,7 +8,7 @@ import {
   type BuildConfigView,
   type BuildRunView,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { when } from '../../utils/time';
@@ -33,12 +33,11 @@ const MAX_CHUNKS = 2_000;
 export function RunLogDrawer(props: {
   config: BuildConfigView;
   runId: string;
-  report: Reporter;
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const onReadFailure = props.report('build-log');
-  const onCancelFailure = props.report('build-cancel');
+  const onReadFailure = useReport('build-log');
+  const onCancelFailure = useReport('build-cancel');
 
   const [readFailure, setReadFailure] = useReadFailure();
   const [run, setRun] = useState<BuildRunView | null>(null);
@@ -227,7 +226,6 @@ export function RunLogDrawer(props: {
         <ReleaseModal
           config={props.config}
           run={run}
-          report={props.report}
           onClose={() => setReleaseOpen(false)}
           onDone={props.onChanged}
         />

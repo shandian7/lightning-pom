@@ -513,8 +513,11 @@ public class WebSocketDockerGateway implements DockerGateway {
     private static void cancelPull(AgentSession session, String requestId) {
         try {
             session.send(MsgType.DOCKER_PULL_CANCEL, new DockerPullCancel(requestId));
-        } catch (UncheckedIOException _) {
+        } catch (UncheckedIOException bestEffortFailure) {
             // The transport is gone; the same close that lost this frame has already ended the pull.
+
+            System.getLogger(WebSocketDockerGateway.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -525,8 +528,11 @@ public class WebSocketDockerGateway implements DockerGateway {
     private static void cancelLog(AgentSession session, String requestId) {
         try {
             session.send(MsgType.DOCKER_LOG_CANCEL, new DockerLogCancel(requestId));
-        } catch (UncheckedIOException | IllegalStateException _) {
+        } catch (UncheckedIOException | IllegalStateException bestEffortFailure) {
             // The transport is gone; the session close that lost this frame already ended the stream.
+
+            System.getLogger(WebSocketDockerGateway.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -537,8 +543,11 @@ public class WebSocketDockerGateway implements DockerGateway {
     private static void cancelExec(AgentSession session, String requestId) {
         try {
             session.send(MsgType.DOCKER_EXEC_CANCEL, new DockerExecCancel(requestId));
-        } catch (UncheckedIOException | IllegalStateException _) {
+        } catch (UncheckedIOException | IllegalStateException bestEffortFailure) {
             // The transport is gone; the session close that lost this frame already ended the process.
+
+            System.getLogger(WebSocketDockerGateway.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 

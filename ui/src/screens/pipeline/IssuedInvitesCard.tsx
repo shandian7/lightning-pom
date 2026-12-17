@@ -11,7 +11,6 @@ import {
 } from '../../api/crossTenantInvites';
 import { t, type MessageKey } from '../../i18n/i18n';
 import { when } from '../../utils/time';
-import type { Reporter } from '../../components/FailureAlert';
 
 /**
  * The codes this tenant has minted - what is still waiting, what was used up, what lapsed.
@@ -20,7 +19,6 @@ import type { Reporter } from '../../components/FailureAlert';
  * hash was stored. An operator who lost one mints another rather than reading it back here.
  */
 export function IssuedInvitesCard(props: {
-  report: Reporter;
   /** Fired after a successful revoke so the grant/share tables can forget anything the code would have made. */
   onChanged?: () => void;
 }): React.JSX.Element {

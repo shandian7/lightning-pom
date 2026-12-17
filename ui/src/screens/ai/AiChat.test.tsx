@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ReactElement } from 'react';
 import type {
   AiConfigView,
   AiModelView,
@@ -8,6 +9,7 @@ import type {
   McpToolTraceEvent,
   PermissionView,
 } from '../../api/api';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { PermissionProvider } from '../../permissions/PermissionProvider';
 import { AiChat } from './AiChat';
 
@@ -16,6 +18,9 @@ const streamChat = vi.fn();
 const listSelectable = vi.fn();
 const listDatasets = vi.fn();
 const report = () => () => {};
+const withReport = (node: ReactElement) => (
+  <FailureReporterProvider report={report}>{node}</FailureReporterProvider>
+);
 
 vi.mock('../../api/api', async () => {
   const actual = await vi.importActual<typeof import('../../api/api')>('../../api/api');
@@ -138,12 +143,9 @@ const kbDatasets: KbDatasetView[] = [
 function renderChat(loader: () => Promise<PermissionView>, chatConfig: AiConfigView = config) {
   return render(
     <PermissionProvider tenant="t1" loader={loader}>
-      <AiChat
-        report={report}
-        config={chatConfig}
-        canConfigureModels={false}
-        onOpenModels={() => {}}
-      />
+      {withReport(
+        <AiChat config={chatConfig} canConfigureModels={false} onOpenModels={() => {}} />,
+      )}
     </PermissionProvider>,
   );
 }
@@ -165,7 +167,7 @@ describe('AI chat empty state', () => {
     listModels.mockResolvedValue([]);
     render(
       <PermissionProvider tenant="t1" loader={permissionLoader(true)}>
-        <AiChat report={report} config={config} canConfigureModels onOpenModels={() => {}} />
+        {withReport(<AiChat config={config} canConfigureModels onOpenModels={() => {}} />)}
       </PermissionProvider>,
     );
     expect(await screen.findByText('前往模型配置')).toBeTruthy();
@@ -175,12 +177,7 @@ describe('AI chat empty state', () => {
     listModels.mockResolvedValue([]);
     render(
       <PermissionProvider tenant="t1" loader={permissionLoader(false)}>
-        <AiChat
-          report={report}
-          config={config}
-          canConfigureModels={false}
-          onOpenModels={() => {}}
-        />
+        {withReport(<AiChat config={config} canConfigureModels={false} onOpenModels={() => {}} />)}
       </PermissionProvider>,
     );
     expect(

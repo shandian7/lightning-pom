@@ -1,12 +1,13 @@
-import { Button, Drawer, Form, Input, InputNumber, Select, Space, Switch } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { Form, Input, InputNumber, Select, Space, Switch } from 'antd';
+import { useCallback, useState } from 'react';
 import { createAlertRule, isFailure, unreachableFailure, updateAlertRule } from '../../api/api';
 import type { AlertChannelView, AlertRuleView } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
-import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
+import { useReporter } from '../../components/FailureReporter';
+import { useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { MemberSelect } from '../../components/selectors/domainSelectors';
-import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
+import { EditorDrawer } from './EditorDrawer';
+import { useEditorDraft } from './useEditorDraft';
 
 const RULE_TYPES = [
   'AGENT_STALE',
@@ -132,35 +133,22 @@ export function RuleEditor(props: {
   open: boolean;
   editing: AlertRuleView | null;
   channels: AlertChannelView[];
-  report: Reporter;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const writeFailure = useLocalWriteFailure(props.report, 'alerts.rule');
+  const writeFailure = useLocalWriteFailure(useReporter(), 'alerts.rule');
   const [form] = Form.useForm<RuleValues>();
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState<Partial<RuleValues> | null>(null);
+  const { draft, setDraft, requestClose } = useEditorDraft<RuleValues>({
+    form,
+    open: props.open,
+    editing: props.editing,
+    buildInitial: () => (props.editing === null ? defaultValues() : storedValues(props.editing)),
+    submitted: submittedValues,
+    clearFailure: writeFailure.clear,
+    onClose: props.onClose,
+  });
   const type = draft?.type;
-  const initial = props.editing === null ? defaultValues() : storedValues(props.editing);
-  const dirty =
-    props.open &&
-    draft !== null &&
-    JSON.stringify(submittedValues(draft)) !== JSON.stringify(submittedValues(initial));
-  const requestClose = useDirtyClose(dirty, props.onClose);
-
-  useEffect(() => {
-    if (!props.open) {
-      setDraft(null);
-      return;
-    }
-    // Reset first: switching from edit to create must not retain a hidden field, a validation message or
-    // the previous visit's touched state. Snapshot only after this backfill. Reading the store directly
-    // also includes the conditional parameter field on the render where its Form.Item first mounts.
-    form.resetFields();
-    form.setFieldsValue(props.editing === null ? defaultValues() : storedValues(props.editing));
-    writeFailure.clear();
-    setDraft(form.getFieldsValue(true));
-  }, [props.editing, props.open, form, writeFailure.clear]);
 
   const submit = useCallback(async () => {
     const values = await form.validateFields().catch(() => null);
@@ -216,21 +204,15 @@ export function RuleEditor(props: {
   }, [form, props, writeFailure.note]);
 
   return (
-    <Drawer
+    <EditorDrawer
       title={props.editing === null ? t('alerts.action.create') : t('alerts.action.edit')}
-      size={520}
       open={props.open}
+      busy={busy}
       onClose={requestClose}
-      extra={
-        <Space>
-          <Button onClick={requestClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={busy} onClick={() => void submit()}>
-            {t('alerts.save')}
-          </Button>
-        </Space>
-      }
+      onSubmit={() => void submit()}
+      failure={writeFailure.failure}
+      onClear={writeFailure.clear}
     >
-      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Form
         form={form}
         layout="vertical"
@@ -334,6 +316,6 @@ export function RuleEditor(props: {
           />
         </Form.Item>
       </Form>
-    </Drawer>
+    </EditorDrawer>
   );
 }

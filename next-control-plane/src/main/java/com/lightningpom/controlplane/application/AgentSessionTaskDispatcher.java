@@ -23,6 +23,7 @@ import com.lightningpom.core.port.CommandTimedOutException;
 import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
+import com.lightningpom.session.FrameCodec;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -38,7 +39,6 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 
 /** Bounded owner/origin scanner for encrypted cluster agent-session tasks. */
 public final class AgentSessionTaskDispatcher implements AutoCloseable {
@@ -53,7 +53,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
     private final AgentSessionHandler sessions;
     private final WebSocketCommandGateway local;
     private final ClusteredCommandGateway origin;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final FrameCodec codec = new FrameCodec();
     private final Clock clock;
     private final String instanceId;
     private final int claimLimit;
@@ -205,7 +205,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
         }
         try {
             CommandExecutionSpec spec =
-                    mapper.readValue(cipher.open(task.metadata(), task.payload()), CommandExecutionSpec.class);
+                    codec.decodeBody(cipher.open(task.metadata(), task.payload()), CommandExecutionSpec.class);
             return new Prepared(spec.timeoutMillis() + SLACK_MILLIS + 5_000, spec, null, null);
         } catch (JacksonException | IllegalStateException | IllegalArgumentException failed) {
             return new Prepared(defaultLeaseMillis, null, null, failed);
@@ -247,7 +247,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
 
         try {
             CommandResult result = local.dispatch(agent.get(), prepared.spec());
-            String plaintext = mapper.writeValueAsString(result);
+            String plaintext = codec.encodeBody(result);
             tasks.succeed(task.id(), instanceId, cipher.seal(task.metadata(), plaintext), clock.instant());
         } catch (CommandTimedOutException timedOut) {
             fail(task, FailureKind.COMMAND_TIMED_OUT, null, timedOut);
@@ -284,7 +284,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
         try {
             return cipher.seal(
                     task.metadata(),
-                    mapper.writeValueAsString(Map.of(
+                    codec.encodeBody(Map.of(
                             "code", refused.code(),
                             "field", refused.field(),
                             "reason", refused.getMessage())));

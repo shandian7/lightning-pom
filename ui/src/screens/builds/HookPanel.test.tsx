@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { BuildConfigView, Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { HookPanel } from './HookPanel';
 
 /**
@@ -72,7 +73,11 @@ function secretInput(): HTMLInputElement {
 
 describe('the webhook door panel', () => {
   it('shows the public trigger URL of this configuration', async () => {
-    render(<HookPanel config={CONFIG} report={reporter().report} />);
+    render(
+      <FailureReporterProvider report={reporter().report}>
+        <HookPanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
 
     expect(
       await screen.findByText(`${window.location.origin}/api/v1/build-hooks/cfg-1`),
@@ -96,7 +101,11 @@ describe('the webhook door panel', () => {
     };
     const user = userEvent.setup();
 
-    render(<HookPanel config={CONFIG} report={reporter().report} />);
+    render(
+      <FailureReporterProvider report={reporter().report}>
+        <HookPanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
     await user.type(secretInput(), SECRET);
     await user.click(screen.getByRole('button', { name: /装门/ }));
 
@@ -121,7 +130,11 @@ describe('the webhook door panel', () => {
     };
     const user = userEvent.setup();
 
-    render(<HookPanel config={CONFIG} report={reporter().report} />);
+    render(
+      <FailureReporterProvider report={reporter().report}>
+        <HookPanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
     await user.type(secretInput(), 'too-short');
     await user.click(screen.getByRole('button', { name: /装门/ }));
 
@@ -132,7 +145,11 @@ describe('the webhook door panel', () => {
   it('generates a secret inside the door bounds', async () => {
     const user = userEvent.setup();
 
-    render(<HookPanel config={CONFIG} report={reporter().report} />);
+    render(
+      <FailureReporterProvider report={reporter().report}>
+        <HookPanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
     await user.click(screen.getByRole('button', { name: '随机生成' }));
 
     const value = secretInput().value;
@@ -154,7 +171,11 @@ describe('the webhook door panel', () => {
     };
     const user = userEvent.setup();
 
-    render(<HookPanel config={CONFIG} report={reporter().report} />);
+    render(
+      <FailureReporterProvider report={reporter().report}>
+        <HookPanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
     await user.click(screen.getByRole('button', { name: /拆\s*门/ }));
     const overlay = await screen.findByText('拆掉这扇 WebHook 门？');
     const confirm = within(overlay.closest('.ant-popconfirm') as HTMLElement).getByRole('button', {
@@ -182,7 +203,11 @@ describe('the webhook door panel', () => {
     const { report, slots } = reporter();
     const user = userEvent.setup();
 
-    render(<HookPanel config={CONFIG} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <HookPanel config={CONFIG} />
+      </FailureReporterProvider>,
+    );
     await user.type(secretInput(), SECRET);
     await user.click(screen.getByRole('button', { name: /装门/ }));
 

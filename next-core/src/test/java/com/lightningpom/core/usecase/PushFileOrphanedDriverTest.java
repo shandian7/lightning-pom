@@ -111,7 +111,7 @@ class PushFileOrphanedDriverTest {
         assertThrows(LinkageError.class, () -> pushWith(audit, ledger).push(caller, TENANT, id, request(ORPHAN_2), AT));
 
         ReadOpsSummaryUseCase ops = new ReadOpsSummaryUseCase(new Members(), new Agents(id), ledger);
-        ReadOpsSummaryUseCase.OpsSummary whileMoving = ops.read(caller, FIFTEEN, AT);
+        OpsSummary whileMoving = ops.read(caller, FIFTEEN, AT);
         assertEquals(1, whileMoving.inFlightTransfers(), "the page counts it the moment the row exists");
         assertEquals(
                 0,
@@ -119,7 +119,7 @@ class PushFileOrphanedDriverTest {
                 "an hour ago it was still moving; calling that stalled would be the page lying");
         assertTrue(whileMoving.complete());
 
-        ReadOpsSummaryUseCase.OpsSummary goneQuiet = ops.read(caller, FIFTEEN, AT.plus(Duration.ofHours(1)));
+        OpsSummary goneQuiet = ops.read(caller, FIFTEEN, AT.plus(Duration.ofHours(1)));
         assertEquals(1, goneQuiet.inFlightTransfers());
         assertEquals(
                 1,
@@ -146,7 +146,7 @@ class PushFileOrphanedDriverTest {
         assertTrue(ledger.finished(
                 TENANT, ORPHAN_3, State.FAILED, 0, null, "cleaned up by hand", AT.plus(Duration.ofHours(2))));
 
-        ReadOpsSummaryUseCase.OpsSummary after = ops.read(caller, FIFTEEN, AT.plus(Duration.ofHours(3)));
+        OpsSummary after = ops.read(caller, FIFTEEN, AT.plus(Duration.ofHours(3)));
         assertEquals(0, after.inFlightTransfers(), "the row is history now, not a claim");
         assertEquals(0, after.stalledInFlightTransfers());
         assertEquals(
@@ -184,7 +184,7 @@ class PushFileOrphanedDriverTest {
                 ledger.rows.containsKey(ORPHAN_1),
                 "the abandoned row was retired by the next start, not by a timer nobody configured");
         assertTrue(ledger.rows.containsKey(ORPHAN_2), "and the new claim stands in its place");
-        ReadOpsSummaryUseCase.OpsSummary after = ops.read(caller, FIFTEEN, AT.plus(Duration.ofDays(1)));
+        OpsSummary after = ops.read(caller, FIFTEEN, AT.plus(Duration.ofDays(1)));
         assertEquals(1, after.inFlightTransfers(), "the table never grows past the transfers it is claiming");
         assertEquals(0, after.stalledInFlightTransfers(), "the retired row is not counted as stalled either");
 

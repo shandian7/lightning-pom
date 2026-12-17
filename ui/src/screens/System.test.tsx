@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SystemScreen } from './System';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 
 const BACKUP = {
   id: 'b1',
@@ -98,7 +99,11 @@ afterEach(() => {
 
 describe('the system screen', () => {
   it('shows the installation identity and the backup/certificate inventories', async () => {
-    render(<SystemScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <SystemScreen />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('1234 B');
     fireEvent.click(screen.getByRole('tab', { name: '信息与配置' }));
@@ -133,7 +138,11 @@ describe('the system screen', () => {
       return base(url, init);
     });
 
-    render(<SystemScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <SystemScreen />
+      </FailureReporterProvider>,
+    );
 
     // The backup read succeeded, so its row stays on screen even though the certificate read did not.
     await screen.findByText('1234 B');
@@ -147,7 +156,11 @@ describe('the system screen', () => {
   });
 
   it('saves the typed settings', async () => {
-    render(<SystemScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <SystemScreen />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('1234 B');
     fireEvent.click(screen.getByRole('tab', { name: '信息与配置' }));
     await screen.findByText('1.0.0');
@@ -186,7 +199,11 @@ describe('the dangerous system writes', () => {
 
   it('restores a backup only after the confirm is clicked', async () => {
     const user = userEvent.setup();
-    render(<SystemScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <SystemScreen />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('1234 B');
 
     const restore = () =>
@@ -211,7 +228,11 @@ describe('the dangerous system writes', () => {
 
   it('deletes a backup only after the confirm is clicked', async () => {
     const user = userEvent.setup();
-    render(<SystemScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <SystemScreen />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('1234 B');
 
     const remove = () =>
@@ -228,7 +249,11 @@ describe('the dangerous system writes', () => {
 
   it('deletes a certificate only after the confirm is clicked', async () => {
     const user = userEvent.setup();
-    render(<SystemScreen report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <SystemScreen />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('1234 B');
     fireEvent.click(screen.getByRole('tab', { name: '证书' }));
     await screen.findByText('tls');

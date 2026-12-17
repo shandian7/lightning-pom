@@ -9,7 +9,7 @@ import {
   type PipelineRevisionView,
   type PipelineStageWrite,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
@@ -26,11 +26,10 @@ function writableStages(revision: PipelineRevisionView | null): PipelineStageWri
 export function PipelineRevisionPanel(props: {
   definitionId: string;
   definitionVersion: number;
-  report: Reporter;
   onRestored: () => void;
 }) {
-  const onReadFailure = props.report('pipeline-revisions');
-  const onWriteFailure = props.report('pipeline-write');
+  const onReadFailure = useReport('pipeline-revisions');
+  const onWriteFailure = useReport('pipeline-write');
   const [readFailures, setReadFailures] = useState<{
     list?: Failure;
     base?: Failure;

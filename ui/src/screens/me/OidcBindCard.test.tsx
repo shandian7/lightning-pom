@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { OidcBindCard } from './OidcBindCard';
 import * as bindFlow from './oidcBindFlow';
 
@@ -52,6 +53,14 @@ function reporter() {
   return { report, slots };
 }
 
+function renderCard(report: Reporter) {
+  return render(
+    <FailureReporterProvider report={report}>
+      <OidcBindCard />
+    </FailureReporterProvider>,
+  );
+}
+
 describe('the enterprise binding card', () => {
   it('does not exist on a deployment without OIDC', async () => {
     handler = async (url) =>
@@ -59,7 +68,7 @@ describe('the enterprise binding card', () => {
         ? answered(200, { enabled: false, displayName: '' })
         : answered(404, {});
 
-    render(<OidcBindCard report={reporter().report} />);
+    renderCard(reporter().report);
 
     await waitFor(() => expect(screen.queryByText('企业登录绑定')).toBeNull());
   });
@@ -84,7 +93,7 @@ describe('the enterprise binding card', () => {
     };
     const user = userEvent.setup();
 
-    render(<OidcBindCard report={reporter().report} />);
+    renderCard(reporter().report);
     await user.click(await screen.findByRole('button', { name: '绑定企业身份' }));
 
     await waitFor(() =>
@@ -114,7 +123,7 @@ describe('the enterprise binding card', () => {
     const { report, slots } = reporter();
     const user = userEvent.setup();
 
-    render(<OidcBindCard report={report} />);
+    renderCard(report);
     await user.click(await screen.findByRole('button', { name: '绑定企业身份' }));
 
     await waitFor(() =>

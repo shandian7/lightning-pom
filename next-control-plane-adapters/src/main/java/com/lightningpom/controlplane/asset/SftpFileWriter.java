@@ -217,8 +217,11 @@ final class SftpFileWriter {
     private static void removeQuietly(SftpClient sftp, String path) {
         try {
             sftp.remove(path);
-        } catch (IOException _) {
+        } catch (IOException bestEffortFailure) {
             // The rename should have consumed it; if it did not, the failure that follows is the one to report.
+
+            System.getLogger(SftpFileWriter.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 

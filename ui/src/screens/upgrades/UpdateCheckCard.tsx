@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ReadableTable } from '../../components/ReadableTable';
 import { checkUpdates, startPlatformUpgrade, type UpdateCheckView } from '../../api/api';
 import { InlineFailures } from '../../components/InlineFailures';
+import { useReport } from '../../components/FailureReporter';
 import { escalatedFailure } from '../../components/failurePolicy';
-import type { Reporter } from '../../components/FailureAlert';
 import { t } from '../../i18n/i18n';
 import { whenShort } from '../../utils/time';
 import { useReadFailure } from '../../hooks/useReadFailure';
@@ -22,9 +22,9 @@ import { useReadFailure } from '../../hooks/useReadFailure';
  * restarting the platform, so there is no response left to wait for. {@code onStarted} tells the screen to
  * turn the progress card towards that job.
  */
-export function UpdateCheckCard(props: { report: Reporter; onStarted?: () => void }) {
-  const onReadFailure = props.report('update-check');
-  const onWriteFailure = props.report('update-check-write');
+export function UpdateCheckCard(props: { onStarted?: () => void }) {
+  const onReadFailure = useReport('update-check');
+  const onWriteFailure = useReport('update-check-write');
   const [view, setView] = useState<UpdateCheckView | null>(null);
   const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(false);

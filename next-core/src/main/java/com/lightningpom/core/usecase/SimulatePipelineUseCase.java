@@ -6,6 +6,7 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionQueries;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineDraft;
 import com.lightningpom.core.pipeline.PipelineFeatures;
@@ -18,7 +19,6 @@ import com.lightningpom.core.pipeline.PipelineSimulationPlanner;
 import com.lightningpom.core.pipeline.PipelineSimulationRequest;
 import com.lightningpom.core.pipeline.PipelineSimulationResult;
 import com.lightningpom.core.pipeline.PipelineSimulationStore;
-import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
@@ -39,7 +39,7 @@ public final class SimulatePipelineUseCase {
     public static final String SIMULATE = "pipeline.simulate";
     private static final Duration RETENTION = Duration.ofHours(24);
 
-    private final PipelineStore store;
+    private final PipelineDefinitionQueries store;
     private final PipelineGraphValidator graphValidator;
     private final PipelineValidator definitionValidator;
     private final PipelineSimulationStore simulations;
@@ -48,7 +48,7 @@ public final class SimulatePipelineUseCase {
     private final UnitOfWork unitOfWork;
 
     public SimulatePipelineUseCase(
-            PipelineStore store,
+            PipelineDefinitionQueries store,
             PipelineGraphValidator graphValidator,
             PipelineValidator definitionValidator,
             PipelineSimulationStore simulations,

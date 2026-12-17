@@ -6,13 +6,12 @@ import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionQueries;
 import com.lightningpom.core.pipeline.PipelineGrant;
-import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.ManagePipelineGrantsUseCase;
 import java.net.URI;
 import java.time.Clock;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
@@ -35,12 +34,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class PipelineGrantController {
 
     private final ManagePipelineGrantsUseCase grants;
-    private final PipelineStore definitions;
+    private final PipelineDefinitionQueries definitions;
     private final TenantStore tenants;
     private final Clock clock;
 
     public PipelineGrantController(
-            ManagePipelineGrantsUseCase grants, PipelineStore definitions, TenantStore tenants, Clock clock) {
+            ManagePipelineGrantsUseCase grants,
+            PipelineDefinitionQueries definitions,
+            TenantStore tenants,
+            Clock clock) {
         this.grants = grants;
         this.definitions = definitions;
         this.tenants = tenants;
@@ -138,36 +140,4 @@ public class PipelineGrantController {
                 grant.createdAt().toEpochMilli(),
                 grant.updatedAt().toEpochMilli());
     }
-
-    public record SaveGrant(
-            PipelineGrant.Direction direction,
-            String counterpartyTenantId,
-            String upstreamDefinitionId,
-            String downstreamDefinitionId,
-            Set<PipelineGrant.Scope> scopes,
-            Boolean enabled,
-            Long expiresAtEpochMillis) {}
-
-    /**
-     * The caller's own mirror row, plus the readable names behind the ids. A name is only ever read for a
-     * pair this grant already names, so the view cannot be used to look up a definition the caller has no
-     * established relationship with; when no row answers (the counterparty has not approved yet, or the
-     * definition is gone) the name is null and the console keeps showing the id.
-     */
-    public record GrantView(
-            UUID id,
-            UUID tenantId,
-            PipelineGrant.Direction direction,
-            UUID counterpartyTenantId,
-            String counterpartyTenantName,
-            UUID upstreamDefinitionId,
-            String upstreamDefinitionName,
-            UUID downstreamDefinitionId,
-            String downstreamDefinitionName,
-            Set<PipelineGrant.Scope> scopes,
-            boolean enabled,
-            boolean approved,
-            Long expiresAtEpochMillis,
-            long createdAtEpochMillis,
-            long updatedAtEpochMillis) {}
 }

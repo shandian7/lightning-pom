@@ -23,6 +23,7 @@ import com.lightningpom.controlplane.ai.AiService;
 import com.lightningpom.controlplane.ai.AiToolChatService;
 import com.lightningpom.controlplane.ai.AiToolLoop;
 import com.lightningpom.controlplane.ai.ChatTool;
+import com.lightningpom.controlplane.ai.ModelView;
 import com.lightningpom.controlplane.kb.KbChatTool;
 import com.lightningpom.controlplane.kb.KbRagService;
 import com.lightningpom.controlplane.kb.KbService;
@@ -78,7 +79,7 @@ class AiControllerTest {
         when(service.chatAvailable(CALLER)).thenReturn(true);
         when(service.embeddingAvailable(CALLER)).thenReturn(false);
 
-        AiController.AiConfigView view = controller.config(CALLER);
+        AiConfigView view = controller.config(CALLER);
 
         assertEquals("PROVIDER", view.source());
         assertEquals("****1234", view.apiKeyMasked());
@@ -92,7 +93,7 @@ class AiControllerTest {
         assertFalse(view.embeddingAvailable());
 
         when(service.effective(CALLER, null)).thenReturn(null);
-        AiController.AiConfigView empty = controller.config(CALLER);
+        AiConfigView empty = controller.config(CALLER);
         assertEquals("NONE", empty.source());
         assertEquals("****", empty.apiKeyMasked());
         assertNull(empty.modelId());
@@ -107,7 +108,7 @@ class AiControllerTest {
     @Test
     void catalogEndpointsDelegateToTheCatalogService() {
         AiCatalogService.ProviderView providerView = providerView();
-        AiCatalogService.ModelView modelView = modelView();
+        ModelView modelView = modelView();
         when(catalog.providers(CALLER)).thenReturn(List.of(providerView));
         when(catalog.providerView(eq(CALLER), any())).thenReturn(providerView);
         when(catalog.createProvider(eq(CALLER), any())).thenReturn(provider());
@@ -124,8 +125,8 @@ class AiControllerTest {
         assertEquals(providerView, controller.providerCreate(CALLER, providerBody()));
         assertEquals(providerView, controller.providerUpdate(CALLER, PROVIDER_ID.toString(), providerBody()));
         controller.providerDelete(CALLER, PROVIDER_ID.toString());
-        controller.providerSort(CALLER, new AiController.AiSortBody(List.of(PROVIDER_ID.toString()), null));
-        controller.credentialPut(CALLER, PROVIDER_ID.toString(), new AiController.AiCredentialBody("sk-key"));
+        controller.providerSort(CALLER, new AiSortBody(List.of(PROVIDER_ID.toString()), null));
+        controller.credentialPut(CALLER, PROVIDER_ID.toString(), new AiCredentialBody("sk-key"));
         controller.credentialPut(CALLER, PROVIDER_ID.toString(), null);
         controller.credentialDelete(CALLER, PROVIDER_ID.toString());
         assertEquals(
@@ -138,11 +139,10 @@ class AiControllerTest {
         assertEquals(modelView, controller.modelCreate(CALLER, modelBody()));
         assertEquals(modelView, controller.modelUpdate(CALLER, MODEL_ID.toString(), modelBody()));
         controller.modelDelete(CALLER, MODEL_ID.toString());
-        controller.modelSort(CALLER, new AiController.AiSortBody(List.of(MODEL_ID.toString()), PROVIDER_ID.toString()));
+        controller.modelSort(CALLER, new AiSortBody(List.of(MODEL_ID.toString()), PROVIDER_ID.toString()));
         assertEquals(
                 modelView,
-                controller.preference(
-                        CALLER, MODEL_ID.toString(), new AiController.AiPreferenceBody(true, true, Map.of())));
+                controller.preference(CALLER, MODEL_ID.toString(), new AiPreferenceBody(true, true, Map.of())));
 
         verify(catalog).deleteProvider(CALLER, PROVIDER_ID);
         verify(catalog).sortProviders(CALLER, List.of(PROVIDER_ID));
@@ -161,10 +161,10 @@ class AiControllerTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> controller.modelCreate(
-                        CALLER, new AiController.AiModelBody(" ", "CHAT", "gpt", "GPT", Map.of(), Map.of(), 0, true)));
+                        CALLER, new AiModelBody(" ", "CHAT", "gpt", "GPT", Map.of(), Map.of(), 0, true)));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> controller.modelSort(CALLER, new AiController.AiSortBody(List.of(MODEL_ID.toString()), null)));
+                () -> controller.modelSort(CALLER, new AiSortBody(List.of(MODEL_ID.toString()), null)));
         assertThrows(IllegalArgumentException.class, () -> controller.preference(CALLER, MODEL_ID.toString(), null));
     }
 
@@ -172,47 +172,39 @@ class AiControllerTest {
     void chatRejectsMalformedRequestsSynchronously() {
         assertThrows(IllegalArgumentException.class, () -> controller.chat(CALLER, null));
 
-        List<AiController.AiMessageInput> tooMany = new ArrayList<>();
+        List<AiMessageInput> tooMany = new ArrayList<>();
         for (int i = 0; i < 41; i++) {
-            tooMany.add(new AiController.AiMessageInput("user", "hello"));
+            tooMany.add(new AiMessageInput("user", "hello"));
         }
         assertThrows(
                 IllegalArgumentException.class,
-                () -> controller.chat(CALLER, new AiController.AiChatRequest(null, tooMany, null, false, null)));
+                () -> controller.chat(CALLER, new AiChatRequest(null, tooMany, null, false, null)));
 
         assertThrows(
                 IllegalArgumentException.class,
                 () -> controller.chat(
                         CALLER,
-                        new AiController.AiChatRequest(
-                                null, List.of(new AiController.AiMessageInput("tool", "hello")), null, false, null)));
+                        new AiChatRequest(null, List.of(new AiMessageInput("tool", "hello")), null, false, null)));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> controller.chat(
                         CALLER,
-                        new AiController.AiChatRequest(
-                                null,
-                                List.of(new AiController.AiMessageInput("user", "x".repeat(8001))),
-                                null,
-                                false,
-                                null)));
+                        new AiChatRequest(
+                                null, List.of(new AiMessageInput("user", "x".repeat(8001))), null, false, null)));
 
-        List<AiController.AiMessageInput> tooLong = List.of(
-                new AiController.AiMessageInput("user", "x".repeat(16_001)),
-                new AiController.AiMessageInput("assistant", "y".repeat(16_001)));
+        List<AiMessageInput> tooLong = List.of(
+                new AiMessageInput("user", "x".repeat(16_001)), new AiMessageInput("assistant", "y".repeat(16_001)));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> controller.chat(CALLER, new AiController.AiChatRequest(null, tooLong, null, false, null)));
+                () -> controller.chat(CALLER, new AiChatRequest(null, tooLong, null, false, null)));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> controller.chat(
-                        CALLER, new AiController.AiChatRequest("x".repeat(8001), null, null, false, null)));
+                () -> controller.chat(CALLER, new AiChatRequest("x".repeat(8001), null, null, false, null)));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> controller.chat(
                         CALLER,
-                        new AiController.AiChatRequest(
-                                null, List.of(new AiController.AiMessageInput("assistant", "hi")), null, false, null)));
+                        new AiChatRequest(null, List.of(new AiMessageInput("assistant", "hi")), null, false, null)));
     }
 
     @Test
@@ -229,8 +221,7 @@ class AiControllerTest {
 
         SseEmitter emitter = controller.chat(
                 CALLER,
-                new AiController.AiChatRequest(
-                        "hi", List.of(new AiController.AiMessageInput("user", "hi")), MODEL_ID.toString(), true, null));
+                new AiChatRequest("hi", List.of(new AiMessageInput("user", "hi")), MODEL_ID.toString(), true, null));
 
         assertNotNull(emitter);
         Awaitility.await().atMost(Duration.ofSeconds(5)).untilTrue(called);
@@ -254,9 +245,7 @@ class AiControllerTest {
                     .when(service)
                     .chat(any(), anyList(), any(), anyBoolean(), any());
             SseEmitter emitter = controller.chat(
-                    CALLER,
-                    new AiController.AiChatRequest(
-                            null, List.of(new AiController.AiMessageInput("user", "hi")), null, false, null));
+                    CALLER, new AiChatRequest(null, List.of(new AiMessageInput("user", "hi")), null, false, null));
             assertNotNull(emitter);
             Awaitility.await().atMost(Duration.ofSeconds(5)).untilTrue(called);
         }
@@ -286,8 +275,7 @@ class AiControllerTest {
         List<String> chunks = chatCapturingSseEvents(
                 controller,
                 KB_CALLER,
-                new AiController.AiChatRequest(
-                        "hi", List.of(), null, false, null, List.of(first, second, first), Boolean.FALSE));
+                new AiChatRequest("hi", List.of(), null, false, null, List.of(first, second, first), Boolean.FALSE));
 
         assertEquals(List.of(first, second), datasets.getValue(), "duplicate dataset ids are removed");
         assertTrue(hasEvent(chunks, "kb_trace"), "the trace must be streamed");
@@ -317,9 +305,7 @@ class AiControllerTest {
                 .thenReturn(new AiToolLoop.Result("done", 1, 0, 0, false));
 
         List<String> chunks = chatCapturingSseEvents(
-                controller,
-                KB_CALLER,
-                new AiController.AiChatRequest("hi", List.of(), null, false, null, null, Boolean.TRUE));
+                controller, KB_CALLER, new AiChatRequest("hi", List.of(), null, false, null, null, Boolean.TRUE));
 
         assertEquals(1, builtins.getValue().size());
         assertTrue(builtins.getValue().getFirst() instanceof KbChatTool);
@@ -347,7 +333,7 @@ class AiControllerTest {
         List<String> chunks = chatCapturingSseEvents(
                 controller,
                 KB_CALLER,
-                new AiController.AiChatRequest("hi", List.of(), null, false, null, List.of(datasetId), Boolean.FALSE));
+                new AiChatRequest("hi", List.of(), null, false, null, List.of(datasetId), Boolean.FALSE));
 
         assertTrue(hasEvent(chunks, "kb_trace"), "the degraded trace is still reported");
         assertTrue(chunks.stream().anyMatch(chunk -> chunk.contains("FAILED")));
@@ -356,7 +342,7 @@ class AiControllerTest {
     }
 
     private static List<String> chatCapturingSseEvents(
-            AiController controller, Principal caller, AiController.AiChatRequest request) {
+            AiController controller, Principal caller, AiChatRequest request) {
         List<String> chunks = Collections.synchronizedList(new ArrayList<>());
         try (MockedConstruction<SseEmitter> mocked = mockConstruction(SseEmitter.class, (emitter, context) -> {
             doAnswer(invocation -> {
@@ -381,13 +367,12 @@ class AiControllerTest {
         return chunks.stream().anyMatch(chunk -> chunk.contains("event:" + name));
     }
 
-    private static AiController.AiProviderBody providerBody() {
-        return new AiController.AiProviderBody(
-                "openai", "OpenAI", null, "https://api.openai.com/v1", List.of("CHAT"), 0, true);
+    private static AiProviderBody providerBody() {
+        return new AiProviderBody("openai", "OpenAI", null, "https://api.openai.com/v1", List.of("CHAT"), 0, true);
     }
 
-    private static AiController.AiModelBody modelBody() {
-        return new AiController.AiModelBody(
+    private static AiModelBody modelBody() {
+        return new AiModelBody(
                 PROVIDER_ID.toString(), "CHAT", "gpt-4o-mini", "GPT-4o mini", Map.of(), Map.of(), 0, true);
     }
 
@@ -436,8 +421,8 @@ class AiControllerTest {
                 0L);
     }
 
-    private static AiCatalogService.ModelView modelView() {
-        return new AiCatalogService.ModelView(
+    private static ModelView modelView() {
+        return new ModelView(
                 MODEL_ID,
                 PROVIDER_ID,
                 "openai",

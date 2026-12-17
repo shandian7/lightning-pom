@@ -25,7 +25,18 @@ class PipelineControllerGraphEditorTest {
     void validateAndSimulateAreRefusedWhenTheGraphEditorIsOff() {
         PipelineController controller = controller();
         assertThrows(PipelineDagDisabledException.class, () -> controller.validate(null, "definition-1", null));
-        assertThrows(PipelineDagDisabledException.class, () -> controller.simulate(null, "definition-1", null));
+        PipelineRevisionController revisions = revisions();
+        assertThrows(PipelineDagDisabledException.class, () -> revisions.simulate(null, "definition-1", null));
+    }
+
+    private static PipelineRevisionController revisions() {
+        return new PipelineRevisionController(
+                mock(ManagePipelinesUseCase.class),
+                mock(RunPipelineUseCase.class),
+                mock(SimulatePipelineUseCase.class),
+                NO_GRAPH_EDITOR,
+                Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC),
+                mock(PipelineMetrics.class));
     }
 
     private static PipelineController controller() {

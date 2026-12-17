@@ -383,22 +383,4 @@ public final class ReadOpsSummaryUseCase {
      *
      * <p>Every number is a count at the instant the caller passed in {@code now}; the page stores nothing.
      */
-    public record OpsSummary(
-            int members,
-            int activeOwners,
-            int cannotSignIn,
-            int owingPasswordChange,
-            int agents,
-            int revokedAgents,
-            int staleAgents,
-            int neverSeenAgents,
-            int heartbeatStaleAgents,
-            int inFlightTransfers,
-            int cancelRequestedTransfers,
-            int stalledInFlightTransfers,
-            int expiredAbortInstructions,
-            long auditGaps,
-            boolean complete,
-            boolean judged,
-            List<String> flags) {}
 }

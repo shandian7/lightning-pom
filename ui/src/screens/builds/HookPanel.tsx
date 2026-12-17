@@ -2,7 +2,7 @@ import { CopyOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Divider, Form, Input, Popconfirm, Space, Typography } from 'antd';
 import { useCallback, useState } from 'react';
 import { clearBuildHook, setBuildHook, type BuildConfigView } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { t } from '../../i18n/i18n';
 
 /** The door's own bounds (ConfigureBuildHookUseCase); the form refuses what the control plane would refuse. */
@@ -25,8 +25,8 @@ function randomSecret(): string {
  * write receipts, and points at the audit chain for history. The secret field keeps its value after a
  * successful set precisely because this is the last place the plaintext exists.
  */
-export function HookPanel(props: { config: BuildConfigView; report: Reporter }) {
-  const onWriteFailure = props.report('build-hook-write');
+export function HookPanel(props: { config: BuildConfigView }) {
+  const onWriteFailure = useReport('build-hook-write');
   const [form] = Form.useForm<{ secret: string }>();
   const [setting, setSetting] = useState(false);
   const [clearing, setClearing] = useState(false);

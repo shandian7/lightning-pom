@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import type { PermissionView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { PermissionProvider } from '../../permissions/PermissionProvider';
 import { PERMISSIVE } from '../../test/permissions';
 import { PipelineTemplateShares, ShareTemplateModal } from './PipelineTemplateShares';
@@ -134,7 +135,7 @@ function renderWithPermissions(node: ReactNode, platformAdmin = true) {
   };
   return render(
     <PermissionProvider tenant="t-1" loader={async () => permissions}>
-      {node}
+      <FailureReporterProvider report={report}>{node}</FailureReporterProvider>
     </PermissionProvider>,
   );
 }
@@ -142,7 +143,7 @@ function renderWithPermissions(node: ReactNode, platformAdmin = true) {
 describe('pipeline template shares', () => {
   it('creates an owner-side share', async () => {
     renderWithPermissions(
-      <ShareTemplateModal template={TEMPLATE} onClose={vi.fn()} onDone={vi.fn()} report={report} />,
+      <ShareTemplateModal template={TEMPLATE} onClose={vi.fn()} onDone={vi.fn()} />,
     );
     const dialog = await screen.findByRole('dialog');
     // The tester is a platform administrator, so the grantee is picked from the cross-tenant directory.
@@ -163,7 +164,7 @@ describe('pipeline template shares', () => {
   });
 
   it('approves an incoming share', async () => {
-    renderWithPermissions(<PipelineTemplateShares report={report} />);
+    renderWithPermissions(<PipelineTemplateShares />);
     expect(await screen.findByText('待批准')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: /批\s*准/ }));
     await confirmPopconfirm(/批\s*准/);
@@ -176,7 +177,7 @@ describe('pipeline template shares', () => {
 
   it('revokes an outgoing approved share', async () => {
     approvedByDefault = true;
-    renderWithPermissions(<PipelineTemplateShares report={report} />);
+    renderWithPermissions(<PipelineTemplateShares />);
     await userEvent.click(await screen.findByText('发出'));
     expect(await screen.findByText('已批准')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: /撤\s*销/ }));
@@ -190,7 +191,7 @@ describe('pipeline template shares', () => {
 
   it('mints a one-time share invite for a normal owner', async () => {
     renderWithPermissions(
-      <ShareTemplateModal template={TEMPLATE} onClose={vi.fn()} onDone={vi.fn()} report={report} />,
+      <ShareTemplateModal template={TEMPLATE} onClose={vi.fn()} onDone={vi.fn()} />,
       false,
     );
     const dialog = await screen.findByRole('dialog');
@@ -211,7 +212,7 @@ describe('pipeline template shares', () => {
   });
 
   it('accepts a share invite by pasting its code', async () => {
-    renderWithPermissions(<PipelineTemplateShares report={report} />, false);
+    renderWithPermissions(<PipelineTemplateShares />, false);
     fireEvent.click(await screen.findByRole('button', { name: '通过邀请码接收' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(dialog.querySelector('#share-invite-token') as HTMLInputElement, {
@@ -248,7 +249,7 @@ describe('pipeline template shares', () => {
         return json(SHARE);
       }),
     );
-    renderWithPermissions(<PipelineTemplateShares report={report} />, false);
+    renderWithPermissions(<PipelineTemplateShares />, false);
     fireEvent.click(await screen.findByRole('button', { name: '通过邀请码接收' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(dialog.querySelector('#share-invite-token') as HTMLInputElement, {
@@ -281,7 +282,7 @@ describe('pipeline template shares', () => {
       }),
     );
 
-    renderWithPermissions(<PipelineTemplateShares report={report} />);
+    renderWithPermissions(<PipelineTemplateShares />);
 
     expect(await screen.findByText('control plane down')).toBeTruthy();
     fail = false;

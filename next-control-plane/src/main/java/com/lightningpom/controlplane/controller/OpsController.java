@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.controller;
 
 import com.lightningpom.controlplane.application.UsageStatsService;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.usecase.OpsSummary;
 import com.lightningpom.core.usecase.ReadOpsSummaryUseCase;
 import java.time.Clock;
 import java.time.Duration;
@@ -59,7 +60,7 @@ public class OpsController {
             @RequestParam(required = false) Integer stalledMax,
             @RequestParam(required = false) Integer cancelRequestedMax) {
         Duration staleAfter = Duration.ofMinutes(staleMinutes);
-        ReadOpsSummaryUseCase.OpsSummary counts = summary.read(
+        OpsSummary counts = summary.read(
                 caller, staleAfter, new ReadOpsSummaryUseCase.Limits(stalledMax, cancelRequestedMax), clock.instant());
 
         return new OpsView(
@@ -139,32 +140,6 @@ public class OpsController {
             int agents,
             int revokedAgents,
             int staleAgents,
-            int inFlightTransfers,
-            int cancelRequestedTransfers,
-            int stalledInFlightTransfers,
-            int expiredAbortInstructions,
-            long auditGaps,
-            boolean complete,
-            boolean judged,
-            List<String> flags) {}
-
-    /**
-     * {@code auditGaps} counts command results this instance ran but could not append to the chain. The
-     * rollback took the sequence number and the head with it, so a chain integrity check reports zero gaps -
-     * this number is the only place the loss is visible. Like {@code expiredAbortInstructions} it is
-     * instance-local and resets on restart; a monitor behind a load balancer must read every instance.
-     */
-    public record OpsView(
-            long staleMinutes,
-            int members,
-            int activeOwners,
-            int cannotSignIn,
-            int owingPasswordChange,
-            int agents,
-            int revokedAgents,
-            int staleAgents,
-            int neverSeenAgents,
-            int heartbeatStaleAgents,
             int inFlightTransfers,
             int cancelRequestedTransfers,
             int stalledInFlightTransfers,

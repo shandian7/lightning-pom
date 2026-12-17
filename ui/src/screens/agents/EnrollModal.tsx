@@ -13,7 +13,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { createEnrollmentCode, isFailure, type CreatedEnrollmentCode } from '../../api/api';
 import { when } from '../../utils/time';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReporter } from '../../components/FailureReporter';
 import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
@@ -23,8 +23,8 @@ import { Can } from '../../permissions/PermissionProvider';
  * The enrollment-code door, as the machine roster's 纳管 action. It mints a one-shot credential; the code
  * is shown exactly once and never stored in the console.
  */
-export function EnrollModal(props: { open: boolean; onClose: () => void; report: Reporter }) {
-  const writeFailure = useLocalWriteFailure(props.report, 'enroll-code');
+export function EnrollModal(props: { open: boolean; onClose: () => void }) {
+  const writeFailure = useLocalWriteFailure(useReporter(), 'enroll-code');
   const [minted, setMinted] = useState<CreatedEnrollmentCode | null>(null);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm<{ agentName: string; ttlSeconds: number }>();

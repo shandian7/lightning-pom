@@ -6,9 +6,6 @@ import com.lightningpom.core.identity.UserDirectory;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.script.Script;
-import com.lightningpom.core.script.ScriptKind;
-import com.lightningpom.core.script.ScriptRun;
-import com.lightningpom.core.script.ScriptTrigger;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.CreateScriptTriggerUseCase;
 import com.lightningpom.core.usecase.CreateScriptUseCase;
@@ -259,121 +256,13 @@ public class ScriptController {
         return new ScriptTriggerRevokedView(revoked.id().toString(), revoked.revoked());
     }
 
-    public record ScriptRequest(String name, String description, String body, ScriptKind kind, String defaultArgs) {}
-
-    public record ScriptUpdateRequest(
-            String name,
-            String description,
-            String body,
-            ScriptKind kind,
-            String defaultArgs,
-            long expectedUpdatedAtEpochMillis) {}
-
     /** The readable names ride beside their ids; one is absent when no account answers, and the console keeps the id. */
-    public record ScriptView(
-            String id,
-            String name,
-            String description,
-            String body,
-            ScriptKind kind,
-            String defaultArgs,
-            long createdAtEpochMillis,
-            String createdBy,
-            String createdByName,
-            long updatedAtEpochMillis,
-            String updatedBy,
-            String updatedByName) {
-
-        static ScriptView of(Script script, Map<String, String> names) {
-            return new ScriptView(
-                    script.id().toString(),
-                    script.name(),
-                    script.description(),
-                    script.body(),
-                    script.kind(),
-                    script.defaultArgs(),
-                    script.createdAt().toEpochMilli(),
-                    script.createdBy(),
-                    names.get(script.createdBy()),
-                    script.updatedAt().toEpochMilli(),
-                    script.updatedBy(),
-                    names.get(script.updatedBy()));
-        }
-    }
-
-    public record ScriptRunRequest(
-            String agentId, Map<String, String> variables, Map<String, String> secretRefs, Long timeoutMillis) {}
-
     /** What the history keeps: the command id is the handle the abort and instruction routes understand. */
-    public record ScriptRunView(
-            String id,
-            String agentId,
-            String commandId,
-            String actor,
-            long startedAtEpochMillis,
-            Integer exitCode,
-            String status) {
-
-        static ScriptRunView of(ScriptRun run) {
-            return new ScriptRunView(
-                    run.id().toString(),
-                    run.agentId().toString(),
-                    run.commandId(),
-                    run.actor(),
-                    run.startedAt().toEpochMilli(),
-                    run.exitCode(),
-                    run.status().name());
-        }
-    }
-
-    public record DeleteView(String id, boolean deleted) {}
-
     /**
      * A trigger's write shape. There is no token field: the platform mints it, and a caller that could choose
      * one would be choosing a credential. {@code variables} is the fixed parameter set, plaintext by design.
      */
-    public record ScriptTriggerRequest(
-            String name,
-            String agentId,
-            Map<String, String> variables,
-            Integer minIntervalSeconds,
-            Long expiresAtEpochMillis) {}
-
     /** What a list row shows: the prefix, the target, the state and the last use. Never the token. */
-    public record ScriptTriggerView(
-            String id,
-            String name,
-            String tokenPrefix,
-            String agentId,
-            int variables,
-            int minIntervalSeconds,
-            Long expiresAtEpochMillis,
-            Long revokedAtEpochMillis,
-            Long lastUsedAtEpochMillis,
-            long createdAtEpochMillis,
-            String createdBy,
-            String state) {
-
-        static ScriptTriggerView of(ScriptTrigger trigger, Instant now) {
-            return new ScriptTriggerView(
-                    trigger.id().toString(),
-                    trigger.name(),
-                    trigger.tokenPrefix(),
-                    trigger.agentId().toString(),
-                    trigger.variables().size(),
-                    trigger.minIntervalSeconds(),
-                    ViewTimes.epochMilli(trigger.expiresAt()),
-                    ViewTimes.epochMilli(trigger.revokedAt()),
-                    ViewTimes.epochMilli(trigger.lastUsedAt()),
-                    trigger.createdAt().toEpochMilli(),
-                    trigger.createdBy(),
-                    trigger.stateAt(now));
-        }
-    }
-
     /** The one answer that carries the plaintext. Everything after this reads the prefix only. */
-    public record ScriptTriggerCreatedView(ScriptTriggerView trigger, String token) {}
-
     /** {@code revoked} is false when this call found the door already closed, not when it failed. */
-    public record ScriptTriggerRevokedView(String id, boolean revoked) {}
 }

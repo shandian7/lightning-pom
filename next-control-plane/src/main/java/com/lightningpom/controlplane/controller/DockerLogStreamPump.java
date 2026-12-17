@@ -222,9 +222,12 @@ final class DockerLogStreamPump implements DockerLogListener {
     private static void fail(Sink sink, Throwable cause) {
         try {
             sink.failed(cause);
-        } catch (RuntimeException _) {
+        } catch (RuntimeException bestEffortFailure) {
             // swallow: the emitter may already be complete; the handle still closes in the finally block, which is
             // the part the machine can observe.
+
+            System.getLogger(DockerLogStreamPump.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 
@@ -283,9 +286,12 @@ final class DockerLogStreamPump implements DockerLogListener {
         }
         try {
             opened.close();
-        } catch (RuntimeException _) {
+        } catch (RuntimeException bestEffortFailure) {
             // swallow: close() is documented never to throw; this only keeps a transport thread alive if an adapter
             // breaks that promise. There is no caller that could act on a second failure here.
+
+            System.getLogger(DockerLogStreamPump.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 

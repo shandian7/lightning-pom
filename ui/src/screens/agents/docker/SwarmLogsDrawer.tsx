@@ -1,78 +1,31 @@
 import { Alert, Button, Drawer, InputNumber, Space, Switch, Typography } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Agent } from '../../../api/api';
-import { openSwarmLogStream, type LogStreamEvent } from '../../../api/api';
-import type { Reporter } from '../../../components/FailureAlert';
+import { openSwarmLogStream } from '../../../api/api';
+import { useReport } from '../../../components/FailureReporter';
 import { t } from '../../../i18n/i18n';
-
-/** The pane stops appending long before the DOM does: half a megabyte is more than a screen holds usefully. */
-export const DISPLAY_LIMIT = 512 * 1024;
+import { useLogStream } from './useLogStream';
 
 export function SwarmLogsDrawer(props: {
   agent: Agent;
   target: { kind: 'service' | 'task'; id: string; label: string } | null;
-  report: Reporter;
   onClose: () => void;
 }) {
-  const onFailure = props.report('docker.swarm.logs');
-  const [text, setText] = useState('');
-  const [terminal, setTerminal] = useState<{ kind: 'closed' | 'failed'; reason: string } | null>(
-    null,
-  );
-  const [running, setRunning] = useState(false);
+  const onFailure = useReport('docker.swarm.logs');
   const [follow, setFollow] = useState(false);
   const [tail, setTail] = useState(200);
-  const abortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    return () => abortRef.current?.abort();
-  }, []);
-
-  const onEvent = useCallback((event: LogStreamEvent) => {
-    if (event.kind === 'text') {
-      setText((current) => {
-        const next = current + event.text;
-        return next.length > DISPLAY_LIMIT ? next.slice(next.length - DISPLAY_LIMIT) : next;
-      });
-      return;
-    }
-    setTerminal({ kind: event.kind, reason: event.reason });
-  }, []);
-
-  const stop = useCallback(() => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setRunning(false);
-  }, []);
+  const { text, terminal, running, start: startStream, stop } = useLogStream(onFailure);
+  const target = props.target;
+  const agentId = props.agent.id;
 
   const start = useCallback(async () => {
-    if (props.target === null) {
+    if (target === null) {
       return;
     }
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setText('');
-    setTerminal(null);
-    setRunning(true);
-    const failure = await openSwarmLogStream(
-      props.agent.id,
-      props.target.kind,
-      props.target.id,
-      tail,
-      follow,
-      controller.signal,
-      onEvent,
+    await startStream((signal, onEvent) =>
+      openSwarmLogStream(agentId, target.kind, target.id, tail, follow, signal, onEvent),
     );
-    if (controller.signal.aborted) {
-      return;
-    }
-    abortRef.current = null;
-    setRunning(false);
-    if (failure !== null) {
-      onFailure(failure);
-    }
-  }, [follow, onEvent, onFailure, props.agent.id, props.target, tail]);
+  }, [agentId, follow, startStream, tail, target]);
 
   // The stream starts when the drawer opens or the target changes; follow/tail apply on the next open,
   // which is what the controls' disabled-while-running state says.

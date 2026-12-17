@@ -143,9 +143,6 @@ public record DockerBuildOpen(
     /** The same ceiling a Docker reference takes on the registry side. */
     public static final int MAX_IMAGE_TAG_CHARS = 255;
 
-    private static final String UUID_SHAPE =
-            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
-    private static final String REF_CHARS = "[A-Za-z0-9][A-Za-z0-9._/-]*";
     private static final String PATH_CHARS = "[A-Za-z0-9][A-Za-z0-9._/-]*";
 
     /**
@@ -157,38 +154,11 @@ public record DockerBuildOpen(
             "[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?";
 
     public DockerBuildOpen {
-        Objects.requireNonNull(requestId, "requestId");
-        if (requestId.isBlank()) {
-            throw new IllegalArgumentException("requestId must not be blank");
-        }
-        WireText.requireWellFormed(requestId, "requestId");
-        Objects.requireNonNull(configId, "configId");
-        if (!configId.matches(UUID_SHAPE)) {
-            throw new IllegalArgumentException("configId must be a UUID, got " + configId);
-        }
-        if (buildNo < 1) {
-            throw new IllegalArgumentException("buildNo must be at least 1, got " + buildNo);
-        }
-        Objects.requireNonNull(repositoryUrl, "repositoryUrl");
-        if (repositoryUrl.isBlank() || repositoryUrl.length() > MAX_URL_CHARS) {
-            throw new IllegalArgumentException("repositoryUrl must be 1 to " + MAX_URL_CHARS + " characters");
-        }
-        WireText.requireNoControl(repositoryUrl, "repositoryUrl");
-        if (!repositoryUrl.startsWith("https://")
-                && !repositoryUrl.startsWith("ssh://")
-                && !repositoryUrl.matches("[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:\\S+")) {
-            throw new IllegalArgumentException(
-                    "repositoryUrl is an https URL or an ssh spelling (ssh:// or git@host:path)");
-        }
-        if (repositoryUrl.startsWith("https://") && authorityOf(repositoryUrl).contains("@")) {
-            throw new IllegalArgumentException(
-                    "repositoryUrl does not carry credentials - the repository row is where a secret lives");
-        }
-        Objects.requireNonNull(branch, "branch");
-        if (branch.isEmpty() || branch.length() > MAX_BRANCH_CHARS || !branch.matches(REF_CHARS)) {
-            throw new IllegalArgumentException(
-                    "branch must be 1 to " + MAX_BRANCH_CHARS + " reference characters, got " + branch);
-        }
+        BuildOpenValidation.requestId(requestId);
+        BuildOpenValidation.configId(configId);
+        BuildOpenValidation.buildNo(buildNo);
+        BuildOpenValidation.gitRepositoryUrl(repositoryUrl);
+        BuildOpenValidation.gitBranch(branch);
         Objects.requireNonNull(dockerfile, "dockerfile");
         if (dockerfile.isEmpty()
                 || dockerfile.length() > MAX_DOCKERFILE_CHARS
@@ -216,21 +186,9 @@ public record DockerBuildOpen(
                         "pushRegistryHost is a host name or address with an optional port, got " + pushRegistryHost);
             }
         }
-        if (timeoutMillis < MIN_TIMEOUT_MILLIS || timeoutMillis > MAX_TIMEOUT_MILLIS) {
-            throw new IllegalArgumentException("timeoutMillis must be between " + MIN_TIMEOUT_MILLIS + " and "
-                    + MAX_TIMEOUT_MILLIS + ", got " + timeoutMillis);
-        }
-        if (expectedCommit != null && !BuildOpen.isCommit(expectedCommit)) {
-            throw new IllegalArgumentException(
-                    "expectedCommit is a lower-case SHA-1 or SHA-256 object name, got '" + expectedCommit + "'");
-        }
+        BuildOpenValidation.timeout(timeoutMillis, MIN_TIMEOUT_MILLIS, MAX_TIMEOUT_MILLIS);
+        BuildOpenValidation.expectedCommit(expectedCommit);
         artifactPaths = BuildOpen.artifacts(artifactPaths);
         retentionDays = BuildOpen.retention(retentionDays);
-    }
-
-    private static String authorityOf(String url) {
-        int start = "https://".length();
-        int slash = url.indexOf('/', start);
-        return slash < 0 ? url.substring(start) : url.substring(start, slash);
     }
 }

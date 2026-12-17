@@ -13,13 +13,13 @@ import {
   jsonOrFail,
   noContent,
   post,
-  unreachableFailure,
   write,
   type Failure,
 } from './core';
 import { checkRecord, requestBody } from './contract';
 import { parseLogLine, type LogStreamEvent } from './docker';
-import type { ApiCallPath } from './routes';
+import { listRows } from './requests';
+import { readLineStream } from './stream';
 
 export interface SwarmNodeView {
   id: string;
@@ -94,26 +94,6 @@ export interface SwarmTaskView {
 export interface SwarmServiceUpserted {
   id: string;
   created: boolean;
-}
-
-async function listRows<T>(
-  path: ApiCallPath,
-  record: Parameters<typeof checkRecord>[0],
-): Promise<{ rows: T[]; truncated: boolean } | Failure> {
-  const response = await call(path);
-  if (isFailure(response)) {
-    return response;
-  }
-  if (!response.ok) {
-    return classify(response, await answered(response));
-  }
-  const parsed = await jsonOrFail(response);
-  if (isFailure(parsed)) {
-    return parsed;
-  }
-  const rows = parsed as T[];
-  const truncated = response.headers.get('X-LightningPom-Truncated') === 'true';
-  return { rows: rows.map((row) => checkRecord<T>(record, row)), truncated };
 }
 
 export async function listSwarmNodes(
@@ -299,40 +279,10 @@ export async function openSwarmLogStream(
   if (!response.ok || response.body === null) {
     return classify(response, await answered(response));
   }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      buffer += decoder.decode(value, { stream: true });
-      let newline = buffer.indexOf('\n');
-      while (newline >= 0) {
-        const line = buffer.slice(0, newline).trim();
-        buffer = buffer.slice(newline + 1);
-        const event = parseLogLine(line);
-        if (event !== null) {
-          onEvent(event);
-        }
-        newline = buffer.indexOf('\n');
-      }
-    }
-  } catch (error) {
-    // An aborted read is the caller closing the drawer, not a failure the operator needs to see.
-    if (signal.aborted) {
-      return null;
-    }
-    return unreachableFailure(error);
-  }
-  const rest = (buffer + decoder.decode()).trim();
-  if (rest.length > 0) {
-    const event = parseLogLine(rest);
+  return readLineStream(response.body, signal, (line) => {
+    const event = parseLogLine(line);
     if (event !== null) {
       onEvent(event);
     }
-  }
-  return null;
+  });
 }

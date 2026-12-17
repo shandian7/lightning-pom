@@ -13,13 +13,13 @@ import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionQueries;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGrant;
 import com.lightningpom.core.pipeline.PipelineHookRateLimitException;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
-import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTemplate;
 import com.lightningpom.core.pipeline.PipelineTemplatePortability;
 import com.lightningpom.core.pipeline.PipelineTemplateShare;
@@ -82,7 +82,7 @@ public final class ManageCrossTenantInvitesUseCase {
 
     private final CrossTenantInviteStore invites;
     private final ManagePipelineGrantsUseCase grants;
-    private final PipelineStore definitions;
+    private final PipelineDefinitionQueries definitions;
     private final PipelineTemplateShareStore shares;
     private final PipelineTemplateStore templates;
     private final PipelineFeatures features;
@@ -95,7 +95,7 @@ public final class ManageCrossTenantInvitesUseCase {
     public ManageCrossTenantInvitesUseCase(
             CrossTenantInviteStore invites,
             ManagePipelineGrantsUseCase grants,
-            PipelineStore definitions,
+            PipelineDefinitionQueries definitions,
             PipelineTemplateShareStore shares,
             PipelineTemplateStore templates,
             PipelineFeatures features,

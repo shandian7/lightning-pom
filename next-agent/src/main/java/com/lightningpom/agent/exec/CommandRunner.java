@@ -2,6 +2,7 @@ package com.lightningpom.agent.exec;
 
 import com.lightningpom.core.process.ProcessTermination;
 import com.lightningpom.core.security.Digests;
+import com.lightningpom.core.support.BestEffort;
 import com.lightningpom.protocol.CommandOutput;
 import com.lightningpom.protocol.CommandOutputStream;
 import com.lightningpom.protocol.CommandResult;
@@ -319,21 +320,9 @@ public final class CommandRunner {
     }
 
     private static void closePipes(Process process) {
-        try {
-            process.getInputStream().close();
-        } catch (IOException e) {
-            // already closed by the kill, or nothing was ever written to answer for
-        }
-        try {
-            process.getErrorStream().close();
-        } catch (IOException e) {
-            // same
-        }
-        try {
-            process.getOutputStream().close();
-        } catch (IOException e) {
-            // same
-        }
+        BestEffort.close(process.getInputStream(), "command process stdout");
+        BestEffort.close(process.getErrorStream(), "command process stderr");
+        BestEffort.close(process.getOutputStream(), "command process stdin");
     }
 
     private static void awaitReaders(ExecutorService readers) {

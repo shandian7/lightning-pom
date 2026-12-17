@@ -122,6 +122,9 @@ public class WebSocketServiceGateway implements ServiceGateway {
             found.get().send(MsgType.SERVICE_SNAPSHOT, new ServiceSnapshotFrame(serviceIds));
         } catch (UncheckedIOException | IllegalStateException gone) {
             // Best-effort by design: the next connect names the set again.
+
+            System.getLogger(WebSocketServiceGateway.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", gone);
         }
     }
 

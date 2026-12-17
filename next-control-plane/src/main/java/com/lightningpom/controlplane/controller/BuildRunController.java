@@ -1,11 +1,7 @@
 package com.lightningpom.controlplane.controller;
 
 import com.lightningpom.core.Uuids;
-import com.lightningpom.core.build.BuildRelease;
 import com.lightningpom.core.build.BuildReleaseBatch;
-import com.lightningpom.core.build.BuildReleaseSnapshot;
-import com.lightningpom.core.build.BuildReleaseStepEntry;
-import com.lightningpom.core.build.BuildReleaseStepKind;
 import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.build.BuildRunSnapshot;
 import com.lightningpom.core.page.PageRequest;
@@ -19,10 +15,8 @@ import com.lightningpom.core.usecase.StartBuildRunUseCase;
 import com.lightningpom.core.usecase.ViewBuildReleaseStepsUseCase;
 import com.lightningpom.core.usecase.ViewBuildReleaseUseCase;
 import com.lightningpom.core.usecase.ViewBuildRunUseCase;
-import com.lightningpom.protocol.BuildLogChunk;
 import java.time.Clock;
 import java.util.List;
-import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -224,210 +218,27 @@ public class BuildRunController {
     }
 
     /** The run's id and nothing else: the caller polls it, the answer is not a status yet. */
-    public record Accepted(UUID runId) {}
-
     /** Who runs it; omitted means "the only connected build runner". */
     /** {@code push} asks the same run to upload the tagged image after a successful build. */
-    public record StartRun(String runnerId, Boolean push) {}
-
     /** The release's id and nothing else: the caller polls it, the answer is not a status yet. */
-    public record ReleaseAccepted(UUID releaseId) {}
-
     /**
      * Where to ship and what guards the landing. Every target is a managed machine, not a runner; {@code rootId}
      * names a root that machine serves and {@code path} is a directory inside it (the agent does not create it).
      * The two script ids are scripts of this tenant run on every target.
      */
-    public record StartRelease(List<Target> targets, UUID preScriptId, UUID postScriptId) {}
-
     /** One machine of a release request. */
-    public record Target(UUID targetAgentId, String rootId, String path, Boolean replaceExisting) {}
-
     /**
      * One release read: the request-level row and its targets.
      *
      * <p>{@code status} is the batch's four-state value ({@code RUNNING}, {@code SUCCEEDED}, {@code PARTIAL},
      * {@code FAILED}); the counts answer "success X / failure Y" without reading every target.
      */
-    public record ReleaseView(
-            UUID id,
-            UUID configId,
-            UUID runId,
-            String status,
-            int targetCount,
-            int succeededCount,
-            int failedCount,
-            UUID preScriptId,
-            UUID postScriptId,
-            String requestedBy,
-            long requestedAtEpochMillis,
-            Long finishedAtEpochMillis,
-            int artifactCount,
-            long artifactBytes,
-            String failureReason,
-            String failureDetail,
-            List<ReleaseTargetView> targets) {
-
-        static ReleaseView of(BuildReleaseSnapshot snapshot) {
-            BuildReleaseBatch batch = snapshot.batch();
-            return new ReleaseView(
-                    batch.id(),
-                    batch.configId(),
-                    batch.runId(),
-                    batch.status().name(),
-                    batch.targetCount(),
-                    batch.succeededCount(),
-                    batch.failedCount(),
-                    batch.preScriptId(),
-                    batch.postScriptId(),
-                    batch.requestedBy(),
-                    batch.requestedAt().toEpochMilli(),
-                    batch.finishedAt() == null ? null : batch.finishedAt().toEpochMilli(),
-                    batch.artifactCount(),
-                    batch.artifactBytes(),
-                    batch.failureReason(),
-                    batch.failureDetail(),
-                    snapshot.targets().stream().map(ReleaseTargetView::of).toList());
-        }
-    }
-
     /** One target row: the machine, its path, its own terminal and what landed there. */
-    public record ReleaseTargetView(
-            UUID id,
-            UUID agentId,
-            String rootId,
-            String targetPath,
-            boolean replaceExisting,
-            String status,
-            int artifactCount,
-            long artifactBytes,
-            Long startedAtEpochMillis,
-            Long finishedAtEpochMillis,
-            String failureReason,
-            String failureDetail) {
-
-        static ReleaseTargetView of(BuildRelease target) {
-            return new ReleaseTargetView(
-                    target.id(),
-                    target.targetAgentId().value(),
-                    target.rootId(),
-                    target.targetPath(),
-                    target.replaceExisting(),
-                    target.status().name(),
-                    target.artifactCount(),
-                    target.artifactBytes(),
-                    target.startedAt() == null ? null : target.startedAt().toEpochMilli(),
-                    target.finishedAt() == null ? null : target.finishedAt().toEpochMilli(),
-                    target.failureReason(),
-                    target.failureDetail());
-        }
-    }
-
     /**
      * One step of a release batch.
      *
      * <p>{@code targetId}, {@code agentId}, {@code rootId} and {@code targetPath} are absent exactly for the
      * shared {@link BuildReleaseStepKind#PULL} rows, which belong to the batch rather than to one machine.
      */
-    public record ReleaseStepView(
-            long sequence,
-            UUID targetId,
-            UUID agentId,
-            String rootId,
-            String targetPath,
-            String step,
-            String status,
-            String detail,
-            long occurredAtEpochMillis) {
-
-        static ReleaseStepView of(BuildReleaseStepEntry entry) {
-            BuildRelease target = entry.target();
-            return new ReleaseStepView(
-                    entry.step().sequence(),
-                    entry.step().targetId(),
-                    target == null ? null : target.targetAgentId().value(),
-                    target == null ? null : target.rootId(),
-                    target == null ? null : target.targetPath(),
-                    entry.step().kind().name(),
-                    entry.step().status().name(),
-                    entry.step().detail(),
-                    entry.step().occurredAt().toEpochMilli());
-        }
-    }
-
-    public record ChunkView(long sequence, String stream, String text) {}
-
     /** One history row: the facts the table filters on, never the transcript. */
-    public record RunSummaryView(
-            UUID id,
-            long buildNo,
-            String status,
-            Integer exitCode,
-            String failureReason,
-            String commitSha,
-            String sourceRevision,
-            String runnerId,
-            String requestedBy,
-            long requestedAtEpochMillis,
-            Long startedAtEpochMillis,
-            Long finishedAtEpochMillis) {
-
-        static RunSummaryView of(BuildRun run) {
-            return new RunSummaryView(
-                    run.id(),
-                    run.buildNo(),
-                    run.status().name(),
-                    run.exitCode(),
-                    run.failureReason(),
-                    run.commitSha(),
-                    run.sourceRevision(),
-                    run.runnerId().toString(),
-                    run.requestedBy(),
-                    run.requestedAt().toEpochMilli(),
-                    run.startedAt() == null ? null : run.startedAt().toEpochMilli(),
-                    run.finishedAt() == null ? null : run.finishedAt().toEpochMilli());
-        }
-    }
-
-    public record RunView(
-            UUID id,
-            UUID configId,
-            long buildNo,
-            String status,
-            Integer exitCode,
-            String failureReason,
-            String commitSha,
-            String sourceRevision,
-            boolean logTruncated,
-            String runnerId,
-            String requestedBy,
-            long requestedAtEpochMillis,
-            Long startedAtEpochMillis,
-            Long finishedAtEpochMillis,
-            List<ChunkView> chunks) {
-
-        static RunView of(BuildRunSnapshot snapshot) {
-            BuildRun run = snapshot.run();
-            return new RunView(
-                    run.id(),
-                    run.configId(),
-                    run.buildNo(),
-                    run.status().name(),
-                    run.exitCode(),
-                    run.failureReason(),
-                    run.commitSha(),
-                    run.sourceRevision(),
-                    run.logTruncated(),
-                    run.runnerId().toString(),
-                    run.requestedBy(),
-                    run.requestedAt().toEpochMilli(),
-                    run.startedAt() == null ? null : run.startedAt().toEpochMilli(),
-                    run.finishedAt() == null ? null : run.finishedAt().toEpochMilli(),
-                    snapshot.chunks().stream().map(RunView::chunk).toList());
-        }
-
-        private static ChunkView chunk(BuildLogChunk chunk) {
-            return new ChunkView(chunk.sequence(), chunk.stream().name(), chunk.text());
-        }
-    }
 }

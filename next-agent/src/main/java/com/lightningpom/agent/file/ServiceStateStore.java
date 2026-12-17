@@ -110,8 +110,11 @@ public final class ServiceStateStore {
                             PosixFilePermission.OWNER_EXECUTE)
                     : Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
             Files.setPosixFilePermissions(path, permissions);
-        } catch (UnsupportedOperationException | IOException _) {
+        } catch (UnsupportedOperationException | IOException bestEffortFailure) {
             // A filesystem without POSIX permissions cannot express the 0600 rule; the location is still private.
+
+            System.getLogger(ServiceStateStore.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
     }
 

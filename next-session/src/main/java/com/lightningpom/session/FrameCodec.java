@@ -1,7 +1,17 @@
 package com.lightningpom.session;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.lightningpom.protocol.CommandResult;
+import com.lightningpom.protocol.CommandResultCore;
+import com.lightningpom.protocol.CommandResultOutput;
+import com.lightningpom.protocol.CommandResultProof;
 import com.lightningpom.protocol.MsgType;
 import com.lightningpom.protocol.ProtocolVersion;
+import com.lightningpom.protocol.ServiceDefinitionPayload;
+import com.lightningpom.protocol.SvcPayloadIdentity;
+import com.lightningpom.protocol.SvcPayloadLaunch;
+import com.lightningpom.protocol.SvcPayloadRuntime;
+import com.lightningpom.protocol.SvcPayloadVersion;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -45,7 +55,39 @@ public final class FrameCodec {
      */
     private final ObjectMapper mapper = JsonMapper.builder()
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .addMixIn(CommandResult.class, CommandResultMixin.class)
+            .addMixIn(ServiceDefinitionPayload.class, ServiceDefinitionPayloadMixin.class)
             .build();
+
+    /**
+     * Keeps the wire shape of {@code COMMAND_RESULT} flat after its fields were grouped in the protocol record.
+     * The protocol module stays free of Jackson; the unwrap instruction lives here, where the codec owns JSON.
+     */
+    public abstract static class CommandResultMixin {
+        @JsonUnwrapped
+        public abstract CommandResultCore core();
+
+        @JsonUnwrapped
+        public abstract CommandResultOutput output();
+
+        @JsonUnwrapped
+        public abstract CommandResultProof proof();
+    }
+
+    /** Keeps the wire shape of {@code SERVICE_DEFINITION} flat after its fields were grouped. */
+    public abstract static class ServiceDefinitionPayloadMixin {
+        @JsonUnwrapped
+        public abstract SvcPayloadIdentity identity();
+
+        @JsonUnwrapped
+        public abstract SvcPayloadLaunch launch();
+
+        @JsonUnwrapped
+        public abstract SvcPayloadRuntime runtime();
+
+        @JsonUnwrapped
+        public abstract SvcPayloadVersion versionInfo();
+    }
 
     public String encode(ProtocolVersion version, MsgType type, long seq, Instant issuedAt, Object body) {
         Map<String, Object> frame = new LinkedHashMap<>();
@@ -62,6 +104,18 @@ public final class FrameCodec {
 
     public String encodeBody(Object body) {
         return mapper.writeValueAsString(body);
+    }
+
+    /**
+     * Reads a payload that rides the cluster task queue rather than a socket frame.
+     *
+     * <p>The queue message has no header, but its payload shares the frames' body conventions - the same
+     * records, the same flat wire shape. Letting each transport keep its own copy of that mapping is how a
+     * grouped protocol record ends up encoded nested on one side and read flat on the other, so both go
+     * through this one codec.
+     */
+    public <T> T decodeBody(String json, Class<T> type) {
+        return mapper.readValue(json, type);
     }
 
     public DecodedFrame decode(String json) {

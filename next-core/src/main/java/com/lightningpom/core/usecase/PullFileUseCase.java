@@ -136,6 +136,9 @@ public final class PullFileUseCase {
             reconcileSpool(now);
         } catch (RuntimeException spoolFailure) {
             // swallow: the pull's own start event follows and will surface a database that is genuinely unavailable.
+
+            System.getLogger(PullFileUseCase.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", spoolFailure);
         }
 
         recorder.record(

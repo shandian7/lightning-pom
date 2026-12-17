@@ -2,18 +2,17 @@ import { Input, Modal, Space, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { isFailure, silenceAlertRule, unreachableFailure } from '../../api/api';
 import type { AlertRuleView } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReporter } from '../../components/FailureReporter';
 import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
 
 export function SilenceDialog(props: {
   rule: AlertRuleView | null;
-  report: Reporter;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const writeFailure = useLocalWriteFailure(props.report, 'alerts.silence');
+  const writeFailure = useLocalWriteFailure(useReporter(), 'alerts.silence');
   const [until, setUntil] = useState('');
   const [busy, setBusy] = useState(false);
   const storedUntil =

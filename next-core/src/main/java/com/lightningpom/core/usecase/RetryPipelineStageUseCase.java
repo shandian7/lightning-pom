@@ -9,6 +9,7 @@ import com.lightningpom.core.pipeline.PipelineIdempotencyConflictException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineRunStore;
 import com.lightningpom.core.pipeline.PipelineStageNotRetryableException;
 import com.lightningpom.core.pipeline.PipelineStageRetryAccepted;
 import com.lightningpom.core.pipeline.PipelineStageRetryRequest;
@@ -16,7 +17,7 @@ import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
-import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineStageStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
@@ -42,13 +43,20 @@ public final class RetryPipelineStageUseCase {
 
     public static final String RETRY_STAGE = "pipeline.run.retry.stage";
 
-    private final PipelineStore store;
+    private final PipelineRunStore runs;
+    private final PipelineStageStore stages;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final Duration lease;
 
-    public RetryPipelineStageUseCase(PipelineStore store, AuditRecorder audit, UnitOfWork unitOfWork, Duration lease) {
-        this.store = store;
+    public RetryPipelineStageUseCase(
+            PipelineRunStore runs,
+            PipelineStageStore stages,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            Duration lease) {
+        this.runs = runs;
+        this.stages = stages;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.lease = lease == null || lease.isNegative() || lease.isZero() ? Duration.ofSeconds(90) : lease;
@@ -67,12 +75,12 @@ public final class RetryPipelineStageUseCase {
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 128) {
             throw new PipelineStageNotRetryableException("idempotencyKey is required and at most 128 characters");
         }
-        PipelineRun run = store.findRun(tenant.value(), runId)
+        PipelineRun run = runs.findRun(tenant.value(), runId)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline run not found"));
         if (run.execution().definitionFormatVersion() != 2) {
             throw new PipelineStageNotRetryableException("v1 runs use the rerun operation");
         }
-        PipelineStageRun stage = store.findStage(tenant.value(), stageRunId)
+        PipelineStageRun stage = stages.findStage(tenant.value(), stageRunId)
                 .filter(found -> found.runId().equals(runId))
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline stage not found"));
         if (stage.rowRole() != PipelineStageRowRole.AGGREGATE) {
@@ -88,7 +96,7 @@ public final class RetryPipelineStageUseCase {
             throw new PipelineStageNotRetryableException("targetKey does not match the stage");
         }
         String requestHash = requestHash(stageRunId, selectedInstance, selectedTarget);
-        Optional<PipelineStageRetryRequest> prior = store.findStageRetryRequest(tenant.value(), runId, idempotencyKey);
+        Optional<PipelineStageRetryRequest> prior = stages.findStageRetryRequest(tenant.value(), runId, idempotencyKey);
         if (prior.isPresent()) {
             return replay(prior.get(), requestHash);
         }
@@ -98,8 +106,8 @@ public final class RetryPipelineStageUseCase {
         if (run.status() != PipelineRunStatus.RUNNING && !run.status().isTerminal()) {
             throw new PipelineStageNotRetryableException("paused or cancelling runs cannot retry a stage");
         }
-        List<PipelineStageRun> rows = store.stages(tenant.value(), runId);
-        List<PipelineStageSnapshot> definitions = store.runStageSnapshots(tenant.value(), runId);
+        List<PipelineStageRun> rows = stages.stages(tenant.value(), runId);
+        List<PipelineStageSnapshot> definitions = stages.runStageSnapshots(tenant.value(), runId);
         Set<String> descendants = descendants(definitions, stage.stageKey());
         boolean activeDescendant = rows.stream()
                 .filter(row -> descendants.contains(row.stageKey()))
@@ -129,8 +137,8 @@ public final class RetryPipelineStageUseCase {
                 attempt,
                 now);
         unitOfWork.run(() -> {
-            if (!store.createStageRetryRequest(request)) {
-                PipelineStageRetryRequest existing = store.findStageRetryRequest(tenant.value(), runId, idempotencyKey)
+            if (!stages.createStageRetryRequest(request)) {
+                PipelineStageRetryRequest existing = stages.findStageRetryRequest(tenant.value(), runId, idempotencyKey)
                         .orElseThrow(() -> new PipelineStageNotRetryableException("stage retry request conflicts"));
                 if (!existing.requestSha256().equals(requestHash)) {
                     throw new PipelineIdempotencyConflictException("idempotencyKey was used for another stage retry");
@@ -139,15 +147,15 @@ public final class RetryPipelineStageUseCase {
             }
             PipelineRun current = run;
             if (run.status().isTerminal()) {
-                if (!store.reopenRunForStageRetry(
+                if (!runs.reopenRunForStageRetry(
                         tenant.value(), runId, run.status(), caller.id(), now.plus(lease), now)) {
                     throw new PipelineStageNotRetryableException("pipeline run left its terminal state");
                 }
-                current = store.findRun(tenant.value(), runId)
+                current = runs.findRun(tenant.value(), runId)
                         .orElseThrow(() -> new PipelineNotFoundException("pipeline run not found"));
             }
             long token = current.fencingToken();
-            if (!store.resetStageForRetry(
+            if (!stages.resetStageForRetry(
                     tenant.value(), runId, stageRunId, token, PipelineStageStatus.QUEUED, now, "{}", now)) {
                 throw new PipelineStageNotRetryableException("pipeline stage left its terminal state");
             }
@@ -155,7 +163,7 @@ public final class RetryPipelineStageUseCase {
                 for (PipelineStageRun row : rows) {
                     if (row.rowRole() == PipelineStageRowRole.AGGREGATE
                             && stage.id().equals(row.execution().parentStageRunId())
-                            && !store.resetStageForRetry(
+                            && !stages.resetStageForRetry(
                                     tenant.value(),
                                     runId,
                                     row.id(),
@@ -172,7 +180,7 @@ public final class RetryPipelineStageUseCase {
                         .filter(row -> row.id().equals(stage.execution().parentStageRunId()))
                         .findFirst()
                         .orElseThrow(() -> new PipelineNotFoundException("parent stage not found"));
-                if (!store.resetStageForRetry(
+                if (!stages.resetStageForRetry(
                         tenant.value(), runId, parent.id(), token, PipelineStageStatus.RUNNING, null, "{}", now)) {
                     throw new PipelineStageNotRetryableException("parent stage left its terminal state");
                 }
@@ -183,7 +191,7 @@ public final class RetryPipelineStageUseCase {
                             || !row.stageKey().equals(key)) {
                         continue;
                     }
-                    if (!store.resetStageForRetry(
+                    if (!stages.resetStageForRetry(
                             tenant.value(), runId, row.id(), token, PipelineStageStatus.PENDING, null, "{}", now)) {
                         throw new PipelineStageNotRetryableException("descendant stage left its terminal state");
                     }

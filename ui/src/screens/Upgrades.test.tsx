@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PermissionView } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 import { PermissionProvider } from '../permissions/PermissionProvider';
 import { PERMISSIVE } from '../test/permissions';
 import { UpgradesScreen } from './Upgrades';
@@ -55,7 +56,9 @@ afterEach(() => {
 function renderWith(over: Partial<PermissionView>) {
   return render(
     <PermissionProvider tenant="t-1" loader={async () => ({ ...PERMISSIVE, ...over })}>
-      <UpgradesScreen report={report} />
+      <FailureReporterProvider report={report}>
+        <UpgradesScreen />
+      </FailureReporterProvider>
     </PermissionProvider>,
   );
 }

@@ -72,8 +72,11 @@ public final class LocalReleaseChannel implements ReleaseChannel {
                             file.toUri().toString(),
                             "",
                             Files.getLastModifiedTime(file).toInstant()));
-                } catch (IOException _) {
+                } catch (IOException bestEffortFailure) {
                     // A package that cannot be read is not a release this channel can offer.
+
+                    System.getLogger(LocalReleaseChannel.class.getName())
+                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                 }
             }
         } catch (IOException _) {

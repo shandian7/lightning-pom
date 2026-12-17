@@ -13,7 +13,7 @@ import { ScreenOutlet } from '../screens/ScreenOutlet';
 import { TABS, type Tab } from '../tabs';
 import { ConsoleMenu } from './ConsoleMenu';
 import { FailureAlerts } from './FailureAlerts';
-import type { Reporter } from './FailureAlert';
+import { useReport } from './FailureReporter';
 import { MeCard } from './MeCard';
 import { RailPane } from './RailPane';
 import { TenantSwitcher } from './TenantSwitcher';
@@ -59,7 +59,6 @@ export function WorkConsole(props: {
   failures: Record<string, Failure>;
   oidcBound: boolean;
   onDismissOidcBound: () => void;
-  report: Reporter;
   onTenantChanged: () => Promise<void>;
   onSignOut: () => Promise<void>;
   navOpen: boolean;
@@ -82,12 +81,12 @@ function ConsoleBody(props: {
   failures: Record<string, Failure>;
   oidcBound: boolean;
   onDismissOidcBound: () => void;
-  report: Reporter;
   onTenantChanged: () => Promise<void>;
   onSignOut: () => Promise<void>;
   navOpen: boolean;
   onNavClose: () => void;
 }) {
+  const onPermissionsFailure = useReport('permissions');
   // The two flags read off Ant Design's breakpoint observer: `undefined` means the observer has not
   // reported yet, which keeps the desktop shape for the first paint the way the e2e viewport expects it.
   // The hook sits above the early returns - a hook after a conditional exit would reorder the calls.
@@ -143,13 +142,12 @@ function ConsoleBody(props: {
   // region: a platform that cannot answer must not look like an account that may not look. `unreachable`
   // also drives the reconnect wait, which is what turns the failure into a banner and a retry.
   useEffect(() => {
-    const owner = props.report('permissions');
-    owner(
+    onPermissionsFailure(
       permissions.loaded && permissions.permissions === null && permissions.failure !== null
         ? permissions.failure
         : null,
     );
-  }, [permissions.failure, permissions.loaded, permissions.permissions, props.report]);
+  }, [onPermissionsFailure, permissions.failure, permissions.loaded, permissions.permissions]);
 
   if (!permissions.loaded) {
     return (
@@ -166,11 +164,7 @@ function ConsoleBody(props: {
       <Layout className="lp-console">
         <Layout.Content className="lp-content">
           <div className="lp-page">
-            <FailureAlerts
-              failures={props.failures}
-              report={props.report}
-              reconnecting={props.reconnecting}
-            />
+            <FailureAlerts failures={props.failures} reconnecting={props.reconnecting} />
             <Result
               status="403"
               title={t('permission.unavailable')}
@@ -202,7 +196,6 @@ function ConsoleBody(props: {
           visible={visible}
           compact={compact}
           tenant={props.who.tenant}
-          report={props.report}
           onTenantChanged={props.onTenantChanged}
           who={props.who}
           onSignOut={props.onSignOut}
@@ -228,17 +221,12 @@ function ConsoleBody(props: {
               className="lp-alert-block"
             />
           ) : null}
-          <FailureAlerts
-            failures={props.failures}
-            report={props.report}
-            reconnecting={props.reconnecting}
-          />
+          <FailureAlerts failures={props.failures} reconnecting={props.reconnecting} />
           <PreferenceScopeProvider value={preferenceScope}>
             <ScreenOutlet
               key={props.revision}
               tab={props.tab}
               who={props.who}
-              report={props.report}
               onTenantChanged={props.onTenantChanged}
               onSignOut={props.onSignOut}
             />
@@ -257,7 +245,6 @@ function ConsoleBody(props: {
           <TenantSwitcher
             tenant={props.who.tenant}
             compact={false}
-            report={props.report}
             onTenantChanged={props.onTenantChanged}
           />
           <ConsoleMenu

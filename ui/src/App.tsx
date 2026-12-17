@@ -3,6 +3,7 @@ import enUS from 'antd/locale/en_US';
 import zhCN from 'antd/locale/zh_CN';
 import { useCallback, useEffect, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
+import { FailureReporterProvider } from './components/FailureReporter';
 import { WorkConsole } from './components/WorkConsole';
 import { useReconnect } from './hooks/useReconnect';
 import { useSessionMachine } from './hooks/useSessionMachine';
@@ -173,61 +174,61 @@ function Console(props: {
   // a session there is no tenant to ask about, so the shell stays renderable without a snapshot.
   const who = 'who' in screen ? screen.who : null;
   const shell = (
-    <Layout className="lp-shell">
-      <AppHeader
-        mode={props.mode}
-        onToggleTheme={props.onToggleTheme}
-        locale={props.locale}
-        onSetLocale={props.onSetLocale}
-        textScale={props.textScale}
-        onSetTextScale={props.onSetTextScale}
-        onOpenMenu={screen.stage === 'signedIn' ? () => setNavOpen(true) : undefined}
-      />
-
-      {screen.stage === 'checking' ? (
-        <Layout.Content className="lp-standby">
-          <Spin description={t('app.checkingSession')} />
-        </Layout.Content>
-      ) : null}
-
-      {screen.stage !== 'checking' && screen.stage !== 'signedIn' ? (
-        <SignInGate
-          screen={screen}
-          busy={machine.busy}
-          inviteCode={machine.inviteCode}
-          lastTenant={machine.lastTenant}
-          reconnecting={reconnect.reconnecting}
-          failures={machine.failures}
-          report={machine.report}
-          onSignIn={machine.onSignIn}
-          onAcceptInvite={machine.onAcceptInvite}
-          onDiscardInvite={machine.onDiscardInvite}
-          onRotate={machine.onRotate}
-          onMfaEnrolled={machine.onMfaEnrolled}
-          onVerifyMfa={machine.onVerifyMfa}
-          onSignOut={machine.onSignOut}
+    <FailureReporterProvider report={machine.report}>
+      <Layout className="lp-shell">
+        <AppHeader
+          mode={props.mode}
+          onToggleTheme={props.onToggleTheme}
+          locale={props.locale}
+          onSetLocale={props.onSetLocale}
+          textScale={props.textScale}
+          onSetTextScale={props.onSetTextScale}
+          onOpenMenu={screen.stage === 'signedIn' ? () => setNavOpen(true) : undefined}
         />
-      ) : null}
 
-      {screen.stage === 'signedIn' ? (
-        <WorkConsole
-          who={screen.who}
-          tab={tab}
-          routeKey={hash}
-          onSelectTab={onSelectTab}
-          revision={revision}
-          reconnecting={reconnect.reconnecting}
-          failures={machine.failures}
-          oidcBound={machine.oidcBound}
-          onDismissOidcBound={machine.dismissOidcBound}
-          report={machine.report}
-          onTenantChanged={machine.onTenantChanged}
-          onSignOut={machine.onSignOut}
-          navOpen={navOpen}
-          onNavClose={closeNav}
-        />
-      ) : null}
-    </Layout>
+        {screen.stage === 'checking' ? (
+          <Layout.Content className="lp-standby">
+            <Spin description={t('app.checkingSession')} />
+          </Layout.Content>
+        ) : null}
+
+        {screen.stage !== 'checking' && screen.stage !== 'signedIn' ? (
+          <SignInGate
+            screen={screen}
+            busy={machine.busy}
+            inviteCode={machine.inviteCode}
+            lastTenant={machine.lastTenant}
+            reconnecting={reconnect.reconnecting}
+            failures={machine.failures}
+            onSignIn={machine.onSignIn}
+            onAcceptInvite={machine.onAcceptInvite}
+            onDiscardInvite={machine.onDiscardInvite}
+            onRotate={machine.onRotate}
+            onMfaEnrolled={machine.onMfaEnrolled}
+            onVerifyMfa={machine.onVerifyMfa}
+            onSignOut={machine.onSignOut}
+          />
+        ) : null}
+
+        {screen.stage === 'signedIn' ? (
+          <WorkConsole
+            who={screen.who}
+            tab={tab}
+            routeKey={hash}
+            onSelectTab={onSelectTab}
+            revision={revision}
+            reconnecting={reconnect.reconnecting}
+            failures={machine.failures}
+            oidcBound={machine.oidcBound}
+            onDismissOidcBound={machine.dismissOidcBound}
+            onTenantChanged={machine.onTenantChanged}
+            onSignOut={machine.onSignOut}
+            navOpen={navOpen}
+            onNavClose={closeNav}
+          />
+        ) : null}
+      </Layout>
+    </FailureReporterProvider>
   );
   return who === null ? (
     shell

@@ -50,106 +50,115 @@ public record SwarmClusterActionArgs(
             throw new IllegalArgumentException(action + " is not a cluster action");
         }
         switch (action) {
-            case INIT -> {
-                if (!Boolean.TRUE.equals(confirmInit)) {
-                    throw new IllegalArgumentException("initialising a swarm requires confirmInit=true");
-                }
-                requireNull(nodeId, "nodeId");
-                requireNull(confirmNodeId, "confirmNodeId");
-                requireNull(confirmSwarmId, "confirmSwarmId");
-                requireNull(remoteAddrs, "remoteAddrs");
-                requireNull(joinToken, "joinToken");
-                requireNull(availability, "availability");
-                requireNull(role, "role");
-                requireNull(confirmJoin, "confirmJoin");
-                requireAddressOrNull(listenAddr, "listenAddr");
-                requireAddressOrNull(advertiseAddr, "advertiseAddr");
-            }
-            case JOIN -> {
-                if (!Boolean.TRUE.equals(confirmJoin)) {
-                    throw new IllegalArgumentException("joining a swarm requires confirmJoin=true");
-                }
-                if (remoteAddrs == null || remoteAddrs.isEmpty()) {
-                    throw new IllegalArgumentException("joining a swarm requires at least one remote address");
-                }
-                if (remoteAddrs.size() > MAX_REMOTE_ADDRS) {
-                    throw new IllegalArgumentException("at most " + MAX_REMOTE_ADDRS + " remote addresses are allowed");
-                }
-                for (String remote : remoteAddrs) {
-                    if (remote == null || !ADDRESS.matcher(remote).matches()) {
-                        throw new IllegalArgumentException("remote address is not a host:port pair: " + remote);
-                    }
-                }
-                if (joinToken == null || !TOKEN.matcher(joinToken).matches()) {
-                    throw new IllegalArgumentException("a join token is required and bounded");
-                }
-                requireNull(nodeId, "nodeId");
-                requireNull(confirmNodeId, "confirmNodeId");
-                requireNull(confirmSwarmId, "confirmSwarmId");
-                requireNull(availability, "availability");
-                requireNull(role, "role");
-                requireNull(confirmInit, "confirmInit");
-                requireAddressOrNull(listenAddr, "listenAddr");
-                requireAddressOrNull(advertiseAddr, "advertiseAddr");
-            }
-            case LEAVE -> {
-                if (confirmSwarmId == null || !ID.matcher(confirmSwarmId).matches()) {
-                    throw new IllegalArgumentException(
-                            "leaving a swarm requires the engine's swarm id as confirmSwarmId");
-                }
-                if (force == null) {
-                    throw new IllegalArgumentException("leaving a swarm requires an explicit force flag");
-                }
-                requireNull(nodeId, "nodeId");
-                requireNull(confirmNodeId, "confirmNodeId");
-                requireNull(listenAddr, "listenAddr");
-                requireNull(advertiseAddr, "advertiseAddr");
-                requireNull(remoteAddrs, "remoteAddrs");
-                requireNull(joinToken, "joinToken");
-                requireNull(availability, "availability");
-                requireNull(role, "role");
-                requireNull(confirmInit, "confirmInit");
-                requireNull(confirmJoin, "confirmJoin");
-            }
-            case REMOVE_NODE -> {
-                requireNode(nodeId);
-                if (!nodeId.equals(confirmNodeId)) {
-                    throw new IllegalArgumentException("confirmNodeId must equal the node being removed");
-                }
-                requireNull(confirmSwarmId, "confirmSwarmId");
-                requireNull(force, "force");
-                requireNull(listenAddr, "listenAddr");
-                requireNull(advertiseAddr, "advertiseAddr");
-                requireNull(remoteAddrs, "remoteAddrs");
-                requireNull(joinToken, "joinToken");
-                requireNull(availability, "availability");
-                requireNull(role, "role");
-                requireNull(confirmInit, "confirmInit");
-                requireNull(confirmJoin, "confirmJoin");
-            }
-            case UPDATE_NODE -> {
-                requireNode(nodeId);
-                if (availability == null && role == null) {
-                    throw new IllegalArgumentException("a node update names availability, role, or both");
-                }
-                if (availability != null && !AVAILABILITIES.contains(availability)) {
-                    throw new IllegalArgumentException("availability must be ACTIVE, PAUSE or DRAIN");
-                }
-                if (role != null && !ROLES.contains(role)) {
-                    throw new IllegalArgumentException("role must be WORKER or MANAGER");
-                }
-                requireNull(confirmNodeId, "confirmNodeId");
-                requireNull(confirmSwarmId, "confirmSwarmId");
-                requireNull(force, "force");
-                requireNull(listenAddr, "listenAddr");
-                requireNull(advertiseAddr, "advertiseAddr");
-                requireNull(remoteAddrs, "remoteAddrs");
-                requireNull(joinToken, "joinToken");
-                requireNull(confirmInit, "confirmInit");
-                requireNull(confirmJoin, "confirmJoin");
-            }
+            case INIT -> validateInit();
+            case JOIN -> validateJoin();
+            case LEAVE -> validateLeave();
+            case REMOVE_NODE -> validateRemoveNode();
+            case UPDATE_NODE -> validateUpdateNode();
             default -> throw new IllegalArgumentException(action + " is not a cluster action");
         }
+    }
+
+    private void validateInit() {
+        if (!Boolean.TRUE.equals(confirmInit)) {
+            throw new IllegalArgumentException("initialising a swarm requires confirmInit=true");
+        }
+        requireNull(nodeId, "nodeId");
+        requireNull(confirmNodeId, "confirmNodeId");
+        requireNull(confirmSwarmId, "confirmSwarmId");
+        requireNull(remoteAddrs, "remoteAddrs");
+        requireNull(joinToken, "joinToken");
+        requireNull(availability, "availability");
+        requireNull(role, "role");
+        requireNull(confirmJoin, "confirmJoin");
+        requireAddressOrNull(listenAddr, "listenAddr");
+        requireAddressOrNull(advertiseAddr, "advertiseAddr");
+    }
+
+    private void validateJoin() {
+        if (!Boolean.TRUE.equals(confirmJoin)) {
+            throw new IllegalArgumentException("joining a swarm requires confirmJoin=true");
+        }
+        if (remoteAddrs == null || remoteAddrs.isEmpty()) {
+            throw new IllegalArgumentException("joining a swarm requires at least one remote address");
+        }
+        if (remoteAddrs.size() > MAX_REMOTE_ADDRS) {
+            throw new IllegalArgumentException("at most " + MAX_REMOTE_ADDRS + " remote addresses are allowed");
+        }
+        for (String remote : remoteAddrs) {
+            if (remote == null || !ADDRESS.matcher(remote).matches()) {
+                throw new IllegalArgumentException("remote address is not a host:port pair: " + remote);
+            }
+        }
+        if (joinToken == null || !TOKEN.matcher(joinToken).matches()) {
+            throw new IllegalArgumentException("a join token is required and bounded");
+        }
+        requireNull(nodeId, "nodeId");
+        requireNull(confirmNodeId, "confirmNodeId");
+        requireNull(confirmSwarmId, "confirmSwarmId");
+        requireNull(availability, "availability");
+        requireNull(role, "role");
+        requireNull(confirmInit, "confirmInit");
+        requireAddressOrNull(listenAddr, "listenAddr");
+        requireAddressOrNull(advertiseAddr, "advertiseAddr");
+    }
+
+    private void validateLeave() {
+        if (confirmSwarmId == null || !ID.matcher(confirmSwarmId).matches()) {
+            throw new IllegalArgumentException("leaving a swarm requires the engine's swarm id as confirmSwarmId");
+        }
+        if (force == null) {
+            throw new IllegalArgumentException("leaving a swarm requires an explicit force flag");
+        }
+        requireNull(nodeId, "nodeId");
+        requireNull(confirmNodeId, "confirmNodeId");
+        requireNull(listenAddr, "listenAddr");
+        requireNull(advertiseAddr, "advertiseAddr");
+        requireNull(remoteAddrs, "remoteAddrs");
+        requireNull(joinToken, "joinToken");
+        requireNull(availability, "availability");
+        requireNull(role, "role");
+        requireNull(confirmInit, "confirmInit");
+        requireNull(confirmJoin, "confirmJoin");
+    }
+
+    private void validateRemoveNode() {
+        requireNode(nodeId);
+        if (!nodeId.equals(confirmNodeId)) {
+            throw new IllegalArgumentException("confirmNodeId must equal the node being removed");
+        }
+        requireNull(confirmSwarmId, "confirmSwarmId");
+        requireNull(force, "force");
+        requireNull(listenAddr, "listenAddr");
+        requireNull(advertiseAddr, "advertiseAddr");
+        requireNull(remoteAddrs, "remoteAddrs");
+        requireNull(joinToken, "joinToken");
+        requireNull(availability, "availability");
+        requireNull(role, "role");
+        requireNull(confirmInit, "confirmInit");
+        requireNull(confirmJoin, "confirmJoin");
+    }
+
+    private void validateUpdateNode() {
+        requireNode(nodeId);
+        if (availability == null && role == null) {
+            throw new IllegalArgumentException("a node update names availability, role, or both");
+        }
+        if (availability != null && !AVAILABILITIES.contains(availability)) {
+            throw new IllegalArgumentException("availability must be ACTIVE, PAUSE or DRAIN");
+        }
+        if (role != null && !ROLES.contains(role)) {
+            throw new IllegalArgumentException("role must be WORKER or MANAGER");
+        }
+        requireNull(confirmNodeId, "confirmNodeId");
+        requireNull(confirmSwarmId, "confirmSwarmId");
+        requireNull(force, "force");
+        requireNull(listenAddr, "listenAddr");
+        requireNull(advertiseAddr, "advertiseAddr");
+        requireNull(remoteAddrs, "remoteAddrs");
+        requireNull(joinToken, "joinToken");
+        requireNull(confirmInit, "confirmInit");
+        requireNull(confirmJoin, "confirmJoin");
     }
 
     /** The shape {@code INIT} carries; every other group is empty. */

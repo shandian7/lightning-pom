@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildConfigView, Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { ConfigDrawer } from './ConfigDrawer';
 
 const CONFIG: BuildConfigView = {
@@ -60,14 +61,15 @@ function renderDrawer(
   const onClose = props.onClose ?? vi.fn();
   const onSaved = props.onSaved ?? vi.fn();
   const view = render(
-    <ConfigDrawer
-      config={CONFIG}
-      repositories={[REPOSITORY]}
-      report={report}
-      onClose={onClose}
-      onSaved={onSaved}
-      {...props}
-    />,
+    <FailureReporterProvider report={report}>
+      <ConfigDrawer
+        config={CONFIG}
+        repositories={[REPOSITORY]}
+        onClose={onClose}
+        onSaved={onSaved}
+        {...props}
+      />
+    </FailureReporterProvider>,
   );
   return { ...view, onClose, onSaved };
 }

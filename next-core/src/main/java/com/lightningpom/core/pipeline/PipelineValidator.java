@@ -299,136 +299,146 @@ public final class PipelineValidator {
         }
         validateKindFields(stage.kind(), config);
         switch (stage.kind()) {
-            case BUILD -> {
-                if (config.buildConfigId() == null
-                        || builds.find(tenant, config.buildConfigId()).isEmpty()
-                        || repositories
-                                .find(
-                                        tenant,
-                                        builds.find(tenant, config.buildConfigId())
-                                                .orElseThrow()
-                                                .repositoryId())
-                                .isEmpty()) {
-                    throw new StageRefInvalidException("BUILD references a missing build configuration or repository");
-                }
-            }
-            case SCRIPT -> {
-                if (config.scriptId() == null
-                        || scripts.find(tenant, config.scriptId()).isEmpty()) {
-                    throw new StageRefInvalidException("SCRIPT references a missing script");
-                }
-                if ((config.agentId() == null) == config.agentIds().isEmpty()) {
-                    throw new StageRefInvalidException("SCRIPT needs exactly one of agentId or agentIds");
-                }
-                List<UUID> agents = config.agents();
-                if (agents.isEmpty() || agents.size() > 100 || new HashSet<>(agents).size() != agents.size()) {
-                    throw new StageRefInvalidException("SCRIPT agentIds needs 1 to 100 distinct agents");
-                }
-                for (UUID agent : agents) {
-                    requireAgent(tenant, agent);
-                }
-                validateEnvironment(config);
-                validateSecrets(tenant, config.secretRefs());
-            }
-            case RELEASE -> {
-                List<String> upstreams = config.upstreams();
-                if (stage.configVersion() == 1) {
-                    if (config.upstreamStageKey() == null
-                            || !config.upstreamStageKeys().isEmpty()
-                            || upstreams.size() != 1) {
-                        throw new StageRefInvalidException("RELEASE v1 needs exactly one upstreamStageKey");
-                    }
-                } else if (upstreams.isEmpty()
-                        || upstreams.size() > 4
-                        || new HashSet<>(upstreams).size() != upstreams.size()
-                        || (config.upstreamStageKey() != null
-                                && !config.upstreamStageKey().equals(upstreams.getFirst()))) {
-                    throw new StageRefInvalidException("RELEASE v2 needs 1 to 4 distinct upstreamStageKeys");
-                }
-                for (String upstreamKey : upstreams) {
-                    PipelineStageSnapshot upstream = prior.get(upstreamKey);
-                    if (upstream == null || upstream.kind() != PipelineStageKind.BUILD) {
-                        throw new StageRefInvalidException("RELEASE must name earlier BUILD stages");
-                    }
-                }
-                if (config.targets() == null
-                        || config.targets().isEmpty()
-                        || config.targets().size() > 100) {
-                    throw new StageRefInvalidException("RELEASE needs 1 to 100 targets");
-                }
-                Set<String> targets = new HashSet<>();
-                for (PipelineReleaseTargetConfig target : config.targets()) {
-                    if (stage.configVersion() == 1 && target.upstreamStageKey() != null) {
-                        throw new StageRefInvalidException("RELEASE v1 targets cannot override upstreamStageKey");
-                    }
-                    String upstreamKey = target.upstreamStageKey() == null
-                            ? upstreams.size() == 1 ? upstreams.getFirst() : null
-                            : target.upstreamStageKey();
-                    if (upstreamKey == null || !upstreams.contains(upstreamKey)) {
-                        throw new StageRefInvalidException("release target must name one of the upstream BUILD stages");
-                    }
-                    requireAgent(tenant, target.agentId());
-                    if (target.rootId() == null
-                            || target.rootId().isBlank()
-                            || target.path() == null
-                            || target.path().isBlank()
-                            || target.path().startsWith("/")
-                            || target.path().contains("..")) {
-                        throw new StageRefInvalidException("release target path must stay inside its root");
-                    }
-                    if (!targets.add(upstreamKey + "\u0000" + target.agentId() + "\u0000" + target.rootId() + "\u0000"
-                            + target.path())) {
-                        throw new StageRefInvalidException("release target is named twice");
-                    }
-                }
-                for (String upstreamKey : upstreams) {
-                    boolean hasTarget = config.targets().stream()
-                            .anyMatch(target -> upstreamKey.equals(
-                                    target.upstreamStageKey() == null
-                                            ? upstreams.size() == 1 ? upstreams.getFirst() : null
-                                            : target.upstreamStageKey()));
-                    if (!hasTarget) {
-                        throw new StageRefInvalidException("each release upstream needs at least one target");
-                    }
-                }
-                if (config.preScriptId() != null
-                        && scripts.find(tenant, config.preScriptId()).isEmpty()) {
-                    throw new StageRefInvalidException("RELEASE preScriptId is missing");
-                }
-                if (config.postScriptId() != null
-                        && scripts.find(tenant, config.postScriptId()).isEmpty()) {
-                    throw new StageRefInvalidException("RELEASE postScriptId is missing");
-                }
-            }
-            case NOTIFY -> {
-                if (config.channelId() == null
-                        || channels.find(tenant, config.channelId()).isEmpty()) {
-                    throw new StageRefInvalidException("NOTIFY references a missing channel");
-                }
-                if (!Set.of("PIPELINE_RUN_RESULT", "PIPELINE_RUN_FAILED").contains(config.templateId())) {
-                    throw new StageRefInvalidException("NOTIFY templateId is not a platform template");
-                }
-                for (String key : config.variables().keySet()) {
-                    if (!Set.of("pipelineName", "runNo", "status", "failedStage")
-                            .contains(key)) {
-                        throw new StageRefInvalidException("NOTIFY variable is not on the template whitelist: " + key);
-                    }
-                }
-            }
+            case BUILD -> validateBuildConfig(tenant, config);
+            case SCRIPT -> validateScriptConfig(tenant, config);
+            case RELEASE -> validateReleaseConfig(tenant, stage, config, prior);
+            case NOTIFY -> validateNotifyConfig(tenant, config);
             case PIPELINE -> throw new StageRefInvalidException("PIPELINE requires formatVersion 2");
-            case APPROVAL -> {
-                if (config.approverIds().isEmpty()
-                        || config.approverIds().size() > 20
-                        || new HashSet<>(config.approverIds()).size()
-                                != config.approverIds().size()
-                        || config.approvalTimeoutSeconds() == null
-                        || config.approvalTimeoutSeconds() < 1
-                        || config.approvalTimeoutSeconds() > 86400
-                        || !"FAIL".equals(config.approvalTimeoutAction())
-                        || stage.timeoutSeconds() != config.approvalTimeoutSeconds()) {
-                    throw new StageRefInvalidException("APPROVAL needs distinct approvers and a matching timeout");
-                }
+            case APPROVAL -> validateApprovalConfig(stage, config);
+        }
+    }
+
+    private void validateBuildConfig(TenantId tenant, PipelineStageConfig config) {
+        if (config.buildConfigId() == null
+                || builds.find(tenant, config.buildConfigId()).isEmpty()
+                || repositories
+                        .find(
+                                tenant,
+                                builds.find(tenant, config.buildConfigId())
+                                        .orElseThrow()
+                                        .repositoryId())
+                        .isEmpty()) {
+            throw new StageRefInvalidException("BUILD references a missing build configuration or repository");
+        }
+    }
+
+    private void validateScriptConfig(TenantId tenant, PipelineStageConfig config) {
+        if (config.scriptId() == null || scripts.find(tenant, config.scriptId()).isEmpty()) {
+            throw new StageRefInvalidException("SCRIPT references a missing script");
+        }
+        if ((config.agentId() == null) == config.agentIds().isEmpty()) {
+            throw new StageRefInvalidException("SCRIPT needs exactly one of agentId or agentIds");
+        }
+        List<UUID> agents = config.agents();
+        if (agents.isEmpty() || agents.size() > 100 || new HashSet<>(agents).size() != agents.size()) {
+            throw new StageRefInvalidException("SCRIPT agentIds needs 1 to 100 distinct agents");
+        }
+        for (UUID agent : agents) {
+            requireAgent(tenant, agent);
+        }
+        validateEnvironment(config);
+        validateSecrets(tenant, config.secretRefs());
+    }
+
+    private void validateReleaseConfig(
+            TenantId tenant,
+            PipelineStageSnapshot stage,
+            PipelineStageConfig config,
+            Map<String, PipelineStageSnapshot> prior) {
+        List<String> upstreams = config.upstreams();
+        if (stage.configVersion() == 1) {
+            if (config.upstreamStageKey() == null || !config.upstreamStageKeys().isEmpty() || upstreams.size() != 1) {
+                throw new StageRefInvalidException("RELEASE v1 needs exactly one upstreamStageKey");
             }
+        } else if (upstreams.isEmpty()
+                || upstreams.size() > 4
+                || new HashSet<>(upstreams).size() != upstreams.size()
+                || (config.upstreamStageKey() != null
+                        && !config.upstreamStageKey().equals(upstreams.getFirst()))) {
+            throw new StageRefInvalidException("RELEASE v2 needs 1 to 4 distinct upstreamStageKeys");
+        }
+        for (String upstreamKey : upstreams) {
+            PipelineStageSnapshot upstream = prior.get(upstreamKey);
+            if (upstream == null || upstream.kind() != PipelineStageKind.BUILD) {
+                throw new StageRefInvalidException("RELEASE must name earlier BUILD stages");
+            }
+        }
+        if (config.targets() == null
+                || config.targets().isEmpty()
+                || config.targets().size() > 100) {
+            throw new StageRefInvalidException("RELEASE needs 1 to 100 targets");
+        }
+        Set<String> targets = new HashSet<>();
+        for (PipelineReleaseTargetConfig target : config.targets()) {
+            if (stage.configVersion() == 1 && target.upstreamStageKey() != null) {
+                throw new StageRefInvalidException("RELEASE v1 targets cannot override upstreamStageKey");
+            }
+            String upstreamKey = target.upstreamStageKey() == null
+                    ? upstreams.size() == 1 ? upstreams.getFirst() : null
+                    : target.upstreamStageKey();
+            if (upstreamKey == null || !upstreams.contains(upstreamKey)) {
+                throw new StageRefInvalidException("release target must name one of the upstream BUILD stages");
+            }
+            requireAgent(tenant, target.agentId());
+            if (target.rootId() == null
+                    || target.rootId().isBlank()
+                    || target.path() == null
+                    || target.path().isBlank()
+                    || target.path().startsWith("/")
+                    || target.path().contains("..")) {
+                throw new StageRefInvalidException("release target path must stay inside its root");
+            }
+            if (!targets.add(upstreamKey + "\u0000" + target.agentId() + "\u0000" + target.rootId() + "\u0000"
+                    + target.path())) {
+                throw new StageRefInvalidException("release target is named twice");
+            }
+        }
+        for (String upstreamKey : upstreams) {
+            boolean hasTarget = config.targets().stream()
+                    .anyMatch(target -> upstreamKey.equals(
+                            target.upstreamStageKey() == null
+                                    ? upstreams.size() == 1 ? upstreams.getFirst() : null
+                                    : target.upstreamStageKey()));
+            if (!hasTarget) {
+                throw new StageRefInvalidException("each release upstream needs at least one target");
+            }
+        }
+        if (config.preScriptId() != null
+                && scripts.find(tenant, config.preScriptId()).isEmpty()) {
+            throw new StageRefInvalidException("RELEASE preScriptId is missing");
+        }
+        if (config.postScriptId() != null
+                && scripts.find(tenant, config.postScriptId()).isEmpty()) {
+            throw new StageRefInvalidException("RELEASE postScriptId is missing");
+        }
+    }
+
+    private void validateNotifyConfig(TenantId tenant, PipelineStageConfig config) {
+        if (config.channelId() == null
+                || channels.find(tenant, config.channelId()).isEmpty()) {
+            throw new StageRefInvalidException("NOTIFY references a missing channel");
+        }
+        if (!Set.of("PIPELINE_RUN_RESULT", "PIPELINE_RUN_FAILED").contains(config.templateId())) {
+            throw new StageRefInvalidException("NOTIFY templateId is not a platform template");
+        }
+        for (String key : config.variables().keySet()) {
+            if (!Set.of("pipelineName", "runNo", "status", "failedStage").contains(key)) {
+                throw new StageRefInvalidException("NOTIFY variable is not on the template whitelist: " + key);
+            }
+        }
+    }
+
+    private void validateApprovalConfig(PipelineStageSnapshot stage, PipelineStageConfig config) {
+        if (config.approverIds().isEmpty()
+                || config.approverIds().size() > 20
+                || new HashSet<>(config.approverIds()).size()
+                        != config.approverIds().size()
+                || config.approvalTimeoutSeconds() == null
+                || config.approvalTimeoutSeconds() < 1
+                || config.approvalTimeoutSeconds() > 86400
+                || !"FAIL".equals(config.approvalTimeoutAction())
+                || stage.timeoutSeconds() != config.approvalTimeoutSeconds()) {
+            throw new StageRefInvalidException("APPROVAL needs distinct approvers and a matching timeout");
         }
     }
 

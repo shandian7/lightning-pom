@@ -10,9 +10,9 @@ import {
   type Agent,
   type ExecChunk,
 } from '../../../api/api';
-import type { Reporter } from '../../../components/FailureAlert';
-import { ContainerSelect } from '../../../components/selectors/domainSelectors';
+import { useReport } from '../../../components/FailureReporter';
 import { t } from '../../../i18n/i18n';
+import { ContainerPicker } from './ContainerPicker';
 
 /** The poll cadence is an operator's typing latency, not a heartbeat; the backend answers incrementally. */
 const POLL_MILLIS = 800;
@@ -46,9 +46,9 @@ function storageKey(agentId: string): string {
  * timer and cancels the session the way the log pane aborts its stream - an open process the console
  * abandoned is the slot the next exec finds busy.
  */
-export function ExecPane(props: { agent: Agent; report: Reporter }) {
+export function ExecPane(props: { agent: Agent }) {
   const { agent } = props;
-  const onFailure = props.report('docker.exec');
+  const onFailure = useReport('docker.exec');
   const [containerId, setContainerId] = useState('');
   const [argv, setArgv] = useState('/bin/sh\n-c\necho hello from docker exec');
   const [user, setUser] = useState('');
@@ -281,15 +281,10 @@ export function ExecPane(props: { agent: Agent; report: Reporter }) {
   return (
     <Space orientation="vertical" size={12} style={{ width: '100%' }}>
       <Space size={8} wrap>
-        <Typography.Text>{t('docker.logs.container')}</Typography.Text>
-        <ContainerSelect
+        <ContainerPicker
           agentId={agent.id}
-          ariaLabel={t('docker.logs.container')}
-          placeholder={t('docker.logs.containerPlaceholder')}
-          value={containerId === '' ? undefined : containerId}
-          onChange={(next) => setContainerId(String(next ?? ''))}
-          allowClear
-          style={{ width: 280 }}
+          value={containerId}
+          onChange={setContainerId}
           disabled={running}
         />
         <Input

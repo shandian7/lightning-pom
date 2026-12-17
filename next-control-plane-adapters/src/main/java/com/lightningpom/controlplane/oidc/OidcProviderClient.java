@@ -226,9 +226,12 @@ public final class OidcProviderClient {
                 }
                 String kid = key.get("kid") == null ? null : key.get("kid").asString();
                 out.add(new SigningKey(kid, publicKey));
-            } catch (IllegalArgumentException | GeneralSecurityException _) {
+            } catch (IllegalArgumentException | GeneralSecurityException bestEffortFailure) {
                 // swallow: a malformed key is skipped rather than failing the whole set: one bad entry must not make a
                 // provider's rotation a denial of service for every valid key beside it.
+
+                System.getLogger(OidcProviderClient.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
             }
         }
         if (out.isEmpty()) {

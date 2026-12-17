@@ -28,7 +28,7 @@ import {
   type Invitation,
   type Page,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { when } from '../../utils/time';
@@ -45,9 +45,9 @@ import { useReadFailure } from '../../hooks/useReadFailure';
  * appears in the table - the list has ids, names, roles and deadlines, which is everything an inviter needs
  * after they have sent the link.
  */
-export function InvitationsCard(props: { report: Reporter }) {
-  const onReadFailure = props.report('org-invitations');
-  const onWrite = props.report('org-invitation-write');
+export function InvitationsCard() {
+  const onReadFailure = useReport('org-invitations');
+  const onWrite = useReport('org-invitation-write');
   const [rows, setRows] = useState<Page<Invitation> | null>(null);
   const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(true);

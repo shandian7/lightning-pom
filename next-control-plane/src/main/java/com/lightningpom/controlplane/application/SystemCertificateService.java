@@ -160,8 +160,11 @@ public final class SystemCertificateService {
                 try {
                     privateKey = KeyFactory.getInstance(algorithm).generatePrivate(new PKCS8EncodedKeySpec(der));
                     break;
-                } catch (GeneralSecurityException _) {
+                } catch (GeneralSecurityException bestEffortFailure) {
                     // try the next family
+
+                    System.getLogger(SystemCertificateService.class.getName())
+                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                 }
             }
             if (privateKey == null) {

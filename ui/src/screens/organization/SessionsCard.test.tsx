@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionsCard } from './SessionsCard';
 import type { Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 
 /**
  * The sessions card is the console's first reader of the two routes T205 delivered. What it can get wrong on
@@ -63,7 +64,11 @@ describe('the online sessions read', () => {
     };
     const { report } = reporter();
 
-    render(<SessionsCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <SessionsCard />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('owner-login');
     // The scrollable table renders a hidden measure row that repeats the header cells, so the headers
@@ -81,7 +86,11 @@ describe('the online sessions read', () => {
     };
     const { report, slots } = reporter();
 
-    render(<SessionsCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <SessionsCard />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('没读到在线会话');
     expect(screen.queryByText('这个租户最近 30 分钟没有活动中的会话')).toBeNull();
@@ -99,7 +108,11 @@ describe('the online sessions read', () => {
     };
     const { report, slots } = reporter();
 
-    const { container } = render(<SessionsCard report={report} />);
+    const { container } = render(
+      <FailureReporterProvider report={report}>
+        <SessionsCard />
+      </FailureReporterProvider>,
+    );
 
     await waitFor(() =>
       expect(slots.get('org-sessions')?.mock.calls.at(-1)?.[0]).toMatchObject({
@@ -124,7 +137,11 @@ describe('the online sessions read', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<SessionsCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <SessionsCard />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('FORBIDDEN');
     await user.click(screen.getByRole('button', { name: /重\s*试/ }));
@@ -161,7 +178,11 @@ describe('evicting a session', () => {
     };
     const { report, slots } = reporter();
 
-    render(<SessionsCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <SessionsCard />
+      </FailureReporterProvider>,
+    );
 
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /逐\s*出/ }));
@@ -193,7 +214,11 @@ describe('evicting a session', () => {
     };
     const { report, slots } = reporter();
 
-    render(<SessionsCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <SessionsCard />
+      </FailureReporterProvider>,
+    );
 
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /逐\s*出/ }));

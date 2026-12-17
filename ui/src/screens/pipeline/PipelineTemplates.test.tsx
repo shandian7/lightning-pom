@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PermissionView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { PermissionProvider } from '../../permissions/PermissionProvider';
 import { PERMISSIVE } from '../../test/permissions';
 import { PipelineTemplates } from './PipelineTemplates';
@@ -160,7 +161,9 @@ function renderTemplates(onOpenDefinition = vi.fn()) {
   const permissions: PermissionView = { ...PERMISSIVE, actions: PERMISSIVE.actions };
   render(
     <PermissionProvider tenant="t-1" loader={async () => permissions}>
-      <PipelineTemplates report={report} onBack={vi.fn()} onOpenDefinition={onOpenDefinition} />
+      <FailureReporterProvider report={report}>
+        <PipelineTemplates onBack={vi.fn()} onOpenDefinition={onOpenDefinition} />
+      </FailureReporterProvider>
     </PermissionProvider>,
   );
   return onOpenDefinition;

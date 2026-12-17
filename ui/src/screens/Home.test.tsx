@@ -12,6 +12,7 @@ import {
   readOpsSummary,
   readUsage,
 } from '../api/api';
+import { FailureReporterProvider } from '../components/FailureReporter';
 import { HomeScreen } from './Home';
 
 vi.mock('../api/api', async (importOriginal) => {
@@ -110,7 +111,11 @@ async function flush() {
 }
 
 function renderHome() {
-  return render(<HomeScreen report={() => () => {}} />);
+  return render(
+    <FailureReporterProvider report={() => () => {}}>
+      <HomeScreen />
+    </FailureReporterProvider>,
+  );
 }
 
 describe('home first read', () => {

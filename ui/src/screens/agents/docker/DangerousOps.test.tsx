@@ -5,7 +5,9 @@ import { ClusterDialog } from './SwarmClusterDialog';
 import { ServiceEditor } from './SwarmServiceEditor';
 import { SwarmPane } from './SwarmPane';
 import { GrantAll } from '../../../test/permissions';
+import type { ReactNode } from 'react';
 import type { Reporter } from '../../../components/FailureAlert';
+import { FailureReporterProvider } from '../../../components/FailureReporter';
 import type { SwarmNodeView, SwarmServiceView } from '../../../api/api';
 
 /**
@@ -68,6 +70,10 @@ const SERVICE: SwarmServiceView = {
 
 const write = vi.fn();
 const report: Reporter = () => write;
+
+function WithReport({ children }: { children: ReactNode }) {
+  return <FailureReporterProvider report={report}>{children}</FailureReporterProvider>;
+}
 
 type Handler = (url: string, init: RequestInit | undefined) => Promise<Response>;
 
@@ -210,7 +216,9 @@ describe('the container lifecycle writes', () => {
     });
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <WithReport>
+          <DockerCard agent={AGENT} />
+        </WithReport>
       </GrantAll>,
     );
     await screen.findByText('web');
@@ -269,7 +277,9 @@ describe('the container lifecycle writes', () => {
     };
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <WithReport>
+          <DockerCard agent={AGENT} />
+        </WithReport>
       </GrantAll>,
     );
     await screen.findByText('paused');
@@ -294,7 +304,9 @@ describe('the image delete', () => {
     });
     render(
       <GrantAll>
-        <DockerCard agent={AGENT} report={report} />
+        <WithReport>
+          <DockerCard agent={AGENT} />
+        </WithReport>
       </GrantAll>,
     );
     fireEvent.click(screen.getByRole('tab', { name: '镜像' }));
@@ -319,7 +331,9 @@ describe('the Swarm cluster writes', () => {
     route(() => null);
     render(
       <GrantAll>
-        <SwarmPane agent={AGENT} report={report} />
+        <WithReport>
+          <SwarmPane agent={AGENT} />
+        </WithReport>
       </GrantAll>,
     );
     await screen.findByText('edge-1');
@@ -340,7 +354,9 @@ describe('the Swarm cluster writes', () => {
     });
     render(
       <GrantAll>
-        <SwarmPane agent={AGENT} report={report} />
+        <WithReport>
+          <SwarmPane agent={AGENT} />
+        </WithReport>
       </GrantAll>,
     );
     await screen.findByText('edge-1');
@@ -367,7 +383,9 @@ describe('the Swarm cluster writes', () => {
     });
     render(
       <GrantAll>
-        <ClusterDialog agent={AGENT} action="leave" report={report} onClose={() => {}} />
+        <WithReport>
+          <ClusterDialog agent={AGENT} action="leave" onClose={() => {}} />
+        </WithReport>
       </GrantAll>,
     );
     const dialog = await screen.findByRole('dialog');
@@ -394,14 +412,15 @@ describe('the service editor', () => {
     });
     render(
       <GrantAll>
-        <ServiceEditor
-          agent={AGENT}
-          open
-          editing={SERVICE}
-          report={report}
-          onClose={() => {}}
-          onSaved={onSaved}
-        />
+        <WithReport>
+          <ServiceEditor
+            agent={AGENT}
+            open
+            editing={SERVICE}
+            onClose={() => {}}
+            onSaved={onSaved}
+          />
+        </WithReport>
       </GrantAll>,
     );
 
@@ -434,14 +453,15 @@ describe('the service editor', () => {
     const onClose = vi.fn();
     render(
       <GrantAll>
-        <ServiceEditor
-          agent={AGENT}
-          open
-          editing={SERVICE}
-          report={report}
-          onClose={onClose}
-          onSaved={() => {}}
-        />
+        <WithReport>
+          <ServiceEditor
+            agent={AGENT}
+            open
+            editing={SERVICE}
+            onClose={onClose}
+            onSaved={() => {}}
+          />
+        </WithReport>
       </GrantAll>,
     );
 
@@ -459,14 +479,15 @@ describe('the service editor', () => {
     const onClose = vi.fn();
     render(
       <GrantAll>
-        <ServiceEditor
-          agent={AGENT}
-          open
-          editing={SERVICE}
-          report={report}
-          onClose={onClose}
-          onSaved={() => {}}
-        />
+        <WithReport>
+          <ServiceEditor
+            agent={AGENT}
+            open
+            editing={SERVICE}
+            onClose={onClose}
+            onSaved={() => {}}
+          />
+        </WithReport>
       </GrantAll>,
     );
 
@@ -491,14 +512,9 @@ describe('the service editor', () => {
     });
     render(
       <GrantAll>
-        <ServiceEditor
-          agent={AGENT}
-          open
-          editing={null}
-          report={report}
-          onClose={() => {}}
-          onSaved={onSaved}
-        />
+        <WithReport>
+          <ServiceEditor agent={AGENT} open editing={null} onClose={() => {}} onSaved={onSaved} />
+        </WithReport>
       </GrantAll>,
     );
 

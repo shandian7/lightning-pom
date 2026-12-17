@@ -27,6 +27,15 @@ import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
+import com.lightningpom.core.pipeline.RunIdentity;
+import com.lightningpom.core.pipeline.RunLease;
+import com.lightningpom.core.pipeline.RunState;
+import com.lightningpom.core.pipeline.RunTiming;
+import com.lightningpom.core.pipeline.StageConfigSnapshot;
+import com.lightningpom.core.pipeline.StageIdentity;
+import com.lightningpom.core.pipeline.StageOutcome;
+import com.lightningpom.core.pipeline.StageTarget;
+import com.lightningpom.core.pipeline.StageTiming;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -115,29 +124,33 @@ final class JdbcPipelineRows {
                 row.getInt("definition_format_version"),
                 enumValue(row, "execution_mode", PipelineExecutionMode.class));
         return new PipelineRun(
-                UUID.fromString(row.getString("id")),
-                UUID.fromString(row.getString("tenant_id")),
-                UUID.fromString(row.getString("definition_id")),
-                row.getInt("definition_version"),
-                row.getString("definition_snapshot_json"),
-                row.getLong("run_no"),
-                enumValue(row, "status", PipelineRunStatus.class),
-                enumValue(row, "trigger_source", PipelineTriggerSource.class),
-                row.getString("triggered_by"),
-                row.getString("idempotency_key"),
-                uuid(row, "rerun_of"),
-                instant(row, "cancel_requested_at_epoch_millis"),
-                instant(row, "cancel_deadline_at_epoch_millis"),
-                instant(row, "started_at_epoch_millis"),
-                instant(row, "ended_at_epoch_millis"),
-                row.getString("error_code"),
-                row.getString("error_message"),
-                row.getString("lease_owner_instance_id"),
-                instant(row, "lease_expires_at_epoch_millis"),
-                instant(row, "heartbeat_at_epoch_millis"),
-                row.getLong("fencing_token"),
-                Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
-                Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")),
+                new RunIdentity(
+                        UUID.fromString(row.getString("id")),
+                        UUID.fromString(row.getString("tenant_id")),
+                        UUID.fromString(row.getString("definition_id")),
+                        row.getInt("definition_version"),
+                        row.getString("definition_snapshot_json"),
+                        row.getLong("run_no"),
+                        enumValue(row, "trigger_source", PipelineTriggerSource.class),
+                        row.getString("triggered_by"),
+                        row.getString("idempotency_key"),
+                        uuid(row, "rerun_of")),
+                new RunState(
+                        enumValue(row, "status", PipelineRunStatus.class),
+                        instant(row, "cancel_requested_at_epoch_millis"),
+                        instant(row, "cancel_deadline_at_epoch_millis"),
+                        instant(row, "started_at_epoch_millis"),
+                        instant(row, "ended_at_epoch_millis"),
+                        row.getString("error_code"),
+                        row.getString("error_message")),
+                new RunLease(
+                        row.getString("lease_owner_instance_id"),
+                        instant(row, "lease_expires_at_epoch_millis"),
+                        instant(row, "heartbeat_at_epoch_millis"),
+                        row.getLong("fencing_token")),
+                new RunTiming(
+                        Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
+                        Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis"))),
                 execution);
     }
 
@@ -165,43 +178,48 @@ final class JdbcPipelineRows {
                 row.getString("claim_token"),
                 instant(row, "claim_expires_at_epoch_millis"));
         return new PipelineStageRun(
-                UUID.fromString(row.getString("id")),
-                UUID.fromString(row.getString("tenant_id")),
-                UUID.fromString(row.getString("run_id")),
-                uuid(row, "stage_definition_id"),
-                row.getString("stage_key"),
-                row.getInt("attempt"),
-                row.getString("target_key"),
-                nullableEnumValue(row, "target_kind", PipelineTargetKind.class),
-                uuid(row, "target_id"),
-                enumValue(row, "status", PipelineStageStatus.class),
-                row.getInt("config_version"),
-                row.getString("config_json"),
-                row.getString("resolved_config_json"),
-                uuid(row, "upstream_stage_run_id"),
-                uuid(row, "build_run_id"),
-                uuid(row, "release_batch_id"),
-                uuid(row, "script_run_id"),
-                uuid(row, "command_run_id"),
-                uuid(row, "notification_delivery_id"),
-                uuid(row, "runner_id"),
-                row.getLong("log_cursor"),
-                row.getLong("log_bytes"),
-                row.getLong("build_log_cursor"),
-                row.getBoolean("log_truncated"),
-                row.getInt("artifact_count"),
-                row.getString("error_code"),
-                row.getString("error_message"),
-                row.getString("reason"),
-                instant(row, "timeout_deadline_at_epoch_millis"),
-                instant(row, "cancel_requested_at_epoch_millis"),
-                row.getString("cancel_ack_token"),
-                instant(row, "cancel_ack_at_epoch_millis"),
-                nullableEnumValue(row, "cancel_ack_result", PipelineCancelResult.class),
-                instant(row, "started_at_epoch_millis"),
-                instant(row, "ended_at_epoch_millis"),
-                Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
-                Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")),
+                new StageIdentity(
+                        UUID.fromString(row.getString("id")),
+                        UUID.fromString(row.getString("tenant_id")),
+                        UUID.fromString(row.getString("run_id")),
+                        uuid(row, "stage_definition_id"),
+                        row.getString("stage_key"),
+                        row.getInt("attempt"),
+                        row.getString("target_key")),
+                new StageTarget(
+                        nullableEnumValue(row, "target_kind", PipelineTargetKind.class),
+                        uuid(row, "target_id"),
+                        uuid(row, "upstream_stage_run_id"),
+                        uuid(row, "build_run_id"),
+                        uuid(row, "release_batch_id"),
+                        uuid(row, "script_run_id"),
+                        uuid(row, "command_run_id"),
+                        uuid(row, "notification_delivery_id"),
+                        uuid(row, "runner_id")),
+                new StageConfigSnapshot(
+                        row.getInt("config_version"),
+                        row.getString("config_json"),
+                        row.getString("resolved_config_json")),
+                new StageOutcome(
+                        enumValue(row, "status", PipelineStageStatus.class),
+                        row.getLong("log_cursor"),
+                        row.getLong("log_bytes"),
+                        row.getLong("build_log_cursor"),
+                        row.getBoolean("log_truncated"),
+                        row.getInt("artifact_count"),
+                        row.getString("error_code"),
+                        row.getString("error_message"),
+                        row.getString("reason")),
+                new StageTiming(
+                        instant(row, "timeout_deadline_at_epoch_millis"),
+                        instant(row, "cancel_requested_at_epoch_millis"),
+                        row.getString("cancel_ack_token"),
+                        instant(row, "cancel_ack_at_epoch_millis"),
+                        nullableEnumValue(row, "cancel_ack_result", PipelineCancelResult.class),
+                        instant(row, "started_at_epoch_millis"),
+                        instant(row, "ended_at_epoch_millis"),
+                        Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
+                        Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis"))),
                 execution);
     }
 

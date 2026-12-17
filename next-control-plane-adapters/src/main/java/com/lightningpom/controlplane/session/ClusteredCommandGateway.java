@@ -19,6 +19,7 @@ import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.CommandTimedOutException;
 import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
+import com.lightningpom.session.FrameCodec;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -30,7 +31,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /** Local fast path plus encrypted shared-queue routing for cluster command dispatch. */
 public final class ClusteredCommandGateway implements CommandGateway {
@@ -43,7 +43,7 @@ public final class ClusteredCommandGateway implements CommandGateway {
     private final AgentSessionRegistry registry;
     private final AgentSessionTaskStore tasks;
     private final AgentSessionTaskCipher cipher;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final FrameCodec codec = new FrameCodec();
     private final Clock clock;
     private final String instanceId;
     private final int maxPending;
@@ -85,7 +85,7 @@ public final class ClusteredCommandGateway implements CommandGateway {
                 taskId, agent.tenant(), agent.id(), Type.DISPATCH, route.sessionId(), route.generation());
         String plaintext;
         try {
-            plaintext = mapper.writeValueAsString(spec);
+            plaintext = codec.encodeBody(spec);
         } catch (JacksonException serializationFailed) {
             throw new AgentUnreachableException(
                     "cannot serialize command for remote agent " + agent.name(), serializationFailed);
@@ -183,7 +183,7 @@ public final class ClusteredCommandGateway implements CommandGateway {
             }
             if (task.state() == AgentSessionTaskStore.State.SUCCEEDED && task.result() != null) {
                 CommandResult result =
-                        mapper.readValue(cipher.open(task.metadata(), task.result()), CommandResult.class);
+                        codec.decodeBody(cipher.open(task.metadata(), task.result()), CommandResult.class);
                 waiter.answer.complete(result);
             } else {
                 waiter.answer.completeExceptionally(failure(task, waiter));
@@ -228,7 +228,7 @@ public final class ClusteredCommandGateway implements CommandGateway {
     private RuntimeException refusal(Task task, Pending waiter) {
         if (task.result() != null) {
             try {
-                JsonNode detail = mapper.readTree(cipher.open(task.metadata(), task.result()));
+                JsonNode detail = codec.decodeBody(cipher.open(task.metadata(), task.result()), JsonNode.class);
                 return new CommandRefusedException(
                         waiter.commandId(),
                         detail.path("code").asText("REMOTE_REFUSED"),
@@ -236,6 +236,9 @@ public final class ClusteredCommandGateway implements CommandGateway {
                         detail.path("reason").asText("the machine refused the command"));
             } catch (JacksonException | IllegalStateException | IllegalArgumentException unreadable) {
                 // Fall through to the generic refusal below.
+
+                System.getLogger(ClusteredCommandGateway.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", unreadable);
             }
         }
         return new CommandRefusedException(

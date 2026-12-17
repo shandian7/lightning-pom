@@ -358,6 +358,33 @@
                         <release>${maven.compiler.release}</release>
                         <parameters>true</parameters>
                     </configuration>
+                    <executions>
+                        <!--
+                          Error Prone runs on main compilation only. Most checks stay disabled so the legacy
+                          tree keeps compiling; the curated ones are the errors the plan asks the gate to
+                          intercept (swallowed exceptions, unclosed streams, incompatible equals, missing
+                          @Override). The JVM add-exports these need live in .mvn/jvm.config.
+                        -->
+                        <execution>
+                            <id>default-compile</id>
+                            <configuration>
+                                <annotationProcessorPaths>
+                                    <path>
+                                        <groupId>com.google.errorprone</groupId>
+                                        <artifactId>error_prone_core</artifactId>
+                                        <version>2.54.0</version>
+                                    </path>
+                                </annotationProcessorPaths>
+                                <compilerArgs>
+                                    <arg>-XDcompilePolicy=simple</arg>
+                                    <arg>--should-stop=ifError=FLOW</arg>
+                                    <arg>-Xlint:deprecation</arg>
+                                    <arg>-Xlint:unchecked</arg>
+                                    <arg>-Xplugin:ErrorProne -XepDisableAllChecks -Xep:EmptyCatch:ERROR -Xep:CatchAndPrintStackTrace:ERROR -Xep:EqualsIncompatibleType:ERROR -Xep:StreamResourceLeak:ERROR -Xep:MissingOverride:ERROR</arg>
+                                </compilerArgs>
+                            </configuration>
+                        </execution>
+                    </executions>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
@@ -444,6 +471,64 @@
         </pluginManagement>
 
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-pmd-plugin</artifactId>
+                <version>3.28.0</version>
+                <!--
+                  Static-analysis ratchet for main sources: the rule set is tools/pmd/lightningpom-ruleset.xml
+                  and the report lands in each module's target/pmd.xml. The build does not fail here
+                  (failOnViolation=false): PmdInventoryTest in next-archtests compares the reports with
+                  pmd-baseline.tsv, so legacy findings are registered once and only new (rule, file) pairs
+                  or higher counts red. The quality profile's CPD execution is separate.
+                -->
+                <configuration>
+                    <rulesets>
+                        <ruleset>${maven.multiModuleProjectDirectory}/tools/pmd/lightningpom-ruleset.xml</ruleset>
+                    </rulesets>
+                    <includeTests>false</includeTests>
+                    <failOnViolation>false</failOnViolation>
+                    <linkXRef>false</linkXRef>
+                    <targetDirectory>${project.build.directory}</targetDirectory>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>pmd-ratchet</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>pmd</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>com.github.spotbugs</groupId>
+                <artifactId>spotbugs-maven-plugin</artifactId>
+                <version>4.9.3.2</version>
+                <!--
+                  SpotBugs runs on main classes in the default verify gate and writes target/spotbugsXml.xml.
+                  The build does not fail here: SpotBugsInventoryTest in next-archtests compares the reports with
+                  spotbugs-baseline.tsv, keyed by (bug type, class), so legacy Low-priority findings are
+                  registered once and only new pairs or higher counts red. The filter drops the documented
+                  immutable-value exposure patterns (EI_EXPOSE_REP/EI_EXPOSE_REP2); see the file for the reason.
+                -->
+                <configuration>
+                    <effort>Max</effort>
+                    <threshold>Low</threshold>
+                    <failOnError>false</failOnError>
+                    <xmlOutput>true</xmlOutput>
+                    <excludeFilterFile>${maven.multiModuleProjectDirectory}/tools/spotbugs/lightningpom-exclude.xml</excludeFilterFile>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>spotbugs-ratchet</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>spotbugs</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>

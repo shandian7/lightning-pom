@@ -464,15 +464,19 @@ class RestSurfaceInventoryTest {
                 "UpdatesController",
                 "UserController",
                 "PipelineController",
+                "PipelineRevisionController",
                 "PipelineChainController",
                 "PipelineGrantController",
                 "CrossTenantInviteController",
                 "PipelineRunController",
+                "PipelineArtifactController",
                 "PipelineTriggerController",
                 "PipelineTriggerResourceController",
                 "PipelineHookReceiverController",
                 "PipelineTemplateController",
                 "PipelineTemplateShareController",
+                "DockerExecController",
+                "SwarmClusterController",
                 "PipelineQuotaController");
 
         assertEquals(

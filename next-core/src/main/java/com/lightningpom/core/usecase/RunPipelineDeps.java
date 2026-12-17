@@ -3,9 +3,11 @@ package com.lightningpom.core.usecase;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.pipeline.PipelineAdmissionStore;
 import com.lightningpom.core.pipeline.PipelineCrossTenantRunLinkStore;
+import com.lightningpom.core.pipeline.PipelineDefinitionQueries;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGrantStore;
-import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineRunStore;
+import com.lightningpom.core.pipeline.PipelineStageStore;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.port.UnitOfWork;
 import java.time.Duration;
@@ -19,7 +21,9 @@ import java.time.Duration;
  * a caller actually changes. Defaults are applied here, so the use case itself holds no constructor policy.
  */
 public record RunPipelineDeps(
-        PipelineStore store,
+        PipelineDefinitionQueries definitions,
+        PipelineRunStore runs,
+        PipelineStageStore stages,
         PipelineValidator validator,
         AuditRecorder audit,
         UnitOfWork unitOfWork,
@@ -45,14 +49,18 @@ public record RunPipelineDeps(
 
     /** The manual trigger's six facts; every option is at its documented default. */
     public static RunPipelineDeps minimal(
-            PipelineStore store,
+            PipelineDefinitionQueries definitions,
+            PipelineRunStore runs,
+            PipelineStageStore stages,
             PipelineValidator validator,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             Duration queueLease,
             Duration cancelAckTimeout) {
         return new RunPipelineDeps(
-                store,
+                definitions,
+                runs,
+                stages,
                 validator,
                 audit,
                 unitOfWork,
@@ -68,7 +76,9 @@ public record RunPipelineDeps(
 
     public RunPipelineDeps withDeliveryFailureAffectsRun(boolean value) {
         return new RunPipelineDeps(
-                store,
+                definitions,
+                runs,
+                stages,
                 validator,
                 audit,
                 unitOfWork,
@@ -84,7 +94,9 @@ public record RunPipelineDeps(
 
     public RunPipelineDeps withFeatures(PipelineFeatures value) {
         return new RunPipelineDeps(
-                store,
+                definitions,
+                runs,
+                stages,
                 validator,
                 audit,
                 unitOfWork,
@@ -100,7 +112,9 @@ public record RunPipelineDeps(
 
     public RunPipelineDeps withAdmission(PipelineAdmissionStore value, int queueDepth) {
         return new RunPipelineDeps(
-                store,
+                definitions,
+                runs,
+                stages,
                 validator,
                 audit,
                 unitOfWork,
@@ -116,7 +130,9 @@ public record RunPipelineDeps(
 
     public RunPipelineDeps withCrossTenant(PipelineGrantStore grantStore, PipelineCrossTenantRunLinkStore links) {
         return new RunPipelineDeps(
-                store,
+                definitions,
+                runs,
+                stages,
                 validator,
                 audit,
                 unitOfWork,

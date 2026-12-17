@@ -8,7 +8,7 @@ import {
   type BuildReleaseStepView,
   type BuildReleaseView,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { ReadableTable } from '../../components/ReadableTable';
@@ -36,10 +36,9 @@ export function ReleaseStepsDrawer(props: {
   runId: string;
   release: BuildReleaseView;
   agentName: (id: string) => string;
-  report: Reporter;
   onClose: () => void;
 }) {
-  const onReadFailure = props.report('build-release-steps');
+  const onReadFailure = useReport('build-release-steps');
   const [readFailure, setReadFailure] = useReadFailure();
   const [steps, setSteps] = useState<BuildReleaseStepView[] | null>(null);
   const [loading, setLoading] = useState(true);

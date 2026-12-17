@@ -2,7 +2,7 @@ import { ReadableTable } from '../../../components/ReadableTable';
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Space } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   isFailure,
   listNetworks,
@@ -12,7 +12,7 @@ import {
   type VolumeView,
 } from '../../../api/api';
 import { EnumTag } from '../../../components/EnumTag';
-import type { Reporter } from '../../../components/FailureAlert';
+import { useReport } from '../../../components/FailureReporter';
 import { IdentifierText } from '../../../components/IdentifierText';
 import { InlineFailures } from '../../../components/InlineFailures';
 import { escalatedFailure } from '../../../components/failurePolicy';
@@ -25,15 +25,9 @@ import { useReadFailure } from '../../../hooks/useReadFailure';
  * reads, and the console shows them as reads. Networks and volumes differ in shape (a volume has a
  * mountpoint, a network a scope), so each kind carries its own columns over one shared loader.
  */
-export function SimpleListsPane(props: {
-  agent: Agent;
-  report: Reporter;
-  kind: 'networks' | 'volumes';
-}) {
+export function SimpleListsPane(props: { agent: Agent; kind: 'networks' | 'volumes' }) {
   const { agent, kind } = props;
-  // The reporter is a fresh closure each render; the ref keeps the read callback from looping on it.
-  const readReporter = useRef(props.report(`docker.${kind}`));
-  readReporter.current = props.report(`docker.${kind}`);
+  const onReadFailure = useReport(`docker.${kind}`);
   const [readFailure, setReadFailure] = useReadFailure();
   const [networks, setNetworks] = useState<NetworkView[] | null>(null);
   const [volumes, setVolumes] = useState<VolumeView[] | null>(null);
@@ -46,10 +40,10 @@ export function SimpleListsPane(props: {
       setLoaded(true);
       if (isFailure(answered)) {
         setReadFailure(answered);
-        readReporter.current(escalatedFailure([answered]));
+        onReadFailure(escalatedFailure([answered]));
         return false;
       }
-      readReporter.current(null);
+      onReadFailure(null);
       setReadFailure(null);
       setNetworks(answered.rows);
       setTruncated(answered.truncated);
@@ -59,15 +53,15 @@ export function SimpleListsPane(props: {
     setLoaded(true);
     if (isFailure(answered)) {
       setReadFailure(answered);
-      readReporter.current(escalatedFailure([answered]));
+      onReadFailure(escalatedFailure([answered]));
       return false;
     }
-    readReporter.current(null);
+    onReadFailure(null);
     setReadFailure(null);
     setVolumes(answered.rows);
     setTruncated(answered.truncated);
     return true;
-  }, [agent.id, kind, setReadFailure]);
+  }, [agent.id, kind, setReadFailure, onReadFailure]);
 
   useEffect(() => {
     setNetworks(null);

@@ -1,21 +1,14 @@
-import { Button, Collapse, Empty, Space, Tag, Timeline, Typography } from 'antd';
+import { Collapse, Empty, Timeline } from 'antd';
 import { useMemo } from 'react';
-import type { PipelineDefinitionSnapshot, PipelineStageView } from '../../../api/api';
-import { Can } from '../../../permissions/PermissionProvider';
+import type { PipelineStageView } from '../../../api/api';
 import { t } from '../../../i18n/i18n';
-import { when } from '../../../utils/time';
 import {
-  approvalDecisionKey,
-  approvalStatusKey,
-  cancelOutcomeKey,
-  notificationStatusKey,
-  runStatusKey,
-  statusColor,
-} from '../i18n/labels';
-import { instanceLabel, RETRYABLE_STAGE_STATUSES } from './runModel';
+  StageTimelineItem,
+  type ApprovalDecision,
+  type StageDefinitionMap,
+} from './StageTimelineItem';
 
-export type ApprovalDecision = { stage: PipelineStageView; approve: boolean };
-export type StageDefinitionMap = Map<string, PipelineDefinitionSnapshot['stages'][number]>;
+export type { ApprovalDecision, StageDefinitionMap } from './StageTimelineItem';
 
 export function StagesSection(props: {
   stages: PipelineStageView[];
@@ -42,16 +35,6 @@ export function StagesSection(props: {
         })
         .map((stage) => {
           const definition = definitionByKey.get(stage.stageKey);
-          const upstream = definition?.config.upstreamStageKey
-            ? definitionByKey.get(definition.config.upstreamStageKey)
-            : undefined;
-          const configId =
-            definition?.kind === 'BUILD'
-              ? definition.config.buildConfigId
-              : definition?.kind === 'RELEASE'
-                ? upstream?.config.buildConfigId
-                : null;
-          const scriptId = definition?.kind === 'SCRIPT' ? definition.config.scriptId : null;
           return {
             key: stage.stageRunId,
             color:
@@ -63,175 +46,15 @@ export function StagesSection(props: {
                     ? 'green'
                     : 'gray',
             content: (
-              <Space orientation="vertical">
-                <Space wrap>
-                  <Typography.Text strong>{stage.stageKey}</Typography.Text>
-                  {stage.parentStageRunId ? (
-                    <Tag color="purple">
-                      {t('pipelines.instance')} {instanceLabel(stage)}
-                    </Tag>
-                  ) : null}
-                  {stage.targetKey ? <Tag color="blue">{stage.targetKey}</Tag> : null}
-                  <Tag color={statusColor(stage.status)}>{t(runStatusKey(stage.status))}</Tag>
-                  {definition?.parallelGroup ? (
-                    <Tag color="blue">{definition.parallelGroup}</Tag>
-                  ) : null}
-                  {stage.reason ? <Tag color="warning">{stage.reason}</Tag> : null}
-                  <Button size="small" onClick={() => onShowLogs(stage)}>
-                    {t('pipelines.logs')}
-                  </Button>
-                  {RETRYABLE_STAGE_STATUSES.includes(stage.status) ? (
-                    <Can action="RUN_PIPELINES">
-                      <Button
-                        size="small"
-                        loading={retryingStage === stage.stageRunId}
-                        disabled={retryingStage !== null && retryingStage !== stage.stageRunId}
-                        onClick={() => void onRetry(stage)}
-                      >
-                        {t('pipelines.retryStage')}
-                      </Button>
-                    </Can>
-                  ) : null}
-                </Space>
-                {stage.errorCode ? (
-                  <Typography.Text type="danger">
-                    {stage.errorCode}: {stage.errorMessage}
-                  </Typography.Text>
-                ) : null}
-                {stage.cancelRequestedAtEpochMillis != null ||
-                stage.cancelAckResult != null ||
-                stage.cancelAckAtEpochMillis != null ? (
-                  <Typography.Text>
-                    {t('pipelines.cancelAck')}:{' '}
-                    {stage.cancelAckResult
-                      ? t(cancelOutcomeKey(stage.cancelAckResult))
-                      : t('pipelines.cancelUnconfirmed')}
-                    {stage.cancelAckAtEpochMillis != null
-                      ? ` · ${t('pipelines.field.cancelAckAt')}: ${when(stage.cancelAckAtEpochMillis)}`
-                      : null}
-                  </Typography.Text>
-                ) : null}
-                {stage.buildRunId ? (
-                  configId ? (
-                    <Typography.Link href={`#/builds/configs/${configId}/runs/${stage.buildRunId}`}>
-                      {t('pipelines.field.buildRunId')}: {stage.buildRunId}
-                    </Typography.Link>
-                  ) : (
-                    <Typography.Text>
-                      {t('pipelines.field.buildRunId')}: {stage.buildRunId}
-                    </Typography.Text>
-                  )
-                ) : null}
-                {stage.releaseBatchIds.length || stage.releaseBatchId
-                  ? (stage.releaseBatchIds.length
-                      ? stage.releaseBatchIds
-                      : [stage.releaseBatchId as string]
-                    ).map((batchId) =>
-                      configId && stage.releaseBatchIds.length <= 1 ? (
-                        <Typography.Link
-                          key={batchId}
-                          href={`#/builds/configs/${configId}/release/${batchId}`}
-                        >
-                          {t('pipelines.field.releaseBatchId')}: {batchId}
-                        </Typography.Link>
-                      ) : (
-                        <Typography.Text key={batchId}>
-                          {t('pipelines.field.releaseBatchId')}: {batchId}
-                        </Typography.Text>
-                      ),
-                    )
-                  : null}
-                {stage.scriptRunId ? (
-                  scriptId ? (
-                    <Typography.Link href={`#/scripts/${scriptId}/history/${stage.scriptRunId}`}>
-                      {t('pipelines.field.scriptRunId')}: {stage.scriptRunId}
-                    </Typography.Link>
-                  ) : (
-                    <Typography.Text>
-                      {t('pipelines.field.scriptRunId')}: {stage.scriptRunId}
-                    </Typography.Text>
-                  )
-                ) : null}
-                {stage.notificationDeliveryId ? (
-                  <Typography.Text>
-                    {t('pipelines.field.notificationDeliveryId')}: {stage.notificationDeliveryId}
-                  </Typography.Text>
-                ) : null}
-                {stage.notificationStatus ? (
-                  <Tag color={statusColor(stage.notificationStatus)}>
-                    {t(notificationStatusKey(stage.notificationStatus))}
-                  </Tag>
-                ) : null}
-                {stage.notificationLastError ? (
-                  <Typography.Text type="danger">{stage.notificationLastError}</Typography.Text>
-                ) : null}
-                {stage.approval ? (
-                  <Space orientation="vertical">
-                    <Typography.Text>
-                      {t('pipelines.approval.status')}:{' '}
-                      {t(approvalStatusKey(stage.approval.status))}
-                    </Typography.Text>
-                    <Typography.Text>
-                      {t('pipelines.approval.approvers')}: {stage.approval.approverIds.join(', ')}
-                    </Typography.Text>
-                    <Typography.Text>
-                      {t('pipelines.approval.deadline')}:{' '}
-                      {when(stage.approval.deadlineAtEpochMillis)}
-                    </Typography.Text>
-                    <Typography.Text>
-                      {t('pipelines.approval.quorum')}:{' '}
-                      {stage.approval.votes.filter((vote) => vote.decision === 'APPROVE').length}/
-                      {definition?.orchestration?.approval?.quorum ?? 1}
-                    </Typography.Text>
-                    {stage.approval.votes.length ? (
-                      <ul>
-                        {stage.approval.votes.map((vote) => (
-                          <li key={vote.approverId}>
-                            {vote.approverId}: {t(approvalDecisionKey(vote.decision))}
-                            {vote.comment ? ` · ${vote.comment}` : ''}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    {stage.status === 'WAITING_APPROVAL' && stage.approval.status === 'PENDING' ? (
-                      <Can action="APPROVE_PIPELINES">
-                        <Space>
-                          <Button
-                            type="primary"
-                            onClick={() => onOpenDecision({ stage, approve: true })}
-                          >
-                            {t('pipelines.approval.approve')}
-                          </Button>
-                          <Button danger onClick={() => onOpenDecision({ stage, approve: false })}>
-                            {t('pipelines.approval.reject')}
-                          </Button>
-                        </Space>
-                      </Can>
-                    ) : null}
-                  </Space>
-                ) : null}
-                <Collapse
-                  size="small"
-                  items={[
-                    {
-                      key: 'config',
-                      label: t('pipelines.stageConfig'),
-                      children: (
-                        <pre style={{ maxHeight: 240, overflow: 'auto' }}>{stage.configJson}</pre>
-                      ),
-                    },
-                    {
-                      key: 'resolved',
-                      label: t('pipelines.resolvedConfig'),
-                      children: (
-                        <pre style={{ maxHeight: 240, overflow: 'auto' }}>
-                          {stage.resolvedConfigJson}
-                        </pre>
-                      ),
-                    },
-                  ]}
-                />
-              </Space>
+              <StageTimelineItem
+                stage={stage}
+                definition={definition}
+                definitionByKey={definitionByKey}
+                retryingStage={retryingStage}
+                onShowLogs={onShowLogs}
+                onRetry={onRetry}
+                onOpenDecision={onOpenDecision}
+              />
             ),
           };
         }),

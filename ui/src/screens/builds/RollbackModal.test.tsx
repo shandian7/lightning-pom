@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listBuildReleaseRollbacks, type BuildReleaseView, type Failure } from '../../api/api';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { RollbackModal } from './RollbackModal';
 
 vi.mock('../../api/api', async (importOriginal) => {
@@ -103,13 +104,14 @@ async function flush() {
 
 function renderModal() {
   return render(
-    <RollbackModal
-      release={RELEASE}
-      agentName={(id) => id}
-      report={() => () => {}}
-      onClose={() => {}}
-      onDone={() => {}}
-    />,
+    <FailureReporterProvider report={() => () => {}}>
+      <RollbackModal
+        release={RELEASE}
+        agentName={(id) => id}
+        onClose={() => {}}
+        onDone={() => {}}
+      />
+    </FailureReporterProvider>,
   );
 }
 

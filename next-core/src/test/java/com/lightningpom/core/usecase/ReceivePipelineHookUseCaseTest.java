@@ -168,6 +168,8 @@ class ReceivePipelineHookUseCaseTest {
             AuditRecorder audit = proxy(AuditRecorder.class, (proxy, method, args) -> null);
             RunPipelineUseCase runs = new RunPipelineUseCase(RunPipelineDeps.minimal(
                     store,
+                    store,
+                    store,
                     new PipelineValidator(null, null, null, null, null, null),
                     audit,
                     NoTransactionUnitOfWork.INSTANCE,

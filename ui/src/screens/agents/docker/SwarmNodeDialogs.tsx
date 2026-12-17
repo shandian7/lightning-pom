@@ -3,7 +3,7 @@ import { Button, Input, Modal, Select, Space, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import type { Agent } from '../../../api/api';
 import { removeSwarmNode, updateSwarmNode, type SwarmNodeView } from '../../../api/api';
-import type { Reporter } from '../../../components/FailureAlert';
+import { useReport } from '../../../components/FailureReporter';
 import { Can } from '../../../permissions/PermissionProvider';
 import { t } from '../../../i18n/i18n';
 
@@ -52,10 +52,9 @@ export function NodeActions(props: {
 export function NodeEditDialog(props: {
   agent: Agent;
   node: SwarmNodeView | null;
-  report: Reporter;
   onClose: () => void;
 }) {
-  const onFailure = props.report('docker.swarm.node');
+  const onFailure = useReport('docker.swarm.node');
   const [availability, setAvailability] = useState('ACTIVE');
   const [role, setRole] = useState('WORKER');
   const [busy, setBusy] = useState(false);
@@ -118,10 +117,9 @@ export function NodeEditDialog(props: {
 export function NodeRemoveDialog(props: {
   agent: Agent;
   node: SwarmNodeView | null;
-  report: Reporter;
   onClose: () => void;
 }) {
-  const onFailure = props.report('docker.swarm.node');
+  const onFailure = useReport('docker.swarm.node');
   const [confirmNodeId, setConfirmNodeId] = useState('');
   const [busy, setBusy] = useState(false);
 

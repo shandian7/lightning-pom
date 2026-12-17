@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listUpgradeJobs, type Failure, type UpgradeJobView } from '../../api/api';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { UpgradeJobsCard } from './UpgradeJobsCard';
 
 vi.mock('../../api/api', async (importOriginal) => {
@@ -27,8 +28,6 @@ const JOB: UpgradeJobView = {
 };
 
 const DONE = { ...JOB, stage: 'SUCCEEDED', percent: 100, inFlight: false };
-const noop = () => {};
-const report = () => noop;
 let visibility: DocumentVisibilityState;
 
 beforeEach(() => {
@@ -62,7 +61,11 @@ describe('upgrade job polling', () => {
       detail: { key: 'failure.forbidden' },
     };
     vi.mocked(listUpgradeJobs).mockResolvedValueOnce(failure).mockResolvedValueOnce([JOB]);
-    render(<UpgradeJobsCard target="AGENT" report={report} />);
+    render(
+      <FailureReporterProvider report={() => () => {}}>
+        <UpgradeJobsCard target="AGENT" />
+      </FailureReporterProvider>,
+    );
     await flush();
 
     expect(screen.getByText('这个账号在当前租户里做不了这件事')).toBeTruthy();
@@ -76,7 +79,11 @@ describe('upgrade job polling', () => {
 
   it('polls while a job is in flight and stops after it settles', async () => {
     vi.mocked(listUpgradeJobs).mockResolvedValueOnce([JOB]).mockResolvedValueOnce([DONE]);
-    render(<UpgradeJobsCard target="AGENT" report={report} />);
+    render(
+      <FailureReporterProvider report={() => () => {}}>
+        <UpgradeJobsCard target="AGENT" />
+      </FailureReporterProvider>,
+    );
     await flush();
     expect(listUpgradeJobs).toHaveBeenCalledTimes(1);
 
@@ -94,7 +101,11 @@ describe('upgrade job polling', () => {
   it('does not poll while hidden and refreshes once when visible again', async () => {
     visibility = 'hidden';
     vi.mocked(listUpgradeJobs).mockResolvedValue([JOB]);
-    render(<UpgradeJobsCard target="AGENT" report={report} />);
+    render(
+      <FailureReporterProvider report={() => () => {}}>
+        <UpgradeJobsCard target="AGENT" />
+      </FailureReporterProvider>,
+    );
     await flush();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5_000);

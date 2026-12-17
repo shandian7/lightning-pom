@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { Failure } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { FailureReporterProvider } from '../components/FailureReporter';
 import { TenantVariablesCard } from './organization/TenantVariablesCard';
 
 /**
@@ -80,7 +81,11 @@ describe('the tenant variable card', () => {
     };
     const { report } = reporter();
 
-    render(<TenantVariablesCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <TenantVariablesCard />
+      </FailureReporterProvider>,
+    );
 
     await waitFor(() => expect(screen.getByText('API_TOKEN')).toBeTruthy());
     expect(screen.getByText('密钥')).toBeTruthy();
@@ -106,7 +111,11 @@ describe('the tenant variable card', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<TenantVariablesCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <TenantVariablesCard />
+      </FailureReporterProvider>,
+    );
     await waitFor(() => expect(screen.getByLabelText('变量名')).toBeTruthy());
     await user.type(screen.getByLabelText('变量名'), 'DB_HOST');
     await user.type(screen.getByLabelText('值'), 'db.internal');
@@ -129,7 +138,11 @@ describe('the tenant variable card', () => {
     const { report, slots } = reporter();
     const user = userEvent.setup();
 
-    render(<TenantVariablesCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <TenantVariablesCard />
+      </FailureReporterProvider>,
+    );
 
     await screen.findByText('FORBIDDEN');
     expect(slots.get('tenant-variables')?.mock.calls.at(-1)?.[0]).toBeNull();
@@ -154,7 +167,11 @@ describe('the tenant variable card', () => {
     const { report, slots } = reporter();
     const user = userEvent.setup();
 
-    render(<TenantVariablesCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <TenantVariablesCard />
+      </FailureReporterProvider>,
+    );
     await waitFor(() => expect(screen.getByLabelText('变量名')).toBeTruthy());
     await user.type(screen.getByLabelText('变量名'), 'DB_HOST');
     await user.type(screen.getByLabelText('值'), 'db.internal');
@@ -179,7 +196,11 @@ describe('the tenant variable card', () => {
     const { report } = reporter();
     const user = userEvent.setup();
 
-    render(<TenantVariablesCard report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <TenantVariablesCard />
+      </FailureReporterProvider>,
+    );
     await waitFor(() => expect(screen.getByText('DB_HOST')).toBeTruthy());
     const deletes = screen.getAllByRole('button', { name: /删\s*除/ });
     await user.click(deletes[deletes.length - 1] as HTMLElement);

@@ -51,6 +51,7 @@ public final class AlertSnapshotBuilder implements AlertSnapshotSource {
         this.services = services;
     }
 
+    @Override
     public AlertSnapshot build(TenantId tenant, Instant now) {
         List<AgentRecord> agentsList = agents.list(tenant);
         List<TransferLedger.RecentTransfer> transfersList = new ArrayList<>();

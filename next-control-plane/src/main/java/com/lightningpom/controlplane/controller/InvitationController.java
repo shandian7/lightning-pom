@@ -132,7 +132,7 @@ public class InvitationController {
      */
     @PostMapping(path = "/accept", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    public SessionController.OperatorView accept(
+    public OperatorView accept(
             @RequestBody AcceptRequest body, HttpServletRequest request, HttpServletResponse response) {
         char[] password = body.password().toCharArray();
         try {
@@ -142,7 +142,7 @@ public class InvitationController {
             Authentication authenticated = UsernamePasswordAuthenticationToken.authenticated(
                     principal, null, OperatorAuthenticationProvider.authorities(accepted.roles()));
             establisher.establish(authenticated, request.getRemoteAddr(), null, false, request, response);
-            return SessionController.OperatorView.of(
+            return OperatorView.of(
                     principal,
                     awaiting.awaiting(principal),
                     mfaStatus.status(principal),

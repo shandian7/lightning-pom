@@ -7,7 +7,7 @@ import {
   writeAssetFileText,
   type AssetTextFile,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport, useReporter } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { escalatedFailure } from '../../components/failurePolicy';
@@ -25,15 +25,14 @@ export function TextDrawer(props: {
   path: string | null;
   /** MANAGE_FILES: without it the drawer is a reader, and the save button is not offered. */
   canWrite: boolean;
-  report: Reporter;
   onClose: () => void;
   onSaved: (path: string) => void;
   onLoaded: () => void;
 }) {
-  const { assetId, path, canWrite, report, onClose, onSaved, onLoaded } = props;
-  const onRead = report('asset-file');
+  const { assetId, path, canWrite, onClose, onSaved, onLoaded } = props;
+  const onRead = useReport('asset-file');
   // The save failure stays in the drawer: a global alert can sit behind the portal or off-screen.
-  const writeFailure = useLocalWriteFailure(report, 'asset-file-write');
+  const writeFailure = useLocalWriteFailure(useReporter(), 'asset-file-write');
   const [text, setText] = useState<AssetTextFile | null>(null);
   const [readFailure, setReadFailure] = useReadFailure();
   const [draft, setDraft] = useState('');

@@ -77,7 +77,7 @@ final class PipelineStageRows {
             PipelineRun run,
             PipelineStageSnapshot definition,
             String targetKey,
-            PipelineExecutor.Resolved resolved,
+            Resolved resolved,
             int attempt,
             Instant now,
             PipelineStageExecution execution) {

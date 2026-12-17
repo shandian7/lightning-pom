@@ -12,7 +12,7 @@ import {
   type ContainerView,
 } from '../../../api/api';
 import { EnumTag } from '../../../components/EnumTag';
-import type { Reporter } from '../../../components/FailureAlert';
+import { useReport } from '../../../components/FailureReporter';
 import { InlineFailures } from '../../../components/InlineFailures';
 import { escalatedFailure } from '../../../components/failurePolicy';
 import { TruncationNotice } from '../../../components/TruncationNotice';
@@ -28,13 +28,11 @@ import { useReadFailure } from '../../../hooks/useReadFailure';
  * "try again" at all - and `force` stays off unless the operator asks for it, since force is what removes a
  * container the engine still holds a reference to.
  */
-export function ContainersPane(props: { agent: Agent; report: Reporter }) {
+export function ContainersPane(props: { agent: Agent }) {
   const { agent } = props;
-  // The reporter is a fresh closure each render; the ref keeps the read callback from looping on it.
-  const readReporter = useRef(props.report('docker.containers'));
-  readReporter.current = props.report('docker.containers');
+  const onReadFailure = useReport('docker.containers');
   // A lifecycle write's refusal stays with the shell, not beside the list it was asked to change.
-  const onWriteFailure = props.report('docker.containers-write');
+  const onWriteFailure = useReport('docker.containers-write');
   const [readFailure, setReadFailure] = useReadFailure();
   const [rows, setRows] = useState<ContainerView[] | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -55,15 +53,15 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
     setLoaded(true);
     if (isFailure(answer)) {
       setReadFailure(answer);
-      readReporter.current(escalatedFailure([answer]));
+      onReadFailure(escalatedFailure([answer]));
       return false;
     }
-    readReporter.current(null);
+    onReadFailure(null);
     setReadFailure(null);
     setRows(answer.rows);
     setTruncated(answer.truncated);
     return true;
-  }, [agent.id, setReadFailure]);
+  }, [agent.id, setReadFailure, onReadFailure]);
 
   useEffect(() => {
     setRows(null);

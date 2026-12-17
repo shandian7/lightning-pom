@@ -61,14 +61,9 @@ final class PipelineSubPipelineCoordinator {
     private static final Logger LOG = LoggerFactory.getLogger(PipelineSubPipelineCoordinator.class);
 
     interface Host {
-        void execute(
-                PipelineRun run,
-                PipelineStageSnapshot definition,
-                PipelineStageRun stage,
-                PipelineExecutor.Resolved resolved);
+        void execute(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, Resolved resolved);
 
-        PipelineExecutor.Resolved resolve(
-                PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing);
+        Resolved resolve(PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing);
 
         boolean finishStage(
                 PipelineRun run,
@@ -163,25 +158,11 @@ final class PipelineSubPipelineCoordinator {
     void startSubPipeline(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {
         PipelineSubPipeline call = definition.orchestration().pipeline();
         if (call == null || runPipelines == null) {
-            host.finishStage(
-                    run,
-                    definition,
-                    stage,
-                    PipelineStageStatus.FAILED,
-                    "SUBPIPELINE_DISABLED",
-                    "sub-pipelines are not configured",
-                    null);
+            failSubPipeline(run, definition, stage, "sub-pipelines are not configured");
             return;
         }
         if (!host.features().subpipelines()) {
-            host.finishStage(
-                    run,
-                    definition,
-                    stage,
-                    PipelineStageStatus.FAILED,
-                    "SUBPIPELINE_DISABLED",
-                    "sub-pipelines are disabled",
-                    null);
+            failSubPipeline(run, definition, stage, "sub-pipelines are disabled");
             return;
         }
         if (crossTenantRuns != null) {
@@ -220,85 +201,9 @@ final class PipelineSubPipelineCoordinator {
                     host.instanceMatrixValues(stage),
                     host.instanceRepeatValues(stage),
                     host.expressionTimeout());
-            String key = "sub:" + run.id() + ":" + stage.id() + ":"
-                    + stage.execution().instanceKey();
-            PipelineStartResult started;
-            if (resolved.crossTenant()) {
-                RunPipelineUseCase.CrossTenantParent parent = new RunPipelineUseCase.CrossTenantParent(
-                        run.tenantId(),
-                        run.id(),
-                        stage.id(),
-                        run.definitionId(),
-                        resolved.grantId(),
-                        stage.execution().instanceKey(),
-                        depth,
-                        run.execution().chainDepth(),
-                        PipelineCrossTenantRunLink.Mode.valueOf(call.mode().name()));
-                started = identity.run(
-                        run,
-                        () -> runPipelines.startCrossTenantSubPipeline(
-                                resolved.tenant(),
-                                targetDefinitionId,
-                                resolved.snapshot(),
-                                PipelineJson.writeSnapshot(resolved.snapshot()),
-                                parameters,
-                                run.execution().priority(),
-                                key,
-                                parent,
-                                clock.instant()));
-            } else {
-                started = identity.run(
-                        run,
-                        () -> runPipelines.startSubPipeline(
-                                resolved.tenant(),
-                                targetDefinitionId,
-                                resolved.snapshot(),
-                                PipelineJson.writeSnapshot(resolved.snapshot()),
-                                parameters,
-                                run.execution().priority(),
-                                key,
-                                run.triggeredBy(),
-                                run.id(),
-                                run.execution().rootRunId(),
-                                stage.id(),
-                                depth,
-                                run.execution().chainDepth(),
-                                clock.instant()));
-            }
-            boolean cached;
-            try {
-                cached = store.linkStageSubRun(
-                        run.tenantId(),
-                        stage.id(),
-                        run.fencingToken(),
-                        started.run().id(),
-                        clock.instant());
-            } catch (DataAccessException failure) {
-                if (!resolved.crossTenant()) {
-                    throw failure;
-                }
-                LOG.warn(
-                        "cross-tenant sub-run cache write failed parentTenant={} parentRun={} stage={} childTenant={} childRun={}",
-                        run.tenantId(),
-                        run.id(),
-                        stage.id(),
-                        started.run().tenantId(),
-                        started.run().id(),
-                        failure);
-                cached = false;
-            }
-            if (!cached && !resolved.crossTenant()) {
-                throw new PipelineConflictException("parent stage left its active state", null);
-            }
-            if (!cached) {
-                LOG.warn(
-                        "cross-tenant sub-run cache was not linked parentTenant={} parentRun={} stage={} childTenant={} childRun={}",
-                        run.tenantId(),
-                        run.id(),
-                        stage.id(),
-                        started.run().tenantId(),
-                        started.run().id());
-            }
+            PipelineStartResult started =
+                    launchSubRun(run, stage, call, resolved, targetDefinitionId, depth, parameters);
+            boolean cached = linkSubRun(run, stage, started, resolved.crossTenant());
             logs.write(
                     run,
                     stage,
@@ -323,11 +228,108 @@ final class PipelineSubPipelineCoordinator {
         }
     }
 
+    private void failSubPipeline(
+            PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, String message) {
+        host.finishStage(run, definition, stage, PipelineStageStatus.FAILED, "SUBPIPELINE_DISABLED", message, null);
+    }
+
+    private PipelineStartResult launchSubRun(
+            PipelineRun run,
+            PipelineStageRun stage,
+            PipelineSubPipeline call,
+            PipelineSubPipelineCallResolver.ResolvedCall resolved,
+            UUID targetDefinitionId,
+            int depth,
+            Map<String, Object> parameters) {
+        String key =
+                "sub:" + run.id() + ":" + stage.id() + ":" + stage.execution().instanceKey();
+        if (resolved.crossTenant()) {
+            RunPipelineUseCase.CrossTenantParent parent = new RunPipelineUseCase.CrossTenantParent(
+                    run.tenantId(),
+                    run.id(),
+                    stage.id(),
+                    run.definitionId(),
+                    resolved.grantId(),
+                    stage.execution().instanceKey(),
+                    depth,
+                    run.execution().chainDepth(),
+                    PipelineCrossTenantRunLink.Mode.valueOf(call.mode().name()));
+            return identity.run(
+                    run,
+                    () -> runPipelines.startCrossTenantSubPipeline(
+                            resolved.tenant(),
+                            targetDefinitionId,
+                            resolved.snapshot(),
+                            PipelineJson.writeSnapshot(resolved.snapshot()),
+                            parameters,
+                            run.execution().priority(),
+                            key,
+                            parent,
+                            clock.instant()));
+        }
+        return identity.run(
+                run,
+                () -> runPipelines.startSubPipeline(
+                        resolved.tenant(),
+                        targetDefinitionId,
+                        resolved.snapshot(),
+                        PipelineJson.writeSnapshot(resolved.snapshot()),
+                        parameters,
+                        run.execution().priority(),
+                        key,
+                        run.triggeredBy(),
+                        run.id(),
+                        run.execution().rootRunId(),
+                        stage.id(),
+                        depth,
+                        run.execution().chainDepth(),
+                        clock.instant()));
+    }
+
+    /** Links the child run to its parent stage row; a cross-tenant cache miss degrades to a warning. */
+    private boolean linkSubRun(
+            PipelineRun run, PipelineStageRun stage, PipelineStartResult started, boolean crossTenant) {
+        boolean cached;
+        try {
+            cached = store.linkStageSubRun(
+                    run.tenantId(),
+                    stage.id(),
+                    run.fencingToken(),
+                    started.run().id(),
+                    clock.instant());
+        } catch (DataAccessException failure) {
+            if (!crossTenant) {
+                throw failure;
+            }
+            LOG.warn(
+                    "cross-tenant sub-run cache write failed parentTenant={} parentRun={} stage={} childTenant={} childRun={}",
+                    run.tenantId(),
+                    run.id(),
+                    stage.id(),
+                    started.run().tenantId(),
+                    started.run().id(),
+                    failure);
+            cached = false;
+        }
+        if (!cached && !crossTenant) {
+            throw new PipelineConflictException("parent stage left its active state", null);
+        }
+        if (!cached) {
+            LOG.warn(
+                    "cross-tenant sub-run cache was not linked parentTenant={} parentRun={} stage={} childTenant={} childRun={}",
+                    run.tenantId(),
+                    run.id(),
+                    stage.id(),
+                    started.run().tenantId(),
+                    started.run().id());
+        }
+        return cached;
+    }
+
     void observeSubPipeline(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {
         PipelineChildRunResolver.ChildRun childRef = resolveChildRun(run, stage).orElse(null);
         if (childRef == null) {
-            host.execute(
-                    run, definition, stage, host.resolve(run, definition, store.stages(run.tenantId(), run.id())));
+            host.execute(run, definition, stage, host.resolve(run, definition, store.stages(run.tenantId(), run.id())));
             return;
         }
         PipelineRun child = store.findRun(childRef.tenantId(), childRef.runId()).orElse(null);
@@ -354,7 +356,16 @@ final class PipelineSubPipelineCoordinator {
         if (!child.isTerminal()) {
             return;
         }
-        PipelineStageStatus status = switch (child.status()) {
+        PipelineStageStatus status = mappedChildStatus(child.status());
+        if (!childRef.crossTenant()) {
+            finishSameTenantChild(run, definition, stage, child, status);
+            return;
+        }
+        finishCrossTenantChild(run, definition, stage, childRef, child, status);
+    }
+
+    private static PipelineStageStatus mappedChildStatus(PipelineRunStatus status) {
+        return switch (status) {
             case SUCCEEDED -> PipelineStageStatus.SUCCEEDED;
             case FAILED -> PipelineStageStatus.FAILED;
             case PARTIAL -> PipelineStageStatus.PARTIAL;
@@ -362,33 +373,47 @@ final class PipelineSubPipelineCoordinator {
             case ABNORMAL -> PipelineStageStatus.ABNORMAL;
             default -> PipelineStageStatus.FAILED;
         };
-        if (!childRef.crossTenant()) {
-            if (child.status() == PipelineRunStatus.SUCCEEDED) {
-                try {
-                    applyChildMappings(run, definition, stage, child);
-                    stage = store.findStage(run.tenantId(), stage.id()).orElseThrow();
-                } catch (RuntimeException failure) {
-                    host.finishStage(
-                            run,
-                            definition,
-                            stage,
-                            PipelineStageStatus.FAILED,
-                            "SUBPIPELINE_OUTPUT_INVALID",
-                            PipelineExecutor.bounded(failure.getMessage()),
-                            null);
-                    return;
-                }
+    }
+
+    private void finishSameTenantChild(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            PipelineStageRun stage,
+            PipelineRun child,
+            PipelineStageStatus status) {
+        if (child.status() == PipelineRunStatus.SUCCEEDED) {
+            try {
+                applyChildMappings(run, definition, stage, child);
+                stage = store.findStage(run.tenantId(), stage.id()).orElseThrow();
+            } catch (RuntimeException failure) {
+                host.finishStage(
+                        run,
+                        definition,
+                        stage,
+                        PipelineStageStatus.FAILED,
+                        "SUBPIPELINE_OUTPUT_INVALID",
+                        PipelineExecutor.bounded(failure.getMessage()),
+                        null);
+                return;
             }
-            host.finishStage(
-                    run,
-                    definition,
-                    stage,
-                    status,
-                    status == PipelineStageStatus.SUCCEEDED ? null : "SUBPIPELINE_" + child.status(),
-                    status == PipelineStageStatus.SUCCEEDED ? null : PipelineExecutor.bounded(child.errorMessage()),
-                    null);
-            return;
         }
+        host.finishStage(
+                run,
+                definition,
+                stage,
+                status,
+                status == PipelineStageStatus.SUCCEEDED ? null : "SUBPIPELINE_" + child.status(),
+                status == PipelineStageStatus.SUCCEEDED ? null : PipelineExecutor.bounded(child.errorMessage()),
+                null);
+    }
+
+    private void finishCrossTenantChild(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            PipelineStageRun stage,
+            PipelineChildRunResolver.ChildRun childRef,
+            PipelineRun child,
+            PipelineStageStatus status) {
         if (child.status() == PipelineRunStatus.SUCCEEDED) {
             String outputs;
             Map<UUID, List<UUID>> artifacts;
@@ -453,8 +478,7 @@ final class PipelineSubPipelineCoordinator {
                     subRunEvents.failed(event.tenantId(), event.id(), token, now);
                     continue;
                 }
-                PipelineStageSnapshot definition =
-                        host.definition(host.definitionSnapshot(parent), stage.stageKey());
+                PipelineStageSnapshot definition = host.definition(host.definitionSnapshot(parent), stage.stageKey());
                 if (definition == null || definition.orchestration().pipeline() == null) {
                     subRunEvents.failed(event.tenantId(), event.id(), token, now);
                     continue;
@@ -515,8 +539,7 @@ final class PipelineSubPipelineCoordinator {
                 PipelineStageRun stage = store.findStage(link.parentTenantId(), link.parentStageRunId())
                         .orElseThrow(() ->
                                 new PipelineConflictException("cross-tenant parent stage no longer exists", null));
-                PipelineStageSnapshot definition =
-                        host.definition(host.definitionSnapshot(parent), stage.stageKey());
+                PipelineStageSnapshot definition = host.definition(host.definitionSnapshot(parent), stage.stageKey());
                 if (definition == null || definition.orchestration().pipeline() == null) {
                     throw new PipelineConflictException("cross-tenant parent stage is no longer a sub-pipeline", null);
                 }
@@ -758,7 +781,8 @@ final class PipelineSubPipelineCoordinator {
                 ZoneId.systemDefault(),
                 host.expressionTimeout());
         for (PipelineOutput output : definition.orchestration().outputs()) {
-            if (mapped.containsKey(output.name()) && !host.matchesOutputType(output.type(), mapped.get(output.name()))) {
+            if (mapped.containsKey(output.name())
+                    && !host.matchesOutputType(output.type(), mapped.get(output.name()))) {
                 throw new PipelineConditionInvalidException("mapped child output type is invalid: " + output.name());
             }
         }

@@ -76,8 +76,13 @@ class BundleSizeInventoryTest {
      * (the server list, the tool review drawer and the chat tool trace) and the refreshed API contract.
      * The growth sits in those screen chunks and the generated contract module; the vendor chunks are
      * unchanged and the largest chunk is still the antd-vendor pair, at 414,714 bytes.
+     *
+     * <p>3,380,000 -> 3,400,000 on 2026-12-16: measured 3,384,210 after the code-smell remediation split
+     * (AiModels/Pipelines/PipelineGrants components, api/pipeline sub-domain modules and the refreshed
+     * API contract). No dependency was added; the growth is module wiring in the lazy screen chunks and
+     * the largest chunk remains 414,714 bytes.
      */
-    private static final long JS_CEILING = 3_380_000L;
+    private static final long JS_CEILING = 3_400_000L;
 
     /**
      * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before

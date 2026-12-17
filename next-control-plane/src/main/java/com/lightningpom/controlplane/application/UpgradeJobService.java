@@ -1,5 +1,10 @@
 package com.lightningpom.controlplane.application;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.lightningpom.controlplane.api.groups.UpgradeJobViewGroups.JobViewAudit;
+import com.lightningpom.controlplane.api.groups.UpgradeJobViewGroups.JobViewBundle;
+import com.lightningpom.controlplane.api.groups.UpgradeJobViewGroups.JobViewIdentity;
+import com.lightningpom.controlplane.api.groups.UpgradeJobViewGroups.JobViewProgress;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.PlatformAdminStore;
@@ -207,20 +212,93 @@ public final class UpgradeJobService {
                 job.stage().inFlight());
     }
 
+    @SuppressWarnings("PMD.ExcessiveParameterList")
     public record JobView(
-            String id,
-            String target,
-            String tenantId,
-            String agentId,
-            String fromVersion,
-            String toVersion,
-            String stage,
-            int percent,
-            String detail,
-            String packageName,
-            String packageSha256,
-            String createdBy,
-            String createdAt,
-            String updatedAt,
-            boolean inFlight) {}
+            @JsonUnwrapped JobViewIdentity identity,
+            @JsonUnwrapped JobViewProgress progress,
+            @JsonUnwrapped JobViewBundle bundle,
+            @JsonUnwrapped JobViewAudit audit) {
+        public JobView(
+                String id,
+                String target,
+                String tenantId,
+                String agentId,
+                String fromVersion,
+                String toVersion,
+                String stage,
+                int percent,
+                String detail,
+                String packageName,
+                String packageSha256,
+                String createdBy,
+                String createdAt,
+                String updatedAt,
+                boolean inFlight) {
+            this(
+                    new JobViewIdentity(id, target, tenantId, agentId),
+                    new JobViewProgress(fromVersion, toVersion, stage, percent, detail),
+                    new JobViewBundle(packageName, packageSha256),
+                    new JobViewAudit(createdBy, createdAt, updatedAt, inFlight));
+        }
+
+        public String id() {
+            return identity.id();
+        }
+
+        public String target() {
+            return identity.target();
+        }
+
+        public String tenantId() {
+            return identity.tenantId();
+        }
+
+        public String agentId() {
+            return identity.agentId();
+        }
+
+        public String fromVersion() {
+            return progress.fromVersion();
+        }
+
+        public String toVersion() {
+            return progress.toVersion();
+        }
+
+        public String stage() {
+            return progress.stage();
+        }
+
+        public int percent() {
+            return progress.percent();
+        }
+
+        public String detail() {
+            return progress.detail();
+        }
+
+        public String packageName() {
+            return bundle.packageName();
+        }
+
+        public String packageSha256() {
+            return bundle.packageSha256();
+        }
+
+        public String createdBy() {
+            return audit.createdBy();
+        }
+
+        public String createdAt() {
+            return audit.createdAt();
+        }
+
+        public String updatedAt() {
+            return audit.updatedAt();
+        }
+
+        public boolean inFlight() {
+            return audit.inFlight();
+        }
+    }
 }

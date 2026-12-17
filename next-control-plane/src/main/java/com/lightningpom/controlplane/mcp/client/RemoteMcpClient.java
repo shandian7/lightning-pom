@@ -446,6 +446,9 @@ public final class RemoteMcpClient implements AutoCloseable {
                                 .close();
                     } catch (McpTransportException ignored) {
                         // Cancellation notification never changes the caller's CANCELLED outcome.
+
+                        System.getLogger(RemoteMcpClient.class.getName())
+                                .log(System.Logger.Level.WARNING, "best-effort operation failed", ignored);
                     }
                 },
                 Duration.ZERO);
@@ -471,6 +474,9 @@ public final class RemoteMcpClient implements AutoCloseable {
                 transport.close();
             } catch (IOException ignored) {
                 // close is idempotent and has no safe remote detail to report.
+
+                System.getLogger(RemoteMcpClient.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", ignored);
             }
         }
     }

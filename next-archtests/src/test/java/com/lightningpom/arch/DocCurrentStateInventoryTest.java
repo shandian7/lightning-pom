@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.controlplane.controller.CommandController;
-import com.lightningpom.controlplane.controller.SessionController;
+import com.lightningpom.controlplane.controller.SessionView;
 import java.io.IOException;
 import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
@@ -106,7 +106,7 @@ class DocCurrentStateInventoryTest {
                         CommandController.FiledInstructionView.class),
                 new Check(
                         "POST /api/v1/agents/{agentId}/commands/{commandId}/abort", CommandController.AbortView.class),
-                new Check("GET /api/v1/sessions", SessionController.SessionView.class));
+                new Check("GET /api/v1/sessions", SessionView.class));
         for (Check check : checks) {
             List<String> fields = Arrays.stream(check.view().getRecordComponents())
                     .map(RecordComponent::getName)

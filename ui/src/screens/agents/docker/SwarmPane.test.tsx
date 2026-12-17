@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SwarmPane } from './SwarmPane';
 import type { Reporter } from '../../../components/FailureAlert';
+import { FailureReporterProvider } from '../../../components/FailureReporter';
 import { GrantAll } from '../../../test/permissions';
 
 /**
@@ -160,7 +161,9 @@ describe('the Swarm tab', () => {
   it('renders the three manager lists', async () => {
     render(
       <GrantAll>
-        <SwarmPane agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <SwarmPane agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 
@@ -197,7 +200,9 @@ describe('the Swarm tab', () => {
 
     render(
       <GrantAll>
-        <SwarmPane agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <SwarmPane agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 
@@ -236,7 +241,9 @@ describe('the Swarm tab', () => {
 
     render(
       <GrantAll>
-        <SwarmPane agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <SwarmPane agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     expect(await screen.findAllByText('web')).toHaveLength(2);
@@ -275,7 +282,9 @@ describe('the Swarm tab', () => {
 
     render(
       <GrantAll>
-        <SwarmPane agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <SwarmPane agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     expect(await screen.findAllByText('edge-1')).toHaveLength(2);
@@ -313,7 +322,9 @@ describe('the Swarm tab', () => {
 
     render(
       <GrantAll>
-        <SwarmPane agent={AGENT} report={report} />
+        <FailureReporterProvider report={report}>
+          <SwarmPane agent={AGENT} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
     expect(await screen.findAllByText('web')).toHaveLength(2);

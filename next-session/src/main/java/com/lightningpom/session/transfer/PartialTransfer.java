@@ -507,9 +507,12 @@ public final class PartialTransfer implements AutoCloseable {
                         Files.deleteIfExists(workspace.resolve(state.transferId() + ".meta.writing"));
                         discarded++;
                     }
-                } catch (IOException | RuntimeException _) {
+                } catch (IOException | RuntimeException bestEffortFailure) {
                     // A sidecar we cannot read is not something to delete on a hunch; leave it and let the
                     // next run report it.
+
+                    System.getLogger(PartialTransfer.class.getName())
+                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                 }
             }
         } catch (IOException _) {
@@ -536,9 +539,12 @@ public final class PartialTransfer implements AutoCloseable {
                         Files.deleteIfExists(entry);
                         discarded++;
                     }
-                } catch (IOException _) {
+                } catch (IOException bestEffortFailure) {
                     // Somebody else got there first, or the filesystem disagreed; a stale leftover is not a
                     // reason to fail the transfer that asked for this sweep.
+
+                    System.getLogger(PartialTransfer.class.getName())
+                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                 }
             }
         } catch (IOException _) {
@@ -568,9 +574,12 @@ public final class PartialTransfer implements AutoCloseable {
                     if (state.expiresAt().isBefore(now)) {
                         expired.add(state.transferId());
                     }
-                } catch (IOException | RuntimeException _) {
+                } catch (IOException | RuntimeException bestEffortFailure) {
                     // An unreadable sidecar is not evidence either way; collect leaves it for a human, and so
                     // does this reader.
+
+                    System.getLogger(PartialTransfer.class.getName())
+                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
                 }
             }
         } catch (IOException _) {

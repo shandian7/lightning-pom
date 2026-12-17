@@ -69,14 +69,14 @@ class PipelineTemplateControllerTest {
         PipelineTemplateController controller =
                 new PipelineTemplateController(templates, shares, Clock.fixed(now, ZoneOffset.UTC));
 
-        ResponseEntity<PipelineTemplateController.PipelineDefinitionReference> response = controller.instantiate(
+        ResponseEntity<PipelineDefinitionReference> response = controller.instantiate(
                 caller,
                 templateId.toString(),
-                new PipelineTemplateController.InstantiatePipelineTemplate(
+                new InstantiatePipelineTemplate(
                         "copy",
                         null,
                         true,
-                        List.of(new PipelineTemplateController.ResourceBindingPayload(
+                        List.of(new ResourceBindingPayload(
                                 PipelineTemplatePortability.resource("build", "buildConfigId"),
                                 ResourceType.BUILD_CONFIG,
                                 buildId.toString())),

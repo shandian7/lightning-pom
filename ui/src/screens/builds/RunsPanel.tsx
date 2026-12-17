@@ -13,7 +13,7 @@ import {
   type BuildRunSummary,
   type Page,
 } from '../../api/api';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { when } from '../../utils/time';
@@ -29,13 +29,9 @@ import { useReadFailure } from '../../hooks/useReadFailure';
  * history is not asked again. Starting a run from the header opens this tab with that run's transcript
  * already open, so the operator sees the log rather than a row they have to find.
  */
-export function RunsPanel(props: {
-  config: BuildConfigView;
-  report: Reporter;
-  autoOpenRunId?: string | null;
-}) {
-  const onHistoryFailure = props.report('build-history');
-  const onCancelFailure = props.report('build-cancel');
+export function RunsPanel(props: { config: BuildConfigView; autoOpenRunId?: string | null }) {
+  const onHistoryFailure = useReport('build-history');
+  const onCancelFailure = useReport('build-cancel');
 
   const [readFailure, setReadFailure] = useReadFailure();
   const [runPage, setRunPage] = useState<Page<BuildRunSummary> | null>(null);
@@ -213,7 +209,6 @@ export function RunsPanel(props: {
         <RunLogDrawer
           config={props.config}
           runId={openRun}
-          report={props.report}
           onClose={() => setOpenRun(null)}
           onChanged={() => void refresh()}
         />

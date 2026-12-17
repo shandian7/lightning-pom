@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { Failure, Page, TransferRow } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { LIVE_POLL_MILLIS } from '../../hooks/useLiveRefresh';
 import { GrantAll } from '../../test/permissions';
 import { TransfersPanel } from './TransfersPanel';
@@ -87,7 +88,9 @@ afterEach(() => {
 function renderPanel() {
   return render(
     <GrantAll>
-      <TransfersPanel agentId={AGENT_ID} report={report} />
+      <FailureReporterProvider report={report}>
+        <TransfersPanel agentId={AGENT_ID} />
+      </FailureReporterProvider>
     </GrantAll>,
   );
 }
@@ -184,7 +187,9 @@ describe('the machine transfer ledger', () => {
 
     render(
       <GrantAll>
-        <TransfersPanel agentId={AGENT_ID} report={ownReport} />
+        <FailureReporterProvider report={ownReport}>
+          <TransfersPanel agentId={AGENT_ID} />
+        </FailureReporterProvider>
       </GrantAll>,
     );
 

@@ -242,22 +242,4 @@ public class AlertRuleController {
 
     /** The dry-run answer: the shared predicate core's verdict with its instant as epoch millis. */
     public record PreviewView(UUID ruleId, long evaluatedAtEpochMillis, boolean complete, List<Candidate> candidates) {}
-
-    public record RuleView(
-            UUID id,
-            String name,
-            AlertRuleType type,
-            AlertSeverity severity,
-            boolean enabled,
-            AlertRuleParams params,
-            int repeatMinutes,
-            int resolveAfterClean,
-            boolean notifyOnResolve,
-            Long silentUntilEpochMillis,
-            List<UUID> ownerUserIds,
-            List<UUID> channelIds,
-            String createdBy,
-            long createdAtEpochMillis,
-            String updatedBy,
-            long updatedAtEpochMillis) {}
 }

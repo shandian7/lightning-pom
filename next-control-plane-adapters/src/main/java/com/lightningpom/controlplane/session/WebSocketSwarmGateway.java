@@ -323,6 +323,9 @@ public class WebSocketSwarmGateway implements DockerSwarmGateway {
                 session.send(MsgType.SWARM_LOG_CANCEL, new DockerLogCancel(requestId));
             } catch (UncheckedIOException | IllegalStateException e) {
                 // The socket is already gone; the stream the caller stopped needs no second answer.
+
+                System.getLogger(WebSocketSwarmGateway.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", e);
             }
         }
 

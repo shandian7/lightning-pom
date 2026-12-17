@@ -14,7 +14,7 @@ import {
   type Failure,
   type Page,
 } from '../api/api';
-import type { Reporter } from '../components/FailureAlert';
+import { useReport } from '../components/FailureReporter';
 import { InlineFailures } from '../components/InlineFailures';
 import { escalatedFailure } from '../components/failurePolicy';
 import { PageBar } from '../components/PageBar';
@@ -35,9 +35,9 @@ import { useHashRoute } from '../hooks/useHashRoute';
  * first success is what pins the host key. Reset is a separate, confirmed action because it is the one way
  * to accept a new key. Both live on the asset page's 连接与主机键 tab, next to the connection they act on.
  */
-export function AssetsScreen(props: { report: Reporter }) {
-  const onRead = props.report('assets');
-  const onWrite = props.report('asset-write');
+export function AssetsScreen() {
+  const onRead = useReport('assets');
+  const onWrite = useReport('asset-write');
   const { segments, navigate } = useHashRoute('assets');
   const [assets, setAssets] = useState<Page<AssetView> | null>(null);
   const [readFailures, setReadFailures] = useState<{ list?: Failure }>({});
@@ -201,7 +201,6 @@ export function AssetsScreen(props: { report: Reporter }) {
             setListEpoch((value) => value + 1);
             void reload();
           }}
-          report={props.report}
         />
       </>
     );

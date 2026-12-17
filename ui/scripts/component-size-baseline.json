@@ -1,0 +1,114 @@
+{
+  "src/components/ConsoleMenu.tsx": {
+    "lines": 262,
+    "useState": 3
+  },
+  "src/components/RailPane.tsx": {
+    "lines": 303,
+    "useState": 2
+  },
+  "src/components/TenantSwitcher.tsx": {
+    "lines": 266,
+    "useState": 9
+  },
+  "src/components/WorkConsole.tsx": {
+    "lines": 266,
+    "useState": 0
+  },
+  "src/screens/agents/docker/ExecPane.tsx": {
+    "lines": 366,
+    "useState": 9
+  },
+  "src/screens/agents/docker/ImagesPane.tsx": {
+    "lines": 317,
+    "useState": 7
+  },
+  "src/screens/agents/docker/SwarmPane.tsx": {
+    "lines": 340,
+    "useState": 13
+  },
+  "src/screens/agents/MachineDetail.tsx": {
+    "lines": 276,
+    "useState": 6
+  },
+  "src/screens/alerts/columns.tsx": {
+    "lines": 282,
+    "useState": 0
+  },
+  "src/screens/alerts/RuleEditor.tsx": {
+    "lines": 321,
+    "useState": 2
+  },
+  "src/screens/assetfiles/FileTable.tsx": {
+    "lines": 299,
+    "useState": 3
+  },
+  "src/screens/Assets.tsx": {
+    "lines": 306,
+    "useState": 10
+  },
+  "src/screens/assets/TerminalPanel.tsx": {
+    "lines": 263,
+    "useState": 6
+  },
+  "src/screens/audit/OpsCard.tsx": {
+    "lines": 268,
+    "useState": 4
+  },
+  "src/screens/builds/BuildConfigDetail.tsx": {
+    "lines": 294,
+    "useState": 11
+  },
+  "src/screens/builds/ConfigDrawer.tsx": {
+    "lines": 319,
+    "useState": 4
+  },
+  "src/screens/organization/InvitationsCard.tsx": {
+    "lines": 337,
+    "useState": 10
+  },
+  "src/screens/organization/MembersCard.tsx": {
+    "lines": 317,
+    "useState": 16
+  },
+  "src/screens/organization/RolesCard.tsx": {
+    "lines": 288,
+    "useState": 7
+  },
+  "src/screens/organization/TenantVariablesCard.tsx": {
+    "lines": 303,
+    "useState": 7
+  },
+  "src/screens/pipeline/GrantInviteModals.tsx": {
+    "lines": 258,
+    "useState": 12
+  },
+  "src/screens/pipeline/PipelineDefinitionDetail.tsx": {
+    "lines": 285,
+    "useState": 9
+  },
+  "src/screens/pipeline/PipelineList.tsx": {
+    "lines": 289,
+    "useState": 8
+  },
+  "src/screens/pipeline/PipelineRunDetail.tsx": {
+    "lines": 291,
+    "useState": 13
+  },
+  "src/screens/Scripts.tsx": {
+    "lines": 321,
+    "useState": 10
+  },
+  "src/screens/scripts/ScriptDetail.tsx": {
+    "lines": 348,
+    "useState": 7
+  },
+  "src/screens/scripts/ScriptHistory.tsx": {
+    "lines": 265,
+    "useState": 10
+  },
+  "src/screens/transfers/TransfersPanel.tsx": {
+    "lines": 272,
+    "useState": 13
+  }
+}

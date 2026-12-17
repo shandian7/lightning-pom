@@ -35,7 +35,7 @@ class ViewPipelineUseCaseTest {
     private static final Principal CALLER = new Principal(UUID.randomUUID().toString(), TENANT, Set.of(Role.OWNER));
 
     private final PipelineStore store = mock(PipelineStore.class);
-    private final ViewPipelineUseCase view = new ViewPipelineUseCase(store);
+    private final ViewPipelineUseCase view = new ViewPipelineUseCase(store, store, store, store);
 
     @Test
     void aggregateLogsDefaultToTheCurrentAttemptAndHistoryRequiresAnAttempt() {

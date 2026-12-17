@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConstantServiceView, Failure, Page } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { FailureReporterProvider } from '../../components/FailureReporter';
 import { ServiceCard } from './ServiceCard';
 
 const AGENT = {
@@ -120,7 +121,11 @@ function reporter() {
 describe('the machine service card', () => {
   it('lists the agent services and reloads after a start write', async () => {
     const { report } = reporter();
-    render(<ServiceCard agent={AGENT} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ServiceCard agent={AGENT} />
+      </FailureReporterProvider>,
+    );
 
     expect(await screen.findByText('worker')).not.toBeNull();
     expect(screen.getAllByText('RUNNING').length).toBeGreaterThan(0);
@@ -140,7 +145,11 @@ describe('the machine service card', () => {
 
   it('shows the tailed output of one service', async () => {
     const { report } = reporter();
-    render(<ServiceCard agent={AGENT} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ServiceCard agent={AGENT} />
+      </FailureReporterProvider>,
+    );
     await screen.findByText('worker');
 
     await userEvent.click(screen.getByRole('button', { name: /日\s*志/ }));
@@ -166,7 +175,11 @@ describe('the machine service card', () => {
       }),
     );
     const { report, slot } = reporter();
-    render(<ServiceCard agent={AGENT} report={report} />);
+    render(
+      <FailureReporterProvider report={report}>
+        <ServiceCard agent={AGENT} />
+      </FailureReporterProvider>,
+    );
 
     await waitFor(() => expect(document.querySelector('.lp-inline-failures')).not.toBeNull());
     // A read-level refusal is not the shell's: only the cleared answer reaches the global slot.

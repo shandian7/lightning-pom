@@ -14,7 +14,7 @@ import {
   type SwarmTaskView,
 } from '../../../api/api';
 import { EnumTag } from '../../../components/EnumTag';
-import type { Reporter } from '../../../components/FailureAlert';
+import { useReport } from '../../../components/FailureReporter';
 import { IdentifierText } from '../../../components/IdentifierText';
 import { ReadableTable } from '../../../components/ReadableTable';
 import { InlineFailures } from '../../../components/InlineFailures';
@@ -30,11 +30,9 @@ import { ImageDialog } from './SwarmServiceDialogs';
 import { ClusterDialog } from './SwarmClusterDialog';
 import { SwarmLogsDrawer } from './SwarmLogsDrawer';
 
-export function SwarmPane(props: { agent: Agent; report: Reporter }) {
+export function SwarmPane(props: { agent: Agent }) {
   const { agent } = props;
-  // The reporter is a fresh closure each render; the ref keeps the read callback from looping on it.
-  const readReporter = useRef(props.report('docker.swarm'));
-  readReporter.current = props.report('docker.swarm');
+  const onReadFailure = useReport('docker.swarm');
   const [readFailures, setReadFailures] = useState<{
     nodes?: Failure;
     services?: Failure;
@@ -97,8 +95,8 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
     }
     readFailuresRef.current = next;
     setReadFailures(next);
-    readReporter.current(escalatedFailure(Object.values(next)));
-  }, [agent.id]);
+    onReadFailure(escalatedFailure(Object.values(next)));
+  }, [agent.id, onReadFailure]);
 
   useEffect(() => {
     setLoaded(false);
@@ -316,7 +314,6 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
         agent={agent}
         open={editor.open}
         editing={editor.editing}
-        report={props.report}
         onClose={() => setEditor({ open: false, editing: null })}
         onSaved={() => {
           setEditor({ open: false, editing: null });
@@ -324,44 +321,14 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
         }}
       />
 
-      <RemoveServiceDialog
-        agent={agent}
-        service={removing}
-        report={props.report}
-        onClose={() => setRemoving(null)}
-      />
-      <ImageDialog
-        agent={agent}
-        service={imageFor}
-        report={props.report}
-        onClose={() => setImageFor(null)}
-      />
-      <NodeEditDialog
-        agent={agent}
-        node={nodeEdit}
-        report={props.report}
-        onClose={() => setNodeEdit(null)}
-      />
-      <NodeRemoveDialog
-        agent={agent}
-        node={nodeRemove}
-        report={props.report}
-        onClose={() => setNodeRemove(null)}
-      />
+      <RemoveServiceDialog agent={agent} service={removing} onClose={() => setRemoving(null)} />
+      <ImageDialog agent={agent} service={imageFor} onClose={() => setImageFor(null)} />
+      <NodeEditDialog agent={agent} node={nodeEdit} onClose={() => setNodeEdit(null)} />
+      <NodeRemoveDialog agent={agent} node={nodeRemove} onClose={() => setNodeRemove(null)} />
       {cluster !== null ? (
-        <ClusterDialog
-          agent={agent}
-          action={cluster}
-          report={props.report}
-          onClose={() => setCluster(null)}
-        />
+        <ClusterDialog agent={agent} action={cluster} onClose={() => setCluster(null)} />
       ) : null}
-      <SwarmLogsDrawer
-        agent={agent}
-        target={logsFor}
-        report={props.report}
-        onClose={() => setLogsFor(null)}
-      />
+      <SwarmLogsDrawer agent={agent} target={logsFor} onClose={() => setLogsFor(null)} />
 
       <Space size={8}>
         <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>

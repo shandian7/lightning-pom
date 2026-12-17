@@ -12,8 +12,8 @@ import {
   type TenantSelfServeView,
 } from '../api/api';
 import { t } from '../i18n/i18n';
+import { useReport } from './FailureReporter';
 import { tenantDisplayName } from './tenantName';
-import type { Reporter } from './FailureAlert';
 
 /** The caller's own memberships are a short list; one wide page keeps a pager out of the rail. */
 const TENANT_PAGE_SIZE = 100;
@@ -27,12 +27,11 @@ const TENANT_PAGE_SIZE = 100;
 export function TenantSwitcher(props: {
   tenant: string;
   compact: boolean;
-  report: Reporter;
   onTenantChanged: () => Promise<void>;
 }) {
   const { modal } = AntApp.useApp();
-  const onRead = props.report('tenant-switcher');
-  const onWrite = props.report('tenant-switcher-write');
+  const onRead = useReport('tenant-switcher');
+  const onWrite = useReport('tenant-switcher-write');
   const [tenants, setTenants] = useState<TenantOption[] | null>(null);
   const [selfServe, setSelfServe] = useState<TenantSelfServeView | null>(null);
   const [loading, setLoading] = useState(true);

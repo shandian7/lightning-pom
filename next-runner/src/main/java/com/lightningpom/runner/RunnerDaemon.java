@@ -88,33 +88,8 @@ public final class RunnerDaemon {
                 null,
                 new SystemBuildDaemon(settings.dataDirectory().resolve("build"), docker, "svn", svn))) {
             while (!Thread.currentThread().isInterrupted()) {
-                AgentEnrollment.Outcome enrollment = AgentEnrollment.ensureRunnerEnrolled(
-                        settings.controlPlane(),
-                        settings.dataDirectory(),
-                        settings.enrollmentCode(),
-                        identity,
-                        RUNNER_VERSION,
-                        settings.runnerName());
-                if (enrollment == AgentEnrollment.Outcome.FATAL) {
+                if (!enroll(client, identity, policy)) {
                     return;
-                }
-                if (enrollment == AgentEnrollment.Outcome.RECONCILE) {
-                    enrollment = AgentEnrollment.reconcile(
-                            client, settings.dataDirectory(), identity, settings.runnerName());
-                }
-                if (enrollment == AgentEnrollment.Outcome.FATAL) {
-                    return;
-                }
-                if (enrollment == AgentEnrollment.Outcome.RETRY) {
-                    Duration delay = policy.nextDelay();
-                    LOG.log(
-                            Level.WARNING,
-                            () -> "enrollment is not done; trying again in " + delay.toMillis() + " ms for "
-                                    + settings.runnerName());
-                    if (!pause(delay)) {
-                        return;
-                    }
-                    continue;
                 }
                 HelloAck ack = open(client, policy);
                 if (ack == null) {
@@ -123,23 +98,61 @@ public final class RunnerDaemon {
                 LOG.log(
                         Level.INFO,
                         () -> "session accepted for " + settings.runnerName() + " as runner " + ack.credentialId());
-
-                ScheduledExecutorService beats = beatScheduler();
-                Instant episodeStartedAt = Instant.now();
-                long interval = ack.heartbeatIntervalMillis();
-                beats.scheduleAtFixedRate(
-                        () -> beat(client, episodeStartedAt), interval, interval, TimeUnit.MILLISECONDS);
-                try {
-                    client.awaitSessionEnd();
-                } finally {
-                    beats.shutdownNow();
-                }
+                runSession(client, ack);
                 LOG.log(Level.WARNING, "session ended; reconnecting");
             }
         } finally {
             if (docker != null) {
                 engine.close();
             }
+        }
+    }
+
+    /** Drives enrollment until the runner is accepted, paused or interrupted; false means stop. */
+    private boolean enroll(AgentSessionClient client, AgentKeyStore.AgentIdentity identity, ReconnectPolicy policy) {
+        while (!Thread.currentThread().isInterrupted()) {
+            AgentEnrollment.Outcome enrollment = AgentEnrollment.ensureRunnerEnrolled(
+                    settings.controlPlane(),
+                    settings.dataDirectory(),
+                    settings.enrollmentCode(),
+                    identity,
+                    RUNNER_VERSION,
+                    settings.runnerName());
+            if (enrollment == AgentEnrollment.Outcome.FATAL) {
+                return false;
+            }
+            if (enrollment == AgentEnrollment.Outcome.RECONCILE) {
+                enrollment =
+                        AgentEnrollment.reconcile(client, settings.dataDirectory(), identity, settings.runnerName());
+            }
+            if (enrollment == AgentEnrollment.Outcome.FATAL) {
+                return false;
+            }
+            if (enrollment == AgentEnrollment.Outcome.RETRY) {
+                Duration delay = policy.nextDelay();
+                LOG.log(
+                        Level.WARNING,
+                        () -> "enrollment is not done; trying again in " + delay.toMillis() + " ms for "
+                                + settings.runnerName());
+                if (!pause(delay)) {
+                    return false;
+                }
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void runSession(AgentSessionClient client, HelloAck ack) {
+        ScheduledExecutorService beats = beatScheduler();
+        Instant episodeStartedAt = Instant.now();
+        long interval = ack.heartbeatIntervalMillis();
+        beats.scheduleAtFixedRate(() -> beat(client, episodeStartedAt), interval, interval, TimeUnit.MILLISECONDS);
+        try {
+            client.awaitSessionEnd();
+        } finally {
+            beats.shutdownNow();
         }
     }
 

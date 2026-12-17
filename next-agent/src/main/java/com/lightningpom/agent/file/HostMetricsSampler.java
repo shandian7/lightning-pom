@@ -50,16 +50,22 @@ public final class HostMetricsSampler {
                 diskTotal = nonNegative(store.getTotalSpace());
                 diskUsed = Math.max(0, diskTotal - nonNegative(store.getUsableSpace()));
             }
-        } catch (IOException | RuntimeException _) {
+        } catch (IOException | RuntimeException bestEffortFailure) {
             // The numbers are advisory; a machine with an unreadable data directory still has a session.
+
+            System.getLogger(HostMetricsSampler.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
         int processes = 0;
         try {
             long count = ProcessHandle.allProcesses().count();
             processes = count > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) count;
-        } catch (RuntimeException _) {
+        } catch (RuntimeException bestEffortFailure) {
             // swallow: same advisory stance as the block above - a machine whose process list cannot be
             // read still has a session, and the sampler tries again on its next tick.
+
+            System.getLogger(HostMetricsSampler.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
         }
         return new NodeMetrics(
                 Instant.now(), cpu, load1, load5, load15, memoryTotal, memoryUsed, diskTotal, diskUsed, processes);

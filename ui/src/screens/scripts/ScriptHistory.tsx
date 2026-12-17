@@ -15,7 +15,7 @@ import {
   type ScriptView,
 } from '../../api/api';
 import { when } from '../../utils/time';
-import type { Reporter } from '../../components/FailureAlert';
+import { useReport } from '../../components/FailureReporter';
 import { ActorName } from '../../components/ActorName';
 import { IdentifierText } from '../../components/IdentifierText';
 import { InlineFailures } from '../../components/InlineFailures';
@@ -34,12 +34,11 @@ import { useReadFailure } from '../../hooks/useReadFailure';
  */
 export function ScriptHistory(props: {
   script: ScriptView;
-  report: Reporter;
   autoOpenRunId?: string | null;
   onOpenRun?: (runId: string) => void;
   onCloseRun?: () => void;
 }) {
-  const onFailure = props.report('script-history');
+  const onFailure = useReport('script-history');
   const [rowPage, setRowPage] = useState<Page<ScriptRunRow> | null>(null);
   const [readFailures, setReadFailures] = useState<{ history?: Failure }>({});
   const [openRunId, setOpenRunId] = useState<string | null>(props.autoOpenRunId ?? null);
@@ -178,7 +177,6 @@ export function ScriptHistory(props: {
         <ScriptRunDrawer
           script={props.script}
           runId={openRunId}
-          report={props.report}
           onClose={() => {
             setOpenRunId(null);
             props.onCloseRun?.();
@@ -189,17 +187,12 @@ export function ScriptHistory(props: {
   );
 }
 
-function ScriptRunDrawer(props: {
-  script: ScriptView;
-  runId: string;
-  report: Reporter;
-  onClose: () => void;
-}) {
+function ScriptRunDrawer(props: { script: ScriptView; runId: string; onClose: () => void }) {
   const [run, setRun] = useState<CommandRun | null>(null);
   const [readFailure, setReadFailure] = useReadFailure();
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
-  const onFailure = props.report('script-run');
+  const onFailure = useReport('script-run');
 
   useEffect(() => {
     let live = true;

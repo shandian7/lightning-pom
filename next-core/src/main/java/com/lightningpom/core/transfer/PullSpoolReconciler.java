@@ -77,6 +77,9 @@ public final class PullSpoolReconciler {
                 }
             } catch (RuntimeException cannotClose) {
                 // swallow: the unit of work rolled the ledger write back with the audit append; nothing changed.
+
+                System.getLogger(PullSpoolReconciler.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", cannotClose);
             }
         }
         for (String abandoned : leftovers.abandoned()) {
@@ -95,6 +98,9 @@ public final class PullSpoolReconciler {
                 }
             } catch (RuntimeException cannotClose) {
                 // swallow: same rule as the published half: the failure is confined to this leftover.
+
+                System.getLogger(PullSpoolReconciler.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", cannotClose);
             }
         }
         return closed;

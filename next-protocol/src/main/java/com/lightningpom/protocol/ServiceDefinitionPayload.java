@@ -21,24 +21,12 @@ import java.util.Objects;
  * frames share: a legal name, a bounded size, and no name the platform keeps for itself. The bounds live in one
  * place because a frame that arrived with a different idea of them would be refused by whichever end checked it.
  */
+@SuppressWarnings("PMD.ExcessiveParameterList")
 public record ServiceDefinitionPayload(
-        String serviceId,
-        String agentId,
-        String name,
-        ServiceRunMode runMode,
-        String mainClass,
-        String jvmArgs,
-        String args,
-        String command,
-        String scriptId,
-        String workingDirectory,
-        Map<String, String> environment,
-        ServiceRestartPolicy restartPolicy,
-        boolean autoStart,
-        long logMaxBytes,
-        int logKeepFiles,
-        long version,
-        ServiceProbe probe) {
+        SvcPayloadIdentity identity,
+        SvcPayloadLaunch launch,
+        SvcPayloadRuntime runtime,
+        SvcPayloadVersion versionInfo) {
 
     public static final int MAX_NAME_CHARS = 128;
     public static final int MAX_CLASS_CHARS = 255;
@@ -55,6 +43,27 @@ public record ServiceDefinitionPayload(
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
     public ServiceDefinitionPayload {
+        Objects.requireNonNull(identity, "identity");
+        Objects.requireNonNull(launch, "launch");
+        Objects.requireNonNull(runtime, "runtime");
+        Objects.requireNonNull(versionInfo, "versionInfo");
+        String serviceId = identity.serviceId();
+        String agentId = identity.agentId();
+        String name = identity.name();
+        ServiceRunMode runMode = identity.runMode();
+        String mainClass = launch.mainClass();
+        String jvmArgs = launch.jvmArgs();
+        String args = launch.args();
+        String command = launch.command();
+        String scriptId = launch.scriptId();
+        String workingDirectory = launch.workingDirectory();
+        Map<String, String> environment = runtime.environment();
+        ServiceRestartPolicy restartPolicy = runtime.restartPolicy();
+        boolean autoStart = runtime.autoStart();
+        long logMaxBytes = runtime.logMaxBytes();
+        int logKeepFiles = runtime.logKeepFiles();
+        long version = versionInfo.version();
+        ServiceProbe probe = versionInfo.probe();
         requireUuid(serviceId, "serviceId");
         requireUuid(agentId, "agentId");
         Objects.requireNonNull(name, "name");
@@ -86,8 +95,102 @@ public record ServiceDefinitionPayload(
         requireOptional(args, MAX_ARGS_CHARS, "args");
         requireOptionalScriptText(command);
         requireOptional(mainClass, MAX_CLASS_CHARS, "mainClass");
-        environment = EnvironmentPolicy.checked(environment);
-        probe = probe == null ? ServiceProbe.none() : probe;
+        runtime = new SvcPayloadRuntime(
+                EnvironmentPolicy.checked(environment), restartPolicy, autoStart, logMaxBytes, logKeepFiles);
+        versionInfo = new SvcPayloadVersion(version, probe == null ? ServiceProbe.none() : probe);
+    }
+
+    public ServiceDefinitionPayload(
+            String serviceId,
+            String agentId,
+            String name,
+            ServiceRunMode runMode,
+            String mainClass,
+            String jvmArgs,
+            String args,
+            String command,
+            String scriptId,
+            String workingDirectory,
+            Map<String, String> environment,
+            ServiceRestartPolicy restartPolicy,
+            boolean autoStart,
+            long logMaxBytes,
+            int logKeepFiles,
+            long version,
+            ServiceProbe probe) {
+        this(
+                new SvcPayloadIdentity(serviceId, agentId, name, runMode),
+                new SvcPayloadLaunch(mainClass, jvmArgs, args, command, scriptId, workingDirectory),
+                new SvcPayloadRuntime(environment, restartPolicy, autoStart, logMaxBytes, logKeepFiles),
+                new SvcPayloadVersion(version, probe));
+    }
+
+    public String serviceId() {
+        return identity.serviceId();
+    }
+
+    public String agentId() {
+        return identity.agentId();
+    }
+
+    public String name() {
+        return identity.name();
+    }
+
+    public ServiceRunMode runMode() {
+        return identity.runMode();
+    }
+
+    public String mainClass() {
+        return launch.mainClass();
+    }
+
+    public String jvmArgs() {
+        return launch.jvmArgs();
+    }
+
+    public String args() {
+        return launch.args();
+    }
+
+    public String command() {
+        return launch.command();
+    }
+
+    public String scriptId() {
+        return launch.scriptId();
+    }
+
+    public String workingDirectory() {
+        return launch.workingDirectory();
+    }
+
+    public Map<String, String> environment() {
+        return runtime.environment();
+    }
+
+    public ServiceRestartPolicy restartPolicy() {
+        return runtime.restartPolicy();
+    }
+
+    public boolean autoStart() {
+        return runtime.autoStart();
+    }
+
+    public long logMaxBytes() {
+        return runtime.logMaxBytes();
+    }
+
+    public int logKeepFiles() {
+        return runtime.logKeepFiles();
+    }
+
+    public long version() {
+        return versionInfo.version();
+    }
+
+    public ServiceProbe probe() {
+        return versionInfo.probe();
     }
 
     /** M14-1's minimal shape for tests and for a definition that names no optional launch override. */
@@ -161,13 +264,13 @@ public record ServiceDefinitionPayload(
     /** The environment is the one field whose values are never printed. */
     @Override
     public String toString() {
-        return "ServiceDefinitionPayload[serviceId=" + serviceId + ", agentId=" + agentId + ", name=" + name
-                + ", runMode=" + runMode + ", version=" + version + ", probe=" + probe.kind()
+        return "ServiceDefinitionPayload[serviceId=" + serviceId() + ", agentId=" + agentId() + ", name=" + name()
+                + ", runMode=" + runMode() + ", version=" + version() + ", probe=" + probe().kind()
                 + ", environment=redacted]";
     }
 
     public Map<String, String> environmentCopy() {
-        return new LinkedHashMap<>(environment);
+        return new LinkedHashMap<>(environment());
     }
 
     private static void requireUuid(String value, String field) {

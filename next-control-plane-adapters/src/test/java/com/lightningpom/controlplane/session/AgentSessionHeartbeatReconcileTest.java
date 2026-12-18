@@ -1,5 +1,8 @@
 package com.lightningpom.controlplane.session;
 
+import static com.lightningpom.controlplane.session.AgentSessionTestSupport.pump;
+import static com.lightningpom.controlplane.session.AgentSessionTestSupport.sendingTransport;
+import static com.lightningpom.controlplane.session.AgentSessionTestSupport.storeFor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -18,7 +21,6 @@ import static org.mockito.Mockito.when;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.TransferLedger;
@@ -39,7 +41,6 @@ import com.lightningpom.protocol.ProtocolVersion;
 import com.lightningpom.session.DecodedFrame;
 import com.lightningpom.session.FrameCodec;
 import com.lightningpom.tck.support.DirectUnitOfWork;
-import java.io.IOException;
 import java.security.KeyPair;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -246,17 +247,6 @@ class AgentSessionHeartbeatReconcileTest {
                 null);
     }
 
-    private static WebSocketSession sendingTransport(List<String> sent) throws IOException {
-        WebSocketSession transport = mock(WebSocketSession.class);
-        doAnswer(call -> {
-                    sent.add(((TextMessage) call.getArgument(0)).getPayload());
-                    return null;
-                })
-                .when(transport)
-                .sendMessage(any());
-        return transport;
-    }
-
     /**
      * The advertisement is persisted at the authenticated handshake, not left on the session: the read that
      * needs it may land on an instance that never held this socket. Both directions are asked, because a
@@ -328,68 +318,6 @@ class AgentSessionHeartbeatReconcileTest {
         pump(handler, transport, MsgType.CHALLENGE_ANSWER, new ChallengeAnswer(asked.sessionId(), signature));
     }
 
-    private static void pump(AgentSessionHandler handler, WebSocketSession transport, MsgType type, Object body) {
-        handler.handleTextMessage(
-                transport, new TextMessage(CODEC.encode(ProtocolVersion.CURRENT, type, 1, Instant.now(), body)));
-    }
-
     /** Only two reads matter here: which agent owns the presented key, and the last-seen write a beat causes. */
-    private static AgentStore storeFor(AgentRecord record) {
-        return storeFor(record, new AtomicBoolean());
-    }
-
     /** The same double, with the advertisement write captured so the handshake's persistence can be asked. */
-    private static AgentStore storeFor(AgentRecord record, AtomicBoolean advertised) {
-        return new AgentStore() {
-            @Override
-            public void save(AgentRecord agent) {
-                throw new UnsupportedOperationException("this test enrolls nothing");
-            }
-
-            @Override
-            public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-                return Optional.of(record);
-            }
-
-            @Override
-            public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-                return Optional.of(record);
-            }
-
-            @Override
-            public List<AgentRecord> list(TenantId tenant) {
-                return List.of(record);
-            }
-
-            @Override
-            public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {
-                // liveness bookkeeping is not what this class asks about
-            }
-
-            @Override
-            public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
-                throw new UnsupportedOperationException("this test revokes nothing");
-            }
-
-            @Override
-            public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {
-                advertised.set(true);
-            }
-
-            @Override
-            public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-                return false;
-            }
-
-            @Override
-            public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-                return publicKeyHex.equals(record.publicKey()) ? Optional.of(record) : Optional.empty();
-            }
-
-            @Override
-            public List<AgentRecord> listRunners(TenantId tenant) {
-                return List.of();
-            }
-        };
-    }
 }

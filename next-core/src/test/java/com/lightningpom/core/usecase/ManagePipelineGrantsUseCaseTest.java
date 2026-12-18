@@ -7,9 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.audit.AuditChainEntry;
-import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineDefinition;
@@ -98,7 +95,7 @@ class ManagePipelineGrantsUseCaseTest {
         assertEquals(PipelineGrant.Direction.INBOUND, grant.direction());
         assertEquals(Set.of(PipelineGrant.Scope.TRIGGER), grant.scopes());
         assertTrue(grant.enabled());
-        assertEquals(List.of("pipeline.grant.create"), fixture.audit.actions);
+        assertEquals(List.of("pipeline.grant.create"), fixture.audit.actions());
     }
 
     @Test
@@ -180,10 +177,10 @@ class ManagePipelineGrantsUseCaseTest {
         assertNotNull(origin.approvedBy());
         assertEquals(
                 2,
-                fixture.audit.actions.stream()
+                fixture.audit.actions().stream()
                         .filter("pipeline.grant.approve"::equals)
                         .count());
-        assertEquals(3, fixture.audit.actions.size());
+        assertEquals(3, fixture.audit.actions().size());
     }
 
     @Test
@@ -198,7 +195,7 @@ class ManagePipelineGrantsUseCaseTest {
         assertEquals(first.id(), second.id());
         assertEquals(
                 2,
-                fixture.audit.actions.stream()
+                fixture.audit.actions().stream()
                         .filter("pipeline.grant.approve"::equals)
                         .count());
     }
@@ -235,7 +232,7 @@ class ManagePipelineGrantsUseCaseTest {
         }
         assertEquals(
                 2,
-                fixture.audit.actions.stream()
+                fixture.audit.actions().stream()
                         .filter("pipeline.grant.revoke"::equals)
                         .count());
     }
@@ -348,25 +345,6 @@ class ManagePipelineGrantsUseCaseTest {
                         : Optional.empty();
             }
             throw new UnsupportedOperationException(method.getName());
-        }
-    }
-
-    private static final class RecordingAudit implements AuditRecorder {
-        private final List<String> actions = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            actions.add(event.action());
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
         }
     }
 

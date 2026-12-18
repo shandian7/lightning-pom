@@ -16,7 +16,7 @@ import com.lightningpom.core.pipeline.PipelineExecutionMode;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineOutput;
 import com.lightningpom.core.pipeline.PipelineRun;
-import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineRunQueries;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.PermissionContext;
 import java.time.Clock;
@@ -38,7 +38,7 @@ public class PipelineChainOutbox implements PipelineChainEnqueuer {
 
     private static final Logger LOG = LoggerFactory.getLogger(PipelineChainOutbox.class);
     private static final int SCAN_LIMIT = 200;
-    private final PipelineStore runs;
+    private final PipelineRunQueries runs;
     private final PipelineChainStore chains;
     private final PipelineFeatures features;
     private final UnitOfWork unitOfWork;
@@ -49,7 +49,7 @@ public class PipelineChainOutbox implements PipelineChainEnqueuer {
     private UUID afterId;
 
     public PipelineChainOutbox(
-            PipelineStore runs,
+            PipelineRunQueries runs,
             PipelineChainStore chains,
             PipelineFeatures features,
             UnitOfWork unitOfWork,

@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.pipeline.PipelineCrossTenantRunLink;
@@ -31,7 +30,6 @@ import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -72,7 +70,7 @@ class ViewPipelineUseCaseTest {
 
         assertTrue(access.crossTenant());
         assertFalse(access.outputsAllowed());
-        assertEquals(List.of(ViewPipelineUseCase.GRANT_READ), audit.actions);
+        assertEquals(List.of(ViewPipelineUseCase.GRANT_READ), audit.actions());
     }
 
     @Test
@@ -217,7 +215,7 @@ class ViewPipelineUseCaseTest {
 
         assertTrue(access.crossTenant());
         assertTrue(access.outputsAllowed());
-        assertEquals(2, audit.actions.size());
+        assertEquals(2, audit.actions().size());
         ViewPipelineUseCase.ChildLinkAccess child =
                 view.crossTenantChildren(caller, parentTenant, parentRun.id()).getFirst();
         assertTrue(child.readable());
@@ -563,25 +561,6 @@ class ViewPipelineUseCaseTest {
                 approvedBy,
                 NOW,
                 NOW);
-    }
-
-    private static final class RecordingAudit implements AuditRecorder {
-        private final List<String> actions = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            actions.add(event.action());
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
     }
 
     @SuppressWarnings("unchecked")

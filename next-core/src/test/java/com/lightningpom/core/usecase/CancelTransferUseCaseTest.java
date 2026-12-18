@@ -7,20 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
-import com.lightningpom.core.audit.AuditChainEntry;
-import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.FileTransferControl;
 import com.lightningpom.core.port.FileTransferRejectedException;
 import com.lightningpom.core.port.TransferLedger;
 import com.lightningpom.core.port.TransferLedger.State;
 import com.lightningpom.core.port.TransferLedger.Transfer;
-import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import com.lightningpom.protocol.ErrorCode;
 import com.lightningpom.protocol.FileDirection;
 import java.time.Duration;
@@ -30,7 +26,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -49,7 +44,7 @@ class CancelTransferUseCaseTest {
     private final RecordingControl control = new RecordingControl();
     private final RecordingAudit audit = new RecordingAudit();
     private final CancelTransferUseCase useCase =
-            new CancelTransferUseCase(agents, ledger, control, audit, new DirectUnitOfWork());
+            new CancelTransferUseCase(agents, ledger, control, audit, NoTransactionUnitOfWork.INSTANCE);
 
     @Test
     void anOwnerCancelsItsOwnInFlightTransferAndItIsRecorded() {
@@ -61,15 +56,15 @@ class CancelTransferUseCaseTest {
         assertEquals(1, control.cancelled.size());
         assertEquals(TRANSFER_ID, control.cancelled.getFirst());
         assertEquals("wrong host", control.reason);
-        assertEquals(1, audit.appended.size());
-        assertEquals(CancelTransferUseCase.ACTION, audit.appended.getFirst().action());
-        assertEquals("file/" + TRANSFER_ID, audit.appended.getFirst().target());
+        assertEquals(1, audit.events.size());
+        assertEquals(CancelTransferUseCase.ACTION, audit.events.getFirst().action());
+        assertEquals("file/" + TRANSFER_ID, audit.events.getFirst().target());
         assertTrue(
-                audit.appended.getFirst().detail().contains("reason=wrong host"),
-                audit.appended.getFirst().detail());
+                audit.events.getFirst().detail().contains("reason=wrong host"),
+                audit.events.getFirst().detail());
         assertTrue(
-                audit.appended.getFirst().detail().contains("actor=alice"),
-                audit.appended.getFirst().detail());
+                audit.events.getFirst().detail().contains("actor=alice"),
+                audit.events.getFirst().detail());
         // The row carries the instruction too, or a driver on another instance would never learn.
         assertEquals(List.of(TRANSFER_ID + "=wrong host"), ledger.instructions);
     }
@@ -92,7 +87,7 @@ class CancelTransferUseCaseTest {
                 List.of(TRANSFER_ID + "=the deploy is wrong"),
                 ledger.instructions,
                 "the instruction is the part that survives the wrong instance");
-        assertEquals(1, audit.appended.size(), "and the decision is attributable to whoever asked");
+        assertEquals(1, audit.events.size(), "and the decision is attributable to whoever asked");
     }
 
     /**
@@ -144,7 +139,7 @@ class CancelTransferUseCaseTest {
                 AuthorizationException.class, () -> useCase.cancel(observer, tenant, agent, TRANSFER_ID, "no", T0));
 
         assertTrue(control.cancelled.isEmpty());
-        assertTrue(audit.appended.isEmpty());
+        assertTrue(audit.events.isEmpty());
     }
 
     @Test
@@ -154,7 +149,7 @@ class CancelTransferUseCaseTest {
                 () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "x", T0));
 
         assertTrue(control.cancelled.isEmpty());
-        assertTrue(audit.appended.isEmpty(), "an id that is not ours is not even worth a record of trying");
+        assertTrue(audit.events.isEmpty(), "an id that is not ours is not even worth a record of trying");
     }
 
     /**
@@ -193,7 +188,7 @@ class CancelTransferUseCaseTest {
 
         assertEquals(ErrorCode.NOT_FOUND, failure.code());
         assertTrue(control.cancelled.isEmpty(), "the other machine must not be told to stop");
-        assertTrue(audit.appended.isEmpty());
+        assertTrue(audit.events.isEmpty());
     }
 
     @Test
@@ -208,7 +203,7 @@ class CancelTransferUseCaseTest {
         assertEquals(ErrorCode.CONFLICT, failure.code());
         assertTrue(failure.getMessage().contains("COMPLETED"), failure.getMessage());
         assertTrue(control.cancelled.isEmpty());
-        assertTrue(audit.appended.isEmpty());
+        assertTrue(audit.events.isEmpty());
     }
 
     /**
@@ -225,7 +220,7 @@ class CancelTransferUseCaseTest {
                 AgentUnreachableException.class, () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "x", T0));
 
         assertTrue(control.cancelled.isEmpty());
-        assertTrue(audit.appended.isEmpty(), "the instruction is refused before it is recorded as given");
+        assertTrue(audit.events.isEmpty(), "the instruction is refused before it is recorded as given");
     }
 
     private Transfer row(State state, AgentId owner) {
@@ -331,90 +326,14 @@ class CancelTransferUseCaseTest {
         }
     }
 
-    private static final class RecordingAgents implements AgentStore {
-
-        private final List<AgentRecord> rows = new ArrayList<>();
-
+    private static final class RecordingAgents extends StubAgentStore {
         void add(AgentId id, String name, Instant revokedAt) {
-            rows.add(new AgentRecord(id, TenantId.STANDALONE, name, "key", "1.0.0", T0, T0, revokedAt));
-        }
-
-        @Override
-        public void save(AgentRecord agent) {
-            rows.add(agent);
-        }
-
-        @Override
-        public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-            return rows.stream().filter(a -> a.id().equals(id)).findFirst();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-            return rows.stream().filter(a -> a.name().equals(name)).findFirst();
+            add(new AgentRecord(id, TenantId.STANDALONE, name, "key", "1.0.0", T0, T0, revokedAt));
         }
 
         @Override
         public List<AgentRecord> list(TenantId tenant) {
-            return List.copyOf(rows);
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {
-            // Not this use case's job.
-        }
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
-            // Not this use case's job.
-        }
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {
-            // Not this use case's job.
-        }
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            return false;
-        }
-
-        @Override
-        public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-            return Optional.empty();
-        }
-    }
-
-    private static final class RecordingAudit implements AuditRecorder {
-
-        final List<AuditEvent> appended = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            appended.add(event);
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-    }
-
-    private static final class DirectUnitOfWork implements UnitOfWork {
-
-        @Override
-        public <T> T run(Supplier<T> work) {
-            return work.get();
+            return List.copyOf(agents);
         }
     }
 }

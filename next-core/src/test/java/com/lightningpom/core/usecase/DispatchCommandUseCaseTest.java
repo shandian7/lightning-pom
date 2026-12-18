@@ -2,18 +2,14 @@ package com.lightningpom.core.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.agent.SubjectKind;
-import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.AgentNotDispatchableException;
 import com.lightningpom.core.port.CommandGateway;
@@ -22,6 +18,7 @@ import com.lightningpom.core.security.CommandGuardPolicy;
 import com.lightningpom.core.security.CommandRejectedException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
@@ -48,8 +45,8 @@ class DispatchCommandUseCaseTest {
     private static final AgentId AGENT = AgentId.random();
 
     private final RecordingAudit audit = new RecordingAudit();
-    private final DispatchCommandUseCase useCase =
-            new DispatchCommandUseCase(new FixedAgentStore(agent()), new FixedGateway(), audit, new DirectUnitOfWork());
+    private final DispatchCommandUseCase useCase = new DispatchCommandUseCase(
+            new FixedAgentStore(agent()), new FixedGateway(), audit, NoTransactionUnitOfWork.INSTANCE);
 
     @Test
     void aDeniedArgvIsRefusedBeforeItReachesTheMachine() {
@@ -59,7 +56,7 @@ class DispatchCommandUseCaseTest {
                 new FixedAgentStore(agent()),
                 gateway,
                 refusalAudit,
-                new DirectUnitOfWork(),
+                NoTransactionUnitOfWork.INSTANCE,
                 new AuditGapCounter(),
                 new CommandGuardPolicy(true, List.of("mkfs")));
 
@@ -70,9 +67,11 @@ class DispatchCommandUseCaseTest {
 
         assertEquals("mkfs", refused.reason());
         assertEquals(0, gateway.calls, "a refused command must never be sent to the agent");
-        assertEquals(DispatchCommandUseCase.REJECTED_ACTION, refusalAudit.last.action());
-        assertTrue(refusalAudit.last.detail().contains("reason=mkfs"));
-        assertTrue(refusalAudit.last.detail().contains("argv=[sh, -c, mkfs, /]"));
+        assertEquals(
+                DispatchCommandUseCase.REJECTED_ACTION,
+                refusalAudit.events.getLast().action());
+        assertTrue(refusalAudit.events.getLast().detail().contains("reason=mkfs"));
+        assertTrue(refusalAudit.events.getLast().detail().contains("argv=[sh, -c, mkfs, /]"));
     }
 
     @Test
@@ -83,9 +82,10 @@ class DispatchCommandUseCaseTest {
                 "commandId=c-short exit=7 stdoutBytes=123 stderrBytes=4 truncated=true outputIncomplete=false timedOut=false"
                         + " cwd=unrooted envNames=[] envDigest=unknown policy=exec-policy/1 decision=allow"
                         + " argv=[echo, hello]",
-                audit.last.detail());
+                audit.events.getLast().detail());
         assertTrue(
-                audit.last.detail().indexOf("exit=") < audit.last.detail().indexOf("argv="),
+                audit.events.getLast().detail().indexOf("exit=")
+                        < audit.events.getLast().detail().indexOf("argv="),
                 "the outcome has to survive the column bound, so it is written first");
     }
 
@@ -94,7 +94,7 @@ class DispatchCommandUseCaseTest {
         String longArgument = "x".repeat(2_500);
         useCase.dispatch(operator(), HOME, AGENT, command("c-long", List.of("java", "-cp", longArgument)), NOW);
 
-        String detail = audit.last.detail();
+        String detail = audit.events.getLast().detail();
         assertEquals(AuditEvent.MAX_DETAIL_CHARS, detail.length(), "the writer owns the bound, not the caller");
         assertTrue(detail.startsWith("commandId=c-long "), detail.substring(0, Math.min(80, detail.length())));
         for (String fact : List.of("exit=7", "stdoutBytes=123", "stderrBytes=4", "truncated=true", "timedOut=false")) {
@@ -118,7 +118,7 @@ class DispatchCommandUseCaseTest {
                 "script/7b1d",
                 null);
 
-        String detail = audit.last.detail();
+        String detail = audit.events.getLast().detail();
         assertEquals(
                 "commandId=c-secret exit=7 stdoutBytes=123 stderrBytes=4 truncated=true outputIncomplete=false timedOut=false"
                         + " cwd=unrooted envNames=[] envDigest=unknown policy=exec-policy/1 decision=allow"
@@ -137,8 +137,8 @@ class DispatchCommandUseCaseTest {
     void aRunnerIdIsRefusedBeforeTheGatewayIsDialed() {
         AgentRecord runner = new AgentRecord(AGENT, HOME, "build-1", "00", "1.0", NOW, NOW, null, SubjectKind.RUNNER);
         FixedGateway gateway = new FixedGateway();
-        DispatchCommandUseCase useCase =
-                new DispatchCommandUseCase(new FixedAgentStore(runner), gateway, audit, new DirectUnitOfWork());
+        DispatchCommandUseCase useCase = new DispatchCommandUseCase(
+                new FixedAgentStore(runner), gateway, audit, NoTransactionUnitOfWork.INSTANCE);
 
         assertThrows(
                 AgentNotDispatchableException.class,
@@ -169,7 +169,7 @@ class DispatchCommandUseCaseTest {
                 failing.dispatch(operator(), HOME, AGENT, command("c-gap", List.of("echo", "already ran")), NOW);
 
         assertEquals(7, result.exitCode(), "the command ran; hiding its outcome does not undo that");
-        assertNull(neverWritten.last, "the transaction rolled the chain row back");
+        assertTrue(neverWritten.events.isEmpty(), "the transaction rolled the chain row back");
         assertEquals(1L, gaps.count(), "a gap the chain check reports as zero still has to be countable");
     }
 
@@ -186,16 +186,14 @@ class DispatchCommandUseCaseTest {
         return new AgentRecord(AGENT, HOME, "edge-1", "00", "1.0", NOW, NOW, null);
     }
 
-    private record FixedAgentStore(AgentRecord agent) implements AgentStore {
+    private static final class FixedAgentStore extends StubAgentStore {
+        FixedAgentStore(AgentRecord agent) {
+            super(agent);
+        }
 
         @Override
         public void save(AgentRecord ignored) {
             throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-            return tenant.equals(agent.tenant()) && id.equals(agent.id()) ? Optional.of(agent) : Optional.empty();
         }
 
         @Override
@@ -206,29 +204,6 @@ class DispatchCommandUseCaseTest {
         @Override
         public List<AgentRecord> list(TenantId tenant) {
             return List.of();
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {}
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {
-            throw new UnsupportedOperationException("dispatching does not advertise");
-        }
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            throw new UnsupportedOperationException("dispatching does not advertise");
         }
 
         @Override
@@ -263,33 +238,5 @@ class DispatchCommandUseCaseTest {
 
         @Override
         public void disconnect(AgentId agent, String reason) {}
-    }
-
-    private static final class RecordingAudit implements AuditRecorder {
-
-        private AuditEvent last;
-
-        @Override
-        public void append(AuditEvent event) {
-            last = event;
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-    }
-
-    private static final class DirectUnitOfWork implements UnitOfWork {
-
-        @Override
-        public <T> T run(Supplier<T> work) {
-            return work.get();
-        }
     }
 }

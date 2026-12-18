@@ -7,30 +7,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.observation.AuditGapCounter;
-import com.lightningpom.core.port.DockerListing;
-import com.lightningpom.core.port.DockerLogListener;
-import com.lightningpom.core.port.DockerLogStream;
-import com.lightningpom.core.port.DockerSwarmGateway;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
-import com.lightningpom.protocol.SwarmClusterActionArgs;
-import com.lightningpom.protocol.SwarmLogTarget;
-import com.lightningpom.protocol.SwarmNodesResult;
 import com.lightningpom.protocol.SwarmServiceAction;
-import com.lightningpom.protocol.SwarmServiceSpec;
-import com.lightningpom.protocol.SwarmServicesResult;
-import com.lightningpom.protocol.SwarmTasksResult;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -169,82 +156,19 @@ class ChangeSwarmServiceUseCaseTest {
         return null;
     }
 
-    private static final class Agents implements AgentStore {
-        private final AgentRecord agent = new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", NOW, NOW, null);
-
-        @Override
-        public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-            return tenant.equals(TENANT) && id.equals(AGENT) ? Optional.of(agent) : Optional.empty();
-        }
-
-        @Override
-        public void save(AgentRecord ignored) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<AgentRecord> list(TenantId tenant) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            return false;
-        }
-
-        @Override
-        public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-            return Optional.empty();
+    private static final class Agents extends StubAgentStore {
+        Agents() {
+            super(new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", NOW, NOW, null));
         }
     }
 
-    private static final class RecordingGateway implements DockerSwarmGateway {
+    private static final class RecordingGateway extends StubDockerSwarmGateway {
         int calls;
         SwarmServiceAction action;
         String serviceId;
         String confirmName;
         String image;
         long version;
-
-        @Override
-        public DockerListing<SwarmNodesResult.Node> nodes(AgentRecord agent) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public DockerListing<SwarmServicesResult.Service> services(AgentRecord agent) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public DockerListing<SwarmTasksResult.Task> tasks(AgentRecord agent) {
-            throw new UnsupportedOperationException("not this test");
-        }
 
         @Override
         public void changeService(
@@ -260,27 +184,6 @@ class ChangeSwarmServiceUseCaseTest {
             this.confirmName = confirmName;
             this.image = image;
             this.version = version;
-        }
-
-        @Override
-        public String upsertService(AgentRecord agent, SwarmServiceSpec spec, String serviceId, long version) {
-            throw new AssertionError("the change test never upserts a whole service");
-        }
-
-        @Override
-        public DockerLogStream openLogs(
-                AgentRecord agent,
-                SwarmLogTarget target,
-                String targetId,
-                int tail,
-                boolean follow,
-                DockerLogListener listener) {
-            throw new AssertionError("the service test never streams logs");
-        }
-
-        @Override
-        public void changeCluster(AgentRecord agent, SwarmServiceAction action, SwarmClusterActionArgs args) {
-            throw new AssertionError("the service test never changes the cluster");
         }
     }
 }

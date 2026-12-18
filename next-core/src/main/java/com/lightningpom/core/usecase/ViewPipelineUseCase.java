@@ -60,12 +60,6 @@ public final class ViewPipelineUseCase {
     private final PipelineStageQueries stages;
     private final PipelineArtifactStore artifacts;
     private final PipelineLogStore logs;
-    private final PipelineGrantStore grants;
-    private final PipelineCrossTenantRunLinkStore crossTenantRuns;
-    private final PipelineFeatures features;
-    private final AuditRecorder audit;
-    private final Clock clock;
-    private final UnitOfWork unitOfWork;
     private final PipelineCrossTenantAccess access;
 
     public ViewPipelineUseCase(
@@ -127,12 +121,6 @@ public final class ViewPipelineUseCase {
         this.stages = stages;
         this.artifacts = artifacts;
         this.logs = logs;
-        this.grants = grants;
-        this.crossTenantRuns = crossTenantRuns;
-        this.features = features;
-        this.audit = audit;
-        this.clock = clock;
-        this.unitOfWork = unitOfWork;
         this.access = new PipelineCrossTenantAccess(runs, grants, crossTenantRuns, features, audit, clock, unitOfWork);
     }
 

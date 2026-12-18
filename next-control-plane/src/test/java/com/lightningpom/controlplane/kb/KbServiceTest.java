@@ -1,5 +1,9 @@
 package com.lightningpom.controlplane.kb;
 
+import static com.lightningpom.controlplane.kb.KbTestSupport.NOW;
+import static com.lightningpom.controlplane.kb.KbTestSupport.RecordingAudit;
+import static com.lightningpom.controlplane.kb.KbTestSupport.TENANT;
+import static com.lightningpom.controlplane.kb.KbTestSupport.owner;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -7,9 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.audit.AuditChainEntry;
-import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.kb.KbChunk;
 import com.lightningpom.core.kb.KbDataset;
 import com.lightningpom.core.kb.KbDatasetStatus;
@@ -47,9 +48,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class KbServiceTest {
-
-    private static final TenantId TENANT = new TenantId(UUID.randomUUID());
-    private static final Instant NOW = Instant.parse("2026-12-05T10:00:00Z");
 
     @Test
     void ingestionSplitsEmbedsAndAuditsWithoutEchoingContent() {
@@ -197,10 +195,6 @@ class KbServiceTest {
                 "a search in another tenant must not return this tenant's chunks");
     }
 
-    private static Principal owner() {
-        return new Principal(UUID.randomUUID().toString(), TENANT, Set.of(Role.OWNER));
-    }
-
     private static final class FakeStore implements KbStore {
         private final Map<UUID, KbDocument> documents = new LinkedHashMap<>();
         private final Map<UUID, KbDataset> datasets = new LinkedHashMap<>();
@@ -329,25 +323,6 @@ class KbServiceTest {
             return chunks.stream()
                     .filter(chunk -> chunk.tenant().equals(tenant))
                     .filter(chunk -> allowed.contains(chunk.datasetId()));
-        }
-    }
-
-    private static final class RecordingAudit implements AuditRecorder {
-        private final List<AuditEvent> events = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            events.add(event);
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
         }
     }
 }

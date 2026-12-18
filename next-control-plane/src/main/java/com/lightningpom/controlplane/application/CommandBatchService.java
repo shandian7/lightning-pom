@@ -54,7 +54,6 @@ public final class CommandBatchService {
     private final CommandBatchStore batches;
     private final ScriptStore scripts;
     private final AgentStore agents;
-    private final RunScriptUseCase runScript;
     private final CommandRunStore runs;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
@@ -72,7 +71,6 @@ public final class CommandBatchService {
         this.batches = batches;
         this.scripts = scripts;
         this.agents = agents;
-        this.runScript = runScript;
         this.runs = runs;
         this.audit = audit;
         this.unitOfWork = unitOfWork;

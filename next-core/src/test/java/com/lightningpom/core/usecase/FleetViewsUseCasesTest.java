@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.agent.AgentUpgradeRecord;
 import com.lightningpom.core.agent.AgentUpgradeStatus;
 import com.lightningpom.core.agent.AgentUpgradeStore;
@@ -165,11 +164,9 @@ class FleetViewsUseCasesTest {
         assertEquals("u-1", second.records().getFirst().id(), "the second page holds the older attempt");
     }
 
-    private static final class InMemoryAgents implements AgentStore {
-        private final List<AgentRecord> agents;
-
+    private static final class InMemoryAgents extends StubAgentStore {
         InMemoryAgents(AgentRecord... agents) {
-            this.agents = List.of(agents);
+            super(agents);
         }
 
         @Override
@@ -178,42 +175,8 @@ class FleetViewsUseCasesTest {
         }
 
         @Override
-        public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-            return agents.stream()
-                    .filter(candidate ->
-                            candidate.id().equals(id) && candidate.tenant().equals(tenant))
-                    .findFirst();
-        }
-
-        @Override
         public Optional<AgentRecord> findByName(TenantId tenant, String name) {
             return Optional.empty();
-        }
-
-        @Override
-        public List<AgentRecord> list(TenantId tenant) {
-            return agents.stream()
-                    .filter(agent -> agent.tenant().equals(tenant))
-                    .toList();
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {}
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {}
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {}
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            return false;
         }
 
         @Override

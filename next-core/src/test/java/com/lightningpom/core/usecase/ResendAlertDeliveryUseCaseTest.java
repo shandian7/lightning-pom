@@ -8,9 +8,6 @@ import com.lightningpom.core.alert.AlertDelivery;
 import com.lightningpom.core.alert.AlertDeliveryKind;
 import com.lightningpom.core.alert.AlertDeliveryStatus;
 import com.lightningpom.core.alert.AlertDeliveryStore;
-import com.lightningpom.core.audit.AuditChainEntry;
-import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.port.UnitOfWork;
@@ -126,25 +123,6 @@ class ResendAlertDeliveryUseCaseTest {
         @Override
         public Summary summary(TenantId tenant) {
             return new Summary(rows.size(), 0, 0, 0);
-        }
-    }
-
-    private static final class RecordingAudit implements AuditRecorder {
-        private final List<AuditEvent> events = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            events.add(event);
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
         }
     }
 }

@@ -4,9 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.audit.AuditChainEntry;
-import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.pipeline.PipelineAdmissionStore;
 import com.lightningpom.core.pipeline.PipelineConcurrencyPolicy;
 import com.lightningpom.core.pipeline.PipelineConflictException;
@@ -18,7 +15,6 @@ import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +40,7 @@ class ManagePipelineQuotaUseCaseTest {
         PipelineQueueItem admitted = fixture.useCase.admit(ADMIN, waiting.id(), "capacity recovered", NOW);
 
         assertEquals(PipelineQueueItem.State.ADMITTED, admitted.state());
-        assertEquals(List.of(ManagePipelineQuotaUseCase.ADMIT), fixture.audit.actions);
+        assertEquals(List.of(ManagePipelineQuotaUseCase.ADMIT), fixture.audit.actions());
     }
 
     @Test
@@ -123,25 +119,6 @@ class ManagePipelineQuotaUseCaseTest {
                 null,
                 item.createdAt(),
                 item.updatedAt());
-    }
-
-    private static final class RecordingAudit implements AuditRecorder {
-        private final List<String> actions = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            actions.add(event.action());
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
     }
 
     @SuppressWarnings("unchecked")

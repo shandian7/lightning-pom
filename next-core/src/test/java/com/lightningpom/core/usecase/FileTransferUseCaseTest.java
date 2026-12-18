@@ -8,10 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
-import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.FilePullGateway;
 import com.lightningpom.core.port.FilePushGateway;
@@ -20,10 +17,10 @@ import com.lightningpom.core.port.FileTransferRejectedException;
 import com.lightningpom.core.port.TransferLedger;
 import com.lightningpom.core.port.TransferLedger.State;
 import com.lightningpom.core.port.TransferLedger.Transfer;
-import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import com.lightningpom.core.transfer.PullSpoolReconciler;
 import com.lightningpom.core.transfer.SpoolLeftoverSource;
 import com.lightningpom.core.transfer.SpoolLeftovers;
@@ -37,7 +34,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -51,7 +47,7 @@ class FileTransferUseCaseTest {
     private static final Instant NOW = Instant.parse("2026-11-02T09:00:00Z");
 
     private final InMemoryAgents agents = new InMemoryAgents();
-    private final InMemoryAudit audit = new InMemoryAudit();
+    private final RecordingAudit audit = new RecordingAudit();
     private final RecordingPush pushGateway = new RecordingPush();
     private final RecordingPull pullGateway = new RecordingPull();
     private final TenantId tenant = TenantId.STANDALONE;
@@ -62,15 +58,15 @@ class FileTransferUseCaseTest {
     private static final Duration KEEP = Duration.ofHours(4);
 
     private final PushFileUseCase pushFile =
-            new PushFileUseCase(agents, pushGateway, audit, ledger, new DirectUnitOfWork(), KEEP);
+            new PushFileUseCase(agents, pushGateway, audit, ledger, NoTransactionUnitOfWork.INSTANCE, KEEP);
     private final PullFileUseCase pullFile = new PullFileUseCase(
             agents,
             pullGateway,
             audit,
             ledger,
-            new DirectUnitOfWork(),
+            NoTransactionUnitOfWork.INSTANCE,
             (now, stillInFlight) -> new SpoolLeftovers(List.of(), List.of()),
-            new PullSpoolReconciler(ledger, audit, new DirectUnitOfWork()),
+            new PullSpoolReconciler(ledger, audit, NoTransactionUnitOfWork.INSTANCE),
             KEEP);
 
     private FilePushGateway.FilePush pushRequest() {
@@ -97,16 +93,16 @@ class FileTransferUseCaseTest {
 
         assertEquals(
                 List.of(PushFileUseCase.START_ACTION, PushFileUseCase.FINISH_ACTION),
-                audit.appended.stream().map(AuditEvent::action).toList());
+                audit.events.stream().map(AuditEvent::action).toList());
         assertTrue(
-                audit.appended.stream().allMatch(e -> e.target().equals("file/" + TRANSFER_ID)),
+                audit.events.stream().allMatch(e -> e.target().equals("file/" + TRANSFER_ID)),
                 "both events must be findable by the transfer id alone");
-        assertEquals("alice", audit.appended.getFirst().actor());
+        assertEquals("alice", audit.events.getFirst().actor());
 
-        String start = audit.appended.getFirst().detail();
+        String start = audit.events.getFirst().detail();
         assertTrue(start.contains("root=apps") && start.contains("path=deploy/app.jar"), start);
 
-        String finish = audit.appended.get(1).detail();
+        String finish = audit.events.get(1).detail();
         assertTrue(finish.contains("outcome=ok"), finish);
         assertTrue(finish.contains("sizeBytes=4096") && finish.contains("sha256="), finish);
     }
@@ -119,8 +115,8 @@ class FileTransferUseCaseTest {
 
         assertEquals(
                 List.of(PullFileUseCase.START_ACTION, PullFileUseCase.FINISH_ACTION),
-                audit.appended.stream().map(AuditEvent::action).toList());
-        String finish = audit.appended.get(1).detail();
+                audit.events.stream().map(AuditEvent::action).toList());
+        String finish = audit.events.get(1).detail();
         assertTrue(finish.contains("sizeBytes=8192"), finish);
         assertTrue(finish.contains("sha256=" + OpaqueBytes.of(new byte[32]).toHex()), finish);
 
@@ -151,10 +147,10 @@ class FileTransferUseCaseTest {
         String hex = OpaqueBytes.fromHex("b".repeat(64)).toHex();
         assertEquals(
                 "root=apps path=deploy/app.jar replace=false outcome=started sizeBytes=4096 sha256=" + hex,
-                audit.appended.getFirst().detail());
+                audit.events.getFirst().detail());
         assertEquals(
                 "root=apps path=deploy/app.jar replace=false outcome=ok sizeBytes=4096 sha256=" + hex,
-                audit.appended.get(1).detail());
+                audit.events.get(1).detail());
     }
 
     @Test
@@ -168,7 +164,7 @@ class FileTransferUseCaseTest {
         assertEquals(
                 "root=apps path=deploy/app.jar replace=false outcome=started resumed=" + TRANSFER_ID
                         + " sizeBytes=4096 sha256=" + hex,
-                audit.appended.getFirst().detail());
+                audit.events.getFirst().detail());
     }
 
     @Test
@@ -179,12 +175,12 @@ class FileTransferUseCaseTest {
 
         assertEquals(
                 "root=apps path=logs/app.log outcome=started sizeBytes=undeclared",
-                audit.appended.getFirst().detail(),
+                audit.events.getFirst().detail(),
                 "a pull has no size or digest to declare at the start, and it says so rather than inventing zeroes");
         assertEquals(
                 "root=apps path=logs/app.log outcome=ok sizeBytes=8192 sha256="
                         + OpaqueBytes.of(new byte[32]).toHex(),
-                audit.appended.get(1).detail());
+                audit.events.get(1).detail());
     }
 
     @Test
@@ -198,7 +194,7 @@ class FileTransferUseCaseTest {
         assertEquals(
                 "root=apps path=deploy/app.jar replace=false outcome=failed code=INVALID_REQUEST"
                         + " reason=the path climbs out of the root",
-                audit.appended.get(1).detail());
+                audit.events.get(1).detail());
     }
 
     /**
@@ -214,9 +210,9 @@ class FileTransferUseCaseTest {
         FileTransferRejectedException failure = assertThrows(
                 FileTransferRejectedException.class, () -> pushFile.push(owner(), tenant, id, pushRequest(), NOW));
 
-        assertEquals(2, audit.appended.size(), "the start event is not retracted when the transfer fails");
-        String finish = audit.appended.get(1).detail();
-        assertEquals(PushFileUseCase.FINISH_ACTION, audit.appended.get(1).action());
+        assertEquals(2, audit.events.size(), "the start event is not retracted when the transfer fails");
+        String finish = audit.events.get(1).detail();
+        assertEquals(PushFileUseCase.FINISH_ACTION, audit.events.get(1).action());
         assertTrue(finish.contains("outcome=failed"), finish);
         assertTrue(finish.contains("code=INVALID_REQUEST"), finish);
         assertTrue(finish.contains(failure.getMessage()), finish);
@@ -229,10 +225,10 @@ class FileTransferUseCaseTest {
 
         assertThrows(AgentUnreachableException.class, () -> pushFile.push(owner(), tenant, id, pushRequest(), NOW));
 
-        assertEquals(2, audit.appended.size());
+        assertEquals(2, audit.events.size());
         assertTrue(
-                audit.appended.get(1).detail().contains("outcome=failed"),
-                audit.appended.get(1).detail());
+                audit.events.get(1).detail().contains("outcome=failed"),
+                audit.events.get(1).detail());
     }
 
     @Test
@@ -245,10 +241,10 @@ class FileTransferUseCaseTest {
 
         assertEquals(
                 List.of(PullFileUseCase.START_ACTION, PullFileUseCase.FINISH_ACTION),
-                audit.appended.stream().map(AuditEvent::action).toList());
+                audit.events.stream().map(AuditEvent::action).toList());
         assertTrue(
-                audit.appended.get(1).detail().contains("code=NOT_SUPPORTED"),
-                audit.appended.get(1).detail());
+                audit.events.get(1).detail().contains("code=NOT_SUPPORTED"),
+                audit.events.get(1).detail());
     }
 
     /**
@@ -263,7 +259,7 @@ class FileTransferUseCaseTest {
         assertThrows(AuthorizationException.class, () -> pushFile.push(observer, tenant, id, pushRequest(), NOW));
         assertThrows(AuthorizationException.class, () -> pullFile.pull(observer, tenant, id, pullRequest(), NOW));
 
-        assertTrue(audit.appended.isEmpty());
+        assertTrue(audit.events.isEmpty());
         assertEquals(0, pushGateway.calls);
         assertEquals(0, pullGateway.calls);
     }
@@ -275,7 +271,7 @@ class FileTransferUseCaseTest {
         agents.agents.add(record("web-07", NOW));
         assertThrows(AgentUnreachableException.class, () -> pullFile.pull(owner(), tenant, id, pullRequest(), NOW));
 
-        assertTrue(audit.appended.isEmpty(), "a transfer that never began has no pair of events");
+        assertTrue(audit.events.isEmpty(), "a transfer that never began has no pair of events");
         assertEquals(0, pushGateway.calls);
     }
 
@@ -291,7 +287,7 @@ class FileTransferUseCaseTest {
 
         assertThrows(FileTransferRejectedException.class, () -> pushFile.push(owner(), tenant, id, pushRequest(), NOW));
 
-        String finish = audit.appended.get(1).detail();
+        String finish = audit.events.get(1).detail();
         assertTrue(finish.length() <= 2_000, "got " + finish.length() + " characters");
         assertTrue(finish.startsWith("root=apps"), finish.substring(0, 40));
     }
@@ -319,7 +315,7 @@ class FileTransferUseCaseTest {
 
         assertEquals(ErrorCode.NOT_FOUND, failure.code());
         assertEquals(0, pushGateway.calls, "an id we cannot resolve may not touch anybody's machine");
-        assertTrue(audit.appended.isEmpty());
+        assertTrue(audit.events.isEmpty());
     }
 
     @Test
@@ -418,10 +414,10 @@ class FileTransferUseCaseTest {
 
         assertEquals(TRANSFER_ID, pushed.transferId());
         assertEquals(1, pushGateway.calls);
-        assertEquals(2, audit.appended.size(), "start and finish, as for any push");
+        assertEquals(2, audit.events.size(), "start and finish, as for any push");
         assertTrue(
-                audit.appended.getFirst().detail().contains("resumed=" + TRANSFER_ID),
-                audit.appended.getFirst().detail());
+                audit.events.getFirst().detail().contains("resumed=" + TRANSFER_ID),
+                audit.events.getFirst().detail());
         assertEquals(TRANSFER_ID, ledger.opened.getFirst().transferId());
         assertEquals(State.COMPLETED, ledger.states.getLast());
     }
@@ -461,14 +457,14 @@ class FileTransferUseCaseTest {
                 pullGateway,
                 audit,
                 ledger,
-                new DirectUnitOfWork(),
+                NoTransactionUnitOfWork.INSTANCE,
                 source,
-                new PullSpoolReconciler(ledger, audit, new DirectUnitOfWork()),
+                new PullSpoolReconciler(ledger, audit, NoTransactionUnitOfWork.INSTANCE),
                 KEEP);
 
         reconciling.pull(owner(), tenant, id, pullRequest(), NOW);
 
-        AuditEvent reconcileEvent = audit.appended.stream()
+        AuditEvent reconcileEvent = audit.events.stream()
                 .filter(event -> PullSpoolReconciler.ACTION.equals(event.action()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no reconcile event; the pull entry never asked the spool"));
@@ -491,16 +487,16 @@ class FileTransferUseCaseTest {
                 pullGateway,
                 audit,
                 ledger,
-                new DirectUnitOfWork(),
+                NoTransactionUnitOfWork.INSTANCE,
                 broken,
-                new PullSpoolReconciler(ledger, audit, new DirectUnitOfWork()),
+                new PullSpoolReconciler(ledger, audit, NoTransactionUnitOfWork.INSTANCE),
                 KEEP);
 
         guarded.pull(owner(), tenant, id, pullRequest(), NOW);
 
         assertEquals(1, pullGateway.calls, "the pull itself still ran");
         assertTrue(
-                audit.appended.stream().anyMatch(event -> PullFileUseCase.START_ACTION.equals(event.action())),
+                audit.events.stream().anyMatch(event -> PullFileUseCase.START_ACTION.equals(event.action())),
                 "and its start event was still written");
     }
 
@@ -545,94 +541,7 @@ class FileTransferUseCaseTest {
         }
     }
 
-    private static final class InMemoryAgents implements AgentStore {
-
-        final List<AgentRecord> agents = new ArrayList<>();
-
-        @Override
-        public void save(AgentRecord agent) {
-            agents.add(agent);
-        }
-
-        @Override
-        public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-            return agents.stream()
-                    .filter(a -> a.tenant().equals(tenant) && a.id().equals(id))
-                    .findFirst();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-            return agents.stream()
-                    .filter(a -> a.tenant().equals(tenant) && a.name().equals(name))
-                    .findFirst();
-        }
-
-        @Override
-        public List<AgentRecord> list(TenantId tenant) {
-            return agents.stream().filter(a -> a.tenant().equals(tenant)).toList();
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {
-            // Not this use case's job.
-        }
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
-            // Not this use case's job.
-        }
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {
-            // Not this use case's job.
-        }
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            return false;
-        }
-
-        @Override
-        public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-            return agents.stream()
-                    .filter(a -> a.publicKey().equals(publicKeyHex))
-                    .findFirst();
-        }
-    }
-
-    private static final class InMemoryAudit implements AuditRecorder {
-
-        final List<AuditEvent> appended = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            appended.add(event);
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-    }
-
-    private static final class DirectUnitOfWork implements UnitOfWork {
-
-        @Override
-        public <T> T run(Supplier<T> work) {
-            return work.get();
-        }
-    }
+    private static final class InMemoryAgents extends StubAgentStore {}
 
     /**
      * The ledger is written in the same transaction as each event, so a transfer cannot be on the chain

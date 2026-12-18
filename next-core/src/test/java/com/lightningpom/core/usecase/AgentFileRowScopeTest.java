@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.agent.SubjectKind;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
@@ -89,50 +88,14 @@ class AgentFileRowScopeTest {
                 Set.of(Action.READ_FILES, Action.MANAGE_FILES), Set.of(), Set.of(), scopes, false, List.of());
     }
 
-    private static final class Agents implements AgentStore {
-        private final AgentRecord agent =
-                new AgentRecord(AGENT_ID, TENANT, "edge-1", "00", "1.0", NOW, NOW, null, SubjectKind.AGENT);
-
-        @Override
-        public void save(AgentRecord agent) {}
+    private static final class Agents extends StubAgentStore {
+        Agents() {
+            super(new AgentRecord(AGENT_ID, TENANT, "edge-1", "00", "1.0", NOW, NOW, null, SubjectKind.AGENT));
+        }
 
         @Override
         public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-            return id.equals(AGENT_ID) ? Optional.of(agent) : Optional.empty();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-            return Optional.empty();
-        }
-
-        @Override
-        public List<AgentRecord> list(TenantId tenant) {
-            return List.of(agent);
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {}
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {}
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {}
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            return false;
-        }
-
-        @Override
-        public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-            return Optional.empty();
+            return id.equals(AGENT_ID) ? Optional.of(agents.getFirst()) : Optional.empty();
         }
     }
 

@@ -6,21 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
-import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -42,7 +37,7 @@ class AbortCommandUseCaseTest {
         RecordingAudit audit = new RecordingAudit();
         FixedGateway gateway = new FixedGateway();
         AbortCommandUseCase useCase =
-                new AbortCommandUseCase(new FixedAgentStore(), gateway, audit, new DirectUnitOfWork());
+                new AbortCommandUseCase(new FixedAgentStore(), gateway, audit, NoTransactionUnitOfWork.INSTANCE);
 
         CommandGateway.AbortOutcome outcome = useCase.abort(operator(), TENANT, AGENT, COMMAND_ID, "stale deploy", NOW);
 
@@ -61,8 +56,8 @@ class AbortCommandUseCaseTest {
     @Test
     void aBlankReasonIsRecordedAsNoReasonGiven() {
         RecordingAudit audit = new RecordingAudit();
-        AbortCommandUseCase useCase =
-                new AbortCommandUseCase(new FixedAgentStore(), new FixedGateway(), audit, new DirectUnitOfWork());
+        AbortCommandUseCase useCase = new AbortCommandUseCase(
+                new FixedAgentStore(), new FixedGateway(), audit, NoTransactionUnitOfWork.INSTANCE);
 
         useCase.abort(operator(), TENANT, AGENT, COMMAND_ID, "  ", NOW);
 
@@ -101,54 +96,9 @@ class AbortCommandUseCaseTest {
         };
     }
 
-    private static final class FixedAgentStore implements AgentStore {
-
-        @Override
-        public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-            return Optional.of(new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", NOW, NOW, null));
-        }
-
-        @Override
-        public void save(AgentRecord ignored) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-            return Optional.empty();
-        }
-
-        @Override
-        public List<AgentRecord> list(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {}
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-            return Optional.empty();
+    private static final class FixedAgentStore extends StubAgentStore {
+        FixedAgentStore() {
+            super(new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", NOW, NOW, null));
         }
     }
 
@@ -166,32 +116,5 @@ class AbortCommandUseCaseTest {
 
         @Override
         public void disconnect(AgentId agent, String reason) {}
-    }
-
-    private static final class RecordingAudit implements AuditRecorder {
-
-        private final List<AuditEvent> events = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            events.add(event);
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-    }
-
-    private static final class DirectUnitOfWork implements UnitOfWork {
-        @Override
-        public <T> T run(Supplier<T> work) {
-            return work.get();
-        }
     }
 }

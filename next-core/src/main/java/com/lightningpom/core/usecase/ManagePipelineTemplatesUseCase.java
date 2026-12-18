@@ -39,7 +39,6 @@ public final class ManagePipelineTemplatesUseCase {
 
     private final PipelineTemplateStore templates;
     private final ManagePipelinesUseCase definitions;
-    private final PipelineValidator validator;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
 
@@ -51,7 +50,6 @@ public final class ManagePipelineTemplatesUseCase {
             UnitOfWork unitOfWork) {
         this.templates = templates;
         this.definitions = definitions;
-        this.validator = validator;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
     }

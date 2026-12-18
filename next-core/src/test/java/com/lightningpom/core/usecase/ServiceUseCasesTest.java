@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
@@ -35,6 +34,7 @@ import com.lightningpom.core.service.ServiceNotFoundException;
 import com.lightningpom.core.service.ServiceRejectedException;
 import com.lightningpom.core.service.ServiceRuntime;
 import com.lightningpom.core.service.ServiceRuntimeStore;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import com.lightningpom.protocol.ServiceAction;
 import com.lightningpom.protocol.ServiceActualState;
 import com.lightningpom.protocol.ServiceDefinitionPayload;
@@ -74,7 +74,7 @@ class ServiceUseCasesTest {
     private final Agents agents = new Agents();
     private final Gateway gateway = new Gateway();
     private final RecordingAudit audit = new RecordingAudit();
-    private final DirectUnitOfWork unitOfWork = new DirectUnitOfWork();
+    private final NoTransactionUnitOfWork unitOfWork = NoTransactionUnitOfWork.INSTANCE;
     private final ScriptStore scripts = new EmptyScripts();
 
     private final CreateServiceUseCase create =
@@ -100,7 +100,7 @@ class ServiceUseCasesTest {
     private final RecordServiceRuntimeUseCase record = new RecordServiceRuntimeUseCase(definitions, runtimes);
 
     ServiceUseCasesTest() {
-        agents.rows.add(agent(AGENT_ID, "edge-1", null));
+        agents.add(agent(AGENT_ID, "edge-1", null));
     }
 
     @Test
@@ -360,7 +360,7 @@ class ServiceUseCasesTest {
 
         gateway.offline = false;
         gateway.attempts = 0;
-        agents.rows.set(0, agent(AGENT_ID, "edge-1", NOW));
+        agents.replace(agent(AGENT_ID, "edge-1", NOW));
         reconcile.reconcile(TENANT, AGENT);
         assertEquals(0, gateway.attempts, "a revoked machine is not a delivery target");
     }
@@ -493,7 +493,7 @@ class ServiceUseCasesTest {
     @Test
     void aSecondNameOnOneAgentIsAClashAndAnotherAgentMayReuseIt() {
         UUID otherAgent = UUID.fromString("00000000-0000-0000-0000-0000000000a2");
-        agents.rows.add(agent(otherAgent, "edge-2", null));
+        agents.add(agent(otherAgent, "edge-2", null));
         create.create(OWNER, TENANT, jarDraft("web"), NOW);
 
         assertThrows(ServiceNameTakenException.class, () -> create.create(OWNER, TENANT, jarDraft("web"), NOW));
@@ -695,57 +695,7 @@ class ServiceUseCasesTest {
         }
     }
 
-    static class Agents implements AgentStore {
-        final List<AgentRecord> rows = new ArrayList<>();
-
-        @Override
-        public void save(AgentRecord agent) {
-            rows.add(agent);
-        }
-
-        @Override
-        public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-            return rows.stream()
-                    .filter(row -> row.tenant().equals(tenant) && row.id().equals(id))
-                    .findFirst();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-            return rows.stream()
-                    .filter(row -> row.tenant().equals(tenant) && row.name().equals(name))
-                    .findFirst();
-        }
-
-        @Override
-        public List<AgentRecord> list(TenantId tenant) {
-            return rows.stream().filter(row -> row.tenant().equals(tenant)).toList();
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {}
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {}
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {}
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            return false;
-        }
-
-        @Override
-        public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-            return Optional.empty();
-        }
-    }
+    static class Agents extends StubAgentStore {}
 
     static class Gateway implements ServiceGateway {
         final List<ServiceDefinitionPayload> definitions = new ArrayList<>();
@@ -848,13 +798,6 @@ class ServiceUseCasesTest {
         @Override
         public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
             return List.of();
-        }
-    }
-
-    static final class DirectUnitOfWork implements UnitOfWork {
-        @Override
-        public <T> T run(Supplier<T> work) {
-            return work.get();
         }
     }
 

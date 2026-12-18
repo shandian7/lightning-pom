@@ -7,25 +7,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.asset.SealedSecret;
-import com.lightningpom.core.audit.AuditChainEntry;
-import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.build.BuildConfig;
 import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildHook;
 import com.lightningpom.core.build.BuildHookCipher;
 import com.lightningpom.core.build.BuildHookStore;
-import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -44,9 +40,9 @@ class ConfigureBuildHookUseCaseTest {
     private final Configs configs = new Configs();
     private final Hooks hooks = new Hooks();
     private final Cipher cipher = new Cipher();
-    private final Audit audit = new Audit();
+    private final RecordingAudit audit = new RecordingAudit();
     private final ConfigureBuildHookUseCase useCase =
-            new ConfigureBuildHookUseCase(configs, hooks, cipher, audit, new Inline());
+            new ConfigureBuildHookUseCase(configs, hooks, cipher, audit, NoTransactionUnitOfWork.INSTANCE);
 
     @Test
     void settingSealsTheSecretAndAuditsTheConfigurationOnly() {
@@ -202,31 +198,5 @@ class ConfigureBuildHookUseCaseTest {
         }
     }
 
-    private static final class Audit implements AuditRecorder {
-
-        private final List<AuditEvent> events = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            events.add(event);
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-    }
-
     /** Inline transactions, as the other use-case units use. */
-    private static final class Inline implements UnitOfWork {
-        @Override
-        public <T> T run(Supplier<T> work) {
-            return work.get();
-        }
-    }
 }

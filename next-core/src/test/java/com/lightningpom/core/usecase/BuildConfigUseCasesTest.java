@@ -17,10 +17,10 @@ import com.lightningpom.core.build.BuildRepositoryInUseException;
 import com.lightningpom.core.build.GitRepository;
 import com.lightningpom.core.build.GitRepositoryNotFoundException;
 import com.lightningpom.core.build.GitRepositoryStore;
-import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -29,7 +29,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -51,7 +50,7 @@ class BuildConfigUseCasesTest {
         RecordingAudit audit = new RecordingAudit();
         Configs configs = new Configs();
         CreateBuildConfigUseCase useCase =
-                new CreateBuildConfigUseCase(configs, repositories(), audit, new DirectUnitOfWork());
+                new CreateBuildConfigUseCase(configs, repositories(), audit, NoTransactionUnitOfWork.INSTANCE);
 
         BuildConfig created = useCase.create(
                 OPERATOR,
@@ -76,8 +75,8 @@ class BuildConfigUseCasesTest {
     @Test
     void aRepositoryTheTenantHasNotRecordedIsRefusedBeforeAnythingIsWritten() {
         Configs configs = new Configs();
-        CreateBuildConfigUseCase useCase =
-                new CreateBuildConfigUseCase(configs, repositories(), new RecordingAudit(), new DirectUnitOfWork());
+        CreateBuildConfigUseCase useCase = new CreateBuildConfigUseCase(
+                configs, repositories(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
 
         assertThrows(
                 GitRepositoryNotFoundException.class,
@@ -98,10 +97,10 @@ class BuildConfigUseCasesTest {
     void observersReadAndWriteNothing() {
         Configs configs = new Configs();
         ListBuildConfigsUseCase list = new ListBuildConfigsUseCase(configs);
-        CreateBuildConfigUseCase create =
-                new CreateBuildConfigUseCase(configs, repositories(), new RecordingAudit(), new DirectUnitOfWork());
+        CreateBuildConfigUseCase create = new CreateBuildConfigUseCase(
+                configs, repositories(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
         DeleteBuildConfigUseCase delete =
-                new DeleteBuildConfigUseCase(configs, new RecordingAudit(), new DirectUnitOfWork());
+                new DeleteBuildConfigUseCase(configs, new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
 
         create.create(
                 OWNER, TENANT, "widget-main", REPOSITORY, "main", "mvn -B package", List.of("target/app.jar"), 14, NOW);
@@ -117,10 +116,10 @@ class BuildConfigUseCasesTest {
     @Test
     void anUpdateWithAStaleSnapshotLosesAndSaysSo() {
         Configs configs = new Configs();
-        CreateBuildConfigUseCase create =
-                new CreateBuildConfigUseCase(configs, repositories(), new RecordingAudit(), new DirectUnitOfWork());
-        UpdateBuildConfigUseCase update =
-                new UpdateBuildConfigUseCase(configs, repositories(), new RecordingAudit(), new DirectUnitOfWork());
+        CreateBuildConfigUseCase create = new CreateBuildConfigUseCase(
+                configs, repositories(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
+        UpdateBuildConfigUseCase update = new UpdateBuildConfigUseCase(
+                configs, repositories(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
 
         BuildConfig created = create.create(
                 OWNER, TENANT, "widget-main", REPOSITORY, "main", "mvn -B package", List.of("target/app.jar"), 14, NOW);
@@ -159,9 +158,10 @@ class BuildConfigUseCasesTest {
     void deleteNamesTheConfigItRemovedAndRefusesAnUnknownId() {
         RecordingAudit audit = new RecordingAudit();
         Configs configs = new Configs();
-        CreateBuildConfigUseCase create =
-                new CreateBuildConfigUseCase(configs, repositories(), new RecordingAudit(), new DirectUnitOfWork());
-        DeleteBuildConfigUseCase delete = new DeleteBuildConfigUseCase(configs, audit, new DirectUnitOfWork());
+        CreateBuildConfigUseCase create = new CreateBuildConfigUseCase(
+                configs, repositories(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
+        DeleteBuildConfigUseCase delete =
+                new DeleteBuildConfigUseCase(configs, audit, NoTransactionUnitOfWork.INSTANCE);
 
         BuildConfig created = create.create(
                 OWNER, TENANT, "widget-main", REPOSITORY, "main", "mvn -B package", List.of("target/app.jar"), 14, NOW);
@@ -176,8 +176,8 @@ class BuildConfigUseCasesTest {
     @Test
     void aRepositoryAConfigurationStillNamesIsNotForgotten() {
         Configs configs = new Configs();
-        CreateBuildConfigUseCase create =
-                new CreateBuildConfigUseCase(configs, repositories(), new RecordingAudit(), new DirectUnitOfWork());
+        CreateBuildConfigUseCase create = new CreateBuildConfigUseCase(
+                configs, repositories(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
         create.create(
                 OWNER, TENANT, "widget-main", REPOSITORY, "main", "mvn -B package", List.of("target/app.jar"), 14, NOW);
 
@@ -187,7 +187,7 @@ class BuildConfigUseCasesTest {
         assertThrows(
                 BuildRepositoryInUseException.class,
                 () -> new DeleteGitRepositoryUseCase(
-                                configs.repos(), configs, new RecordingAudit(), new DirectUnitOfWork())
+                                configs.repos(), configs, new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE)
                         .delete(OWNER, TENANT, REPOSITORY, NOW));
     }
 
@@ -318,13 +318,6 @@ class BuildConfigUseCasesTest {
         @Override
         public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
             return List.of();
-        }
-    }
-
-    static final class DirectUnitOfWork implements UnitOfWork {
-        @Override
-        public <T> T run(Supplier<T> work) {
-            return work.get();
         }
     }
 }

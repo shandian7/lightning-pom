@@ -25,7 +25,6 @@ final class GraphStructureWriter {
     private final UnitOfWork unitOfWork;
     private final Clock clock;
     private final PipelineMetrics metrics;
-    private final PipelineStagePlanner planner;
     private final PipelineGraphInstanceManager graphInstances;
     private final PipelineCancellationDispatcher cancellations;
     private final PipelineGraphScheduler.RunLifecyclePort runs;
@@ -51,7 +50,6 @@ final class GraphStructureWriter {
         this.unitOfWork = unitOfWork;
         this.clock = clock;
         this.metrics = metrics;
-        this.planner = planner;
         this.graphInstances = graphInstances;
         this.cancellations = cancellations;
         this.runs = runs;

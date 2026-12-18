@@ -9,8 +9,8 @@ import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineQueueAudit;
 import com.lightningpom.core.pipeline.PipelineQueueItem;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunQueries;
 import com.lightningpom.core.pipeline.PipelineStageRun;
-import com.lightningpom.core.pipeline.PipelineStore;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,14 +31,14 @@ final class PipelineStagePlanner {
 
     private static final Logger LOG = LoggerFactory.getLogger(PipelineStagePlanner.class);
 
-    private final PipelineStore store;
+    private final PipelineRunQueries store;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final AuditRecorder audit;
     private PipelineAdmissionStore admission;
     private Duration queueAging = Duration.ofSeconds(300);
 
-    PipelineStagePlanner(PipelineStore store, ObjectMapper mapper, Clock clock, AuditRecorder audit) {
+    PipelineStagePlanner(PipelineRunQueries store, ObjectMapper mapper, Clock clock, AuditRecorder audit) {
         this.store = store;
         this.mapper = mapper;
         this.clock = clock;

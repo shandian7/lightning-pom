@@ -6,7 +6,6 @@ import com.lightningpom.core.pipeline.PipelineArtifactStatus;
 import com.lightningpom.core.pipeline.PipelineCancelOutcome;
 import com.lightningpom.core.pipeline.PipelineExecutionMode;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
-import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import java.util.List;
 import java.util.Map;
@@ -19,28 +18,8 @@ public final class PipelineRunViews {
 
     public record PipelineGraphView(List<PipelineGraphNodeView> nodes, List<PipelineGraphEdgeView> edges) {}
 
-    private static UUID localSubRunDefinition(PipelineStageSnapshot definition) {
-        if (definition.orchestration().pipeline() == null) {
-            return null;
-        }
-        try {
-            return UUID.fromString(definition.orchestration().pipeline().definitionId());
-        } catch (IllegalArgumentException _) {
-            return null;
-        }
-    }
-
     public record PipelineGraphEdgeView(
             String id, String from, String to, String fromStageKey, String toStageKey, String when, String state) {}
-
-    private static String redactLogText(String text) {
-        if (text == null) {
-            return null;
-        }
-        return text.replaceAll("(?i)(authorization|token|secret|password|api[_-]?key)=([^\\s,;]+)", "$1=[REDACTED]")
-                .replaceAll("(?i)(https?://)[^/@\\s:]+:[^/@\\s]+@", "$1[REDACTED]@")
-                .replaceAll("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "[id]");
-    }
 
     public record CrossTenantRunView(
             UUID id,

@@ -4,9 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.FileTransferRejectedException;
@@ -14,6 +12,7 @@ import com.lightningpom.core.port.TransferLedger.State;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import com.lightningpom.protocol.ErrorCode;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -40,7 +39,7 @@ class TransferRecorderTest {
     @Test
     void oneEventCarriesThePrefixTheOutcomeAndTheFileTarget() {
         RecordingAudit audit = new RecordingAudit();
-        TransferRecorder recorder = new TransferRecorder(audit, new DirectUnitOfWork());
+        TransferRecorder recorder = new TransferRecorder(audit, NoTransactionUnitOfWork.INSTANCE);
 
         recorder.record(
                 TENANT,
@@ -50,10 +49,10 @@ class TransferRecorderTest {
                 "root=apps path=deploy/app.jar replace=false",
                 "outcome=started sizeBytes=4096 sha256=" + "b".repeat(64),
                 NOW,
-                () -> assertEquals(1, audit.appended.size(), "the event is appended before the bookkeeping runs"));
+                () -> assertEquals(1, audit.events.size(), "the event is appended before the bookkeeping runs"));
 
-        assertEquals(1, audit.appended.size());
-        AuditEvent event = audit.appended.getFirst();
+        assertEquals(1, audit.events.size());
+        AuditEvent event = audit.events.getFirst();
         assertEquals(TENANT, event.tenant());
         assertEquals("alice", event.actor());
         assertEquals(PushFileUseCase.START_ACTION, event.action());
@@ -87,7 +86,7 @@ class TransferRecorderTest {
                 "outcome=ok",
                 NOW,
                 () -> {
-                    order.add("bookkeeping:" + audit.appended.size());
+                    order.add("bookkeeping:" + audit.events.size());
                 });
 
         assertEquals(List.of("transaction", "bookkeeping:1"), order, "the append is inside the same transaction");
@@ -114,7 +113,7 @@ class TransferRecorderTest {
                 NOW,
                 () -> {});
 
-        assertTrue(audit.appended.isEmpty(), "the transaction rolled the event and the ledger row back");
+        assertTrue(audit.events.isEmpty(), "the transaction rolled the event and the ledger row back");
         assertEquals(1L, gaps.count(), "a gap the chain check reports as zero still has to be countable");
     }
 
@@ -167,7 +166,7 @@ class TransferRecorderTest {
     @Test
     void aDetailLongerThanTheColumnIsClippedRatherThanRefused() {
         RecordingAudit audit = new RecordingAudit();
-        TransferRecorder recorder = new TransferRecorder(audit, new DirectUnitOfWork());
+        TransferRecorder recorder = new TransferRecorder(audit, NoTransactionUnitOfWork.INSTANCE);
         FileTransferRejectedException refused =
                 new FileTransferRejectedException(ErrorCode.INVALID_REQUEST, "x".repeat(6_000));
 
@@ -181,40 +180,12 @@ class TransferRecorderTest {
                 NOW,
                 () -> {});
 
-        String detail = audit.appended.getFirst().detail();
+        String detail = audit.events.getFirst().detail();
         assertTrue(detail.length() <= AuditEvent.MAX_DETAIL_CHARS, "got " + detail.length() + " characters");
         assertTrue(detail.startsWith("root=apps path=a replace=false outcome=failed"), detail.substring(0, 40));
     }
 
     private Principal caller() {
         return new Principal("alice", TENANT, Set.of(Role.OWNER));
-    }
-
-    private static final class RecordingAudit implements AuditRecorder {
-
-        private final List<AuditEvent> appended = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            appended.add(event);
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-    }
-
-    private static final class DirectUnitOfWork implements UnitOfWork {
-
-        @Override
-        public <T> T run(Supplier<T> work) {
-            return work.get();
-        }
     }
 }

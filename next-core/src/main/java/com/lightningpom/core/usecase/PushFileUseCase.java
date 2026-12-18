@@ -57,8 +57,6 @@ public final class PushFileUseCase {
      */
     private final Duration keep;
     /** Owned here so the audit-gap rule reads this class the way it reads the other gateway-backed use cases. */
-    private final AuditGapCounter auditGaps;
-
     public PushFileUseCase(
             AgentStore agents,
             FilePushGateway transfers,
@@ -79,7 +77,6 @@ public final class PushFileUseCase {
             AuditGapCounter auditGaps) {
         this.agents = agents;
         this.transfers = transfers;
-        this.auditGaps = Objects.requireNonNull(auditGaps, "auditGaps");
         this.recorder = new TransferRecorder(audit, unitOfWork, auditGaps);
         this.ledger = ledger;
         this.keep = Objects.requireNonNull(keep, "keep");

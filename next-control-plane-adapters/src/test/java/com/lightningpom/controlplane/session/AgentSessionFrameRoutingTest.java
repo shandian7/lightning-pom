@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.session;
 
+import static com.lightningpom.controlplane.session.AgentSessionTestSupport.storeFor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -13,7 +14,6 @@ import com.lightningpom.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.agent.SubjectKind;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.observation.MetricPoint;
@@ -72,7 +72,6 @@ import java.security.KeyPair;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -552,56 +551,6 @@ class AgentSessionFrameRoutingTest {
                             Ed25519.sign(pair.getPrivate(), Ed25519.signingInput(asked.sessionId(), asked.nonce()))));
             this.session = handler.sessionFor(record.id()).orElseThrow();
             assertTrue(session.isAuthenticated(), "the handshake did not complete");
-        }
-
-        private static AgentStore storeFor(AgentRecord record) {
-            return new AgentStore() {
-                @Override
-                public void save(AgentRecord agent) {
-                    throw new UnsupportedOperationException("this test enrolls nothing");
-                }
-
-                @Override
-                public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-                    return Optional.of(record);
-                }
-
-                @Override
-                public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-                    return Optional.of(record);
-                }
-
-                @Override
-                public List<AgentRecord> list(TenantId tenant) {
-                    return List.of(record);
-                }
-
-                @Override
-                public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {}
-
-                @Override
-                public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
-                    throw new UnsupportedOperationException("this test revokes nothing");
-                }
-
-                @Override
-                public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {}
-
-                @Override
-                public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-                    return false;
-                }
-
-                @Override
-                public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-                    return publicKeyHex.equals(record.publicKey()) ? Optional.of(record) : Optional.empty();
-                }
-
-                @Override
-                public List<AgentRecord> listRunners(TenantId tenant) {
-                    return List.of();
-                }
-            };
         }
     }
 }

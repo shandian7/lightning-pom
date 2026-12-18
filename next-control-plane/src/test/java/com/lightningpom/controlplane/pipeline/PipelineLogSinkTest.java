@@ -90,7 +90,7 @@ class PipelineLogSinkTest {
                     .run();
             PipelineStageRun stage = stage(run);
             store.createStage(stage, run.fencingToken());
-            PipelineLogSink sink = new PipelineLogSink(store, unitOfWork, clock, 300);
+            PipelineLogSink sink = new PipelineLogSink(store, store, store, unitOfWork, clock, 300);
 
             sink.write(run, stage, BuildLogStream.STDOUT, "a".repeat(150));
             sink.write(run, stage, BuildLogStream.STDOUT, "b".repeat(150));

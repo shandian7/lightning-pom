@@ -182,7 +182,7 @@ public final class PipelineExpressionEvaluator {
     }
 
     private static boolean matches(String value, String regex, long deadline) {
-        PipelineExpressionCompiler.validateRegex(regex);
+        PipelineRegexValidator.validateRegex(regex);
         checkDeadline(deadline);
         boolean result = Pattern.compile(regex).matcher(value).find();
         checkDeadline(deadline);

@@ -7,13 +7,14 @@ import com.lightningpom.core.build.BuildConfig;
 import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
+import com.lightningpom.core.pipeline.PipelineArtifactStore;
 import com.lightningpom.core.pipeline.PipelineConditionInvalidException;
 import com.lightningpom.core.pipeline.PipelineCrossTenantArtifactLink;
 import com.lightningpom.core.pipeline.PipelineCrossTenantArtifactLinkStore;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineStageQueries;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
-import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineSubPipelineResolver;
 import com.lightningpom.core.port.UnitOfWork;
 import java.io.BufferedReader;
@@ -40,19 +41,22 @@ import org.springframework.dao.DataAccessException;
  */
 final class PipelineArtifactCollector {
 
-    private final PipelineStore store;
+    private final PipelineArtifactStore artifacts;
+    private final PipelineStageQueries stages;
     private final PipelineFiles files;
     private final BuildConfigStore buildConfigs;
     private final UnitOfWork unitOfWork;
     private final Clock clock;
 
     PipelineArtifactCollector(
-            PipelineStore store,
+            PipelineArtifactStore artifacts,
+            PipelineStageQueries stages,
             PipelineFiles files,
             BuildConfigStore buildConfigs,
             UnitOfWork unitOfWork,
             Clock clock) {
-        this.store = store;
+        this.artifacts = artifacts;
+        this.stages = stages;
         this.files = files;
         this.buildConfigs = buildConfigs;
         this.unitOfWork = unitOfWork;
@@ -61,7 +65,7 @@ final class PipelineArtifactCollector {
 
     /** Records one build's manifest as the stage's artifact index, once. */
     void index(PipelineRun run, PipelineStageRun stage, BuildRun build) throws IOException {
-        if (store.artifacts(run.tenantId(), run.id()).stream()
+        if (artifacts.artifacts(run.tenantId(), run.id()).stream()
                 .anyMatch(index -> index.stageRunId().equals(stage.id()))) {
             return;
         }
@@ -109,9 +113,9 @@ final class PipelineArtifactCollector {
                 clock.instant().plus(Duration.ofDays(config.retentionDays())),
                 clock.instant());
         try {
-            unitOfWork.run(() -> store.createArtifact(index, run.fencingToken()));
+            unitOfWork.run(() -> artifacts.createArtifact(index, run.fencingToken()));
         } catch (DataAccessException conflict) {
-            if (store.artifacts(run.tenantId(), run.id()).stream()
+            if (artifacts.artifacts(run.tenantId(), run.id()).stream()
                     .anyMatch(existing -> existing.stageRunId().equals(stage.id()))) {
                 return;
             }
@@ -168,12 +172,12 @@ final class PipelineArtifactCollector {
 
     ChildArtifacts childArtifacts(PipelineRun child) {
         Map<UUID, String> stageKeys = new HashMap<>();
-        for (PipelineStageRun stage : store.stages(child.tenantId(), child.id())) {
+        for (PipelineStageRun stage : stages.stages(child.tenantId(), child.id())) {
             stageKeys.put(stage.id(), stage.stageKey());
         }
         Map<String, List<String>> byStage = new HashMap<>();
         Map<UUID, PipelineArtifactIndex> byId = new HashMap<>();
-        for (PipelineArtifactIndex artifact : store.artifacts(child.tenantId(), child.id())) {
+        for (PipelineArtifactIndex artifact : artifacts.artifacts(child.tenantId(), child.id())) {
             byId.put(artifact.id(), artifact);
             byStage.computeIfAbsent(stageKeys.getOrDefault(artifact.stageRunId(), ""), _ -> new ArrayList<>())
                     .add(artifact.id().toString());

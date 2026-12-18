@@ -8,10 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
-import com.lightningpom.core.audit.AuditChainEntry;
-import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserAccount.Status;
 import com.lightningpom.core.identity.UserStore;
@@ -22,9 +18,9 @@ import com.lightningpom.core.port.FilePushGateway.Pushed;
 import com.lightningpom.core.port.TransferLedger;
 import com.lightningpom.core.port.TransferLedger.State;
 import com.lightningpom.core.port.TransferLedger.Transfer;
-import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import com.lightningpom.protocol.OpaqueBytes;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -36,7 +32,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -84,7 +79,7 @@ class PushFileOrphanedDriverTest {
     @Test
     void aDriverStoppedBetweenTheRecordsLeavesAStartWithNoFinishAndARowStillClaimingToRun() {
         Ledger ledger = new Ledger();
-        Audit audit = new Audit();
+        RecordingAudit audit = new RecordingAudit();
 
         assertThrows(LinkageError.class, () -> pushWith(audit, ledger).push(caller, TENANT, id, request(ORPHAN_1), AT));
 
@@ -106,7 +101,7 @@ class PushFileOrphanedDriverTest {
     @Test
     void theOrphanIsInFlightFromTheFirstMomentButOnlyBecomesStalledOnceItStopsMoving() {
         Ledger ledger = new Ledger();
-        Audit audit = new Audit();
+        RecordingAudit audit = new RecordingAudit();
 
         assertThrows(LinkageError.class, () -> pushWith(audit, ledger).push(caller, TENANT, id, request(ORPHAN_2), AT));
 
@@ -137,7 +132,7 @@ class PushFileOrphanedDriverTest {
     @Test
     void writingTheTerminalLaterIsWhatClearsTheNumber() {
         Ledger ledger = new Ledger();
-        Audit audit = new Audit();
+        RecordingAudit audit = new RecordingAudit();
         assertThrows(LinkageError.class, () -> pushWith(audit, ledger).push(caller, TENANT, id, request(ORPHAN_3), AT));
 
         ReadOpsSummaryUseCase ops = new ReadOpsSummaryUseCase(new Members(), new Agents(id), ledger);
@@ -165,7 +160,7 @@ class PushFileOrphanedDriverTest {
      */
     @Test
     void theOrphanIsRetiredByTheNextStartAndTheChainStillHoldsWhatItNeverClosed() {
-        Audit audit = new Audit();
+        RecordingAudit audit = new RecordingAudit();
         Ledger ledger = new Ledger();
         assertThrows(LinkageError.class, () -> pushWith(audit, ledger).push(caller, TENANT, id, request(ORPHAN_1), AT));
         ReadOpsSummaryUseCase ops = new ReadOpsSummaryUseCase(new Members(), new Agents(id), ledger);
@@ -197,8 +192,9 @@ class PushFileOrphanedDriverTest {
                         + " where a start without an end stays, which is exactly what the page stops claiming");
     }
 
-    private PushFileUseCase pushWith(Audit audit, Ledger ledger) {
-        return new PushFileUseCase(new Agents(id), new DeadDriver(), audit, ledger, new DirectUnitOfWork(), KEEP);
+    private PushFileUseCase pushWith(RecordingAudit audit, Ledger ledger) {
+        return new PushFileUseCase(
+                new Agents(id), new DeadDriver(), audit, ledger, NoTransactionUnitOfWork.INSTANCE, KEEP);
     }
 
     private static FilePush request(String transferId) {
@@ -305,86 +301,9 @@ class PushFileOrphanedDriverTest {
         }
     }
 
-    private static final class Audit implements AuditRecorder {
-
-        private final List<AuditEvent> events = new ArrayList<>();
-
-        List<String> actions() {
-            return events.stream().map(AuditEvent::action).toList();
-        }
-
-        @Override
-        public void append(AuditEvent event) {
-            events.add(event);
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-    }
-
-    private static final class Agents implements AgentStore {
-
-        private final AgentRecord record;
-
+    private static final class Agents extends StubAgentStore {
         Agents(AgentId id) {
-            this.record = new AgentRecord(id, TENANT, "web-orphan", "key", "1.0.0", AT, AT, null);
-        }
-
-        @Override
-        public Optional<AgentRecord> findById(TenantId tenant, AgentId agentId) {
-            return Optional.ofNullable(record.id().equals(agentId) ? record : null);
-        }
-
-        @Override
-        public List<AgentRecord> list(TenantId tenant) {
-            return List.of(record);
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void save(AgentRecord agent) {
-            throw new UnsupportedOperationException("not what this file is about");
-        }
-
-        @Override
-        public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-            return Optional.empty();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId agentId, Instant seenAt) {
-            throw new UnsupportedOperationException("not what this file is about");
-        }
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId agentId, Instant revokedAt) {
-            throw new UnsupportedOperationException("not what this file is about");
-        }
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId agentId) {
-            throw new UnsupportedOperationException("not what this file is about");
-        }
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId agentId) {
-            throw new UnsupportedOperationException("not what this file is about");
+            super(new AgentRecord(id, TENANT, "web-orphan", "key", "1.0.0", AT, AT, null));
         }
     }
 
@@ -454,14 +373,6 @@ class PushFileOrphanedDriverTest {
         @Override
         public boolean hasAnyUser() {
             return true;
-        }
-    }
-
-    private static final class DirectUnitOfWork implements UnitOfWork {
-
-        @Override
-        public <T> T run(Supplier<T> work) {
-            return work.get();
         }
     }
 }

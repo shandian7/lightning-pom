@@ -19,9 +19,6 @@ import com.lightningpom.core.alert.AlertDeliveryStore;
 import com.lightningpom.core.alert.AlertRule;
 import com.lightningpom.core.alert.AlertRuleStore;
 import com.lightningpom.core.asset.SealedSecret;
-import com.lightningpom.core.audit.AuditChainEntry;
-import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.AuthorizationException;
@@ -29,7 +26,6 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,7 +43,7 @@ class AlertChannelUseCasesTest {
 
     private final Channels channels = new Channels();
     private final Cipher cipher = new Cipher();
-    private final Audit audit = new Audit();
+    private final RecordingAudit audit = new RecordingAudit();
     private final Sender sender = new Sender();
 
     @Test
@@ -297,26 +293,6 @@ class AlertChannelUseCasesTest {
             this.subject = subject;
             this.body = body;
             return new Delivery(true, "HTTP 200");
-        }
-    }
-
-    private static final class Audit implements AuditRecorder {
-
-        private final List<AuditEvent> events = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            events.add(event);
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
         }
     }
 }

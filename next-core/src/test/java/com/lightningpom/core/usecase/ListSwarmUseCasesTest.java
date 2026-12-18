@@ -7,27 +7,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.agent.SubjectKind;
 import com.lightningpom.core.port.AgentNotDispatchableException;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.DockerListing;
-import com.lightningpom.core.port.DockerLogListener;
-import com.lightningpom.core.port.DockerLogStream;
-import com.lightningpom.core.port.DockerSwarmGateway;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
-import com.lightningpom.protocol.SwarmClusterActionArgs;
-import com.lightningpom.protocol.SwarmLogTarget;
 import com.lightningpom.protocol.SwarmNodesResult;
-import com.lightningpom.protocol.SwarmServiceAction;
-import com.lightningpom.protocol.SwarmServiceSpec;
 import com.lightningpom.protocol.SwarmServicesResult;
 import com.lightningpom.protocol.SwarmTasksResult;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -93,12 +84,12 @@ class ListSwarmUseCasesTest {
 
     @Test
     void aRevokedMachineAndARunnerRowAreRefused() {
-        agents.row = agent(SubjectKind.AGENT, NOW);
+        agents.replace(agent(SubjectKind.AGENT, NOW));
         assertThrows(
                 AgentUnreachableException.class,
                 () -> new ListSwarmServicesUseCase(agents, gateway).list(OPERATOR, TENANT, AGENT));
 
-        agents.row = agent(SubjectKind.RUNNER, null);
+        agents.replace(agent(SubjectKind.RUNNER, null));
         assertThrows(
                 AgentNotDispatchableException.class,
                 () -> new ListSwarmTasksUseCase(agents, gateway).list(OPERATOR, TENANT, AGENT));
@@ -116,61 +107,14 @@ class ListSwarmUseCasesTest {
         return new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", NOW, NOW, revokedAt, kind);
     }
 
-    private static final class Agents implements AgentStore {
-
-        private AgentRecord row;
-
+    private static final class Agents extends StubAgentStore {
         Agents(AgentRecord row) {
-            this.row = row;
-        }
-
-        @Override
-        public void save(AgentRecord agent) {
-            row = agent;
-        }
-
-        @Override
-        public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-            return row != null && row.id().equals(id) ? Optional.of(row) : Optional.empty();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-            return row != null && row.name().equals(name) ? Optional.of(row) : Optional.empty();
-        }
-
-        @Override
-        public List<AgentRecord> list(TenantId tenant) {
-            return row == null ? List.of() : List.of(row);
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {}
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {}
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {}
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            return false;
-        }
-
-        @Override
-        public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-            return Optional.empty();
+            super(row);
         }
     }
 
     /** A gateway that answers from fixed rows and counts which list was asked for. */
-    private static final class Gateway implements DockerSwarmGateway {
+    private static final class Gateway extends StubDockerSwarmGateway {
 
         private int calls;
 
@@ -196,38 +140,6 @@ class ListSwarmUseCasesTest {
             return new DockerListing<>(
                     List.of(new SwarmTasksResult.Task("task-1", "web.1", "svc-1", "node-1", "RUNNING", "RUNNING")),
                     true);
-        }
-
-        @Override
-        public void changeService(
-                AgentRecord agent,
-                SwarmServiceAction action,
-                String serviceId,
-                String confirmName,
-                String image,
-                long version) {
-            throw new AssertionError("the read-face test never changes a service");
-        }
-
-        @Override
-        public String upsertService(AgentRecord agent, SwarmServiceSpec spec, String serviceId, long version) {
-            throw new AssertionError("the read-face test never upserts a service");
-        }
-
-        @Override
-        public DockerLogStream openLogs(
-                AgentRecord agent,
-                SwarmLogTarget target,
-                String targetId,
-                int tail,
-                boolean follow,
-                DockerLogListener listener) {
-            throw new AssertionError("the read-face test never streams logs");
-        }
-
-        @Override
-        public void changeCluster(AgentRecord agent, SwarmServiceAction action, SwarmClusterActionArgs args) {
-            throw new AssertionError("the read-face test never changes the cluster");
         }
     }
 }

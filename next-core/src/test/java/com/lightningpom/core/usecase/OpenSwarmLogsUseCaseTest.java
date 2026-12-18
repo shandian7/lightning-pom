@@ -6,25 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
-import com.lightningpom.core.port.DockerListing;
 import com.lightningpom.core.port.DockerLogListener;
 import com.lightningpom.core.port.DockerLogStream;
-import com.lightningpom.core.port.DockerSwarmGateway;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.protocol.DockerLogCloseReason;
-import com.lightningpom.protocol.SwarmClusterActionArgs;
 import com.lightningpom.protocol.SwarmLogTarget;
-import com.lightningpom.protocol.SwarmNodesResult;
-import com.lightningpom.protocol.SwarmServiceAction;
-import com.lightningpom.protocol.SwarmServiceSpec;
-import com.lightningpom.protocol.SwarmServicesResult;
-import com.lightningpom.protocol.SwarmTasksResult;
 import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -129,96 +118,19 @@ class OpenSwarmLogsUseCaseTest {
         public void failed(String reason) {}
     }
 
-    private static final class Agents implements AgentStore {
-
-        private final AgentRecord row = new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", NOW, NOW, null);
-
-        @Override
-        public void save(AgentRecord agent) {}
-
-        @Override
-        public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-            return row.id().equals(id) ? Optional.of(row) : Optional.empty();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-            return Optional.empty();
-        }
-
-        @Override
-        public List<AgentRecord> list(TenantId tenant) {
-            return List.of(row);
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {}
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {}
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {}
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            return false;
-        }
-
-        @Override
-        public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-            return Optional.empty();
+    private static final class Agents extends StubAgentStore {
+        Agents() {
+            super(new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", NOW, NOW, null));
         }
     }
 
-    private static final class Gateway implements DockerSwarmGateway {
+    private static final class Gateway extends StubDockerSwarmGateway {
 
         private int calls;
         private String target;
         private String targetId;
         private int tail;
         private boolean follow;
-
-        @Override
-        public DockerListing<SwarmNodesResult.Node> nodes(AgentRecord agent) {
-            throw new AssertionError("the log test never lists nodes");
-        }
-
-        @Override
-        public DockerListing<SwarmServicesResult.Service> services(AgentRecord agent) {
-            throw new AssertionError("the log test never lists services");
-        }
-
-        @Override
-        public DockerListing<SwarmTasksResult.Task> tasks(AgentRecord agent) {
-            throw new AssertionError("the log test never lists tasks");
-        }
-
-        @Override
-        public void changeService(
-                AgentRecord agent,
-                SwarmServiceAction action,
-                String serviceId,
-                String confirmName,
-                String image,
-                long version) {
-            throw new AssertionError("the log test never changes a service");
-        }
-
-        @Override
-        public String upsertService(AgentRecord agent, SwarmServiceSpec spec, String serviceId, long version) {
-            throw new AssertionError("the log test never upserts a service");
-        }
-
-        @Override
-        public void changeCluster(AgentRecord agent, SwarmServiceAction action, SwarmClusterActionArgs args) {
-            throw new AssertionError("the log test never changes the cluster");
-        }
 
         @Override
         public DockerLogStream openLogs(

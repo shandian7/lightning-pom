@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.asset.Asset;
 import com.lightningpom.core.asset.AssetAuthType;
 import com.lightningpom.core.asset.AssetCredentials;
@@ -535,17 +534,11 @@ class RunScriptUseCaseTest {
         }
     }
 
-    private static final class FixedAgentStore implements AgentStore {
-
+    private static final class FixedAgentStore extends StubAgentStore {
         private AgentRecord agent = new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", T0, T0, null);
 
         void revoke() {
             agent = agent.revokedAt(T0.plusSeconds(1));
-        }
-
-        @Override
-        public void save(AgentRecord ignored) {
-            throw new UnsupportedOperationException();
         }
 
         @Override
@@ -554,41 +547,8 @@ class RunScriptUseCaseTest {
         }
 
         @Override
-        public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-            return Optional.empty();
-        }
-
-        @Override
-        public List<AgentRecord> list(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {}
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
+        public void save(AgentRecord ignored) {
             throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-            return Optional.empty();
         }
     }
 

@@ -1,5 +1,7 @@
 package com.lightningpom.controlplane.session;
 
+import static com.lightningpom.controlplane.session.AgentSessionTestSupport.pump;
+import static com.lightningpom.controlplane.session.AgentSessionTestSupport.storeFor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -38,7 +40,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -368,7 +369,7 @@ class AgentSessionAbortDeliveryTest {
 
         InMemoryAbortStore inbox = new InMemoryAbortStore();
         InMemoryRunningMirror mirror = new InMemoryRunningMirror();
-        AgentStore agents = agents(record);
+        AgentStore agents = storeFor(record);
         AgentSessionHandler handler = new AgentSessionHandler(
                 CODEC,
                 agents,
@@ -404,64 +405,5 @@ class AgentSessionAbortDeliveryTest {
         assertTrue(session.isAuthenticated(), "the handshake did not complete");
 
         return new Connected(frames, inbox, mirror, handler, gateway, transport, session, record, id);
-    }
-
-    private static void pump(AgentSessionHandler handler, WebSocketSession transport, MsgType type, Object body) {
-        handler.handleTextMessage(
-                transport, new TextMessage(CODEC.encode(ProtocolVersion.CURRENT, type, 1, Instant.now(), body)));
-    }
-
-    private static AgentStore agents(AgentRecord record) {
-        return new AgentStore() {
-            @Override
-            public void save(AgentRecord agent) {
-                throw new UnsupportedOperationException("this test enrolls nothing");
-            }
-
-            @Override
-            public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-                return Optional.of(record);
-            }
-
-            @Override
-            public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-                return Optional.of(record);
-            }
-
-            @Override
-            public List<AgentRecord> list(TenantId tenant) {
-                return List.of(record);
-            }
-
-            @Override
-            public List<AgentRecord> listRunners(TenantId tenant) {
-                return List.of();
-            }
-
-            @Override
-            public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {
-                // not what these cases ask about
-            }
-
-            @Override
-            public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
-                throw new UnsupportedOperationException("this test revokes nothing");
-            }
-
-            @Override
-            public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {
-                // This test does not read the advertisement back.
-            }
-
-            @Override
-            public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-                return false;
-            }
-
-            @Override
-            public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-                return publicKeyHex.equals(record.publicKey()) ? Optional.of(record) : Optional.empty();
-            }
-        };
     }
 }

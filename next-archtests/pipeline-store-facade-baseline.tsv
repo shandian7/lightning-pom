@@ -3,28 +3,21 @@
 # -Dlightningpom.pipelinefacade.write=true.
 # path
 next-control-plane/src/main/java/com/lightningpom/controlplane/config/PipelineConfiguration.java
-next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineApprovalGate.java
-next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineArtifactCollector.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineCancelApplier.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineCancellationAudit.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineCancellationDispatcher.java
-next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineChainOutbox.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineChainReconciler.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineExecutor.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineExecutorWiring.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineGraphInstanceManager.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineGraphScheduler.java
-next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineLeaseManager.java
-next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineLogSink.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineNotificationDispatcher.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineReconciler.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineRunFinalizer.java
-next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineRunVerdictService.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineScriptFanoutDriver.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineStageDispatcher.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineStageFinisher.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineStageLauncher.java
-next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineStagePlanner.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineSubPipelineCoordinator.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineTickDriver.java
 next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/RunAdmissionCoordinator.java

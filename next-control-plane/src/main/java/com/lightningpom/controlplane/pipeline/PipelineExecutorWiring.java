@@ -73,8 +73,8 @@ final class PipelineExecutorWiring {
         PipelineLeaseManager leases = new PipelineLeaseManager(store, instanceId, lease, heartbeat);
         PipelineStagePlanner planner = new PipelineStagePlanner(store, PipelinePayloads.MAPPER, clock, audit);
         PipelineArtifactCollector artifactCollector =
-                new PipelineArtifactCollector(store, files, buildConfigs, unitOfWork, clock);
-        PipelineApprovalGate approvalGate = new PipelineApprovalGate(store, approvals, unitOfWork, clock, logs);
+                new PipelineArtifactCollector(store, store, files, buildConfigs, unitOfWork, clock);
+        PipelineApprovalGate approvalGate = new PipelineApprovalGate(store, store, approvals, unitOfWork, clock, logs);
         PipelineScriptFanoutDriver scriptFanouts =
                 new PipelineScriptFanoutDriver(store, unitOfWork, clock, PipelineExecutorAdapters.scriptFanouts(host));
         PipelineNotificationDispatcher notifications = new PipelineNotificationDispatcher(
@@ -140,7 +140,7 @@ final class PipelineExecutorWiring {
                 PipelineGraphAdapters.graphRunLifecycle(host),
                 PipelineGraphAdapters.graphStageExecution(host),
                 PipelineGraphAdapters.graphPolicy(host));
-        PipelineRunVerdictService verdict = new PipelineRunVerdictService(store);
+        PipelineRunVerdictService verdict = new PipelineRunVerdictService(store, store);
         PipelineRunFinalizer finalizer = new PipelineRunFinalizer(
                 store, unitOfWork, host::admission, planner, host::chainOutbox, metrics, clock, graphScheduler);
         PipelineCancelPlanner cancelPlanner = new PipelineCancelPlanner(graphScheduler, clock);

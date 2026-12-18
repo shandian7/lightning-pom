@@ -3,14 +3,15 @@ package com.lightningpom.controlplane.pipeline;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
+import com.lightningpom.core.pipeline.PipelineNotificationStore;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageQueries;
 import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineState;
-import com.lightningpom.core.pipeline.PipelineStore;
 import java.util.List;
 
 /**
@@ -23,10 +24,12 @@ import java.util.List;
  */
 final class PipelineRunVerdictService {
 
-    private final PipelineStore store;
+    private final PipelineStageQueries stageQueries;
+    private final PipelineNotificationStore notifications;
 
-    PipelineRunVerdictService(PipelineStore store) {
-        this.store = store;
+    PipelineRunVerdictService(PipelineStageQueries stageQueries, PipelineNotificationStore notifications) {
+        this.stageQueries = stageQueries;
+        this.notifications = notifications;
     }
 
     Verdict summarize(PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> stages) {
@@ -41,7 +44,7 @@ final class PipelineRunVerdictService {
                         .findFirst()
                         .orElse(null);
                 PipelineStageRun executionStage = stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                        ? store.stages(run.tenantId(), run.id()).stream()
+                        ? stageQueries.stages(run.tenantId(), run.id()).stream()
                                 .filter(item -> item.rowRole() == PipelineStageRowRole.ATTEMPT
                                         && stage.id().equals(item.aggregateStageRunId())
                                         && item.currentAttempt() == stage.currentAttempt())
@@ -53,8 +56,8 @@ final class PipelineRunVerdictService {
                         || executionStage.notificationDeliveryId() == null) {
                     continue;
                 }
-                PipelineNotificationDelivery delivery = store.notification(
-                                run.tenantId(), executionStage.notificationDeliveryId())
+                PipelineNotificationDelivery delivery = notifications
+                        .notification(run.tenantId(), executionStage.notificationDeliveryId())
                         .orElse(null);
                 if (delivery != null && delivery.status() == PipelineNotificationStatus.DEAD) {
                     status = PipelineRunStatus.FAILED;

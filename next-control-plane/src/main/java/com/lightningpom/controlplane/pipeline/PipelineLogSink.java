@@ -1,8 +1,10 @@
 package com.lightningpom.controlplane.pipeline;
 
+import com.lightningpom.core.pipeline.PipelineLogStore;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunQueries;
+import com.lightningpom.core.pipeline.PipelineStageQueries;
 import com.lightningpom.core.pipeline.PipelineStageRun;
-import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.protocol.BuildLogStream;
 import java.nio.charset.StandardCharsets;
@@ -24,18 +26,24 @@ public class PipelineLogSink {
     private static final int MAX_CHUNK_BYTES = 256 * 1024;
     private static final int MAX_CHUNK_ENTRIES = 1000;
 
-    private final PipelineStore store;
+    private final PipelineRunQueries runs;
+    private final PipelineStageQueries stages;
+    private final PipelineLogStore logs;
     private final UnitOfWork unitOfWork;
     private final Clock clock;
     private final ObjectMapper mapper = new ObjectMapper();
     private final long maxBytes;
 
     public PipelineLogSink(
-            PipelineStore store,
+            PipelineRunQueries runs,
+            PipelineStageQueries stages,
+            PipelineLogStore logs,
             UnitOfWork unitOfWork,
             Clock clock,
             @Value("${lightningpom.pipeline.log.max-bytes-per-stage:52428800}") long maxBytes) {
-        this.store = store;
+        this.runs = runs;
+        this.stages = stages;
+        this.logs = logs;
         this.unitOfWork = unitOfWork;
         this.clock = clock;
         this.maxBytes = maxBytes <= 0 ? 50L * 1024 * 1024 : maxBytes;
@@ -45,11 +53,11 @@ public class PipelineLogSink {
         if (text == null || text.isEmpty()) {
             return;
         }
-        PipelineRun currentRun = store.findRun(run.tenantId(), run.id()).orElse(null);
+        PipelineRun currentRun = runs.findRun(run.tenantId(), run.id()).orElse(null);
         if (currentRun == null || currentRun.isTerminal()) {
             return;
         }
-        PipelineStageRun current = store.findStage(run.tenantId(), stage.id()).orElse(stage);
+        PipelineStageRun current = stages.findStage(run.tenantId(), stage.id()).orElse(stage);
         long cursor = current.logCursor();
         long used = current.logBytes();
         List<Map<String, Object>> entries = new ArrayList<>();
@@ -70,7 +78,7 @@ public class PipelineLogSink {
                 byte[] markerBytes = marker.getBytes(StandardCharsets.UTF_8);
                 Instant at = clock.instant();
                 unitOfWork.run(() -> {
-                    store.appendLog(
+                    logs.appendLog(
                             run.tenantId(),
                             run.id(),
                             current.id(),
@@ -80,7 +88,7 @@ public class PipelineLogSink {
                             marker,
                             markerBytes.length,
                             at);
-                    store.markLogTruncated(run.tenantId(), current.id(), run.fencingToken(), at);
+                    logs.markLogTruncated(run.tenantId(), current.id(), run.fencingToken(), at);
                 });
                 return;
             }
@@ -116,7 +124,7 @@ public class PipelineLogSink {
         }
         long lines = chunk.toString().lines().count();
         Instant at = clock.instant();
-        unitOfWork.run(() -> store.appendLog(
+        unitOfWork.run(() -> logs.appendLog(
                 run.tenantId(),
                 run.id(),
                 stage.id(),

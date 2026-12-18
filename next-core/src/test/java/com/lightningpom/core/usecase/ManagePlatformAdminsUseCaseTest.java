@@ -4,10 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
-import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.LastPlatformAdminException;
 import com.lightningpom.core.security.PlatformAdminAlreadyExistsException;
@@ -15,13 +12,12 @@ import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.PlatformAdminUserNotFoundException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 class ManagePlatformAdminsUseCaseTest {
@@ -31,8 +27,9 @@ class ManagePlatformAdminsUseCaseTest {
     private static final Principal CALLER = new Principal(ADMIN.toString(), TenantId.STANDALONE, Set.of(Role.OWNER));
 
     private final Store store = new Store();
-    private final Audit audit = new Audit();
-    private final ManagePlatformAdminsUseCase useCase = new ManagePlatformAdminsUseCase(store, audit, new Direct());
+    private final RecordingAudit audit = new RecordingAudit();
+    private final ManagePlatformAdminsUseCase useCase =
+            new ManagePlatformAdminsUseCase(store, audit, NoTransactionUnitOfWork.INSTANCE);
 
     @Test
     void anAdministratorListsGrantsAndRevokes() {
@@ -62,32 +59,6 @@ class ManagePlatformAdminsUseCaseTest {
         UUID unknown = UUID.randomUUID();
         assertThrows(PlatformAdminUserNotFoundException.class, () -> useCase.revoke(CALLER, unknown, NOW));
         assertThrows(PlatformAdminAlreadyExistsException.class, () -> useCase.grant(CALLER, ADMIN, NOW));
-    }
-
-    private static final class Direct implements UnitOfWork {
-        @Override
-        public <T> T run(Supplier<T> work) {
-            return work.get();
-        }
-    }
-
-    private static final class Audit implements AuditRecorder {
-        private final List<AuditEvent> events = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            events.add(event);
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
     }
 
     private static final class Store implements PlatformAdminStore {

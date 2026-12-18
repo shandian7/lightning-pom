@@ -5,9 +5,10 @@ import com.lightningpom.core.pipeline.PipelineApprovalPolicy;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunWriter;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
-import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineStageWriter;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.protocol.BuildLogStream;
 import java.time.Clock;
@@ -26,19 +27,22 @@ final class PipelineApprovalGate {
 
     private static final Duration APPROVAL_LEASE_GRACE = Duration.ofSeconds(30);
 
-    private final PipelineStore store;
+    private final PipelineRunWriter runs;
+    private final PipelineStageWriter stages;
     private final PipelineApprovalStore approvals;
     private final UnitOfWork unitOfWork;
     private final Clock clock;
     private final PipelineLogSink logs;
 
     PipelineApprovalGate(
-            PipelineStore store,
+            PipelineRunWriter runs,
+            PipelineStageWriter stages,
             PipelineApprovalStore approvals,
             UnitOfWork unitOfWork,
             Clock clock,
             PipelineLogSink logs) {
-        this.store = store;
+        this.runs = runs;
+        this.stages = stages;
         this.approvals = approvals;
         this.unitOfWork = unitOfWork;
         this.clock = clock;
@@ -65,8 +69,8 @@ final class PipelineApprovalGate {
         unitOfWork.run(() -> {
             approvals.create(approval, run.fencingToken());
             boolean waiting = branch
-                    ? store.waitStageApproval(run.tenantId(), run.id(), stage.id(), run.fencingToken(), deadline, now)
-                    : store.pauseForApproval(
+                    ? stages.waitStageApproval(run.tenantId(), run.id(), stage.id(), run.fencingToken(), deadline, now)
+                    : runs.pauseForApproval(
                             run.tenantId(),
                             run.id(),
                             stage.id(),

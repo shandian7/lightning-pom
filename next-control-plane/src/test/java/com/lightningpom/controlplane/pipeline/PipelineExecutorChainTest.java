@@ -210,7 +210,7 @@ class PipelineExecutorChainTest {
                 Duration.ofSeconds(90),
                 Duration.ofSeconds(15),
                 new PipelineExecutionIdentity(),
-                new PipelineLogSink(store, unitOfWork, clock, 0),
+                new PipelineLogSink(store, store, store, unitOfWork, clock, 0),
                 files,
                 metrics,
                 cancellations,

@@ -4,9 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.audit.AuditChainEntry;
-import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.identity.TenantRecord;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantStore;
@@ -32,7 +29,7 @@ class SetTenantStatusUseCaseTest {
     @Test
     void suspensionClosesTenantTerminalsAfterTheStatusTransaction() {
         Tenants tenants = new Tenants();
-        Audit audit = new Audit();
+        RecordingAudit audit = new RecordingAudit();
         Terminals terminals = new Terminals();
         RecordingSessionRegistry sessions = new RecordingSessionRegistry();
         java.util.List<String> agentCalls = new java.util.ArrayList<>();
@@ -62,7 +59,7 @@ class SetTenantStatusUseCaseTest {
         RecordingSessionRegistry sessions = new RecordingSessionRegistry();
         SetTenantStatusUseCase useCase = new SetTenantStatusUseCase(
                 tenants,
-                new Audit(),
+                new RecordingAudit(),
                 NoTransactionUnitOfWork.INSTANCE,
                 new Admins(),
                 terminals,
@@ -132,25 +129,6 @@ class SetTenantStatusUseCaseTest {
         public void closeTenant(TenantId tenant, String reason) {
             this.tenant = tenant;
             this.reason = reason;
-        }
-    }
-
-    private static final class Audit implements AuditRecorder {
-        private final List<AuditEvent> events = new java.util.ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            events.add(event);
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
         }
     }
 }

@@ -7,9 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.audit.AuditChainEntry;
-import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
@@ -121,7 +118,7 @@ class ManagePipelineTemplateSharesUseCaseTest {
         assertEquals(Set.of(Scope.READ), share.scopes());
         assertTrue(share.enabled());
         assertFalse(share.approved());
-        assertEquals(List.of("pipeline.template.share"), fixture.audit.actions);
+        assertEquals(List.of("pipeline.template.share"), fixture.audit.actions());
     }
 
     @Test
@@ -165,7 +162,7 @@ class ManagePipelineTemplateSharesUseCaseTest {
         assertTrue(approved.approved());
         assertEquals(
                 2,
-                fixture.audit.actions.stream()
+                fixture.audit.actions().stream()
                         .filter("pipeline.template.approve"::equals)
                         .count());
         PipelineTemplateShare again =
@@ -173,7 +170,7 @@ class ManagePipelineTemplateSharesUseCaseTest {
         assertTrue(again.approved());
         assertEquals(
                 2,
-                fixture.audit.actions.stream()
+                fixture.audit.actions().stream()
                         .filter("pipeline.template.approve"::equals)
                         .count());
     }
@@ -190,14 +187,14 @@ class ManagePipelineTemplateSharesUseCaseTest {
         assertFalse(revoked.enabled());
         assertEquals(
                 2,
-                fixture.audit.actions.stream()
+                fixture.audit.actions().stream()
                         .filter("pipeline.template.revoke"::equals)
                         .count());
         PipelineTemplateShare again = fixture.useCase.revoke(OWNER_PRINCIPAL, OWNER, share.id(), NOW.plusSeconds(2));
         assertFalse(again.enabled());
         assertEquals(
                 2,
-                fixture.audit.actions.stream()
+                fixture.audit.actions().stream()
                         .filter("pipeline.template.revoke"::equals)
                         .count());
     }
@@ -242,7 +239,7 @@ class ManagePipelineTemplateSharesUseCaseTest {
         assertEquals(channel, fixture.drafts.getFirst().stages().get(1).config().channelId());
         assertEquals(
                 2,
-                fixture.audit.actions.stream()
+                fixture.audit.actions().stream()
                         .filter("pipeline.template.share"::equals)
                         .count());
     }
@@ -641,25 +638,6 @@ class ManagePipelineTemplateSharesUseCaseTest {
         @Override
         public boolean exists(TenantId tenant, PipelineTemplatePortability.ResourceType resourceType, UUID resourceId) {
             return owned.contains(tenant.value() + ":" + resourceType + ":" + resourceId);
-        }
-    }
-
-    private static final class RecordingAudit implements AuditRecorder {
-        private final List<String> actions = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            actions.add(event.action());
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
         }
     }
 

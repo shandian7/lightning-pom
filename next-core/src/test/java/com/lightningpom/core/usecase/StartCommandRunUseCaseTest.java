@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunExecutor;
 import com.lightningpom.core.command.CommandRunNotFoundException;
@@ -192,16 +191,14 @@ class StartCommandRunUseCaseTest {
         }
     }
 
-    private record FixedAgentStore(AgentRecord agent) implements AgentStore {
+    private static final class FixedAgentStore extends StubAgentStore {
+        FixedAgentStore(AgentRecord agent) {
+            super(agent);
+        }
 
         @Override
         public void save(AgentRecord ignored) {
             throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-            return tenant.equals(agent.tenant()) && id.equals(agent.id()) ? Optional.of(agent) : Optional.empty();
         }
 
         @Override
@@ -212,29 +209,6 @@ class StartCommandRunUseCaseTest {
         @Override
         public List<AgentRecord> list(TenantId tenant) {
             return List.of();
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {}
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            throw new UnsupportedOperationException();
         }
 
         @Override

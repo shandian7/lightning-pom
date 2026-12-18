@@ -7,32 +7,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.agent.SubjectKind;
-import com.lightningpom.core.docker.DockerRegistryCredentials;
 import com.lightningpom.core.port.AgentNotDispatchableException;
 import com.lightningpom.core.port.AgentUnreachableException;
-import com.lightningpom.core.port.DockerExec;
-import com.lightningpom.core.port.DockerExecListener;
-import com.lightningpom.core.port.DockerGateway;
 import com.lightningpom.core.port.DockerListing;
-import com.lightningpom.core.port.DockerLogListener;
-import com.lightningpom.core.port.DockerLogStream;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
-import com.lightningpom.protocol.DockerContainerAction;
 import com.lightningpom.protocol.DockerContainersResult;
 import com.lightningpom.protocol.DockerImagesResult;
 import com.lightningpom.protocol.DockerNetworksResult;
-import com.lightningpom.protocol.DockerPullProgress;
 import com.lightningpom.protocol.DockerVolumesResult;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -101,12 +90,12 @@ class DockerReadUseCasesTest {
 
     @Test
     void aRevokedMachineAndARunnerRowAreRefused() {
-        agents.row = agent(SubjectKind.AGENT, NOW);
+        agents.replace(agent(SubjectKind.AGENT, NOW));
         assertThrows(
                 AgentUnreachableException.class,
                 () -> new ListDockerImagesUseCase(agents, gateway).list(OPERATOR, TENANT, AGENT));
 
-        agents.row = agent(SubjectKind.RUNNER, null);
+        agents.replace(agent(SubjectKind.RUNNER, null));
         assertThrows(
                 AgentNotDispatchableException.class,
                 () -> new ListDockerNetworksUseCase(agents, gateway).list(OPERATOR, TENANT, AGENT));
@@ -124,60 +113,13 @@ class DockerReadUseCasesTest {
         return new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", NOW, NOW, revokedAt, kind);
     }
 
-    private static final class Agents implements AgentStore {
-
-        private AgentRecord row;
-
+    private static final class Agents extends StubAgentStore {
         Agents(AgentRecord row) {
-            this.row = row;
-        }
-
-        @Override
-        public void save(AgentRecord agent) {
-            row = agent;
-        }
-
-        @Override
-        public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-            return row != null && row.id().equals(id) ? Optional.of(row) : Optional.empty();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-            return row != null && row.name().equals(name) ? Optional.of(row) : Optional.empty();
-        }
-
-        @Override
-        public List<AgentRecord> list(TenantId tenant) {
-            return row == null ? List.of() : List.of(row);
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {}
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {}
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {}
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            return false;
-        }
-
-        @Override
-        public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-            return Optional.empty();
+            super(row);
         }
     }
 
-    private static final class Gateway implements DockerGateway {
+    private static final class Gateway extends StubDockerGateway {
 
         private int calls;
 
@@ -207,38 +149,6 @@ class DockerReadUseCasesTest {
             return new DockerListing<>(
                     List.of(new DockerVolumesResult.Volume("app-data", "local", "/var/lib/docker/volumes/app-data")),
                     true);
-        }
-
-        @Override
-        public void act(AgentRecord agent, DockerContainerAction action, String containerId, boolean force) {
-            throw new UnsupportedOperationException("read-only test");
-        }
-
-        @Override
-        public void removeImage(AgentRecord agent, String image, boolean force) {
-            throw new UnsupportedOperationException("read-only test");
-        }
-
-        @Override
-        public DockerLogStream openLogs(
-                AgentRecord agent, String containerId, int tail, boolean follow, DockerLogListener listener) {
-            throw new UnsupportedOperationException("read-only test");
-        }
-
-        @Override
-        public DockerExec openExec(
-                AgentRecord agent, String containerId, List<String> command, String user, DockerExecListener listener) {
-            throw new UnsupportedOperationException("read-only test");
-        }
-
-        @Override
-        public void pull(
-                AgentRecord agent,
-                String image,
-                String registryHost,
-                DockerRegistryCredentials credentials,
-                Consumer<DockerPullProgress> progress) {
-            throw new UnsupportedOperationException("read-only test");
         }
     }
 }

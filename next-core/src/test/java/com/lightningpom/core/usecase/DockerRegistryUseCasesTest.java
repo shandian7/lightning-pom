@@ -14,17 +14,16 @@ import com.lightningpom.core.docker.DockerRegistryCipher;
 import com.lightningpom.core.docker.DockerRegistryCredentials;
 import com.lightningpom.core.docker.DockerRegistryNotFoundException;
 import com.lightningpom.core.docker.DockerRegistryStore;
-import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /** The registry half of M6-3: owners record and forget, operators read, and the secret never leaves the cipher. */
@@ -41,7 +40,7 @@ class DockerRegistryUseCasesTest {
         RecordingAudit audit = new RecordingAudit();
         Registries registries = new Registries();
         CreateDockerRegistryUseCase useCase =
-                new CreateDockerRegistryUseCase(registries, new FakeCipher(), audit, new DirectUnitOfWork());
+                new CreateDockerRegistryUseCase(registries, new FakeCipher(), audit, NoTransactionUnitOfWork.INSTANCE);
 
         DockerRegistry created = useCase.create(OWNER, TENANT, " Registry.Example.com ", "ops", "hunter2", NOW);
 
@@ -65,7 +64,7 @@ class DockerRegistryUseCasesTest {
     void registryCredentialsPastTheirCeilingsAreRefusedBeforeSealing() {
         Registries registries = new Registries();
         CreateDockerRegistryUseCase useCase = new CreateDockerRegistryUseCase(
-                registries, new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+                registries, new FakeCipher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -80,7 +79,7 @@ class DockerRegistryUseCasesTest {
     void aPortOutsideTheSixteenBitRangeIsRefusedAndAValidOneNormalizes() {
         Registries registries = new Registries();
         CreateDockerRegistryUseCase useCase = new CreateDockerRegistryUseCase(
-                registries, new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+                registries, new FakeCipher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -102,9 +101,9 @@ class DockerRegistryUseCasesTest {
         Registries registries = new Registries();
         ListDockerRegistriesUseCase list = new ListDockerRegistriesUseCase(registries);
         CreateDockerRegistryUseCase create = new CreateDockerRegistryUseCase(
-                registries, new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+                registries, new FakeCipher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
         DeleteDockerRegistryUseCase delete =
-                new DeleteDockerRegistryUseCase(registries, new RecordingAudit(), new DirectUnitOfWork());
+                new DeleteDockerRegistryUseCase(registries, new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
 
         create.create(OWNER, TENANT, "registry.example.com", "ops", "hunter2", NOW);
         assertEquals(1, list.list(OPERATOR, TENANT).size());
@@ -122,9 +121,10 @@ class DockerRegistryUseCasesTest {
         RecordingAudit audit = new RecordingAudit();
         Registries registries = new Registries();
         CreateDockerRegistryUseCase create = new CreateDockerRegistryUseCase(
-                registries, new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+                registries, new FakeCipher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
         DockerRegistry created = create.create(OWNER, TENANT, "registry.example.com", "ops", "hunter2", NOW);
-        DeleteDockerRegistryUseCase delete = new DeleteDockerRegistryUseCase(registries, audit, new DirectUnitOfWork());
+        DeleteDockerRegistryUseCase delete =
+                new DeleteDockerRegistryUseCase(registries, audit, NoTransactionUnitOfWork.INSTANCE);
 
         delete.delete(OWNER, TENANT, created.id(), NOW);
 
@@ -199,14 +199,6 @@ class DockerRegistryUseCasesTest {
         @Override
         public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
             return List.of();
-        }
-    }
-
-    static final class DirectUnitOfWork implements UnitOfWork {
-
-        @Override
-        public <T> T run(Supplier<T> work) {
-            return work.get();
         }
     }
 }

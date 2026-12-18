@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.docker.DockerRegistry;
@@ -16,23 +15,14 @@ import com.lightningpom.core.docker.DockerRegistryCredentials;
 import com.lightningpom.core.docker.DockerRegistryNotFoundException;
 import com.lightningpom.core.docker.DockerRegistryStore;
 import com.lightningpom.core.observation.AuditGapCounter;
-import com.lightningpom.core.port.DockerExec;
-import com.lightningpom.core.port.DockerExecListener;
 import com.lightningpom.core.port.DockerGateway;
-import com.lightningpom.core.port.DockerListing;
-import com.lightningpom.core.port.DockerLogListener;
-import com.lightningpom.core.port.DockerLogStream;
 import com.lightningpom.core.port.DockerRejectedException;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
-import com.lightningpom.protocol.DockerContainerAction;
-import com.lightningpom.protocol.DockerContainersResult;
-import com.lightningpom.protocol.DockerImagesResult;
-import com.lightningpom.protocol.DockerNetworksResult;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import com.lightningpom.protocol.DockerPullProgress;
-import com.lightningpom.protocol.DockerVolumesResult;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -191,7 +181,7 @@ class PullImageAndRemoveUseCaseTest {
         DockerRegistryUseCasesTest.RecordingAudit audit = new DockerRegistryUseCasesTest.RecordingAudit();
         FakeDocker docker = new FakeDocker();
         RemoveImageUseCase useCase =
-                new RemoveImageUseCase(new Agents(), docker, audit, new DockerRegistryUseCasesTest.DirectUnitOfWork());
+                new RemoveImageUseCase(new Agents(), docker, audit, NoTransactionUnitOfWork.INSTANCE);
 
         useCase.remove(OWNER, TENANT, AGENT, "nginx:1.27", true, NOW);
 
@@ -242,12 +232,7 @@ class PullImageAndRemoveUseCaseTest {
     private static PullImageUseCase useCase(
             DockerGateway docker, Registries registries, DockerRegistryUseCasesTest.RecordingAudit audit) {
         return new PullImageUseCase(
-                new Agents(),
-                registries,
-                new FakeCipher(),
-                docker,
-                audit,
-                new DockerRegistryUseCasesTest.DirectUnitOfWork());
+                new Agents(), registries, new FakeCipher(), docker, audit, NoTransactionUnitOfWork.INSTANCE);
     }
 
     private static final class FakeCipher implements DockerRegistryCipher {
@@ -294,49 +279,12 @@ class PullImageAndRemoveUseCaseTest {
         }
     }
 
-    private static final class FakeDocker implements DockerGateway {
+    private static final class FakeDocker extends StubDockerGateway {
 
         private final List<String> pulled = new ArrayList<>();
         private final List<String> removed = new ArrayList<>();
         private String credentialSecret;
         private RuntimeException refuse;
-
-        @Override
-        public DockerListing<DockerContainersResult.Container> containers(AgentRecord agent) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public DockerListing<DockerImagesResult.Image> images(AgentRecord agent) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public DockerListing<DockerNetworksResult.Network> networks(AgentRecord agent) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public DockerListing<DockerVolumesResult.Volume> volumes(AgentRecord agent) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public void act(AgentRecord agent, DockerContainerAction action, String containerId, boolean force) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public DockerLogStream openLogs(
-                AgentRecord agent, String containerId, int tail, boolean follow, DockerLogListener listener) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public DockerExec openExec(
-                AgentRecord agent, String containerId, List<String> command, String user, DockerExecListener listener) {
-            throw new UnsupportedOperationException("not this test");
-        }
 
         @Override
         public void pull(
@@ -360,58 +308,9 @@ class PullImageAndRemoveUseCaseTest {
         }
     }
 
-    private static final class Agents implements AgentStore {
-
-        private final AgentRecord agent = new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", NOW, NOW, null);
-
-        @Override
-        public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
-            return tenant.equals(TENANT) && id.equals(AGENT) ? Optional.of(agent) : Optional.empty();
-        }
-
-        @Override
-        public void save(AgentRecord ignored) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<AgentRecord> list(TenantId tenant) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-            throw new UnsupportedOperationException();
+    private static final class Agents extends StubAgentStore {
+        Agents() {
+            super(new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", NOW, NOW, null));
         }
     }
 }

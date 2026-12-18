@@ -1,7 +1,7 @@
 package com.lightningpom.controlplane.pipeline;
 
 import com.lightningpom.core.pipeline.PipelineRun;
-import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineRunWriter;
 import java.time.Duration;
 import java.time.Instant;
 
@@ -15,12 +15,12 @@ import java.time.Instant;
  */
 final class PipelineLeaseManager {
 
-    private final PipelineStore store;
+    private final PipelineRunWriter store;
     private final String instanceId;
     private final Duration lease;
     private final Duration heartbeat;
 
-    PipelineLeaseManager(PipelineStore store, String instanceId, Duration lease, Duration heartbeat) {
+    PipelineLeaseManager(PipelineRunWriter store, String instanceId, Duration lease, Duration heartbeat) {
         this.store = store;
         this.instanceId = instanceId;
         this.lease = lease == null || lease.isNegative() || lease.isZero() ? Duration.ofSeconds(90) : lease;

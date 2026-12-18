@@ -5,11 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.audit.AuditChainEntry;
-import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.port.SessionRegistry;
-import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.PermissionSnapshot;
@@ -26,15 +22,14 @@ import com.lightningpom.core.security.RoleWriteStore;
 import com.lightningpom.core.security.RowScopeDeniedException;
 import com.lightningpom.core.security.ScopeKind;
 import com.lightningpom.core.security.ScopeSpec;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,9 +41,10 @@ class ManageRolesUseCaseTest {
     private static final Principal OWNER = new Principal("owner-1", TENANT, Set.of(Role.OWNER));
 
     private final Store store = new Store();
-    private final Audit audit = new Audit();
+    private final RecordingAudit audit = new RecordingAudit();
     private final Sessions sessions = new Sessions();
-    private final ManageRolesUseCase useCase = new ManageRolesUseCase(store, store, audit, new Direct(), sessions);
+    private final ManageRolesUseCase useCase =
+            new ManageRolesUseCase(store, store, audit, NoTransactionUnitOfWork.INSTANCE, sessions);
 
     @BeforeEach
     void grantEverything() {
@@ -131,7 +127,8 @@ class ManageRolesUseCaseTest {
     @Test
     void aCustomScopeMayNotNameRowsOutsideTheTenant() {
         ResourceDirectory directory = (tenant, type, ids) -> Set.copyOf(ids);
-        ManageRolesUseCase guarded = new ManageRolesUseCase(store, store, audit, new Direct(), sessions, directory);
+        ManageRolesUseCase guarded =
+                new ManageRolesUseCase(store, store, audit, NoTransactionUnitOfWork.INSTANCE, sessions, directory);
         RoleValidationException refused = assertThrows(
                 RoleValidationException.class,
                 () -> guarded.create(
@@ -238,32 +235,6 @@ class ManageRolesUseCaseTest {
             scopes.put(type, ResolvedScope.all());
         }
         return new PermissionSnapshot(Set.of(Action.values()), Set.of(), Set.of(), scopes, false, List.of());
-    }
-
-    private static final class Direct implements UnitOfWork {
-        @Override
-        public <T> T run(Supplier<T> work) {
-            return work.get();
-        }
-    }
-
-    private static final class Audit implements AuditRecorder {
-        private final List<AuditEvent> events = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            events.add(event);
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
     }
 
     private static final class Sessions implements SessionRegistry {

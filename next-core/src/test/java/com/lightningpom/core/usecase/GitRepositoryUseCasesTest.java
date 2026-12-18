@@ -21,6 +21,7 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -47,7 +48,7 @@ class GitRepositoryUseCasesTest {
         RecordingAudit audit = new RecordingAudit();
         Repositories repositories = new Repositories();
         CreateGitRepositoryUseCase useCase =
-                new CreateGitRepositoryUseCase(repositories, new FakeCipher(), audit, new DirectUnitOfWork());
+                new CreateGitRepositoryUseCase(repositories, new FakeCipher(), audit, NoTransactionUnitOfWork.INSTANCE);
 
         GitRepository created =
                 useCase.create(OWNER, TENANT, " https://Git.Example.com/acme/widget.git ", "ops", "hunter2", null, NOW);
@@ -71,7 +72,7 @@ class GitRepositoryUseCasesTest {
         RecordingAudit audit = new RecordingAudit();
         Repositories repositories = new Repositories();
         CreateGitRepositoryUseCase useCase =
-                new CreateGitRepositoryUseCase(repositories, new FakeCipher(), audit, new DirectUnitOfWork());
+                new CreateGitRepositoryUseCase(repositories, new FakeCipher(), audit, NoTransactionUnitOfWork.INSTANCE);
 
         GitRepository created = useCase.create(
                 OWNER,
@@ -102,7 +103,7 @@ class GitRepositoryUseCasesTest {
     void aRowCannotMixTheTwoProtocols() {
         Repositories repositories = new Repositories();
         CreateGitRepositoryUseCase useCase = new CreateGitRepositoryUseCase(
-                repositories, new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+                repositories, new FakeCipher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -139,7 +140,7 @@ class GitRepositoryUseCasesTest {
     void aPrivateKeyRowIsSealedTheSameWay() {
         Repositories repositories = new Repositories();
         CreateGitRepositoryUseCase useCase = new CreateGitRepositoryUseCase(
-                repositories, new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+                repositories, new FakeCipher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
 
         useCase.create(OWNER, TENANT, "git@Git.Example.com:acme/widget.git", "ops", null, "key material", NOW);
 
@@ -152,7 +153,7 @@ class GitRepositoryUseCasesTest {
     void neitherNorBothSecretsIsRefusedBeforeAnythingIsWritten() {
         Repositories repositories = new Repositories();
         CreateGitRepositoryUseCase useCase = new CreateGitRepositoryUseCase(
-                repositories, new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+                repositories, new FakeCipher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -168,9 +169,9 @@ class GitRepositoryUseCasesTest {
         Repositories repositories = new Repositories();
         ListGitRepositoriesUseCase list = new ListGitRepositoriesUseCase(repositories);
         CreateGitRepositoryUseCase create = new CreateGitRepositoryUseCase(
-                repositories, new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+                repositories, new FakeCipher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
         DeleteGitRepositoryUseCase delete = new DeleteGitRepositoryUseCase(
-                repositories, new Configs(), new RecordingAudit(), new DirectUnitOfWork());
+                repositories, new Configs(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
 
         create.create(OWNER, TENANT, "https://git.example.com/acme.git", "ops", "hunter2", null, NOW);
         assertEquals(1, list.list(OPERATOR, TENANT).size());
@@ -191,7 +192,7 @@ class GitRepositoryUseCasesTest {
     void aSecondRowForTheSameUrlIsAClashRefusedByTheStore() {
         Repositories repositories = new Repositories();
         CreateGitRepositoryUseCase useCase = new CreateGitRepositoryUseCase(
-                repositories, new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+                repositories, new FakeCipher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
         useCase.create(OWNER, TENANT, "https://git.example.com/acme.git", "ops", "hunter2", null, NOW);
 
         assertThrows(
@@ -204,9 +205,9 @@ class GitRepositoryUseCasesTest {
         RecordingAudit audit = new RecordingAudit();
         Repositories repositories = new Repositories();
         CreateGitRepositoryUseCase create = new CreateGitRepositoryUseCase(
-                repositories, new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+                repositories, new FakeCipher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
         DeleteGitRepositoryUseCase delete =
-                new DeleteGitRepositoryUseCase(repositories, new Configs(), audit, new DirectUnitOfWork());
+                new DeleteGitRepositoryUseCase(repositories, new Configs(), audit, NoTransactionUnitOfWork.INSTANCE);
 
         GitRepository created =
                 create.create(OWNER, TENANT, "https://git.example.com/acme.git", "ops", "hunter2", null, NOW);
@@ -222,7 +223,7 @@ class GitRepositoryUseCasesTest {
     @Test
     void aMalformedUrlIsRefusedAtTheBoundary() {
         CreateGitRepositoryUseCase useCase = new CreateGitRepositoryUseCase(
-                new Repositories(), new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+                new Repositories(), new FakeCipher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
         assertThrows(
                 IllegalArgumentException.class,
                 () -> useCase.create(OWNER, TENANT, "https://ops:p@git.example.com/a", "ops", "p", null, NOW));
@@ -238,7 +239,7 @@ class GitRepositoryUseCasesTest {
     void credentialsPastTheirCeilingsAreRefusedBeforeSealing() {
         Repositories repositories = new Repositories();
         CreateGitRepositoryUseCase useCase = new CreateGitRepositoryUseCase(
-                repositories, new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+                repositories, new FakeCipher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -278,7 +279,7 @@ class GitRepositoryUseCasesTest {
     void aFailedTransactionLeavesTheRepositoryRowBehindOnDelete() {
         Repositories repositories = new Repositories();
         CreateGitRepositoryUseCase create = new CreateGitRepositoryUseCase(
-                repositories, new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+                repositories, new FakeCipher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
         GitRepository created =
                 create.create(OWNER, TENANT, "https://git.example.com/acme.git", "ops", "hunter2", null, NOW);
 
@@ -418,13 +419,6 @@ class GitRepositoryUseCasesTest {
         @Override
         public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
             return List.of();
-        }
-    }
-
-    static final class DirectUnitOfWork implements UnitOfWork {
-        @Override
-        public <T> T run(Supplier<T> work) {
-            return work.get();
         }
     }
 }

@@ -10,9 +10,6 @@ import com.lightningpom.core.alert.AlertChannelKind;
 import com.lightningpom.core.alert.AlertChannelProvider;
 import com.lightningpom.core.alert.AlertChannelStore;
 import com.lightningpom.core.asset.SealedSecret;
-import com.lightningpom.core.audit.AuditChainEntry;
-import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
@@ -212,25 +209,6 @@ class SimulatePipelineUseCaseTest {
         public int deleteExpired(Instant now) {
             return (int)
                     rows.stream().filter(row -> !row.expiresAt().isAfter(now)).count();
-        }
-    }
-
-    private static final class RecordingAudit implements AuditRecorder {
-        private final List<AuditEvent> events = new ArrayList<>();
-
-        @Override
-        public void append(AuditEvent event) {
-            events.add(event);
-        }
-
-        @Override
-        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
-            return List.of();
-        }
-
-        @Override
-        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
-            return List.of();
         }
     }
 }

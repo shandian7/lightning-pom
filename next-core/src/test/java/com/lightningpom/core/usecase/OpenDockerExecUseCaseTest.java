@@ -13,26 +13,16 @@ import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
-import com.lightningpom.core.docker.DockerRegistryCredentials;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.DockerExec;
 import com.lightningpom.core.port.DockerExecListener;
 import com.lightningpom.core.port.DockerGateway;
-import com.lightningpom.core.port.DockerListing;
-import com.lightningpom.core.port.DockerLogListener;
-import com.lightningpom.core.port.DockerLogStream;
 import com.lightningpom.core.port.DockerRejectedException;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
-import com.lightningpom.protocol.DockerContainerAction;
-import com.lightningpom.protocol.DockerContainersResult;
 import com.lightningpom.protocol.DockerExecStream;
-import com.lightningpom.protocol.DockerImagesResult;
-import com.lightningpom.protocol.DockerNetworksResult;
-import com.lightningpom.protocol.DockerPullProgress;
-import com.lightningpom.protocol.DockerVolumesResult;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -40,7 +30,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
@@ -395,7 +384,7 @@ class OpenDockerExecUseCaseTest {
         }
     }
 
-    private static final class FakeDocker implements DockerGateway {
+    private static final class FakeDocker extends StubDockerGateway {
 
         private boolean attempted;
         private AgentRecord agent;
@@ -420,52 +409,6 @@ class OpenDockerExecUseCaseTest {
             this.listener = listener;
             return exec;
         }
-
-        @Override
-        public DockerLogStream openLogs(
-                AgentRecord agent, String containerId, int tail, boolean follow, DockerLogListener listener) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public DockerListing<DockerContainersResult.Container> containers(AgentRecord agent) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public DockerListing<DockerImagesResult.Image> images(AgentRecord agent) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public DockerListing<DockerNetworksResult.Network> networks(AgentRecord agent) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public DockerListing<DockerVolumesResult.Volume> volumes(AgentRecord agent) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public void act(AgentRecord agent, DockerContainerAction action, String containerId, boolean force) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public void pull(
-                AgentRecord agent,
-                String image,
-                String registryHost,
-                DockerRegistryCredentials credentials,
-                Consumer<DockerPullProgress> progress) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public void removeImage(AgentRecord agent, String image, boolean force) {
-            throw new UnsupportedOperationException("not this test");
-        }
     }
 
     private static final class FakeExec extends DockerExec {
@@ -488,12 +431,12 @@ class OpenDockerExecUseCaseTest {
         }
     }
 
-    private static final class Agents implements AgentStore {
-
+    private static final class Agents extends StubAgentStore {
         private final AgentRecord record;
         private boolean lookedUp;
 
-        private Agents(AgentRecord record) {
+        Agents(AgentRecord record) {
+            super(record);
             this.record = record;
         }
 
@@ -501,51 +444,6 @@ class OpenDockerExecUseCaseTest {
         public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
             lookedUp = true;
             return tenant.equals(TENANT) && id.equals(AGENT) ? Optional.of(record) : Optional.empty();
-        }
-
-        @Override
-        public void save(AgentRecord ignored) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public Optional<AgentRecord> findByName(TenantId tenant, String name) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public List<AgentRecord> list(TenantId tenant) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public List<AgentRecord> listRunners(TenantId tenant) {
-            return List.of();
-        }
-
-        @Override
-        public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
-            throw new UnsupportedOperationException("not this test");
-        }
-
-        @Override
-        public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-            throw new UnsupportedOperationException("not this test");
         }
     }
 }

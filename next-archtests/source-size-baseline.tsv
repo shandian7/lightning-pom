@@ -10,7 +10,7 @@
 955	next-control-plane-adapters/src/main/java/com/lightningpom/controlplane/session/AgentSession.java
 591	next-control-plane-adapters/src/main/java/com/lightningpom/controlplane/session/WebSocketDockerGateway.java
 547	next-control-plane-adapters/src/main/java/com/lightningpom/controlplane/terminal/TerminalWebSocketHandler.java
-601	next-control-plane/src/main/java/com/lightningpom/controlplane/ai/AiCatalogService.java
+599	next-control-plane/src/main/java/com/lightningpom/controlplane/ai/AiCatalogService.java
 975	next-control-plane/src/main/java/com/lightningpom/controlplane/application/BuildReleaseRunner.java
 585	next-control-plane/src/main/java/com/lightningpom/controlplane/application/PlatformUpgradeExecutor.java
 614	next-control-plane/src/main/java/com/lightningpom/controlplane/config/PersistenceConfiguration.java
@@ -19,8 +19,6 @@
 534	next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineStageDispatcher.java
 791	next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/PipelineSubPipelineCoordinator.java
 626	next-core-tck/src/main/java/com/lightningpom/tck/TransferLedgerTck.java
-758	next-core/src/main/java/com/lightningpom/core/pipeline/PipelineExpressionCompiler.java
-946	next-core/src/main/java/com/lightningpom/core/pipeline/PipelineGraphValidator.java
 615	next-core/src/main/java/com/lightningpom/core/usecase/ManagePipelinesUseCase.java
 973	next-core/src/main/java/com/lightningpom/core/usecase/RunPipelineUseCase.java
 648	next-core/src/main/java/com/lightningpom/core/usecase/RunScriptUseCase.java

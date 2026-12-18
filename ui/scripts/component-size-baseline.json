@@ -1,1 +1,66 @@
-{}
+{
+  "src/hooks/useSessionMachine.ts": {
+    "lines": 449,
+    "useState": 7
+  },
+  "src/screens/agents/docker/useExecSession.ts": {
+    "lines": 280,
+    "useState": 9
+  },
+  "src/screens/ai/useAiChat.ts": {
+    "lines": 423,
+    "useState": 16
+  },
+  "src/screens/ai/useAiModels.ts": {
+    "lines": 439,
+    "useState": 20
+  },
+  "src/screens/alerts/useAlertsScreen.ts": {
+    "lines": 328,
+    "useState": 9
+  },
+  "src/screens/assetfiles/useAssetFiles.ts": {
+    "lines": 263,
+    "useState": 15
+  },
+  "src/screens/audit/useAuditChain.ts": {
+    "lines": 335,
+    "useState": 15
+  },
+  "src/screens/builds/useBuildsScreen.ts": {
+    "lines": 190,
+    "useState": 14
+  },
+  "src/screens/builds/useReleaseModal.ts": {
+    "lines": 288,
+    "useState": 10
+  },
+  "src/screens/builds/useReleasePanel.ts": {
+    "lines": 369,
+    "useState": 17
+  },
+  "src/screens/organization/useMembersCard.ts": {
+    "lines": 238,
+    "useState": 16
+  },
+  "src/screens/pipeline/graph-canvas/useGraphGestures.ts": {
+    "lines": 364,
+    "useState": 6
+  },
+  "src/screens/pipeline/run/usePipelineRunDetail.ts": {
+    "lines": 202,
+    "useState": 13
+  },
+  "src/screens/pipeline/usePipelineChains.ts": {
+    "lines": 266,
+    "useState": 18
+  },
+  "src/screens/pipeline/usePipelineEditor.ts": {
+    "lines": 486,
+    "useState": 12
+  },
+  "src/screens/pipeline/usePipelineTemplates.ts": {
+    "lines": 272,
+    "useState": 18
+  }
+}

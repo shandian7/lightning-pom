@@ -60,9 +60,7 @@ public final class ManagePipelineTemplateSharesUseCase {
     public static final int MAX_SHARES_PER_TEMPLATE = 50;
 
     private final PipelineTemplateShareStore shares;
-    private final PipelineTemplateStore templates;
     private final TenantStore tenants;
-    private final PipelineTemplateBindingCatalog catalog;
     private final DefinitionCreator pipelines;
     private final PipelineFeatures features;
     private final AuditRecorder audit;
@@ -79,9 +77,7 @@ public final class ManagePipelineTemplateSharesUseCase {
             AuditRecorder audit,
             UnitOfWork unitOfWork) {
         this.shares = shares;
-        this.templates = templates;
         this.tenants = tenants;
-        this.catalog = catalog;
         this.pipelines = pipelines;
         this.features = features;
         this.audit = audit;

@@ -26,7 +26,6 @@ final class GraphAttemptLauncher {
 
     private final PipelineStageStore stageStore;
     private final UnitOfWork unitOfWork;
-    private final Clock clock;
     private final PipelineMetrics metrics;
     private final PipelineStagePlanner planner;
     private final PipelineGraphScheduler.RunLifecyclePort runs;
@@ -49,7 +48,6 @@ final class GraphAttemptLauncher {
             GraphLimits limits) {
         this.stageStore = stageStore;
         this.unitOfWork = unitOfWork;
-        this.clock = clock;
         this.metrics = metrics;
         this.planner = planner;
         this.runs = runs;

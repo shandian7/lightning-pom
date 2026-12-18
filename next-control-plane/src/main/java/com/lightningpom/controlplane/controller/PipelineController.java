@@ -57,11 +57,8 @@ public class PipelineController {
 
     private final ManagePipelinesUseCase definitions;
     private final ManagePipelineTemplatesUseCase templates;
-    private final RunPipelineUseCase runs;
-    private final SimulatePipelineUseCase simulations;
     private final PipelineFeatures features;
     private final Clock clock;
-    private final PipelineMetrics metrics;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public PipelineController(
@@ -74,11 +71,8 @@ public class PipelineController {
             PipelineMetrics metrics) {
         this.definitions = definitions;
         this.templates = templates;
-        this.runs = runs;
-        this.simulations = simulations;
         this.features = features;
         this.clock = clock;
-        this.metrics = metrics;
     }
 
     @PostMapping

@@ -8,6 +8,11 @@
  * either ceiling must already carry its recorded ceiling in `component-size-baseline.json`, and its size or
  * state count may only go down. Once a file is back under both ceilings its baseline entry is stale and is
  * removed with `node scripts/check-component-size.mjs --write`.
+ *
+ * Hook files (`use*.ts`) are scanned too: a hook that owns twenty `useState` calls is the same state
+ * concentration as a component with twenty, just spread across its consumers. The 2026-12-18 pass
+ * brought them under the ratchet; non-hook `.ts` files (api clients, messages, theme, models) are data
+ * and are intentionally out of scope.
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -25,12 +30,17 @@ function isTestFile(name) {
   return name.includes('.test.') || name.includes('.spec.');
 }
 
+/** A component file, or a hook file (`use*.ts`); plain `.ts` data/model files are out of scope. */
+function isMeasuredFile(name) {
+  return (name.endsWith('.tsx') || (name.startsWith('use') && name.endsWith('.ts'))) && !isTestFile(name);
+}
+
 function collect(dir, files = []) {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
     if (statSync(full).isDirectory()) {
       collect(full, files);
-    } else if (entry.endsWith('.tsx') && !isTestFile(entry)) {
+    } else if (isMeasuredFile(entry)) {
       files.push(full);
     }
   }

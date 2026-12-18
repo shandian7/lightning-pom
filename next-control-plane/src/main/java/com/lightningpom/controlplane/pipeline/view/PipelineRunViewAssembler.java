@@ -43,16 +43,12 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(name = "lightningpom.pipeline.enabled", havingValue = "true", matchIfMissing = true)
 public class PipelineRunViewAssembler {
 
-    private final PipelineNotificationStore notifications;
-    private final PipelineArtifactStore artifacts;
     private final PipelineApprovalStore approvals;
     private final ObjectMapper mapper = new ObjectMapper();
     private final PipelineStageViews stageViews;
 
     public PipelineRunViewAssembler(
             PipelineNotificationStore notifications, PipelineArtifactStore artifacts, PipelineApprovalStore approvals) {
-        this.notifications = notifications;
-        this.artifacts = artifacts;
         this.approvals = approvals;
         this.stageViews = new PipelineStageViews(notifications, artifacts, approvals, mapper);
     }

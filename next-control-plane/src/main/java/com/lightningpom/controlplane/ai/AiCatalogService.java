@@ -48,7 +48,6 @@ public final class AiCatalogService {
     private final AiCatalogStore store;
     private final AiProviderKeyCipher cipher;
     private final AiProperties properties;
-    private final TenantVariableResolver variables;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final Clock clock;
@@ -64,7 +63,6 @@ public final class AiCatalogService {
         this.store = store;
         this.cipher = cipher;
         this.properties = properties;
-        this.variables = variables;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.clock = clock;

@@ -31,12 +31,6 @@ public final class PipelineValidator {
     static final String SENSITIVE_ENVIRONMENT_KEY =
             ".*(PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|PRIVATE_KEY|ACCESS_KEY|API_KEY).*";
 
-    private final BuildConfigStore builds;
-    private final GitRepositoryStore repositories;
-    private final ScriptStore scripts;
-    private final AlertChannelStore channels;
-    private final AgentStore agents;
-    private final AssetStore assets;
     private final PipelineStageRules rules;
 
     public PipelineValidator(
@@ -46,12 +40,6 @@ public final class PipelineValidator {
             AlertChannelStore channels,
             AgentStore agents,
             AssetStore assets) {
-        this.builds = builds;
-        this.repositories = repositories;
-        this.scripts = scripts;
-        this.channels = channels;
-        this.agents = agents;
-        this.assets = assets;
         this.rules = new PipelineStageRules(builds, repositories, scripts, channels, agents, assets);
     }
 

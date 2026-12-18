@@ -33,9 +33,6 @@ public class AiController {
 
     private final AiService service;
     private final AiCatalogService catalog;
-    private final AiToolChatService toolChat;
-    private final KbService kbService;
-    private final KbRagService kbRag;
 
     public AiController(AiService service, AiCatalogService catalog) {
         this(service, catalog, null, null, null);
@@ -54,9 +51,6 @@ public class AiController {
             KbRagService kbRag) {
         this.service = service;
         this.catalog = catalog;
-        this.toolChat = toolChat;
-        this.kbService = kbService;
-        this.kbRag = kbRag;
         this.streamService = new AiChatStreamService(service, toolChat, kbService, kbRag);
     }
 

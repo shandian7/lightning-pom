@@ -77,9 +77,7 @@ public final class ManageCrossTenantInvitesUseCase {
     private static final Base64.Encoder BASE64_URL = Base64.getUrlEncoder().withoutPadding();
 
     private final CrossTenantInviteStore invites;
-    private final ManagePipelineGrantsUseCase grants;
     private final PipelineDefinitionQueries definitions;
-    private final PipelineTemplateShareStore shares;
     private final PipelineTemplateStore templates;
     private final PipelineFeatures features;
     private final AuditRecorder audit;
@@ -99,9 +97,7 @@ public final class ManageCrossTenantInvitesUseCase {
             AuditRecorder audit,
             UnitOfWork unitOfWork) {
         this.invites = invites;
-        this.grants = grants;
         this.definitions = definitions;
-        this.shares = shares;
         this.templates = templates;
         this.features = features;
         this.audit = audit;

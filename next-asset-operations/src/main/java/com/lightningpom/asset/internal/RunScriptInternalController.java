@@ -5,6 +5,7 @@ import com.lightningpom.asset.core.usecase.RunScriptUseCase;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.ScriptRunOutcome;
+import com.lightningpom.platform.controlplane.security.InternalCallers;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;

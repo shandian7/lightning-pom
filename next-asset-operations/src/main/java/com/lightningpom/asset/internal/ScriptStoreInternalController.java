@@ -6,6 +6,7 @@ import com.lightningpom.core.script.ScriptNotFoundException;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.platform.controlplane.security.InternalCallers;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.PostMapping;

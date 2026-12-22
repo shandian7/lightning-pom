@@ -5,6 +5,7 @@ import com.lightningpom.asset.controlplane.controller.ServiceController;
 import com.lightningpom.asset.core.usecase.ListScriptsUseCase;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.platform.controlplane.security.InternalCallers;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;

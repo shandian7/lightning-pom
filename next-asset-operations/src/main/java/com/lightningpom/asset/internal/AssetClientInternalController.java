@@ -22,6 +22,7 @@ import com.lightningpom.core.script.ScriptTrigger;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.DeleteDockerRegistryUseCase;
 import com.lightningpom.core.usecase.ListDockerRegistriesUseCase;
+import com.lightningpom.platform.controlplane.security.InternalCallers;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;

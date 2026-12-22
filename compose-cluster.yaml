@@ -35,14 +35,30 @@ services:
       - lightningpom-cluster-db:/var/lib/mysql
 
   nacos:
-    image: nacos/nacos-server:v2.4.3
+    # Nacos 3.x is required by the shipped client (spring-cloud-alibaba pins nacos.client 3.1.1)
+    # and by the CI baseline (docs/QUALITY-BASELINE.md records 3.3.0); v2.x serves an incompatible
+    # v1 admin surface. 8848 is the HTTP port and 9848 the client gRPC port (derived as 8848+1000).
+    image: nacos/nacos-server:v3.3.0
     environment:
       MODE: standalone
       NACOS_AUTH_ENABLE: "false"
+      # 3.x also gates the admin/console surfaces behind their own switches, which default on; a local
+      # no-auth server needs them off explicitly or every admin call answers 401/403.
+      NACOS_AUTH_ADMIN_ENABLE: "false"
+      NACOS_AUTH_CONSOLE_ENABLE: "false"
+      # The 3.x docker-startup.sh exits unless this is set, even with auth disabled; it is a local
+      # placeholder only and is never presented because the client runs without credentials.
+      NACOS_AUTH_TOKEN: ${LIGHTNINGPOM_NACOS_AUTH_TOKEN:-bGlnaHRuaW5ncG9tLW5hY29zLWNsdXN0ZXItZGV2LXRva2VuLTAxMjM0NTY3ODk=}
+      NACOS_AUTH_IDENTITY_KEY: ${LIGHTNINGPOM_NACOS_AUTH_IDENTITY_KEY:-lightningpom}
+      NACOS_AUTH_IDENTITY_VALUE: ${LIGHTNINGPOM_NACOS_AUTH_IDENTITY_VALUE:-cluster-dev-only}
     ports:
       - "${LIGHTNINGPOM_NACOS_PORT:-8848}:8848"
+      - "${LIGHTNINGPOM_NACOS_GRPC_PORT:-9848}:9848"
+      # In Nacos 3.x the console serves on its own port (nacos.console.port, default 8080), while 8848
+      # carries the client/admin API; the readiness probe must target the console port.
+      - "${LIGHTNINGPOM_NACOS_CONSOLE_PORT:-8849}:8080"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8848/nacos/v1/console/health/readiness || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/v3/console/health/readiness || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -63,6 +79,12 @@ services:
       SPRING_DATASOURCE_USERNAME: lightningpom
       SPRING_DATASOURCE_PASSWORD: ${LIGHTNINGPOM_MYSQL_PASSWORD:-lp_pwd_dev}
       LIGHTNINGPOM_NACOS_ADDR: nacos:8848
+      # The config import targets this namespace; without it the client defaults to public and the
+      # optional:nacos:lightningpom.yaml import resolves against the wrong tenant-like scope. Both
+      # spellings are passed: the placeholder feeds application-cluster.yml, and the relaxed-binding
+      # SPRING_ form binds spring.cloud.nacos.config.namespace directly, which is what the client reads.
+      LIGHTNINGPOM_NACOS_NAMESPACE: ${LIGHTNINGPOM_NACOS_NAMESPACE:-lp-gate}
+      SPRING_CLOUD_NACOS_CONFIG_NAMESPACE: ${LIGHTNINGPOM_NACOS_NAMESPACE:-lp-gate}
       # The config starter binds during bootstrap; the relaxed spelling is what the client reads, so it is
       # passed explicitly rather than relying on the YAML placeholder alone.
       SPRING_CLOUD_NACOS_CONFIG_SERVERADDR: "nacos:8848"

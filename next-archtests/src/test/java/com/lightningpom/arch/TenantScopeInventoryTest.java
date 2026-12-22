@@ -143,7 +143,11 @@ class TenantScopeInventoryTest {
                     "JdbcPlatformDatabase",
                     "backup runs VACUUM INTO through jdbc.execute with a constants-only SQL fragment, not a"
                             + " SELECT/INSERT/UPDATE/DELETE statement; the target path is quoted by this adapter, and"
-                            + " the whole operation is installation-wide with no tenant dimension"));
+                            + " the whole operation is installation-wide with no tenant dimension"),
+            Map.entry(
+                    "JdbcMcpToolGateway",
+                    "the MCP tool gateway is named for the JDBC-backed MCP service it wires, but delegates every"
+                            + " read and write to McpServerStore and the client provider and issues no SQL of its own"));
 
     private static Map<String, String> unscopedWrites() {
         Map<String, String> out = new LinkedHashMap<>();
@@ -726,6 +730,11 @@ class TenantScopeInventoryTest {
                         + " carries both tenant ids, and the conditional claim is what decides whether that holder"
                         + " may act - the same shape as the enrollment digest above");
         out.put(
+                "JdbcSagaStore.SELECT",
+                "the saga ledger is keyed only by the saga id, a UUID minted by the coordinator for one"
+                        + " cross-service write; the id is the whole scope, the row has no tenant column, and"
+                        + " callers only ever ask for the saga they are running or inspecting");
+        out.put(
                 "JdbcAccountInvitationStore.SELECT_BY_DIGEST",
                 "the accepting caller is anonymous and cannot name a tenant, so the"
                         + " secret has to answer which tenant invited them - the same carve-out as the enrollment"
@@ -1056,40 +1065,41 @@ class TenantScopeInventoryTest {
 
     private static List<String> adapterSources() {
         List<String> out = new ArrayList<>();
-        Path here = Path.of(System.getProperty("user.dir"));
-        Path root = here.getParent() == null ? here : here.getParent();
-        Path sources =
-                root.resolve("next-infra-jdbc").resolve("src").resolve("main").resolve("java");
-        assertTrue(Files.isDirectory(sources), "cannot find " + sources + " to check for inline statements");
-        try (var walk = Files.walk(sources)) {
-            walk.filter(path -> path.getFileName().toString().startsWith("Jdbc"))
-                    .forEach(path -> out.add(path.toString()));
+        try {
+            for (Path path : MainSources.javaFiles()) {
+                if (path.getFileName().toString().startsWith("Jdbc")) {
+                    out.add(path.toString());
+                }
+            }
         } catch (IOException unreadable) {
-            throw new UncheckedIOException("cannot walk " + sources, unreadable);
+            throw new UncheckedIOException("cannot walk main sources", unreadable);
         }
-        assertTrue(!out.isEmpty(), "no Jdbc* sources found under " + sources);
+        assertTrue(!out.isEmpty(), "no Jdbc* sources found in the main tree");
         return out;
     }
 
+    /** After the split the JDBC adapters live with their owning services, so every built module is a root. */
     private static List<Path> builtClassRoots() {
         Path here = Path.of(System.getProperty("user.dir"));
         List<Path> roots = new ArrayList<>();
-        for (Path candidate : List.of(
-                here.resolve("next-infra-jdbc").resolve("target").resolve("classes"),
-                here.getParent() == null
-                        ? here
-                        : here.getParent()
-                                .resolve("next-infra-jdbc")
-                                .resolve("target")
-                                .resolve("classes"))) {
-            if (Files.isDirectory(candidate)) {
-                roots.add(candidate);
+        for (Path root : List.of(here, here.getParent() == null ? here : here.getParent())) {
+            if (!Files.isDirectory(root)) {
+                continue;
+            }
+            try (var modules = Files.list(root)) {
+                modules.filter(Files::isDirectory).forEach(module -> {
+                    Path built = module.resolve("target").resolve("classes");
+                    if (Files.isDirectory(built)) {
+                        roots.add(built);
+                    }
+                });
+            } catch (IOException unreadable) {
+                throw new UncheckedIOException("cannot walk " + root, unreadable);
             }
         }
         assertTrue(
                 !roots.isEmpty(),
-                "no next-infra-jdbc/target/classes on disk - this class compares the"
-                        + " built layer and has nothing to read");
+                "no */target/classes on disk - this class compares the built layer and has nothing to read");
         return roots;
     }
 

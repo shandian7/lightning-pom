@@ -35,81 +35,44 @@ import org.junit.jupiter.api.Test;
  */
 class ExceptionSwallowInventoryTest {
 
-    /** Per-module ceilings for main sources, sized 2026-11-22 (T327 survey). Only shrink. */
-    private static final Map<String, Integer> CEILINGS = Map.of(
-            // 48 -> 50 on 2026-11-27: the v2 graph planner guards edge and stage expression evaluation;
-            // every evaluator failure becomes a visible EXPRESSION_ERROR failure row rather than escaping the
-            // tick or silently satisfying an edge.
-            // 50 -> 52 on 2026-12-09: the alert evaluation and agent-upgrade expiry sweeps each catch a
-            // tenant's failure at the tenant boundary, report it through the caller's onFailure hook (the
-            // scheduler meters it as schedulerFailed), and continue with the remaining tenants. Without the
-            // catch one tenant's transient read failure would end the pass for every tenant behind it.
-            "next-core", 52,
-            "next-session", 2,
-            // 47 -> 48 on 2026-11-26: command output persistence is an optional sink at the dispatch
-            // boundary. A sink failure must not turn an already completed command into a failed command;
-            // the catch logs AUDIT_GAP with the command and agent ids and retains the original cause.
-            // 52 -> 53 on 2026-11-26: the agent's cancellation acknowledgement is sent inside one catch,
-            // because a socket that closed mid-answer must not take the build worker down with it; the
-            // failure is logged at WARNING, since the platform will otherwise close the cancellation as a
-            // timeout with nothing to explain it.
-            // 53 -> 55 on 2026-11-26: the stage-activity report is sent twice per session - once right after
-            // the handshake and once per beat - and each send is guarded, because an advisory report on a
-            // socket that is already closing must not fail the handshake or cancel every later beat. Both
-            // catches log at DEBUG and the next report repeats the same facts.
-            "next-agent", 55,
-            "next-runner", 1,
-            // 37 -> 38 on 2026-11-23: the agent upgrade target/precheck path adds one refused-transport
-            // catch (the ceiling moves only with the reason written here).
-            // 38 -> 54 on 2026-11-26: the pipeline executor and the cancellation dispatcher guard every stage
-            // they advance with one catch each. The state machine has to survive a stage that throws, record
-            // the failure on the stage row and carry on with the next tick, so a catch there cannot be narrowed
-            // to the exceptions one stage happens to throw today. Each of them logs the failure and writes it
-            // to the row it belongs to, which is the shape this gate asks for.
-            // 54 -> 55 on 2026-11-26: the pipeline run/controller and reconciler read persisted JSON snapshots;
-            // a parser failure is translated into a named context-bearing exception rather than escaping as a
-            // raw parser error. The catch is visible and the original cause is retained.
-            // 55 -> 66 on 2026-11-27: phase-three v2 adds guarded expression/output, snapshot, queue/retry,
-            // stage-submit, notification/artifact and cancellation boundaries. Each catch either records a
-            // named stage/run failure, fails closed, or logs the refused side effect before the next tick.
-            // 66 -> 69 on 2026-11-28: sub-pipeline submission, synchronous mapping and ASYNC event replay are
-            // three adapter boundaries. They must turn any child/store failure into a named stage failure or a
-            // logged event failure rather than aborting the executor sweep; JSON-only catches were narrowed.
-            // 69 -> 71 on 2026-11-30: cross-tenant synchronous mapping and ASYNC link replay are two more
-            // adapter boundaries. A malformed child snapshot or a store failure must become SUBPIPELINE_OUTPUT_INVALID
-            // or a leased retry/FAILED link, never escape the sweep and starve every later run.
-            // 71 -> 77 on 2026-12-07: the AI surface adds six deliberate guard clauses. Two availability probes
-            // answer false on any resolution failure, two audited model calls record FAILED before rethrowing,
-            // one legacy fallback still records its outcome, and the SSE boundary turns an upstream failure into a
-            // terminal error event; none may escape into an HTTP 500 or leave the audit row unwritten.
-            // 77 -> 78 on 2026-12-09: the build-cancel reconciliation catches one run's failure at the run
-            // boundary, meters it as schedulerFailed, and continues with the remaining runs. Without it one
-            // unwritable audit row would leave every later cancellation stuck in CANCELLING.
-            // 78 -> 79 on 2026-12-09: the build hook releases its delivery claim when the build cannot be
-            // started, then rethrows. Swallowing the start failure would turn a refused build into an
-            // accepted 202, and keeping the claim would make the sender's retry look like a replay.
-            // 79 -> 80 on 2026-12-10: KbRagService degrades a failed retrieval into the original chat
-            // conversation; one tenant's transient knowledge failure must not turn an otherwise answerable
-            // chat into a stream error. The refusal is reported on kb_trace, not swallowed silently.
-            "next-control-plane", 80,
-            // 25 -> 26 on 2026-11-23: ReleaseFetcher.copyLocal adds one refused-transport catch for the
-            // air-gapped `file:` branch (the ceiling moves only with the reason written here).
-            // 26 -> 27 on 2026-11-26: the agent handshake calls the reconnect consumers (the pipeline
-            // reconciler rediscovers what a returning agent still owes) inside one catch, so a failed
-            // reconciliation is logged and the handshake continues - a reconnect is not a reason to drop
-            // the session.
-            // 27 -> 29 on 2026-11-26: the stage-activity handler guards each domain listener (a reconciliation
-            // bug must not close a healthy session) and the acknowledgement send (the socket may be closing).
-            // Both log; the neutral acknowledgement still goes back when a listener fails.
-            "next-control-plane-adapters", 29,
-            // 2 -> 3 on 2026-11-26: the pipeline stage mapper parses the stored stage configuration into
-            // its typed form, and a configuration that no longer matches that shape is refused with a named
-            // exception instead of a raw parser message; the row is the record of what the stage was, so it
-            // has to fail loudly rather than hand a half-parsed configuration to the state machine.
-            "next-infra-jdbc", 3);
+    /**
+     * Per-module ceilings for main sources, resized 2026-12-20 after the service split. Only shrink.
+     *
+     * <p>next-platform-starter 1 -> 2 on 2026-12-21: the split moved {@code JdbcScriptTriggerStore} into the
+     * shared starter, and its malformed-JSON row decode is a translating catch (it wraps in
+     * {@code IllegalStateException} naming the stored row), not a swallow. The other clause is
+     * {@code PushFileUseCase}'s failure recording.
+     *
+     * <p>next-pipeline-build 57 -> 60 on 2026-12-21: the split's cross-service clients added three translating
+     * clauses (a malformed peer body and two stored-row decodes wrap in a named exception rather than swallow).
+     *
+     * <p>next-aigc 7 -> 10 on 2026-12-21: the Phase 10 batch migrated the remote execution clients in,
+     * and their three clauses translate a malformed peer body or stream into a named gateway exception.
+     *
+     * <p>next-common 13 -> 15 on 2026-12-22: the split's cross-service {@code SagaCoordinator} adds two
+     * visible wide catches. A failed forward step enters the reverse-compensation loop and rethrows the
+     * original failure; a failed compensation is recorded to the ledger as COMPENSATION_FAILED and
+     * suppressed on that original failure rather than replacing it. Neither hides a cause.
+     *
+     * <p>next-access-gateway 25 -> 29 and next-observability 7 -> 10 on 2026-12-21: the split's later batches
+     * added edge/alert client clauses (malformed peer bodies and stream decodes), each translating rather than
+     * swallowing; the counts are re-measured rather than estimated.
+     */
+    private static final Map<String, Integer> CEILINGS = Map.ofEntries(
+            Map.entry("next-common", 15),
+            Map.entry("next-platform-starter", 2),
+            Map.entry("next-access-gateway", 29),
+            Map.entry("next-identity-access", 8),
+            Map.entry("next-asset-operations", 52),
+            Map.entry("next-pipeline-build", 60),
+            Map.entry("next-aigc", 10),
+            Map.entry("next-observability", 10),
+            Map.entry("next-system-config", 6),
+            Map.entry("next-agent", 55),
+            Map.entry("next-runner", 1));
 
-    /** Scanner sanity: the modules above carried 166 catches on the sizing day. */
-    private static final int TOTAL_FLOOR = 160;
+    /** Scanner sanity: the modules above carried 232 catches on the split survey day. */
+    private static final int TOTAL_FLOOR = 220;
 
     private static final Pattern CATCH = Pattern.compile("catch \\(RuntimeException");
     private static final Pattern LOGGED = Pattern.compile("LOG\\.|log\\.|LOGGER|logger|System\\.getLogger");

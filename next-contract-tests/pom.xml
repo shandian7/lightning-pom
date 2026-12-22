@@ -23,22 +23,7 @@
     <dependencies>
         <dependency>
             <groupId>com.lightningpom</groupId>
-            <artifactId>next-protocol</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.lightningpom</groupId>
-            <artifactId>next-core</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.lightningpom</groupId>
-            <artifactId>next-session</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.lightningpom</groupId>
-            <artifactId>next-credential</artifactId>
+            <artifactId>next-common</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -48,7 +33,7 @@
         </dependency>
         <dependency>
             <groupId>com.lightningpom</groupId>
-            <artifactId>next-control-plane</artifactId>
+            <artifactId>next-access-gateway</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -56,7 +41,7 @@
                  keeps the contract module compiling without relying on a transitive edge that the delivery
                  profile may not carry. -->
             <groupId>com.lightningpom</groupId>
-            <artifactId>next-infra-jdbc</artifactId>
+            <artifactId>next-platform-starter</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -65,6 +50,48 @@
                  the control plane, not the reverse, and this module is all tests. -->
             <groupId>com.lightningpom</groupId>
             <artifactId>next-runner</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-identity-access</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-asset-operations</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-pipeline-build</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-aigc</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-observability</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-system-config</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-audit-service</artifactId>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -86,6 +113,94 @@
             <artifactId>sqlite-jdbc</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.session</groupId>
+            <artifactId>spring-session-jdbc</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!--
+          After the split, each service pom declares only the Boot modules its main code compiles
+          against; the auto-configuration modules a Spring Boot run needs (jdbc, webmvc/servlet/tomcat,
+          websocket, micrometer, rest client) are no longer inherited from a starter. The contract
+          module brings them in at runtime so its assembled Spring contexts start the way a packaged
+          service does.
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-jdbc</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-webmvc</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-servlet</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-tomcat</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-websocket</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-micrometer-metrics</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-restclient</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <!-- The real-engine gate points this module at a live engine. The driver is loaded by its JDBC
+             driver name and the Flyway database module by the dialect, so nothing here compiles against
+             either: without them the MySQL-conditional suites would skip themselves - a green run that
+             exercised no SQL at all - instead of failing. -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The third dialect answers the same question against PostgreSQL, and the driver is
+             loaded by name at runtime the same way. -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -95,8 +210,8 @@
                 <artifactId>maven-dependency-plugin</artifactId>
                 <configuration>
                     <!--
-                      No main sources here: the module is a set of tests whose whole job is to put two
-                      shipped artifacts (control plane and agent) on one classpath and talk between them.
+                      No main sources here: the module is a set of tests whose whole job is to put the split
+                      service modules and the agent/runner on one classpath and talk between them.
                       The analyzer reported next-session as declared-but-unused even though two of these
                       files import com.lightningpom.session.SessionPaths, so its test-scope attribution for a
                       module without target/classes is not a signal to enforce. The declaration check that

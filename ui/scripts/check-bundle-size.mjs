@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Bundle budget gate: reads the built assets the delivery writes into the control plane's static
+ * Bundle budget gate: reads the built assets the delivery writes into the gateway's static
  * resources and fails when the payload outgrows its budget. The chunk splitting in vite.config.ts is
  * deliberate; without an assertion, one careless dependency ships a megabyte to first paint and nobody
  * notices until an operator on a slow link does.
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 // path is read as a relative name and the scan dies with `ENOENT: E:\E:\...` - the gate was
 // unrunnable on the platform that produced the readings it was meant to check.
 const ASSETS = fileURLToPath(
-  new URL('../../next-control-plane/src/main/resources/static/assets', import.meta.url),
+  new URL('../../next-access-gateway/src/main/resources/static/assets', import.meta.url),
 );
 
 // 3,200,000 -> 3,250,000 on 2026-12-06: measured 3,209,210 after the UX anti-pattern batch (the entity

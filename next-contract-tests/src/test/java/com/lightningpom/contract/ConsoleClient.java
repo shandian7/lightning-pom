@@ -14,38 +14,48 @@ import java.time.Duration;
  * token for every write. This helper does the same, so a test that forgets the handshake fails the way a
  * browser would.
  */
-final class ConsoleClient {
+public final class ConsoleClient {
 
     private final HttpClient http;
-    private final int port;
+    private final String baseUrl;
 
-    ConsoleClient(int port) {
-        this.port = port;
+    public ConsoleClient(int port) {
+        this("http://127.0.0.1:" + port);
+    }
+
+    /** A client aimed at an already-running cluster member, whose address is a deployment fact. */
+    public ConsoleClient(String baseUrl) {
+        this.baseUrl = baseUrl;
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .cookieHandler(new CookieManager())
                 .build();
     }
 
-    HttpResponse<String> get(String path) throws Exception {
+    /** The underlying client, so a caller can send a shape this helper does not name with the same cookies. */
+    public HttpClient httpClient() {
+        return http;
+    }
+
+    public HttpResponse<String> get(String path) throws Exception {
         return send("GET", path, null, null);
     }
 
-    HttpResponse<String> write(String method, String path, String body) throws Exception {
+    public HttpResponse<String> write(String method, String path, String body) throws Exception {
         CsrfKey key = csrf();
         return send(method, path, body, key);
     }
 
-    HttpResponse<String> post(String path, String body) throws Exception {
+    public HttpResponse<String> post(String path, String body) throws Exception {
         return write("POST", path, body);
     }
 
     /** A write without the CSRF handshake: the browser shape a missing token produces. */
-    HttpResponse<String> postWithoutCsrf(String path, String body) throws Exception {
+    public HttpResponse<String> postWithoutCsrf(String path, String body) throws Exception {
         return send("POST", path, body, null);
     }
 
-    HttpResponse<String> signIn(String loginName, String password) throws Exception {
+    public HttpResponse<String> signIn(String loginName, String password) throws Exception {
         CsrfKey key = csrf();
         String body = "{\"loginName\":\"" + loginName + "\",\"password\":\"" + password + "\"}";
         return send("POST", "/api/v1/login", body, key);
@@ -60,8 +70,8 @@ final class ConsoleClient {
     }
 
     private HttpResponse<String> send(String method, String path, String body, CsrfKey key) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                .timeout(Duration.ofSeconds(30));
+        HttpRequest.Builder request =
+                HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(30));
         if (body == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
         } else {
@@ -75,7 +85,7 @@ final class ConsoleClient {
     }
 
     /** The value of one string field in a flat JSON object. */
-    static String field(String json, String name) {
+    public static String field(String json, String name) {
         String marker = "\"" + name + "\":\"";
         int start = json.indexOf(marker);
         if (start < 0) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The one command a release runs: build the three packages, describe what is inside them, bind them to
+# The one command a release runs: build the delivered packages, describe what is inside them, bind them to
 # the commit, sign, and verify the directory that will be uploaded.
 #
 #   tools/release-batch.sh <private-key> [--out <dir>] [--skip-build] [--allow-dirty]
@@ -63,7 +63,7 @@ if [ "$skip_build" = false ]; then
 fi
 
 copied=0
-for component in control-plane agent runner; do
+for component in access-gateway identity-access asset-operations pipeline-build aigc observability system-config audit-service agent runner; do
   source_archive="$root/next-dist/target/lightningpom-$component-$version.tar.gz"
   if [ ! -f "$source_archive" ]; then
     echo "[release-batch] REFUSED: $source_archive is missing; run without --skip-build" >&2
@@ -82,7 +82,7 @@ else
 fi
 
 packages=()
-for component in control-plane agent runner; do
+for component in access-gateway identity-access asset-operations pipeline-build aigc observability system-config audit-service agent runner; do
   packages+=("$out/lightningpom-$component-$version.tar.gz")
 done
 bash "$root/tools/release-sign.sh" "$key" "${packages[@]}"

@@ -14,12 +14,12 @@
     <name>LightningPom distribution matrix</name>
 
     <!--
-      The three archive names live here, once, so a version bump touches one string and the three
-      distributions cannot drift apart from each other. The start scripts do NOT name these files:
-      they look for a jar under app/ by artifact-name glob, which is why bumping the version does
-      not require editing a shell script (and why the pairing that matters - "the script finds the
-      jar the descriptor staged" - is settled by starting the packaged process, not by reading two
-      files that were written to agree).
+      The distribution matrix packages the eleven-module split: each of the eight Spring services
+      (access-gateway, identity-access, asset-operations, pipeline-build, aigc, observability,
+      system-config, audit-service) ships its own archive with the repackaged executable jar and the
+      start/service files, while the edge runtime ships the agent and runner archives. next-common and
+      next-platform-starter are libraries with no standalone archive: they are carried inside every
+      service jar through its runtime closure.
     -->
     <properties>
         <!--
@@ -27,34 +27,114 @@
           so there is no bundle whose coverage could be a claim.
         -->
         <jacoco.check.skip>true</jacoco.check.skip>
-        <lightningpom.dist.control-plane.name>lightningpom-control-plane-${project.version}</lightningpom.dist.control-plane.name>
+        <lightningpom.dist.access-gateway.name>lightningpom-access-gateway-${project.version}</lightningpom.dist.access-gateway.name>
+        <lightningpom.dist.identity-access.name>lightningpom-identity-access-${project.version}</lightningpom.dist.identity-access.name>
+        <lightningpom.dist.asset-operations.name>lightningpom-asset-operations-${project.version}</lightningpom.dist.asset-operations.name>
+        <lightningpom.dist.pipeline-build.name>lightningpom-pipeline-build-${project.version}</lightningpom.dist.pipeline-build.name>
+        <lightningpom.dist.aigc.name>lightningpom-aigc-${project.version}</lightningpom.dist.aigc.name>
+        <lightningpom.dist.observability.name>lightningpom-observability-${project.version}</lightningpom.dist.observability.name>
+        <lightningpom.dist.system-config.name>lightningpom-system-config-${project.version}</lightningpom.dist.system-config.name>
+        <lightningpom.dist.audit-service.name>lightningpom-audit-service-${project.version}</lightningpom.dist.audit-service.name>
         <lightningpom.dist.agent.name>lightningpom-agent-${project.version}</lightningpom.dist.agent.name>
         <lightningpom.dist.runner.name>lightningpom-runner-${project.version}</lightningpom.dist.runner.name>
     </properties>
 
     <dependencies>
         <!--
-          The classifier is the whole point: the plain next-control-plane jar is a library - no
-          Main-Class, no bundled runtime - and only the repackaged one is something an operator can
-          start. The agent arrives the other way round on purpose: its own jar plus the lib/ directory
-          its manifest already names, because that manifest is what makes `java -jar` work without
-          Maven on the machine (HANDOFF §10 records the experiment that cost a wasted run before the
-          manifest existed).
+          Each service arrives as the repackaged `exec` artifact; the wildcard exclusion is
+          load-bearing because the executable jar already carries its own runtime inside BOOT-INF/lib.
+          Keeping those transitives out of the reactor graph is what lets the agent and runner
+          dependency sets stage only their own companion jars.
         -->
         <dependency>
             <groupId>com.lightningpom</groupId>
-            <artifactId>next-control-plane</artifactId>
+            <artifactId>next-access-gateway</artifactId>
             <classifier>exec</classifier>
             <version>${project.version}</version>
-            <!--
-              Wildcard exclusion, and it is load-bearing rather than tidy. This one module assembles
-              both archives, so its resolved graph is what every dependencySet filters from. The
-              executable jar already carries its own runtime inside BOOT-INF/lib, so nothing here
-              needs its Maven transitives - and if they stayed in the graph, they would show up in
-              the agent archive's app/lib/ next to the companion jars its manifest actually names, which
-              is the difference between a packaged agent that starts and a packaged agent that loads
-              a Spring nobody asked for.
-            -->
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-identity-access</artifactId>
+            <classifier>exec</classifier>
+            <version>${project.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-asset-operations</artifactId>
+            <classifier>exec</classifier>
+            <version>${project.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-pipeline-build</artifactId>
+            <classifier>exec</classifier>
+            <version>${project.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-aigc</artifactId>
+            <classifier>exec</classifier>
+            <version>${project.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-observability</artifactId>
+            <classifier>exec</classifier>
+            <version>${project.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-system-config</artifactId>
+            <classifier>exec</classifier>
+            <version>${project.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-audit-service</artifactId>
+            <classifier>exec</classifier>
+            <version>${project.version}</version>
             <exclusions>
                 <exclusion>
                     <groupId>*</groupId>
@@ -81,25 +161,241 @@
                 <artifactId>maven-assembly-plugin</artifactId>
                 <executions>
                     <!--
-                      Both executions stay at `package`, and that is a measured boundary rather than a
-                      default: the first version of this file moved them to process-test-resources so
-                      the guard module could unpack archives while running `mvn ... test`, and the build
-                      died with "Error adding file com.lightningpom:next-control-plane:jar:exec" - upstream
-                      modules in the same reactor only reach the requested phase, so at that moment the
-                      executable jar does not exist yet. The consequence is spelled out in HANDOFF §8.1 A:
-                      reading the delivery claims requires `verify`, which is what the gates already do.
+                      All executions stay at `package`: upstream modules in the same reactor only
+                      reach the requested phase, so moving assembly earlier would look for the exec
+                      jars before they exist. Reading the delivery claims therefore requires
+                      `verify`, which is what the gates already run. Each archive is assembled twice:
+                      the second (-recheck) is an unattached byte-for-byte witness, not a deliverable.
                     -->
                     <execution>
-                        <id>assemble-control-plane</id>
+                        <id>assemble-access-gateway</id>
                         <phase>package</phase>
                         <goals>
                             <goal>single</goal>
                         </goals>
                         <configuration>
                             <appendAssemblyId>false</appendAssemblyId>
-                            <finalName>${lightningpom.dist.control-plane.name}</finalName>
+                            <finalName>${lightningpom.dist.access-gateway.name}</finalName>
                             <descriptors>
-                                <descriptor>src/assembly/control-plane.xml</descriptor>
+                                <descriptor>src/assembly/access-gateway.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-access-gateway-recheck</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <attach>false</attach>
+                            <finalName>${lightningpom.dist.access-gateway.name}-recheck</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/access-gateway.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-identity-access</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <finalName>${lightningpom.dist.identity-access.name}</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/identity-access.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-identity-access-recheck</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <attach>false</attach>
+                            <finalName>${lightningpom.dist.identity-access.name}-recheck</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/identity-access.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-asset-operations</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <finalName>${lightningpom.dist.asset-operations.name}</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/asset-operations.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-asset-operations-recheck</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <attach>false</attach>
+                            <finalName>${lightningpom.dist.asset-operations.name}-recheck</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/asset-operations.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-pipeline-build</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <finalName>${lightningpom.dist.pipeline-build.name}</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/pipeline-build.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-pipeline-build-recheck</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <attach>false</attach>
+                            <finalName>${lightningpom.dist.pipeline-build.name}-recheck</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/pipeline-build.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-aigc</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <finalName>${lightningpom.dist.aigc.name}</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/aigc.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-aigc-recheck</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <attach>false</attach>
+                            <finalName>${lightningpom.dist.aigc.name}-recheck</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/aigc.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-observability</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <finalName>${lightningpom.dist.observability.name}</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/observability.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-observability-recheck</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <attach>false</attach>
+                            <finalName>${lightningpom.dist.observability.name}-recheck</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/observability.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-system-config</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <finalName>${lightningpom.dist.system-config.name}</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/system-config.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-system-config-recheck</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <attach>false</attach>
+                            <finalName>${lightningpom.dist.system-config.name}-recheck</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/system-config.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-audit-service</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <finalName>${lightningpom.dist.audit-service.name}</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/audit-service.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-audit-service-recheck</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <attach>false</attach>
+                            <finalName>${lightningpom.dist.audit-service.name}-recheck</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/audit-service.xml</descriptor>
                             </descriptors>
                         </configuration>
                     </execution>
@@ -117,30 +413,18 @@
                             </descriptors>
                         </configuration>
                     </execution>
-                    <!--
-                      The same two descriptors run a second time under a distinct finalName. T165 measured that
-                      four separate clean builds produced eight archives landing on two hashes, but that
-                      measurement lived in the handoff: a regression in the archiver's timestamps, ownership
-                      fields or gzip header would move the bytes with nothing going red. The second pair is the
-                      witness: PackagedDeliveryConformanceTest compares it with the first byte for byte, so a
-                      recipe that starts depending on the clock, the filesystem order or the build machine's user
-                      fails the build. The internal base directory is the descriptor's, not the finalName's, so
-                      both archives claim the same paths; only the file names differ.
-                    -->
                     <execution>
-                        <id>assemble-control-plane-recheck</id>
+                        <id>assemble-agent-recheck</id>
                         <phase>package</phase>
                         <goals>
                             <goal>single</goal>
                         </goals>
                         <configuration>
                             <appendAssemblyId>false</appendAssemblyId>
-                            <!-- A witness, not a deliverable: attaching it would make the last execution
-                                 the project's main artifact, so install/deploy would publish the recheck. -->
                             <attach>false</attach>
-                            <finalName>${lightningpom.dist.control-plane.name}-recheck</finalName>
+                            <finalName>${lightningpom.dist.agent.name}-recheck</finalName>
                             <descriptors>
-                                <descriptor>src/assembly/control-plane.xml</descriptor>
+                                <descriptor>src/assembly/agent.xml</descriptor>
                             </descriptors>
                         </configuration>
                     </execution>
@@ -159,23 +443,6 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <id>assemble-agent-recheck</id>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>single</goal>
-                        </goals>
-                        <configuration>
-                            <appendAssemblyId>false</appendAssemblyId>
-                            <!-- A witness, not a deliverable: attaching it would make the last execution
-                                 the project's main artifact, so install/deploy would publish the recheck. -->
-                            <attach>false</attach>
-                            <finalName>${lightningpom.dist.agent.name}-recheck</finalName>
-                            <descriptors>
-                                <descriptor>src/assembly/agent.xml</descriptor>
-                            </descriptors>
-                        </configuration>
-                    </execution>
-                    <execution>
                         <id>assemble-runner-recheck</id>
                         <phase>package</phase>
                         <goals>
@@ -183,8 +450,6 @@
                         </goals>
                         <configuration>
                             <appendAssemblyId>false</appendAssemblyId>
-                            <!-- A witness, not a deliverable: attaching it would make the last execution
-                                 the project's main artifact, so install/deploy would publish the recheck. -->
                             <attach>false</attach>
                             <finalName>${lightningpom.dist.runner.name}-recheck</finalName>
                             <descriptors>
@@ -200,21 +465,6 @@
                 <executions>
                     <execution>
                         <id>wipe-the-exploded-layouts</id>
-                        <!--
-                          The exploded layouts are the input to the delivery claims, and assembly does
-                          not clear them: measured in this round, a mutation that added a file to
-                          app/lib/ left it there after the source was restored, and the next build
-                          failed a claim about a tree that no longer existed. A version bump would do
-                          the same honestly - jackson-3.1.8 staged beside the leftover jackson-3.1.7,
-                          and the check would report an extra entry rather than a stale directory.
-                          So the layouts are wiped before assembly writes them, and only the layouts:
-                          excludeDefaultDirectories keeps `mvn clean` exactly as it is. The phase is
-                          prepare-package, not initialize: dependency:analyze forks a test-compile
-                          lifecycle for this module, and a bound initialize therefore runs a second
-                          time AFTER assembly wrote the layouts - measured, and the second wipe deleted
-                          the archives it had just built, which reddened all seven delivery claims at
-                          once with nothing but "no exploded layout" to say for itself.
-                        -->
                         <phase>prepare-package</phase>
                         <goals>
                             <goal>clean</goal>
@@ -239,16 +489,6 @@
                 <executions>
                     <execution>
                         <id>the-archive-recipes-are-in-the-repo</id>
-                        <!--
-                          Bound to validate, i.e. before assembly could quietly skip a directory that
-                          is not there. This is not defensive coding for a hypothetical: the launch
-                          files first lived under src/main/dist/, .gitignore line 10 ignores "dist/",
-                          and so the first commit of this module shipped the two descriptors and NOT
-                          the four scripts or VERSION - a fresh clone would have assembled archives
-                          with no bin/ in them, while every BUILD SUCCESS still printed. An assembly
-                          fileSet whose directory is missing is a warning, not a failure; this rule is
-                          what turns "the recipe lost a step" into a build that stops.
-                        -->
                         <phase>validate</phase>
                         <goals>
                             <goal>enforce</goal>
@@ -257,16 +497,95 @@
                             <rules>
                                 <requireFilesExist>
                                     <files>
-                                        <file>${project.basedir}/src/assembly/control-plane.xml</file>
+                                        <file>${project.basedir}/src/assembly/access-gateway.xml</file>
+                                        <file>${project.basedir}/src/assembly/identity-access.xml</file>
+                                        <file>${project.basedir}/src/assembly/asset-operations.xml</file>
+                                        <file>${project.basedir}/src/assembly/pipeline-build.xml</file>
+                                        <file>${project.basedir}/src/assembly/aigc.xml</file>
+                                        <file>${project.basedir}/src/assembly/observability.xml</file>
+                                        <file>${project.basedir}/src/assembly/system-config.xml</file>
+                                        <file>${project.basedir}/src/assembly/audit-service.xml</file>
                                         <file>${project.basedir}/src/assembly/agent.xml</file>
                                         <file>${project.basedir}/src/assembly/runner.xml</file>
                                         <file>${project.basedir}/src/main/distribution/VERSION</file>
-                                        <file>${project.basedir}/src/main/distribution/bin/control-plane/start.sh</file>
-                                        <file>${project.basedir}/src/main/distribution/bin/control-plane/stop.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/COMPATIBILITY</file>
+                                        <file>${project.basedir}/src/main/distribution/current</file>
                                         <file>${project.basedir}/src/main/distribution/bin/agent/start.sh</file>
                                         <file>${project.basedir}/src/main/distribution/bin/agent/stop.sh</file>
                                         <file>${project.basedir}/src/main/distribution/bin/runner/start.sh</file>
                                         <file>${project.basedir}/src/main/distribution/bin/runner/stop.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/access-gateway/start.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/access-gateway/stop.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/access-gateway/lightningpom-access-gateway.service</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/access-gateway/lightningpom-access-gateway.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/access-gateway/lightningpom-access-gateway-outer.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/access-gateway/run-current.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/access-gateway/restart.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/access-gateway/start.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/access-gateway/stop.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/identity-access/start.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/identity-access/stop.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/identity-access/lightningpom-identity-access.service</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/identity-access/lightningpom-identity-access.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/identity-access/lightningpom-identity-access-outer.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/identity-access/run-current.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/identity-access/restart.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/identity-access/start.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/identity-access/stop.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/asset-operations/start.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/asset-operations/stop.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/asset-operations/lightningpom-asset-operations.service</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/asset-operations/lightningpom-asset-operations.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/asset-operations/lightningpom-asset-operations-outer.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/asset-operations/run-current.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/asset-operations/restart.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/asset-operations/start.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/asset-operations/stop.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/pipeline-build/start.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/pipeline-build/stop.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/pipeline-build/lightningpom-pipeline-build.service</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/pipeline-build/lightningpom-pipeline-build.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/pipeline-build/lightningpom-pipeline-build-outer.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/pipeline-build/run-current.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/pipeline-build/restart.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/pipeline-build/start.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/pipeline-build/stop.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/aigc/start.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/aigc/stop.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/aigc/lightningpom-aigc.service</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/aigc/lightningpom-aigc.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/aigc/lightningpom-aigc-outer.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/aigc/run-current.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/aigc/restart.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/aigc/start.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/aigc/stop.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/observability/start.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/observability/stop.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/observability/lightningpom-observability.service</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/observability/lightningpom-observability.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/observability/lightningpom-observability-outer.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/observability/run-current.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/observability/restart.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/observability/start.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/observability/stop.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/system-config/start.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/system-config/stop.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/system-config/lightningpom-system-config.service</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/system-config/lightningpom-system-config.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/system-config/lightningpom-system-config-outer.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/system-config/run-current.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/system-config/restart.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/system-config/start.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/system-config/stop.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/audit-service/start.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/audit-service/stop.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/audit-service/lightningpom-audit-service.service</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/audit-service/lightningpom-audit-service.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/audit-service/lightningpom-audit-service-outer.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/audit-service/run-current.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/audit-service/restart.cmd</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/audit-service/start.bat</file>
+                                        <file>${project.basedir}/src/main/distribution/bin-wrapper-services/audit-service/stop.bat</file>
                                     </files>
                                 </requireFilesExist>
                             </rules>
@@ -274,13 +593,6 @@
                     </execution>
                     <execution>
                         <id>every-archive-was-produced</id>
-                        <!--
-                          Bound to verify, after the assembly executions, so this is a claim about what the
-                          build just did and not about what it was supposed to do. It answers one specific
-                          accident: a descriptor whose id or format stops matching the name this module and
-                          the handoff both quote, which would otherwise ship a matrix that produces nothing
-                          while every BUILD SUCCESS still prints.
-                        -->
                         <phase>verify</phase>
                         <goals>
                             <goal>enforce</goal>
@@ -289,7 +601,14 @@
                             <rules>
                                 <requireFilesExist>
                                     <files>
-                                        <file>${project.build.directory}/${lightningpom.dist.control-plane.name}.tar.gz</file>
+                                        <file>${project.build.directory}/${lightningpom.dist.access-gateway.name}.tar.gz</file>
+                                        <file>${project.build.directory}/${lightningpom.dist.identity-access.name}.tar.gz</file>
+                                        <file>${project.build.directory}/${lightningpom.dist.asset-operations.name}.tar.gz</file>
+                                        <file>${project.build.directory}/${lightningpom.dist.pipeline-build.name}.tar.gz</file>
+                                        <file>${project.build.directory}/${lightningpom.dist.aigc.name}.tar.gz</file>
+                                        <file>${project.build.directory}/${lightningpom.dist.observability.name}.tar.gz</file>
+                                        <file>${project.build.directory}/${lightningpom.dist.system-config.name}.tar.gz</file>
+                                        <file>${project.build.directory}/${lightningpom.dist.audit-service.name}.tar.gz</file>
                                         <file>${project.build.directory}/${lightningpom.dist.agent.name}.tar.gz</file>
                                         <file>${project.build.directory}/${lightningpom.dist.runner.name}.tar.gz</file>
                                     </files>

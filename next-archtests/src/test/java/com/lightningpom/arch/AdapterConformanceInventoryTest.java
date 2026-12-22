@@ -172,8 +172,7 @@ class AdapterConformanceInventoryTest {
     private Map<JavaClass, String> suites() {
         Map<JavaClass, String> out = new LinkedHashMap<>();
         for (JavaClass clazz : built()) {
-            if (!TCK_PACKAGE.equals(clazz.getPackageName())
-                    || !clazz.getModifiers().contains(JavaModifier.ABSTRACT)) {
+            if (!isTckPackage(clazz.getPackageName()) || !clazz.getModifiers().contains(JavaModifier.ABSTRACT)) {
                 continue;
             }
             for (JavaMethod method : clazz.getMethods()) {
@@ -181,12 +180,22 @@ class AdapterConformanceInventoryTest {
                     continue;
                 }
                 String returned = method.getReturnType().getName();
-                if (returned.startsWith(CORE_PACKAGE) && !returned.equals(CORE_PACKAGE) && isInterface(returned)) {
+                if (isCorePortPackage(returned) && isInterface(returned)) {
                     out.put(clazz, returned);
                 }
             }
         }
         return out;
+    }
+
+    /** TCK suites moved with their domains after the split: each lives in its owner's {@code tck} package. */
+    private static boolean isTckPackage(String pkg) {
+        return pkg.equals(TCK_PACKAGE) || pkg.endsWith(".tck");
+    }
+
+    /** Ports now live under core packages too (the shared kernel and each service's own {@code *.core.*}). */
+    private static boolean isCorePortPackage(String name) {
+        return name.startsWith(CORE_PACKAGE + ".") || name.contains(".core.");
     }
 
     private boolean isInterface(String typeName) {
@@ -202,7 +211,7 @@ class AdapterConformanceInventoryTest {
     private Set<JavaClass> adapters(String port) {
         Set<JavaClass> out = new LinkedHashSet<>();
         for (JavaClass clazz : PRODUCTION) {
-            if (clazz.isInterface() || clazz.getName().equals(port) || TCK_PACKAGE.equals(clazz.getPackageName())) {
+            if (clazz.isInterface() || clazz.getName().equals(port) || isTckPackage(clazz.getPackageName())) {
                 continue;
             }
             if (clazz.getPackageName().startsWith("com.lightningpom") && clazz.isAssignableTo(port)) {
@@ -244,7 +253,7 @@ class AdapterConformanceInventoryTest {
      * this module will ever carry. And the suite classes themselves stay off the classpath here because
      * adding {@code next-core-tck} as a dependency of this module was measured to be a real change to the
      * architecture statement: {@code ArchitectureTest.layers} fails with "Class
-     * com.lightningpom.tck.LoginThrottleTck is not contained in architecture", since {@code T11s} made that
+     * com.lightningpom.identity.tck.LoginThrottleTck is not contained in architecture", since {@code T11s} made that
      * rule require every imported class to belong to a layer. Redesigning the layer list to accommodate one
      * inventory would be that rule telling a test file how the product is organised, which is backwards.
      */

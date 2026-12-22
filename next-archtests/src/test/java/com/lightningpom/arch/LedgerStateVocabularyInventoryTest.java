@@ -67,7 +67,7 @@ class LedgerStateVocabularyInventoryTest {
     private static final Pattern WIDTH = Pattern.compile("\\bstate\\s+VARCHAR\\((\\d+)\\)", Pattern.CASE_INSENSITIVE);
 
     /** The suite that every adapter has to pass; a state it never touches has never been run on an engine. */
-    private static final String SUITE = "com.lightningpom.tck.TransferLedgerTck";
+    private static final String SUITE = "com.lightningpom.platform.tck.TransferLedgerTck";
 
     /** The nested enum's bytecode name - what an access to one of its constants is attributed to. */
     private static final String STATE_CLASS = "com.lightningpom.core.port.TransferLedger$State";
@@ -242,7 +242,7 @@ class LedgerStateVocabularyInventoryTest {
 
     private static Class<?> adapterClass() {
         try {
-            return Class.forName("com.lightningpom.infra.jdbc.transfer.JdbcTransferLedger");
+            return Class.forName("com.lightningpom.platform.infra.jdbc.transfer.JdbcTransferLedger");
         } catch (ClassNotFoundException absent) {
             throw new IllegalStateException(
                     "the JDBC ledger adapter is not on this classpath, so the state"
@@ -335,7 +335,7 @@ class LedgerStateVocabularyInventoryTest {
     /** The adapter converts the column with {@code State.valueOf}; that is the gate this note describes. */
     private static boolean readsStateValueOf() {
         for (JavaClass clazz : CLASSES) {
-            if (!clazz.getName().equals("com.lightningpom.infra.jdbc.transfer.JdbcTransferLedger")) {
+            if (!clazz.getName().equals("com.lightningpom.platform.infra.jdbc.transfer.JdbcTransferLedger")) {
                 continue;
             }
             return clazz.getMethodCallsFromSelf().stream()

@@ -1,0 +1,70 @@
+package com.lightningpom.system.config;
+
+import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.security.PermissionResolver;
+import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
+import com.lightningpom.platform.controlplane.security.InternalServiceTokenFilter;
+import com.lightningpom.platform.controlplane.security.PermissionBindingFilter;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.context.SecurityContextRepository;
+
+/**
+ * The system-config service's request chain: an authenticated session from the identity service carries the
+ * {@code Principal}, and every request binds that caller's effective permissions before a controller runs.
+ *
+ * <p>The console never speaks to this process directly - the access gateway authenticates and forwards the
+ * cookie - but the cookie still arrives with every forwarded call, and this chain is what reads it back. Without
+ * it Spring Boot falls back to its own default chain and every route here answers 401, leaving
+ * {@code @AuthenticationPrincipal} empty for the backup, certificate, settings and upgrade controllers.
+ *
+ * <p>The services' own door is deliberately not the operator session: {@code /internal/**} carries the calling
+ * service's authority and lives on the cluster network, so it is admitted without a browser token and without
+ * CSRF. The upgrade package download is one of those internal routes.
+ */
+@Configuration(proxyBeanMethods = false)
+public class SystemConfigSecurityConfiguration {
+
+    @Bean
+    SecurityContextRepository securityContextRepository() {
+        return new HttpSessionSecurityContextRepository();
+    }
+
+    @Bean
+    SecurityFilterChain systemConfigApiFilterChain(
+            HttpSecurity http,
+            SecurityContextRepository contextRepository,
+            ErrorContractHandlers errorContract,
+            PermissionResolver permissions,
+            TenantStore tenants,
+            @Value("${lightningpom.internal.token:}") String internalToken)
+            throws Exception {
+        http.addFilterBefore(new InternalServiceTokenFilter(internalToken, errorContract), AuthorizationFilter.class)
+                .securityContext(context -> context.securityContextRepository(contextRepository))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                .authorizeHttpRequests(registry -> registry.requestMatchers(HttpMethod.GET, "/actuator/health")
+                        .permitAll()
+                        // Another service's door: the calling service's authority travels in headers, not a cookie.
+                        .requestMatchers("/internal/**")
+                        .permitAll()
+                        .requestMatchers("/api/**")
+                        .authenticated()
+                        .anyRequest()
+                        .permitAll())
+                // The services' own door carries the calling service's authority and no browser token; it lives
+                // inside the cluster network and is never published at the edge.
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/internal/**"))
+                .exceptionHandling(exceptions ->
+                        exceptions.authenticationEntryPoint(errorContract).accessDeniedHandler(errorContract))
+                .addFilterAfter(new PermissionBindingFilter(permissions, tenants), SecurityContextHolderFilter.class);
+        return http.build();
+    }
+}

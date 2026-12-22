@@ -1,12 +1,12 @@
 # PostgreSQL-backed integration gate.
 #
 # Mirror of mysql.yml for the third dialect. The push/PR gate now lives in real-engines.yml; this
-# workflow keeps the weekly rerun (and a manual entry point) for the same next-infra-jdbc surface.
+# workflow keeps the weekly rerun (and a manual entry point) for the same dialect surface.
 # The service image carries the pgvector extension because the knowledge-base slice (plan C, C2)
 # creates its vector columns against this same server shape.
 #
 # Scope, stated rather than implied: the cluster-profile suites still gate on the MySQL properties
-# (see tools/real-engines.sh postgres_gate), so this job runs the full next-infra-jdbc surface -
+# (see tools/real-engines.sh postgres_gate), so this job runs the full dialect surface -
 # the terminal-state baseline, the CHECK and identity-key guarantees, the audit chain and every
 # store's PostgreSQL branch - and does not pretend to cover the cluster assembly tests.
 name: postgresql
@@ -47,9 +47,9 @@ jobs:
           cache: maven
       # An empty database is the right starting state: each *Dialect test migrates its own schema through
       # FlywayMigrator, which on PostgreSQL is the single terminal-state baseline V1.
-      - name: next-infra-jdbc against PostgreSQL
+      - name: the dialect suites against PostgreSQL
         run: >-
-          ./mvnw -B -ntp -pl :next-infra-jdbc -am test
+          ./mvnw -B -ntp -pl :next-platform-starter,:next-pipeline-build,:next-contract-tests -am test
           -Dlightningpom.test.postgresql.url='jdbc:postgresql://127.0.0.1:5432/lightningpom'
           -Dlightningpom.test.postgresql.username=lightningpom
           -Dlightningpom.test.postgresql.password=lightningpom

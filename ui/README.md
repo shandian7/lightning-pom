@@ -8,7 +8,7 @@
 | UI 框架 | **Ant Design 6.7**（`antd 6.7.0` + `@ant-design/icons 6.3.4`，当场 `pnpm view` 量的当前主版本），要求"精美专业" | 用户 2026-11-07 拍 |
 | 主题与密度 | **亮/暗可切换 + 默认紧凑**：暗色走 `darkAlgorithm`，`compactAlgorithm` 一直开着（机器列表、命令、审计都是密屏）；初始值跟随系统 `prefers-color-scheme`，操作员点过一次之后以 `localStorage` 里那份为准 | 用户 2026-11-07 拍 |
 | 形态 | 同源部署（因此后端不需要 CORS），会话 cookie + CSRF | 用户 2026-11-07 |
-| 产物去处 | `pnpm build` 的结果**提交进** `next-control-plane/src/main/resources/static/`，随控制面 exec jar 出厂 | `D1`（用户 2026-11-07 拍），落地见 `T109`/`T110` |
+| 产物去处 | `pnpm build` 的结果**提交进** `next-access-gateway/src/main/resources/static/`，随接入网关的 exec jar 出厂 | `D1`（用户 2026-11-07 拍），落地见 `T109`/`T110` |
 | 开发连法 | `pnpm dev` + Vite 同源代理 `/api` → 后端（默认 `http://127.0.0.1:18081`，可用 `LIGHTNINGPOM_BACKEND` 覆盖） | 用户 2026-11-07 拍 |
 | 包管理 | pnpm | 用户 2026-11-07 拍 |
 | 界面语言 | **操作员选择并记住**：`localStorage` 一个键，默认中文，不告诉后端（`Principal` 没有 locale 位）；文案全进一套目录 | 用户 2026-11-08 拍，落地见 `T119` |
@@ -20,10 +20,10 @@
 ```bash
 # 后端（仓库根，JDK 25）
 export JAVA_HOME=…/jdk-25.0.5.1+2/Contents/Home
-mvn -B -ntp -o -pl next-control-plane -am package -DskipTests
+mvn -B -ntp -o -pl :next-access-gateway -am package -DskipTests
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=localadmin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的口令' \
-  java -jar next-control-plane/target/next-control-plane-1.0.0-exec.jar --server.port=18081
+  java -jar next-access-gateway/target/next-access-gateway-1.0.0-exec.jar --server.port=18081
 
 # 前端
 cd ui && pnpm install && pnpm dev      # http://127.0.0.1:5173，/api 走同源代理
@@ -39,7 +39,7 @@ pnpm clone:check                       # jscpd：100 token / 5 行，重复行�
 
 `pnpm e2e:gate` 是六条核心浏览器判据：未登录首屏真的画出登录表单；登录后未知 `/api/` 路径回 404 + `UNKNOWN_PATH`，点退出后 204 让界面回到登录屏；390×844 下导航收进页头抽屉、侧栏消失且页面不横向溢出；同一个手机视口打开伪本地化 lens 后，alerts / builds / transfers / org / agents 五个屏仍不横向溢出；真实 API 创建的流水线能打开图编辑器、版本面板并导出 JSON；运行图能展示矩阵实例并只重试目标实例。`pnpm e2e:a11y` 另有九条浏览器场景：七条 axe 扫描（登录、纳管 Modal、13 个路由屏、403 + 移动导航、角色 Drawer + Select portal、reduced-motion、Increase Contrast）与两条版式守卫（16 个路由屏可见文字不得低于 12px 字号下限，11px 只留给等宽 page code；390×844 在 100% / 150% / 200% 字号下页头保持紧凑、偏好抽屉不出屏、KPI 双列在 100% 成立）。这两条守卫守着 `compactAlgorithm` 的字号回落与根 `zoom` 下媒体查询看不到实际布局宽度两个坑（详见 `theme.ts` / `styles.css` 注释）。`role-editor.e2e.mjs` 有两条角色新建/菜单与动作合并/删除回归；`pnpm e2e` 还会跑 `terminal.e2e.mjs` 那一条需要 SSH 主机的用例。它们都走 `playwright-core`，`pnpm install` 不下载浏览器。
 
-**`ui-tests` 现在依次跑核心六条、axe/版式九条和角色两条。** `mvn -B -ntp -pl next-control-plane -am -P standalone,ui-tests test` 里的 `UiE2eGateTest` 会：
+**`ui-tests` 现在依次跑核心六条、axe/版式九条和角色两条。** `mvn -B -ntp -pl :next-access-gateway -am -P standalone,ui-tests test` 里的 `UiE2eGateTest` 会：
 
 1. 用临时 SQLite 库与引导管理员在本机随机端口起一个真控制面；
 2. 自己找 Chrome 并以无头模式启动（`LIGHTNINGPOM_E2E_CHROME` 可指定路径；macOS、Linux、Windows 的常见安装位置都会找）；
@@ -57,7 +57,7 @@ LIGHTNINGPOM_DB='jdbc:sqlite:/absolute/path/to/lightningpom-e2e.db' \
 LIGHTNINGPOM_PIPELINE_GRAPH_EDITOR_ENABLED=true \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=localadmin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的口令' \
-  java -jar next-control-plane/target/next-control-plane-1.0.0-exec.jar --server.port=18081
+  java -jar next-access-gateway/target/next-access-gateway-1.0.0-exec.jar --server.port=18081
 
 # 2) Chrome 开远程调试（可选；不启动时脚本会自己找 Chrome）
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
@@ -85,9 +85,9 @@ LIGHTNINGPOM_E2E_SSH_USER=… LIGHTNINGPOM_E2E_SSH_PASSWORD=… pnpm e2e
 
 - 挂载点的 `id="lightningpom-shell"` 是 `next-archtests` 那条交付断言认的东西；换页面结构可以，**去掉这个 id 会让门禁红**。
 - `<noscript>` 那句里 `docs/API.md` 这个字面量是 `SpaShellTest` 认的"页面会说明契约在哪"；把这句换掉同样会红。
-- `/assets/shell.css` 走的是 `public/`（原样拷贝、不加哈希），因为 `next-control-plane` 的 `SpaShellTest` 钉住了"真实存在的资源按自己的字节回去，而不是被 SPA 回落换成页面"。这个文件现在只剩两件事：字体栈，与脚本运行前那一帧的样式——`T113` 把占位外壳时代的 `input`/`button`/`label` 元素级样式删掉了，因为 antd 渲染的正是同一批裸元素，留着就是两套样式在同一个控件上抢。
+- `/assets/shell.css` 走的是 `public/`（原样拷贝、不加哈希），因为 `next-access-gateway` 的 `SpaShellTest` 钉住了"真实存在的资源按自己的字节回去，而不是被 SPA 回落换成页面"。这个文件现在只剩两件事：字体栈，与脚本运行前那一帧的样式——`T113` 把占位外壳时代的 `input`/`button`/`label` 元素级样式删掉了，因为 antd 渲染的正是同一批裸元素，留着就是两套样式在同一个控件上抢。
 
-另外一条不是主张而是必然：`assets/index-<哈希>.js` 的文件名每次构建都会随内容变，所以**改一次前端就多两处 diff**：那只名字，加 `next-control-plane/src/main/resources/build/ui-src.stamp` 里那份输入摘要。**"只改了 `ui/src` 没重新 build"从今天起是构建红**：`pnpm build` 的插件写下摘要，`next-archtests` 的 `UiSlotFreshnessTest` 在 Java 侧独立重算再对账（`UiSlotFreshnessTest`）。它证明的是"槽与源码是一对"，**不证明产物字节可复现**——那仍是另一件事。
+另外一条不是主张而是必然：`assets/index-<哈希>.js` 的文件名每次构建都会随内容变，所以**改一次前端就多两处 diff**：那只名字，加 `next-access-gateway/src/main/resources/build/ui-src.stamp` 里那份输入摘要。**"只改了 `ui/src` 没重新 build"从今天起是构建红**：`pnpm build` 的插件写下摘要，`next-archtests` 的 `UiSlotFreshnessTest` 在 Java 侧独立重算再对账（`UiSlotFreshnessTest`）。它证明的是"槽与源码是一对"，**不证明产物字节可复现**——那仍是另一件事。
 
 ## 文案与语言（`T119`）
 

@@ -27,7 +27,6 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -755,8 +754,9 @@ class AuditActionVocabularyInventoryTest {
 
     /** The actions the own-trail read's binding names, parsed from its source and resolved off the vocabulary. */
     private static TreeSet<String> ownTrailBindingActions() throws IOException {
-        String source =
-                sourceOf("next-core/src/main/java/com/lightningpom/core/usecase", "ReadOwnAccountTrailUseCase.java");
+        String source = sourceOf(
+                "next-identity-access/src/main/java/com/lightningpom/identity/core/usecase",
+                "ReadOwnAccountTrailUseCase.java");
         Matcher initializer = Pattern.compile("LOGIN_NAME_TARGET_ACTIONS\\s*=\\s*Set\\.of\\(([^)]*)\\)")
                 .matcher(source);
         assertTrue(
@@ -814,25 +814,20 @@ class AuditActionVocabularyInventoryTest {
         int scanned = 0;
         // The adapters bundle is the third production source root that writes audit targets; without it a
         // login-shaped target composed there would be invisible to the own-trail binding check below.
-        for (String module : List.of("next-core", "next-control-plane", "next-control-plane-adapters")) {
-            try (Stream<Path> files = Files.walk(productionRoot(module))) {
-                for (Path file :
-                        files.filter(path -> path.toString().endsWith(".java")).toList()) {
-                    String text = Files.readString(file, StandardCharsets.UTF_8);
-                    // The value may sit on the next line, which is how this file writes its own long appends:
-                    // a single-line pattern would let such a writer out of the count and out of the rule.
-                    Matcher expression = Pattern.compile("AuditTargets\\.USER\\s*\\+\\s*([^\\n;]*)")
-                            .matcher(text);
-                    while (expression.find()) {
-                        scanned++;
-                        if (!expression.group(1).toLowerCase().contains("login")) {
-                            continue;
-                        }
-                        String className = file.getFileName().toString().replace(".java", "");
-                        matches.computeIfAbsent(className, _ -> new ArrayList<>())
-                                .add(expression.group(1).trim());
-                    }
+        for (Path file : MainSources.javaFiles()) {
+            String text = Files.readString(file, StandardCharsets.UTF_8);
+            // The value may sit on the next line, which is how this file writes its own long appends:
+            // a single-line pattern would let such a writer out of the count and out of the rule.
+            Matcher expression =
+                    Pattern.compile("AuditTargets\\.USER\\s*\\+\\s*([^\\n;]*)").matcher(text);
+            while (expression.find()) {
+                scanned++;
+                if (!expression.group(1).toLowerCase().contains("login")) {
+                    continue;
                 }
+                String className = file.getFileName().toString().replace(".java", "");
+                matches.computeIfAbsent(className, _ -> new ArrayList<>())
+                        .add(expression.group(1).trim());
             }
         }
         System.out.println("[T144-targets] scanned=" + scanned + " loginShaped=" + matches.keySet() + " namedByTheRead="
@@ -1018,7 +1013,7 @@ class AuditActionVocabularyInventoryTest {
         List<Class<?>> candidates = new ArrayList<>();
         for (JavaClass clazz : CLASSES) {
             String pack = clazz.getPackageName();
-            if (!(pack.startsWith("com.lightningpom.core") || pack.startsWith("com.lightningpom.controlplane"))) {
+            if (!pack.startsWith("com.lightningpom") || pack.startsWith("com.lightningpom.protocol")) {
                 continue;
             }
             try {
@@ -1039,7 +1034,8 @@ class AuditActionVocabularyInventoryTest {
         }
         Set<Class<?>> writers = new LinkedHashSet<>(direct);
         for (Class<?> candidate : candidates) {
-            if (!candidate.getPackageName().startsWith("com.lightningpom.core.usecase")) {
+            if (!(candidate.getPackageName().equals("com.lightningpom.core.usecase")
+                    || candidate.getPackageName().endsWith(".core.usecase"))) {
                 continue;
             }
             for (Field field : candidate.getDeclaredFields()) {

@@ -6,9 +6,10 @@
 # the engine, and the two commands are the same ones docs/QUALITY-BASELINE.md records as the
 # operator procedure.
 #
-# What turns from "skipped" to "run" here: 75 next-infra-jdbc tests (dialect, CHECK enforcement,
-# unique-index collisions, TCK against InnoDB) and the control-plane's MySQL-conditional suites
-# (ClusterAssemblyTest, ClusterTransferOnMysqlTest, TenantMembershipOnMysqlTest).
+# What turns from "skipped" to "run" here: the dialect suites that live with the code they
+# exercise - the JDBC adapter TCK in next-platform-starter and each service's own stores (dialect,
+# CHECK enforcement, unique-index collisions) - plus the cluster-delivery face (ClusterAssemblyTest,
+# ClusterTransferOnMysqlTest, TenantMembershipOnMysqlTest).
 name: mysql
 
 on:
@@ -46,15 +47,15 @@ jobs:
       # The JDBC suite migrates its own schema (FlywayMigrator in each *Mysql test), so an empty
       # database is the right starting state; the control-plane suites then run against the same
       # migrated schema. Both commands use the property names docs/QUALITY-BASELINE.md documents.
-      - name: next-infra-jdbc against InnoDB
+      - name: the dialect suites against InnoDB
         run: >-
-          ./mvnw -B -ntp -pl :next-infra-jdbc -am test
+          ./mvnw -B -ntp -pl :next-platform-starter,:next-access-gateway,:next-identity-access,:next-asset-operations,:next-pipeline-build,:next-system-config -am test
           -Dlightningpom.test.mysql.url='jdbc:mysql://127.0.0.1:3306/lightningpom?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
           -Dlightningpom.test.mysql.username=root
           -Dlightningpom.test.mysql.password=root
-      - name: control plane against InnoDB
+      - name: the cluster delivery against InnoDB
         run: >-
-          ./mvnw -B -ntp -Pcluster -pl :next-control-plane -am verify
+          ./mvnw -B -ntp -Pcluster -pl :next-contract-tests -am verify
           -Dlightningpom.test.mysql.url='jdbc:mysql://127.0.0.1:3306/lightningpom?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
           -Dlightningpom.test.mysql.username=root
           -Dlightningpom.test.mysql.password=root

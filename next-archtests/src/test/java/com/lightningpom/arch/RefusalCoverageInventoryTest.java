@@ -88,20 +88,6 @@ class RefusalCoverageInventoryTest {
                             + "not advertise one. When M6-1 gives the control plane a docker read face, the failure of a "
                             + "request that was sent will need its own platform-side type and status - that is a new "
                             + "decision, not a handler for this agent-local one.",
-            "CommandTimedOutException",
-                    "the dispatch deadline inside the run worker, not a request thread. WebSocketCommandGateway "
-                            + "throws it when the result frame does not arrive before timeout + slack; "
-                            + "StartCommandRunUseCase and RunScriptUseCase catch it on the background thread they "
-                            + "submit (StartCommandRunUseCase.start's executor.submit, RunScriptUseCase.start's "
-                            + "commandRunExecutor.submit) and write the terminal run row TIMED_OUT. The 202 has "
-                            + "already been sent, so there is no HTTP request left for a status to answer - the "
-                            + "operator reads the run poll.",
-            "CommandResultLostException",
-                    "the heartbeat's own verdict that the machine is alive and no longer running this command. "
-                            + "WebSocketCommandGateway rethrows it after the session's reconcile, and the same two "
-                            + "run workers catch it on their background thread, writing the terminal row FAILED with "
-                            + "failureReason RESULT_LOST. Like its timeout sibling, the 202 is already sent and the "
-                            + "caller polls the run row, so no HTTP status could name it.",
             "DockerSwarmException",
                     "the agent's own Swarm refusal (LocalDockerDaemon.readingSwarm): this machine is not a Swarm "
                             + "manager, has not joined a swarm, or its engine could not be reached. "
@@ -112,6 +98,12 @@ class RefusalCoverageInventoryTest {
                             + "have a handler."));
 
     static {
+        NEVER_HTTP.put(
+                "com.lightningpom.agent.exec.CommandRefusedException",
+                "the agent's own execution refusal (ExecutionPolicy): the agent refuses to spawn the command and"
+                        + " answers the protocol with a refusal result; the type never leaves the agent JVM. The"
+                        + " platform-side refusal of the same simple name is handled by the gateway's internal"
+                        + " execution advice.");
         NEVER_HTTP.put(
                 "UnknownFrameTypeException",
                 "the append-only half of the codec's refusal: FrameCodec names a type code this build does"
@@ -148,13 +140,6 @@ class RefusalCoverageInventoryTest {
                         + " failureReason plus a command.rejected audit row, so the operator reads the poll"
                         + " route, not an HTTP status. It never reaches a request.");
         NEVER_HTTP.put(
-                "CommandRefusedException",
-                "the agent's own execution refusal (ExecutionPolicy). It never reaches an HTTP handler: the"
-                        + " agent refuses to spawn the command at all, and the refusal is the command's own"
-                        + " terminal state rather than an answer to a request that is in flight. It is named"
-                        + " here rather than left out because a refusal nobody can see is indistinguishable"
-                        + " from a command that hung.");
-        NEVER_HTTP.put(
                 "TenantStatusUnavailableException",
                 "the terminal supervisor's transient store failure (JdbcTenantStore.statusOf)."
                         + " TenantStore.isSuspendedSafely catches it inside the already-open WebSocket session,"
@@ -190,7 +175,7 @@ class RefusalCoverageInventoryTest {
         Set<String> handled = handledTypes();
         List<String> unhandled = new ArrayList<>();
         for (String type : constructedExceptions()) {
-            if (coveredBy(type, handled) || NEVER_HTTP.containsKey(shortName(type))) {
+            if (coveredBy(type, handled) || NEVER_HTTP.containsKey(type) || NEVER_HTTP.containsKey(shortName(type))) {
                 continue;
             }
             unhandled.add(type);
@@ -209,7 +194,7 @@ class RefusalCoverageInventoryTest {
         List<String> nowCovered = new ArrayList<>();
         for (String listed : NEVER_HTTP.keySet()) {
             for (String type : constructedExceptions()) {
-                if (shortName(type).equals(listed) && coveredBy(type, handled)) {
+                if ((shortName(type).equals(listed) || type.equals(listed)) && coveredBy(type, handled)) {
                     nowCovered.add(listed + " is now answered by a handler, so the note is stale");
                 }
             }

@@ -73,18 +73,17 @@ class RowScopeInventoryTest {
 
     @Test
     void everyTenantScopedListReadIsScopeCarryingParentScopedOrRegistered() throws IOException {
-        Path core = repoRoot().resolve("next-core/src/main/java");
         Map<String, Declaration> declarations = new HashMap<>();
-        try (Stream<Path> files = Files.walk(core)) {
-            for (Path file :
-                    files.filter(RowScopeInventoryTest::isStorePort).sorted().toList()) {
-                for (Declaration declaration : declarations(file)) {
-                    Declaration previous = declarations.put(declaration.key(), declaration);
-                    assertTrue(
-                            previous == null,
-                            "two list-shaped declarations share the key " + declaration.key()
-                                    + " - widen the registry key (this gate keys on store and method name alone)");
-                }
+        for (Path file : MainSources.javaFiles().stream()
+                .filter(RowScopeInventoryTest::isStorePort)
+                .sorted()
+                .toList()) {
+            for (Declaration declaration : declarations(file)) {
+                Declaration previous = declarations.put(declaration.key(), declaration);
+                assertTrue(
+                        previous == null,
+                        "two list-shaped declarations share the key " + declaration.key()
+                                + " - widen the registry key (this gate keys on store and method name alone)");
             }
         }
         assertTrue(
@@ -169,16 +168,15 @@ class RowScopeInventoryTest {
      */
     @Test
     void everyCallerPassesAScopeValueIntoTheScopeSlot() throws IOException {
-        Path core = repoRoot().resolve("next-core/src/main/java");
         Map<String, List<int[]>> shapes = new HashMap<>();
-        try (Stream<Path> files = Files.walk(core)) {
-            for (Path file :
-                    files.filter(RowScopeInventoryTest::isStorePort).sorted().toList()) {
-                for (Declaration declaration : declarations(file)) {
-                    if (declaration.scopeCarrying()) {
-                        shapes.computeIfAbsent(declaration.method(), key -> new ArrayList<>())
-                                .add(new int[] {declaration.paramCount(), declaration.scopeIndex()});
-                    }
+        for (Path file : MainSources.javaFiles().stream()
+                .filter(RowScopeInventoryTest::isStorePort)
+                .sorted()
+                .toList()) {
+            for (Declaration declaration : declarations(file)) {
+                if (declaration.scopeCarrying()) {
+                    shapes.computeIfAbsent(declaration.method(), key -> new ArrayList<>())
+                            .add(new int[] {declaration.paramCount(), declaration.scopeIndex()});
                 }
             }
         }
@@ -331,7 +329,19 @@ class RowScopeInventoryTest {
      */
     private static boolean isStorePort(Path file) {
         String name = file.getFileName().toString();
-        return name.endsWith("Store.java") || name.endsWith("Queries.java") || name.endsWith("Writer.java");
+        boolean storeLike =
+                name.endsWith("Store.java") || name.endsWith("Queries.java") || name.endsWith("Writer.java");
+        // Cross-service client ports reuse a few store names (BuildConfigStore, ScriptStore, ...); they are
+        // transport contracts rather than the persistence ports this gate classifies, and their tenant-wide
+        // reads are bounded by the owning service's own checks.
+        String path = file.toString().replace('\\', '/');
+        if (!storeLike || path.contains("/client/")) {
+            return false;
+        }
+        // JDBC/in-memory implementations moved next to their ports after the split; only the port interface
+        // itself is classified here, never its implementation's helper methods.
+        String simple = name.substring(0, name.length() - ".java".length());
+        return RepoTree.read(file).contains("interface " + simple);
     }
 
     /**

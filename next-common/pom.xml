@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>next-common</artifactId>
+    <name>LightningPom common</name>
+
+    <!--
+      The shared kernel: protocol contracts, security primitives, audit vocabulary, the chain and
+      pagination value types. It depends on nothing but third-party libraries, so every module in the
+      reactor can reach it and the edge runtime can carry it onto a customer machine.
+
+      The rule the kernel keeps, stated here because the pom is where it is enforced: no Spring, no
+      JDBC, no file I/O. A class that needs any of those moved to next-platform-starter rather than
+      dragging the framework onto the edge. That is where the file ports, the partial-transfer
+      bookkeeping, the agent key store and the installed-version resolver live now; they kept their
+      original package names so the services that implement them did not have to change an import.
+
+      Each artifact below is named because a class in this module's own sources imports it: the
+      logging facade, the JSON runtime, and the annotation-only Jackson artifact the grouped records
+      need. Nothing here pulls a framework in.
+    -->
+    <dependencies>
+        <!-- The logging facade, with no implementation or framework choice attached. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <!-- The JSON runtime the protocol value types are written with. -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <!-- Annotation-only: the grouped records keep their flat JSON shape through @JsonUnwrapped. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-annotations</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <properties>
+        <!-- Coverage floor for this bundle. Measured 59.92% on the standalone reactor at
+             the 2026-12-20 real-engines batch; the floor is that reading minus two points,
+             truncated to two decimals, so ordinary drift does not red the gate but a hole does. -->
+        <jacoco.bundle.line.minimum>0.57</jacoco.bundle.line.minimum>
+    </properties>
+
+    <build>
+        <plugins>
+            <plugin>
+                <!-- Coverage is a claim this module makes about itself: declaring the plugin turns on
+                     the inherited check execution, which reads the floor named in this pom's properties.
+                     The floor itself is calibrated from the reading below, not chosen. -->
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+            </plugin>
+
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

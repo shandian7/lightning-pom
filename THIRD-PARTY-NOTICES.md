@@ -87,16 +87,19 @@ cd ui && pnpm licenses list --json
 | `com.google.guava:listenablefuture` | 9999.0-empty-to-avoid-conflict-with-guava | `Apache-2.0` |
 | `com.google.j2objc:j2objc-annotations` | 3.1 | `Apache-2.0` |
 | `com.googlecode.concurrentlinkedhashmap:concurrentlinkedhashmap-lru` | 1.4.2 | `Apache-2.0` |
+| `com.lightningpom:next-access-gateway` | 1.0.0 | `Apache-2.0` |
 | `com.lightningpom:next-agent` | 1.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-aigc` | 1.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-asset-operations` | 1.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-audit-service` | 1.0.0 | `Apache-2.0` |
 | `com.lightningpom:next-cloud-alibaba` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-control-plane` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-control-plane-adapters` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-core` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-credential` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-infra-jdbc` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-protocol` | 1.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-common` | 1.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-identity-access` | 1.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-observability` | 1.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-pipeline-build` | 1.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-platform-starter` | 1.0.0 | `Apache-2.0` |
 | `com.lightningpom:next-runner` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-session` | 1.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-system-config` | 1.0.0 | `Apache-2.0` |
 | `com.mysql:mysql-connector-j` | 26.10.0 | `GPL-2.0-with-classpath-exception` |
 | `com.zaxxer:HikariCP` | 7.0.2 | `Apache-2.0` |
 | `commons-codec:commons-codec` | 1.21.0 | `Apache-2.0` |
@@ -389,8 +392,9 @@ cd ui && pnpm licenses list --json
 ## Notes on specific components
 
 - **`com.mysql:mysql-connector-j` — GPL-2.0-with-classpath-exception.** Declared in the
-  `cluster` profile and shipped in the control-plane runtime classpath
-  (`next-control-plane/pom.xml`). The FOSS Exception covers linking this library; include this
+  `cluster` profile and shipped in the service runtime classpaths
+  (`next-platform-starter/pom.xml` and every service that holds a MySQL-conditional suite). The FOSS
+  Exception covers linking this library; include this
   notice and the license text with any redistribution.
 - **`ch.qos.logback:logback-classic` / `logback-core` — EPL-2.0 and LGPL-2.1-only.** Dual
   licensed; you may choose either. Notified under both.

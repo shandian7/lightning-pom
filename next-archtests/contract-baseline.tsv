@@ -277,6 +277,9 @@ migration	V16	audit_action_check
 migration	V160	build_trigger_config_fk
 migration	V161	mcp_servers
 migration	V162	kb_dataset
+migration	V163	audit_service_chain
+migration	V164	audit_outbox_read_model
+migration	V165	saga_step
 migration	V17	agent_running_commands
 migration	V18	command_abort_state
 migration	V19	script
@@ -449,6 +452,7 @@ route	GET /api/v1/assets/{id}
 route	GET /api/v1/audit	
 route	GET /api/v1/audit/health	
 route	GET /api/v1/audit/tail	
+route	GET /api/v1/audit/trail	
 route	GET /api/v1/build-configs	
 route	GET /api/v1/build-configs/{configId}/releases	
 route	GET /api/v1/build-configs/{configId}/runs	
@@ -744,6 +748,8 @@ table	app_user_oidc
 table	asset	
 table	audit_action	
 table	audit_event	
+table	audit_outbox	
+table	audit_read_event	
 table	build_config	
 table	build_hook	
 table	build_hook_request	
@@ -810,6 +816,7 @@ table	platform_admin
 table	platform_admin_guard	
 table	platform_role_template	
 table	platform_role_template_action	
+table	saga_step	
 table	script	
 table	script_run	
 table	script_trigger	

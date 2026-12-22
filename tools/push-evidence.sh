@@ -119,8 +119,15 @@ def coverage():
 
 
 def routes():
-    directory = root / "next-control-plane/src/main/java/com/lightningpom/controlplane/controller"
-    return sum(len(MAPPING.findall(path.read_text(encoding="utf-8"))) for path in directory.glob("*Controller.java"))
+    # The controllers moved into the services that own them, one directory per service, so the
+    # evidence counts the whole set rather than one module's slice of it.
+    total = 0
+    for directory in root.glob("next-*/src/main/java/com/lightningpom/*/controlplane/controller"):
+        total += sum(
+            len(MAPPING.findall(path.read_text(encoding="utf-8")))
+            for path in directory.glob("*Controller.java")
+        )
+    return total
 
 
 def digest(path):

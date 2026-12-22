@@ -41,21 +41,22 @@ CDN 图片导出不可用时，仍可离线导出静态 SVG。
 
 | 模块 | 职责 |
 |---|---|
-| `next-protocol` | 帧与载荷编解码，`MsgType` 是帧号真相源 |
-| `next-core` | 用例、域模型、审计、凭据环（无框架依赖） |
-| `next-core-tck` | SPI 技术兼容 kit |
-| `next-session` | 会话原语 |
-| `next-credential` | 凭据库 |
-| `next-infra-jdbc` | JDBC 适配器（SQLite/MySQL/PostgreSQL 三方言） |
-| `next-infra-standalone` | standalone 适配器 |
-| `next-cloud-alibaba` | 仅 cluster profile 编译：Nacos 配置中心 |
-| `next-control-plane-adapters` | 控制面适配器（SSH/Docker/告警/加密） |
-| `next-control-plane` | 控制面（控制器/安全链/装配） |
+| `next-common` | 帧与载荷编解码、用例、域模型、审计、凭据环（无框架依赖） |
+| `next-platform-starter` | 共享内核：JDBC 适配器、迁移脚本、Flyway、可观测辅助 |
+| `next-access-gateway` | 接入网关：机器侧 API、agent 会话、执行面、控制台外壳 |
+| `next-identity-access` | 身份与访问：租户、成员、账号、会话、登录 |
+| `next-asset-operations` | 资产运维：Docker 与 Swarm、命令、文件、传输台账 |
+| `next-pipeline-build` | 流水线构建：定义、实例、阶段、模板 |
+| `next-aigc` | AI 知识库：数据集、分块、检索 |
+| `next-observability` | 可观测：告警、规则、指标、投递 |
+| `next-system-config` | 系统配置：租户变量、升级任务、发布通道 |
+| `next-audit-service` | 审计服务：审计链的读侧 |
 | `next-runner` | 构建执行 daemon |
 | `next-agent` | 节点 agent |
 | `next-contract-tests` | wire 契约测试 |
 | `next-archtests` | 架构/文档/清点守门 |
-| `next-dist` | 交付打包（控制面/agent/runner 三份 tar.gz） |
+| `next-dist` | 交付打包（各服务/agent/runner 的 tar.gz） |
+| `next-cloud-alibaba` | 仅 cluster profile 编译：Nacos 配置中心 |
 | `ui` | 控制台前端 |
 
 ## 环境要求
@@ -68,12 +69,13 @@ CDN 图片导出不可用时，仍可离线导出静态 SVG。
 
 ## 快速开始（standalone，本地）
 
-standalone 用 SQLite，无中间件。
+standalone 用 SQLite，无中间件。平台现在按服务拆开，每个服务是独立进程、独立端口；
+控制台起步要用的登录 API 属于身份服务。
 
 ```bash
 # 1. 后端（18081）
 export JAVA_HOME=$(/usr/libexec/java_home -v 25)   # macOS；其他系统指向你的 JDK 25
-SERVER_PORT=18081 ./mvnw -B -ntp -pl next-control-plane -am -P standalone spring-boot:run
+SERVER_PORT=18081 ./mvnw -B -ntp -pl next-identity-access -am -P standalone spring-boot:run
 ```
 
 引导管理员只在用户表为空时创建：
@@ -81,8 +83,13 @@ SERVER_PORT=18081 ./mvnw -B -ntp -pl next-control-plane -am -P standalone spring
 ```bash
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=admin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的随机口令' \
-  java -jar next-control-plane/target/next-control-plane-1.0.0-exec.jar --server.port=18081
+  java -jar next-identity-access/target/next-identity-access-1.0.0-exec.jar --server.port=18081
 ```
+
+控制台外壳由接入网关提供：前端构建物落在它自己的 `static/` 槽里，它也是别的服务的 API
+被同源访问的那道门。跨服务接线仍在收尾——接入网关、流水线构建、可观测三个服务目前还装配不
+起自己的 Spring 上下文——所以本地跑控制台时，`LIGHTNINGPOM_BACKEND` 要指向当前那一屏所属
+的服务。
 
 本地开发默认不需要二次验证：只有账号主动登记并确认验证器后，登录才要求六位码；只有
 部署策略要求时才显式设置 `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=true`。数据库默认

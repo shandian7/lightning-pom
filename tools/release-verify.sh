@@ -4,7 +4,7 @@
 #   tools/release-verify.sh --key upgrade-trust.pem [<dir>]
 #   tools/release-verify.sh --key upgrade-trust.pem --remote owner/repo@v0.0.3
 #
-# Local mode checks the three delivered tar.gz beside their .sig (and .sha256 when present). Remote
+# Local mode checks each delivered tar.gz beside its .sig (and .sha256 when present). Remote
 # mode reads the Gitee release through the same API shape GiteeReleaseChannel uses, downloads the
 # assets into a temporary directory, then runs the same checks. `--require-sha256` turns a missing
 # sidecar into a failure; the executor itself treats it as optional because Ed25519 is the mandatory
@@ -12,7 +12,7 @@
 #
 # The checks are the ones a customer's upgrade depends on:
 #   * exactly one archive per component, no -recheck witness;
-#   * one version across all three;
+#   * one version across every archive;
 #   * each .sig verifies against the supplied public key;
 #   * each .sha256 (when present) matches the bytes;
 #   * the archive root is bin/current/releases and nothing else;
@@ -28,7 +28,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-components=(control-plane agent runner)
+components=(access-gateway identity-access asset-operations pipeline-build aigc observability system-config audit-service agent runner)
 work="$(mktemp -d "${TMPDIR:-/tmp}/lightningpom-release-verify.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
@@ -211,13 +211,13 @@ verify_dir() {
   version=""
   for f in "${archives[@]}"; do
     name="$(basename "$f")"
-    case "$name" in
-      lightningpom-control-plane-*) version_here="${name#lightningpom-control-plane-}" ;;
-      lightningpom-agent-*) version_here="${name#lightningpom-agent-}" ;;
-      lightningpom-runner-*) version_here="${name#lightningpom-runner-}" ;;
-      *) fail "unexpected archive name: $name" ;;
-    esac
+    version_here="${name#lightningpom-}"
     version_here="${version_here%.tar.gz}"
+    for component in "${components[@]}"; do
+      case "$version_here" in
+        "$component"-*) version_here="${version_here#"$component"-}" ;;
+      esac
+    done
     if [ -z "$version" ]; then
       version="$version_here"
     elif [ "$version" != "$version_here" ]; then

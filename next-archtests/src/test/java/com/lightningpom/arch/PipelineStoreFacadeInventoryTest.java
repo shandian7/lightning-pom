@@ -32,7 +32,7 @@ class PipelineStoreFacadeInventoryTest {
 
     private static final String BASELINE = "pipeline-store-facade-baseline.tsv";
 
-    private static final String FACADE_IMPORT = "import com.lightningpom.core.pipeline.PipelineStore;";
+    private static final String FACADE_IMPORT = "import com.lightningpom.pipeline.core.pipeline.PipelineStore;";
 
     @Test
     void directUsersOfTheAggregateFacadeOnlyShrink() throws IOException {

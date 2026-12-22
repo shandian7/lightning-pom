@@ -53,6 +53,7 @@ GET	/api/v1/assets/{id}	identity	fixture	identity_asset.json
 GET	/api/v1/audit	ops	fixture	ops.json
 GET	/api/v1/audit/health	ops	fixture	ops.json
 GET	/api/v1/audit/tail	ops	fixture	ops.json
+GET	/api/v1/audit/trail	ops	pending	the audit trail read arrived with the split audit chain and still needs a seeded chain fixture in the replay harness
 GET	/api/v1/build-configs	build	fixture	build.json
 GET	/api/v1/build-configs/{configId}/releases	build	fixture	build.json
 GET	/api/v1/build-configs/{configId}/runs	build	fixture	build.json

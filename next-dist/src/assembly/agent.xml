@@ -145,7 +145,14 @@
             <scope>runtime</scope>
             <excludes>
                 <exclude>com.lightningpom:next-agent</exclude>
-                <exclude>com.lightningpom:next-control-plane</exclude>
+                <exclude>com.lightningpom:next-access-gateway</exclude>
+                <exclude>com.lightningpom:next-identity-access</exclude>
+                <exclude>com.lightningpom:next-asset-operations</exclude>
+                <exclude>com.lightningpom:next-pipeline-build</exclude>
+                <exclude>com.lightningpom:next-aigc</exclude>
+                <exclude>com.lightningpom:next-observability</exclude>
+                <exclude>com.lightningpom:next-system-config</exclude>
+                <exclude>com.lightningpom:next-audit-service</exclude>
                 <!-- The runner joined this module's runtime closure when it became a dependency (M7-2):
                      its jar rides in the reactor's lib set unless it is named out here, and an agent
                      handed a jar its manifest does not name is the exact mismatch the conformance test

@@ -90,7 +90,7 @@ class ProtocolWireInventoryTest {
     @Test
     void theCompatibilityBranchesSurviveOnBothEnds() throws IOException {
         String handler = read(
-                "next-control-plane-adapters/src/main/java/com/lightningpom/controlplane/session/AgentFrameRouter.java");
+                "next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/AgentFrameRouter.java");
         assertTrue(handler.contains("UnknownFrameTypeException"), "the handler no longer catches unknown type codes");
         assertTrue(
                 handler.contains("metrics.frameIgnored(\"unknown-type\")"),
@@ -102,7 +102,7 @@ class ProtocolWireInventoryTest {
                 handler.contains("catch (InvalidFrameException malformedEnvelope)"),
                 "a malformed envelope no longer has its own refusal branch");
 
-        String codec = read("next-session/src/main/java/com/lightningpom/session/FrameCodec.java");
+        String codec = read("next-common/src/main/java/com/lightningpom/session/FrameCodec.java");
         assertTrue(
                 codec.contains("throw new UnknownFrameTypeException"),
                 "the codec no longer distinguishes unknown types");

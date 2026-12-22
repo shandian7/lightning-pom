@@ -1,0 +1,41 @@
+package com.lightningpom.pipeline.controlplane.controller;
+
+import com.lightningpom.pipeline.core.usecase.RunBuildTriggerUseCase;
+import java.time.Clock;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * The public door a CI job calls (P2#17): {@code POST /api/v1/build-triggers/run} with an Authorization bearer
+ * token. No session, no CSRF, and no body - the token names exactly one build configuration, so a leaked token
+ * can start that one build and nothing else.
+ *
+ * <p>The answer is 202 with the run id, the same shape a manual start gives: accepted, not finished. Polling
+ * stays on the authenticated route, because the token has no read reach.
+ */
+@RestController
+@RequestMapping("/api/v1/build-triggers")
+public class BuildTriggerReceiverController {
+
+    private final RunBuildTriggerUseCase run;
+    private final Clock clock;
+
+    public BuildTriggerReceiverController(RunBuildTriggerUseCase run, Clock clock) {
+        this.run = run;
+        this.clock = clock;
+    }
+
+    @PostMapping("/run")
+    public ResponseEntity<BuildTriggerAccepted> run(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        var started = run.run(BearerHeader.token(authorization), clock.instant());
+        return ResponseEntity.accepted()
+                .body(new BuildTriggerAccepted(started.id().toString()));
+    }
+
+    /** The one id a CI job needs: enough to correlate its own logs with the console. */
+    public record BuildTriggerAccepted(String runId) {}
+}

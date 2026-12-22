@@ -26,31 +26,35 @@ import org.junit.jupiter.api.Test;
  */
 class TimeSourceInventoryTest {
 
-    /** Per-module ceilings for main sources, sized 2026-11-22 (T326 survey, call occurrences not lines). */
-    private static final Map<String, Integer> CEILINGS = Map.of(
-            "next-core", 11,
-            "next-session", 1,
-            "next-agent", 8,
-            "next-runner", 15,
-            "next-control-plane-adapters", 38,
-            "next-infra-jdbc", 1);
+    /** Per-module ceilings for main sources, resized 2026-12-20 after the service split. */
+    private static final Map<String, Integer> CEILINGS = Map.ofEntries(
+            Map.entry("next-common", 1),
+            // The two calls the shared TCK concurrency harnesses make are inherent to what they are:
+            // they drive real threads against a real clock, and the tree they moved into is this one.
+            Map.entry("next-platform-starter", 2),
+            Map.entry("next-access-gateway", 18),
+            Map.entry("next-identity-access", 15),
+            Map.entry("next-asset-operations", 21),
+            Map.entry("next-pipeline-build", 3),
+            Map.entry("next-aigc", 0),
+            Map.entry("next-observability", 0),
+            Map.entry("next-system-config", 0),
+            Map.entry("next-audit-service", 0),
+            Map.entry("next-agent", 8),
+            Map.entry("next-runner", 15));
 
-    /** The module T326 swept whole; a single direct call here is a regression. */
-    private static final String SWEPT_MODULE = "next-control-plane";
+    /** Modules swept whole; a single direct call here is a regression. */
+    private static final java.util.List<String> SWEPT_MODULES =
+            java.util.List.of("next-aigc", "next-observability", "next-system-config", "next-audit-service");
 
-    /**
-     * Scanner sanity: the modules above carried 74 calls after next-core's ceiling shrank from 18 to 11 on
-     * 2026-12-03, when {@code StartCommandRunUseCase} moved its background timestamps onto an injected clock.
-     */
-    private static final int TOTAL_FLOOR = 73;
+    /** Scanner sanity: the modules above carried 82 calls after the split survey. */
+    private static final int TOTAL_FLOOR = 75;
 
     @Test
     void mainCodeTakesItsTimeFromTheClockNotFromInstantNow() throws IOException {
         Map<String, Integer> counts = new LinkedHashMap<>();
         int total = 0;
-        for (String module : Stream.concat(Stream.of(SWEPT_MODULE), CEILINGS.keySet().stream())
-                .sorted()
-                .toList()) {
+        for (String module : CEILINGS.keySet().stream().sorted().toList()) {
             int counted = countCalls(repoRoot().resolve(module).resolve("src/main"));
             counts.put(module, counted);
             total += counted;
@@ -71,12 +75,14 @@ class TimeSourceInventoryTest {
                             + " instead, or lower the ceiling here with the ledger citation for the shrink");
         }
 
-        int swept = counts.get(SWEPT_MODULE);
-        assertTrue(
-                swept == 0,
-                swept + " direct Instant.now() calls remain in " + SWEPT_MODULE
-                        + "/src/main - T326 delivered this module whole, so every one of these is a regression:"
-                        + " take the time from the constructor-injected Clock bean (TimeConfiguration) instead");
+        for (String sweptModule : SWEPT_MODULES) {
+            int swept = counts.get(sweptModule);
+            assertTrue(
+                    swept == 0,
+                    swept + " direct Instant.now() calls remain in " + sweptModule
+                            + "/src/main - this module keeps its time from an injected Clock bean;"
+                            + " take the time through the clock instead");
+        }
 
         System.out.println("[T326-clock] total=" + total + " " + counts);
     }

@@ -25,43 +25,43 @@ class PipelineBehaviorCoverageInventoryTest {
         List<Witness> witnesses = List.of(
                 new Witness(
                         "join/quorum planning",
-                        "next-core/src/test/java/com/lightningpom/core/pipeline/PipelineGraphPlannerTest.java",
+                        "next-pipeline-build/src/test/java/com/lightningpom/pipeline/core/pipeline/PipelineGraphPlannerTest.java",
                         List.of("QUORUM")),
                 new Witness(
                         "approval quorum",
-                        "next-core/src/test/java/com/lightningpom/core/usecase/DecidePipelineApprovalUseCaseTest.java",
+                        "next-pipeline-build/src/test/java/com/lightningpom/pipeline/core/usecase/DecidePipelineApprovalUseCaseTest.java",
                         List.of("quorum")),
                 new Witness(
                         "chain dispatch",
-                        "next-control-plane/src/test/java/com/lightningpom/controlplane/pipeline/PipelineChainReconcilerTest.java",
+                        "next-pipeline-build/src/test/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineChainReconcilerTest.java",
                         List.of("chain")),
                 new Witness(
                         "cross-tenant grant",
-                        "next-core/src/test/java/com/lightningpom/core/usecase/ManagePipelineGrantsUseCaseTest.java",
+                        "next-pipeline-build/src/test/java/com/lightningpom/pipeline/core/usecase/ManagePipelineGrantsUseCaseTest.java",
                         List.of("INBOUND", "OUTBOUND")),
                 new Witness(
                         "dry run",
-                        "next-control-plane/src/test/java/com/lightningpom/controlplane/controller/PipelineApiTest.java",
+                        "next-pipeline-build/src/test/java/com/lightningpom/pipeline/controlplane/controller/PipelineApiTest.java",
                         List.of("DRY_RUN")),
                 new Witness(
                         "queue admission",
-                        "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/JdbcPipelineAdmissionStoreTest.java",
+                        "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineAdmissionStoreTest.java",
                         List.of("WAITING", "ADMITTED")),
                 new Witness(
                         "stage retry",
-                        "next-core/src/test/java/com/lightningpom/core/usecase/RetryPipelineStageUseCaseTest.java",
+                        "next-pipeline-build/src/test/java/com/lightningpom/pipeline/core/usecase/RetryPipelineStageUseCaseTest.java",
                         List.of("retry-1", "PipelineStageRetryRequest")),
                 new Witness(
                         "active slot",
-                        "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/JdbcPipelineStoreTest.java",
+                        "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineStoreTest.java",
                         List.of("activeSlots")),
                 new Witness(
                         "mysql v2 slots",
-                        "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/MysqlPipelineStoreTest.java",
+                        "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/pipeline/MysqlPipelineStoreTest.java",
                         List.of("v2RunsOnOneConcurrencyKeyTakeDistinctSlotsAndReleaseThem")),
                 new Witness(
                         "mysql skip locked",
-                        "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/MysqlPipelineStoreTest.java",
+                        "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/pipeline/MysqlPipelineStoreTest.java",
                         List.of("concurrentChainEventClaimsUseSkipLockedOnMysql")));
         for (Witness witness : witnesses) {
             Path file = ROOT.resolve(witness.file());

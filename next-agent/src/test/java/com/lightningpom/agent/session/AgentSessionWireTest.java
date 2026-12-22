@@ -1,5 +1,9 @@
 package com.lightningpom.agent.session;
 
+import static com.lightningpom.protocol.DockerContainersResult.Container;
+import static com.lightningpom.protocol.DockerImagesResult.Image;
+import static com.lightningpom.protocol.DockerNetworksResult.Network;
+import static com.lightningpom.protocol.DockerVolumesResult.Volume;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -13,10 +17,6 @@ import com.lightningpom.credential.Ed25519;
 import com.lightningpom.protocol.Challenge;
 import com.lightningpom.protocol.ChallengeAnswer;
 import com.lightningpom.protocol.DockerContainerAction;
-import com.lightningpom.protocol.DockerContainersResult.Container;
-import com.lightningpom.protocol.DockerImagesResult.Image;
-import com.lightningpom.protocol.DockerNetworksResult.Network;
-import com.lightningpom.protocol.DockerVolumesResult.Volume;
 import com.lightningpom.protocol.Hello;
 import com.lightningpom.protocol.HelloAck;
 import com.lightningpom.protocol.MsgType;

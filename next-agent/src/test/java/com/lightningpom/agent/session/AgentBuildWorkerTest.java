@@ -1,5 +1,6 @@
 package com.lightningpom.agent.session;
 
+import static com.lightningpom.core.port.BuildDaemon.Output;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,7 +11,6 @@ import com.lightningpom.core.build.BuildOutcome;
 import com.lightningpom.core.build.SvnBuildJob;
 import com.lightningpom.core.build.SvnInfoJob;
 import com.lightningpom.core.port.BuildDaemon;
-import com.lightningpom.core.port.BuildDaemon.Output;
 import com.lightningpom.protocol.BuildCancel;
 import com.lightningpom.protocol.BuildEnd;
 import com.lightningpom.protocol.BuildLogChunk;

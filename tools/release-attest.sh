@@ -57,10 +57,10 @@ if [ "$dirty" = true ] && [ "$allow_dirty" != true ]; then
   exit 1
 fi
 
-# Exactly the three packages, the same rule release-verify applies: a stray archive is a release whose
+# Exactly the delivered packages, the same rule release-verify applies: a stray archive is a release whose
 # contents nobody agreed on.
 archives=()
-for component in control-plane agent runner; do
+for component in access-gateway identity-access asset-operations pipeline-build aigc observability system-config audit-service agent runner; do
   matches=()
   for candidate in "$dir"/lightningpom-"$component"-"$version".tar.gz; do
     [ -f "$candidate" ] && matches+=("$candidate")

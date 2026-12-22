@@ -1,0 +1,65 @@
+package com.lightningpom.asset.config;
+
+import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.security.PermissionResolver;
+import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
+import com.lightningpom.platform.controlplane.security.InternalServiceTokenFilter;
+import com.lightningpom.platform.controlplane.security.PermissionBindingFilter;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.context.SecurityContextRepository;
+
+/**
+ * The asset-operations service's request chain: an authenticated session from the identity service
+ * carries the {@code Principal}, and every request binds that caller's effective permissions before a
+ * controller runs.
+ *
+ * <p>The chain itself does not authenticate a password - signing in is identity's route. It only refuses
+ * anonymous callers, requires the usual CSRF token on writes, and turns the caller's stored session into
+ * the permission context the row-scoped authorizer reads.
+ */
+@Configuration(proxyBeanMethods = false)
+public class AssetSecurityConfiguration {
+
+    @Bean
+    SecurityContextRepository securityContextRepository() {
+        return new HttpSessionSecurityContextRepository();
+    }
+
+    @Bean
+    SecurityFilterChain assetApiFilterChain(
+            HttpSecurity http,
+            SecurityContextRepository contextRepository,
+            ErrorContractHandlers errorContract,
+            PermissionResolver permissions,
+            TenantStore tenants,
+            @Value("${lightningpom.internal.token:}") String internalToken)
+            throws Exception {
+        http.addFilterBefore(new InternalServiceTokenFilter(internalToken, errorContract), AuthorizationFilter.class)
+                .securityContext(context -> context.securityContextRepository(contextRepository))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                .authorizeHttpRequests(registry -> registry.requestMatchers(HttpMethod.GET, "/actuator/health")
+                        .permitAll()
+                        .requestMatchers("/internal/**")
+                        .permitAll()
+                        .requestMatchers("/api/**")
+                        .authenticated()
+                        .anyRequest()
+                        .permitAll())
+                // The services' own door carries the calling service's authority and no browser token; it lives
+                // inside the cluster network and is never published at the edge.
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/internal/**"))
+                .exceptionHandling(exceptions ->
+                        exceptions.authenticationEntryPoint(errorContract).accessDeniedHandler(errorContract))
+                .addFilterAfter(new PermissionBindingFilter(permissions, tenants), SecurityContextHolderFilter.class);
+        return http.build();
+    }
+}

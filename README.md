@@ -49,21 +49,22 @@ SVG/PNG/PDF. The static SVG export remains available when the CDN-backed image e
 
 | Module | Responsibility |
 |---|---|
-| `next-protocol` | Frame and payload codec; `MsgType` is the source of truth for frame numbers |
-| `next-core` | Use cases, domain model, audit, credential ring (no framework dependency) |
-| `next-core-tck` | SPI technology compatibility kit |
-| `next-session` | Session primitives |
-| `next-credential` | Credential store |
-| `next-infra-jdbc` | JDBC adapters (SQLite, MySQL and PostgreSQL dialects) |
-| `next-infra-standalone` | Standalone adapters |
-| `next-cloud-alibaba` | Cluster profile only: Nacos config center |
-| `next-control-plane-adapters` | Control-plane adapters (SSH, Docker, alerting, crypto) |
-| `next-control-plane` | Control plane (controllers, security chain, wiring) |
+| `next-common` | Frame and payload codec, use cases, domain model, audit, credential ring (no framework dependency) |
+| `next-platform-starter` | Shared kernel: JDBC adapters, migrations, Flyway, observation helpers |
+| `next-access-gateway` | Access gateway: machine-facing APIs, agent sessions, the execution plane, the console shell |
+| `next-identity-access` | Identity and access: tenants, members, accounts, sessions, sign-in |
+| `next-asset-operations` | Asset operations: Docker and Swarm, commands, files, the transfer ledger |
+| `next-pipeline-build` | Pipeline build: definitions, instances, stages, templates |
+| `next-aigc` | AI knowledge base: datasets, chunks, retrieval |
+| `next-observability` | Observability: alerts, rules, metrics, delivery |
+| `next-system-config` | System configuration: tenant variables, upgrade jobs, the release channel |
+| `next-audit-service` | Audit service: the audit chain's read side |
 | `next-runner` | Build execution daemon |
 | `next-agent` | Node agent |
 | `next-contract-tests` | Wire contract tests |
 | `next-archtests` | Architecture, documentation and inventory gates |
-| `next-dist` | Distribution packaging (control plane / agent / runner tar.gz) |
+| `next-dist` | Distribution packaging (services / agent / runner tar.gz) |
+| `next-cloud-alibaba` | Cluster profile only: Nacos config center |
 | `ui` | Console frontend (React + Ant Design) |
 
 ## Requirements
@@ -76,12 +77,14 @@ SVG/PNG/PDF. The static SVG export remains available when the CDN-backed image e
 
 ## Quick start (standalone, local)
 
-Standalone mode uses SQLite and no middleware.
+Standalone mode uses SQLite and no middleware. The platform ships as several services,
+each its own process on its own port; the sign-in API the console starts with belongs to the
+identity service.
 
 ```bash
 # 1. Backend (port 18081)
 export JAVA_HOME=$(/usr/libexec/java_home -v 25)   # macOS; elsewhere point at your JDK 25
-SERVER_PORT=18081 ./mvnw -B -ntp -pl next-control-plane -am -P standalone spring-boot:run
+SERVER_PORT=18081 ./mvnw -B -ntp -pl next-identity-access -am -P standalone spring-boot:run
 ```
 
 The bootstrap administrator is created only when the user table is empty:
@@ -89,8 +92,14 @@ The bootstrap administrator is created only when the user table is empty:
 ```bash
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=admin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='a-long-random-password' \
-  java -jar next-control-plane/target/next-control-plane-1.0.0-exec.jar --server.port=18081
+  java -jar next-identity-access/target/next-identity-access-1.0.0-exec.jar --server.port=18081
 ```
+
+The console shell is served by the access gateway: that module owns the `static/` slot the built
+UI lands in, and it is the front door the other services' APIs are reached through. The
+cross-service wiring is still being finished - the access gateway, the pipeline build service and
+the observability service do not assemble their Spring context yet - so a local console run points
+`LIGHTNINGPOM_BACKEND` at the service that owns the screen in hand.
 
 MFA is optional by default: only accounts that enable and confirm an authenticator are
 challenged at sign-in. Set `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=true` only when

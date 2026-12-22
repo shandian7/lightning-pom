@@ -239,7 +239,7 @@ class DocClaimInventoryTest {
     }
 
     private static List<Path> jsChunks() throws IOException {
-        Path assets = root().resolve("next-control-plane/src/main/resources/static/assets");
+        Path assets = root().resolve("next-access-gateway/src/main/resources/static/assets");
         try (Stream<Path> files = Files.list(assets)) {
             return files.filter(path -> path.toString().endsWith(".js"))
                     .sorted()
@@ -288,11 +288,10 @@ class DocClaimInventoryTest {
     }
 
     private static List<String> controllers() throws IOException {
-        Path dir = root().resolve("next-control-plane/src/main/java/com/lightningpom/controlplane/controller");
         List<String> texts = new ArrayList<>();
-        try (Stream<Path> files = Files.list(dir)) {
-            for (Path file :
-                    files.filter(path -> path.toString().endsWith(".java")).toList()) {
+        for (Path file : MainSources.javaFiles()) {
+            String path = file.toString().replace('\\', '/');
+            if (path.contains("/controlplane/controller/")) {
                 texts.add(Files.readString(file, StandardCharsets.UTF_8));
             }
         }
@@ -325,7 +324,7 @@ class DocClaimInventoryTest {
 
     private static Path root() {
         Path here = Path.of(System.getProperty("user.dir"));
-        Path root = Files.isDirectory(here.resolve("next-core")) ? here : here.getParent();
+        Path root = Files.isDirectory(here.resolve("next-common")) ? here : here.getParent();
         assertTrue(root != null && Files.isDirectory(root), "cannot locate the repository root from " + here);
         return root;
     }

@@ -23,19 +23,7 @@
     </properties>
 
     <dependencies>
-        <dependency>
-            <groupId>com.lightningpom</groupId>
-            <artifactId>next-protocol</artifactId>
-        </dependency>
         <!-- The Docker port the agent implements lives in the core, next to every other port. -->
-        <dependency>
-            <groupId>com.lightningpom</groupId>
-            <artifactId>next-core</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.lightningpom</groupId>
-            <artifactId>next-session</artifactId>
-        </dependency>
         <dependency>
             <!-- The durable definition cache is written as JSON by this module; next-session decodes frames,
                  not files, so the mapper is declared here rather than borrowed from a transitive classpath. -->
@@ -44,7 +32,7 @@
         </dependency>
         <dependency>
             <groupId>com.lightningpom</groupId>
-            <artifactId>next-credential</artifactId>
+            <artifactId>next-common</artifactId>
         </dependency>
         <!--
           docker-java is a chatty set of small artifacts: the client facade, the API model it returns,

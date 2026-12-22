@@ -1,12 +1,12 @@
 package com.lightningpom.runner;
 
+import static com.lightningpom.core.port.BuildDaemon.Output;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.build.BuildFailedException;
-import com.lightningpom.core.port.BuildDaemon.Output;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;

@@ -276,7 +276,7 @@ class ContractBaselineInventoryTest {
     }
 
     private static List<String> migrations() {
-        Path dir = repoRoot().resolve("next-infra-jdbc/src/main/resources/db/migration/mysql");
+        Path dir = repoRoot().resolve("next-platform-starter/src/main/resources/db/migration/mysql");
         try (Stream<Path> list = Files.list(dir)) {
             return list.map(path -> path.getFileName().toString())
                     .filter(name -> name.startsWith("V") && name.endsWith(".sql"))
@@ -297,7 +297,7 @@ class ContractBaselineInventoryTest {
         Set<String> ordered = new LinkedHashSet<>();
         for (String migration : migrations()) {
             String sql = read(repoRoot()
-                    .resolve("next-infra-jdbc/src/main/resources/db/migration/mysql")
+                    .resolve("next-platform-starter/src/main/resources/db/migration/mysql")
                     .resolve(migration));
             ordered.addAll(matches(sql, "CREATE TABLE (\\w+) \\("));
             // MySQL rebuilds a table in place, so a DROP TABLE here is a real retirement, not the
@@ -319,7 +319,7 @@ class ContractBaselineInventoryTest {
         Map<String, Seeded> seeded = new LinkedHashMap<>();
         for (String migration : migrations()) {
             String sql = read(repoRoot()
-                    .resolve("next-infra-jdbc/src/main/resources/db/migration/sqlite")
+                    .resolve("next-platform-starter/src/main/resources/db/migration/sqlite")
                     .resolve(migration));
             if (!sql.contains("INSERT INTO menu_item")
                     && !sql.contains("DELETE FROM menu_item")

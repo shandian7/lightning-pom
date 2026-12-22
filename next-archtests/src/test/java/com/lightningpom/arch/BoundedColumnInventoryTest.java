@@ -1,24 +1,19 @@
 package com.lightningpom.arch;
 
+import static com.lightningpom.core.system.SystemBackup.Status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lightningpom.controlplane.security.Argon2PasswordHasher;
+import com.lightningpom.ai.core.kb.KbSourceType;
+import com.lightningpom.ai.core.mcp.McpServerTool;
+import com.lightningpom.asset.core.agent.AgentUpgradeStatus;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.agent.AgentUpgradeStatus;
 import com.lightningpom.core.agent.SubjectKind;
 import com.lightningpom.core.alert.AlertChannelKind;
-import com.lightningpom.core.alert.AlertDeliveryKind;
-import com.lightningpom.core.alert.AlertDeliveryStatus;
-import com.lightningpom.core.alert.AlertEventState;
-import com.lightningpom.core.alert.AlertRuleType;
-import com.lightningpom.core.alert.AlertSeverity;
-import com.lightningpom.core.alert.AlertStateValue;
 import com.lightningpom.core.asset.AssetAuthType;
 import com.lightningpom.core.build.BuildReleaseBatchStatus;
-import com.lightningpom.core.build.BuildReleaseFileAction;
 import com.lightningpom.core.build.BuildReleaseFileRollbackState;
 import com.lightningpom.core.build.BuildReleaseRollbackStatus;
 import com.lightningpom.core.build.BuildReleaseStatus;
@@ -28,40 +23,45 @@ import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.BuildType;
 import com.lightningpom.core.build.RepositoryKind;
 import com.lightningpom.core.command.CommandRunStatus;
-import com.lightningpom.core.enroll.EnrollmentCode;
-import com.lightningpom.core.identity.AccountPolicy;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantVisibility;
 import com.lightningpom.core.identity.UserAccount;
-import com.lightningpom.core.kb.KbSourceType;
-import com.lightningpom.core.mcp.McpServerTool;
-import com.lightningpom.core.observation.AgentMetricKind;
-import com.lightningpom.core.pipeline.PipelineApprovalStatus;
-import com.lightningpom.core.pipeline.PipelineCancelResult;
-import com.lightningpom.core.pipeline.PipelineExecutionMode;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
-import com.lightningpom.core.pipeline.PipelineLogEncoding;
-import com.lightningpom.core.pipeline.PipelineNotificationStatus;
-import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageKind;
-import com.lightningpom.core.pipeline.PipelineStageRowRole;
-import com.lightningpom.core.pipeline.PipelineStageStatus;
-import com.lightningpom.core.pipeline.PipelineTargetKind;
-import com.lightningpom.core.pipeline.PipelineTriggerKind;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.AgentSessionTaskStore;
 import com.lightningpom.core.port.CommandAbortStore;
-import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.core.port.TransferLedger;
 import com.lightningpom.core.script.ScriptKind;
 import com.lightningpom.core.script.ScriptRunStatus;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.SessionTokens;
-import com.lightningpom.core.system.SystemBackup.Status;
 import com.lightningpom.core.system.UpgradeStage;
 import com.lightningpom.core.system.UpgradeTarget;
+import com.lightningpom.identity.controlplane.security.Argon2PasswordHasher;
+import com.lightningpom.identity.core.identity.AccountPolicy;
+import com.lightningpom.identity.core.port.LoginThrottle;
+import com.lightningpom.observability.core.alert.AlertDeliveryKind;
+import com.lightningpom.observability.core.alert.AlertDeliveryStatus;
+import com.lightningpom.observability.core.alert.AlertEventState;
+import com.lightningpom.observability.core.alert.AlertRuleType;
+import com.lightningpom.observability.core.alert.AlertSeverity;
+import com.lightningpom.observability.core.alert.AlertStateValue;
+import com.lightningpom.observability.core.observation.AgentMetricKind;
+import com.lightningpom.pipeline.core.build.BuildReleaseFileAction;
+import com.lightningpom.pipeline.core.enroll.EnrollmentCode;
+import com.lightningpom.pipeline.core.pipeline.PipelineApprovalStatus;
+import com.lightningpom.pipeline.core.pipeline.PipelineCancelResult;
+import com.lightningpom.pipeline.core.pipeline.PipelineExecutionMode;
+import com.lightningpom.pipeline.core.pipeline.PipelineLogEncoding;
+import com.lightningpom.pipeline.core.pipeline.PipelineNotificationStatus;
+import com.lightningpom.pipeline.core.pipeline.PipelineRunIf;
+import com.lightningpom.pipeline.core.pipeline.PipelineStageRowRole;
+import com.lightningpom.pipeline.core.pipeline.PipelineStageStatus;
+import com.lightningpom.pipeline.core.pipeline.PipelineTargetKind;
+import com.lightningpom.pipeline.core.pipeline.PipelineTriggerKind;
 import com.lightningpom.protocol.FileChunk;
 import com.lightningpom.protocol.FileDirection;
 import com.lightningpom.protocol.ServiceActualState;
@@ -119,9 +119,9 @@ class BoundedColumnInventoryTest {
 
     private static final Pattern CREATE_BLOCK = Pattern.compile("CREATE TABLE (\\w+) \\((.*?)\\n\\)", Pattern.DOTALL);
     private static final Pattern COLUMN_VARCHAR =
-            Pattern.compile("^[ ]{4}(\\w+) +VARCHAR\\((\\d+)\\)", Pattern.MULTILINE);
+            Pattern.compile("^[ ]{4}`?(\\w+)`? +VARCHAR\\((\\d+)\\)", Pattern.MULTILINE);
     private static final Pattern COLUMN_TEXT =
-            Pattern.compile("^[ ]{4}(\\w+) +(?:LONG|MEDIUM)?TEXT\\b", Pattern.MULTILINE);
+            Pattern.compile("^[ ]{4}`?(\\w+)`? +(?:LONG|MEDIUM)?TEXT\\b", Pattern.MULTILINE);
     private static final Pattern ALTER_ADD = Pattern.compile("ALTER TABLE (\\w+)\\s+ADD COLUMN\\s+(\\w+)");
     private static final Pattern ADDED_VARCHAR = Pattern.compile("ADD COLUMN\\s+(\\w+)\\s+VARCHAR\\((\\d+)\\)");
     /**
@@ -1182,6 +1182,15 @@ class BoundedColumnInventoryTest {
                 "composition|the caller id (a UUID string, measured here) or the words"
                         + " system / enrollment:+caller id; LocalAuthentication.java:61 is the only production mint");
         out.put(
+                "audit_event.service",
+                "composition|the deployment's spring.application.name, configured per delivered service"
+                        + " (next-identity-access, next-asset-operations, ...); 64 characters covers every shipped"
+                        + " service name and JdbcAuditRecorder refuses a blank service at construction");
+        out.put(
+                "chain_head.service",
+                "composition|the same spring.application.name keying one chain head per service; 64 characters"
+                        + " matches audit_event.service and the audit service's cross-service chain reader");
+        out.put(
                 "enrollment_code.created_by",
                 "composition|caller.id() at CreateEnrollmentCodeUseCase:55, a UUID" + " string, measured here");
         out.put(
@@ -1617,6 +1626,57 @@ class BoundedColumnInventoryTest {
         out.put(
                 "ai_tenant_model.params_override",
                 "text|AiCatalogService refuses non-empty overrides in P0 and writes the fixed empty map");
+        out.put(
+                "audit_outbox.service",
+                "composition|the deployment name copied from audit_event.service into the outbox and read model by the relay; the same configured name");
+        out.put("audit_outbox.tenant_id", "uuid|TenantId value copied from audit_event.tenant_id, the same UUID text");
+        out.put("audit_outbox.event_id", "uuid|AuditEvent.id copied verbatim from the chain row, a java.util.UUID");
+        out.put(
+                "audit_outbox.actor",
+                "composition|the caller id copied from audit_event.actor, the same UUID or system marker");
+        out.put(
+                "audit_outbox.action",
+                "verb|the audit verb copied from audit_event.action, already a member of the V43 vocabulary");
+        out.put(
+                "audit_outbox.target",
+                "composition|the audit target copied from audit_event.target, the same AuditTargets prefix plus id");
+        out.put(
+                "audit_outbox.detail",
+                "bound|AuditEvent.MAX_DETAIL_CHARS, clipped in the record before the writer copies the row");
+        out.put(
+                "audit_outbox.prev_hash",
+                "digest|AuditChain.hashOf output copied from the chain row, fixed 64 hex characters");
+        out.put(
+                "audit_outbox.hash",
+                "digest|AuditChain.hashOf output copied from the chain row, fixed 64 hex characters");
+        out.put(
+                "audit_read_event.service",
+                "composition|the deployment name copied from audit_event.service into the outbox and read model by the relay; the same configured name");
+        out.put(
+                "audit_read_event.tenant_id",
+                "uuid|TenantId value copied from audit_event.tenant_id, the same UUID text");
+        out.put("audit_read_event.event_id", "uuid|AuditEvent.id copied verbatim from the chain row, a java.util.UUID");
+        out.put(
+                "audit_read_event.actor",
+                "composition|the caller id copied from audit_event.actor, the same UUID or system marker");
+        out.put(
+                "audit_read_event.action",
+                "verb|the audit verb copied from audit_event.action, already a member of the V43 vocabulary");
+        out.put(
+                "audit_read_event.target",
+                "composition|the audit target copied from audit_event.target, the same AuditTargets prefix plus id");
+        out.put(
+                "audit_read_event.detail",
+                "bound|AuditEvent.MAX_DETAIL_CHARS, clipped in the record before the writer copies the row");
+        out.put(
+                "audit_read_event.prev_hash",
+                "digest|AuditChain.hashOf output copied from the chain row, fixed 64 hex characters");
+        out.put(
+                "audit_read_event.hash",
+                "digest|AuditChain.hashOf output copied from the chain row, fixed 64 hex characters");
+        out.put("saga_step.saga_id", "uuid|the saga id minted by the caller, the same UUID text");
+        out.put("saga_step.operation", "bound|step names are code constants in the saga definition, never user text");
+        out.put("saga_step.state", "verb|the fixed saga states DONE, COMPENSATED and COMPENSATION_FAILED");
         return out;
     }
 

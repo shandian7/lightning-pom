@@ -115,7 +115,7 @@ class PermissionFallbackInventoryTest {
     @Test
     void theAuthorizerFreezesTheThreeStateContract() throws IOException {
         Path authorizer =
-                repoRoot().resolve("next-core/src/main/java/com/lightningpom/core/security/RoleBasedAuthorizer.java");
+                repoRoot().resolve("next-common/src/main/java/com/lightningpom/core/security/RoleBasedAuthorizer.java");
         String source = Files.readString(authorizer, StandardCharsets.UTF_8);
         assertTrue(source.contains("ContextState.BOUND"), "BOUND handling is gone");
         assertTrue(source.contains("ContextState.LEGACY_PERMITTED"), "the named permit path is gone");

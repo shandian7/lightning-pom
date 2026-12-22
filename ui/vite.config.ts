@@ -16,7 +16,7 @@ const INPUT_DIRS = ['src', 'public'];
 // count said 18 while any fresh checkout of the same commit says 17, and the freshness gate went red
 // for every clone. The same two names are filtered on the Java side that re-checks this stamp.
 const IGNORED_INPUT_NAMES = ['.DS_Store', 'Thumbs.db'];
-const STAMP = '../next-control-plane/src/main/resources/build/ui-src.stamp';
+const STAMP = '../next-access-gateway/src/main/resources/build/ui-src.stamp';
 
 function sourceInputs(root: string): string[] {
   const found: string[] = [];
@@ -79,9 +79,9 @@ function writeSourceStamp(): Plugin {
 export default defineConfig({
   plugins: [react(), writeSourceStamp()],
   build: {
-    // D1, decided 2026-11-07: the frontend build is committed into the control plane's own resources so it
-    // ships inside the executable jar, and the delivery assertion in next-archtests reads exactly that slot.
-    outDir: '../next-control-plane/src/main/resources/static',
+    // D1, decided 2026-11-07: the frontend build is committed into the serving service's own resources so
+    // it ships inside the executable jar, and the delivery assertion in next-archtests reads exactly that slot.
+    outDir: '../next-access-gateway/src/main/resources/static',
     emptyOutDir: true,
     // D4, decided 2026-11-13: the first build left one 1,054 KB shared chunk named after whichever module the
     // bundler happened to place first - "FailureAlert" - so the console's largest transfer had a name that said

@@ -1,11 +1,18 @@
 #!/usr/bin/env node
 /**
- * A small, dependency-free load and soak driver for a running control plane.
+ * A small, dependency-free load and soak driver for a running service.
  *
  * It is deliberately outside the Maven reactor: the default gates must not need a booted process,
  * and a soak that runs for minutes belongs on a schedule. Each worker signs in through the real
  * cookie + CSRF handshake, then keeps reading the routes an idle console reads. That exercises the
  * session store, the authorization filter and the read side without mutating tenant data.
+ *
+ * The routes below are the ones the identity service serves, because that is the service that owns
+ * the handshake the whole console depends on. The other two read routes an idle console used to
+ * touch now live in other services (the operations summary in the access gateway, the alert
+ * summary in observability), and a standalone process keeps its own session store: the cookie
+ * minted here is not the cookie those services would read. Soaking the console as a whole needs
+ * one process to front them, which is a decision about the split, not a change to this script.
  *
  * Usage:
  *   node tools/soak-test.mjs --login admin --password '...' --duration 300 --concurrency 4
@@ -53,8 +60,6 @@ if (!config.login || !config.password) {
 
 const READ_ROUTES = [
   '/api/v1/session',
-  '/api/v1/ops/summary',
-  '/api/v1/alerts/summary',
   '/api/v1/sessions?current=1&size=20',
 ];
 

@@ -225,7 +225,7 @@ WHERE tenant_id = ? AND run_id = ?;
 | `PipelineCancellationDispatcherTest.cancelAckConvergenceP99StaysBelowSixtySeconds` | 100 次 ACK，模拟 1 s 等待 | 1000 ms | < 60 s | 通过 |
 | `PipelineGraphEditor.perf.test.tsx` | 100 节点/512 边 | 渲染 < 2 s | < 2 s | 通过 |
 
-容量回归同时覆盖 500 个矩阵实例、1000 条队列分页和 10 万条阶段日志；对应测试为 `PipelineInstancePlannerTest`、`JdbcPipelineAdmissionStoreTest`、`PipelineLogSinkTest`。原始 p99 样本写在 `next-control-plane/target/pipeline-{slo,chain-slo,cancel-slo}.tsv`，生产环境仍以 §13 的 Micrometer 计时器上报值为准。
+容量回归同时覆盖 500 个矩阵实例、1000 条队列分页和 10 万条阶段日志；对应测试为 `PipelineInstancePlannerTest`、`JdbcPipelineAdmissionStoreTest`、`PipelineLogSinkTest`。原始 p99 样本写在 `next-pipeline-build/target/pipeline-{slo,chain-slo,cancel-slo}.tsv`，生产环境仍以 §13 的 Micrometer 计时器上报值为准。
 
 JMH 基线门禁的 5 个既有基准（AES-GCM seal/open、帧编码 encode/decode、脚本渲染）全部在 30% 漂移容忍内；本次相对基线变化为 -5.4%、-5.4%、-10.6%、-16.7%、-29.9%。
 

@@ -3,13 +3,11 @@ package com.lightningpom.arch;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -40,16 +38,15 @@ class StartupPhaseInventoryTest {
 
     @Test
     void everyApplicationRunnerCarriesAnExplicitPhase() throws IOException {
-        Path main = repoRoot().resolve("next-control-plane/src/main/java");
+        List<Path> sources = MainSources.javaFiles();
+        List<Path> runnerFiles = new ArrayList<>();
         List<String> runners = new ArrayList<>();
-        try (Stream<Path> files = Files.walk(main)) {
-            for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".java"))
-                    .toList()) {
-                String source = Files.readString(file);
-                Matcher matcher = RUNNER.matcher(source);
-                while (matcher.find()) {
-                    runners.add(file.getFileName().toString());
-                }
+        for (Path file : sources) {
+            String source = RepoTree.read(file);
+            Matcher matcher = RUNNER.matcher(source);
+            while (matcher.find()) {
+                runners.add(file.getFileName().toString());
+                runnerFiles.add(file);
             }
         }
         assertTrue(
@@ -57,26 +54,20 @@ class StartupPhaseInventoryTest {
                 "only " + runners.size() + " ApplicationRunner implementations were found, below the floor of "
                         + RUNNER_FLOOR + " - the walk has broken, not the code");
 
-        List<Path> sources = null;
         List<String> unordered = new ArrayList<>();
         List<String> phases = new ArrayList<>();
-        for (String runner : runners.stream().distinct().toList()) {
+        for (int index = 0; index < runners.size(); index++) {
+            String runner = runners.get(index);
+            Path file = runnerFiles.get(index);
             String className = runner.replace(".java", "");
-            if (sources == null) {
-                sources = new ArrayList<>();
-                try (Stream<Path> files = Files.walk(main)) {
-                    files.filter(p -> p.getFileName().toString().endsWith(".java"))
-                            .forEach(sources::add);
-                }
-            }
-            if (ordered(main.resolve("com/lightningpom/controlplane"), runner)) {
+            if (ORDER.matcher(RepoTree.read(file)).find()) {
                 phases.add(className);
                 continue;
             }
             boolean orderedAtConstruction = false;
             Pattern built = construction(className);
-            for (Path file : sources) {
-                String[] lines = Files.readString(file).split("\\R", -1);
+            for (Path sourceFile : sources) {
+                String[] lines = RepoTree.read(sourceFile).split("\\R", -1);
                 for (int i = 0; i < lines.length; i++) {
                     if (!built.matcher(lines[i]).find()) {
                         continue;
@@ -115,33 +106,5 @@ class StartupPhaseInventoryTest {
                         + " builds it, and add the phase to StartupPhases with its reason in the timeline"
                         + " javadoc");
         System.out.println("[T329-phases] runners=" + runners.size() + " ordered=" + phases);
-    }
-
-    private static boolean ordered(Path root, String runnerFile) throws IOException {
-        Path file = find(root, runnerFile);
-        if (file == null) {
-            return false;
-        }
-        return ORDER.matcher(Files.readString(file)).find();
-    }
-
-    private static Path find(Path root, String name) throws IOException {
-        try (Stream<Path> files = Files.walk(root)) {
-            return files.filter(p -> p.getFileName().toString().equals(name))
-                    .findFirst()
-                    .orElse(null);
-        }
-    }
-
-    private static Path repoRoot() {
-        Path here = Path.of(System.getProperty("user.dir"));
-        if (Files.isDirectory(here.resolve("next-archtests"))) {
-            return here;
-        }
-        Path parent = here.getParent();
-        if (parent != null && Files.isDirectory(parent.resolve("next-archtests"))) {
-            return parent;
-        }
-        throw new IllegalStateException("no repository root above " + here);
     }
 }

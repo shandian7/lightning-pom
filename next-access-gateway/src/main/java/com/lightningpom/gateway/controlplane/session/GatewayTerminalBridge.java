@@ -38,7 +38,7 @@ public final class GatewayTerminalBridge extends TextWebSocketHandler {
 
     public GatewayTerminalBridge(
             WebSocketClient downstream,
-            @Value("${lightningpom.remote.asset-operations.url:http://asset-operations:8080}") String assetBaseUrl) {
+            @Value("${lightningpom.remote.asset-operations.url:http://127.0.0.1:18083}") String assetBaseUrl) {
         this.downstream = downstream;
         this.assetBaseUrl = assetBaseUrl;
     }

@@ -22,7 +22,7 @@ public class GatewayClientConfiguration {
     @Bean
     AgentUpgradeReports agentUpgradeReports(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.asset-operations.url:http://asset-operations:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.asset-operations.url:http://127.0.0.1:18083}") String baseUrl) {
         return new RemoteAgentUpgradeReports(builder, baseUrl);
     }
 
@@ -33,7 +33,7 @@ public class GatewayClientConfiguration {
     @Bean
     SessionRegistry remoteSessionRegistry(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.identity-access.url:http://identity-access:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.identity-access.url:http://127.0.0.1:18082}") String baseUrl) {
         return new RemoteSessionRegistry(builder, baseUrl);
     }
 
@@ -41,7 +41,7 @@ public class GatewayClientConfiguration {
     @Bean
     SessionAccountStateStore remoteSessionAccountStateStore(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.identity-access.url:http://identity-access:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.identity-access.url:http://127.0.0.1:18082}") String baseUrl) {
         return new RemoteSessionAccountStateStore(builder, baseUrl);
     }
 }

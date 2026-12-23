@@ -22,7 +22,8 @@ services:
       # The service-to-service door. Every process must carry the same value; blank leaves
       # the door open, which is acceptable only on a trusted single box.
       LIGHTNINGPOM_INTERNAL_TOKEN: ${LIGHTNINGPOM_INTERNAL_TOKEN:-}
-      # Peer addresses. Defaults are the Compose service names on this network.
+      # Peer addresses. Inject the Compose service names on this network; the jar's own defaults
+      # point at 127.0.0.1:<service port> for a single-box checkout without Compose.
       LIGHTNINGPOM_REMOTE_ACCESS_GATEWAY_URL: ${LIGHTNINGPOM_REMOTE_ACCESS_GATEWAY_URL:-http://access-gateway:18081}
       LIGHTNINGPOM_REMOTE_IDENTITY_ACCESS_URL: ${LIGHTNINGPOM_REMOTE_IDENTITY_ACCESS_URL:-http://identity-access:18082}
       LIGHTNINGPOM_REMOTE_ASSET_OPERATIONS_URL: ${LIGHTNINGPOM_REMOTE_ASSET_OPERATIONS_URL:-http://asset-operations:18083}

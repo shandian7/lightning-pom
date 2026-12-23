@@ -43,8 +43,9 @@
   资产与终端与命令与文件、流水线与构建、AI/知识库/MCP、告警与指标、系统设置与升级、审计读侧。
 - 服务间调用一律走 `/internal/**`，并带 `X-LightningPOM-Service-Token`。所有进程必须设置同一个
   `LIGHTNINGPOM_INTERNAL_TOKEN`；留空表示不校验，只适用于可信单盒。
-- 客户端地址属性形如 `LIGHTNINGPOM_REMOTE_<服务名>_URL`（如 `LIGHTNINGPOM_REMOTE_SYSTEM_CONFIG_URL`），
-  默认值是 Compose 服务名；systemd 部署按实际地址填写。
+- 客户端地址属性形如 `LIGHTNINGPOM_REMOTE_<服务名>_URL`（如 `LIGHTNINGPOM_REMOTE_SYSTEM_CONFIG_URL`）。
+  各服务的兜底默认值是上表的本机端口（`http://127.0.0.1:<端口>`），因此在一台机器上直接启动全部服务
+  无需额外配置；容器、systemd 与多机部署按实际地址填写，`compose.yaml` 已把 Compose 服务名注入这些变量。
 
 ## 2. 形态 A：systemd（推荐，随包提供）
 

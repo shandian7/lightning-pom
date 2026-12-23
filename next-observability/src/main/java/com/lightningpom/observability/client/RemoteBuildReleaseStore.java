@@ -25,7 +25,7 @@ public final class RemoteBuildReleaseStore implements BuildReleaseStore {
 
     public RemoteBuildReleaseStore(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.pipeline-build.url:http://pipeline-build:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.pipeline-build.url:http://127.0.0.1:18084}") String baseUrl) {
         this.http = builder.baseUrl(baseUrl).build();
     }
 

@@ -56,7 +56,7 @@ public class AiKnowledgeClientConfiguration {
     @ConditionalOnMissingBean(TenantVariableResolver.class)
     TenantVariableResolver tenantVariableResolver(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.system-config.url:http://system-config:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.system-config.url:http://127.0.0.1:18087}") String baseUrl) {
         return new RemoteTenantVariableResolver(builder, baseUrl);
     }
 
@@ -71,7 +71,7 @@ public class AiKnowledgeClientConfiguration {
     @ConditionalOnMissingBean(McpAssetClient.class)
     McpAssetClient mcpAssetClient(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.asset-operations.url:http://asset-operations:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.asset-operations.url:http://127.0.0.1:18083}") String baseUrl) {
         return new RemoteMcpAssetClient(builder, baseUrl);
     }
 
@@ -79,7 +79,7 @@ public class AiKnowledgeClientConfiguration {
     @ConditionalOnMissingBean(McpMetricsClient.class)
     McpMetricsClient mcpMetricsClient(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.observability.url:http://observability:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.observability.url:http://127.0.0.1:18086}") String baseUrl) {
         return new RemoteMcpMetricsClient(builder, baseUrl);
     }
 
@@ -91,7 +91,7 @@ public class AiKnowledgeClientConfiguration {
     })
     RemotePipelineClient remotePipelineClient(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.pipeline-build.url:http://pipeline-build:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.pipeline-build.url:http://127.0.0.1:18084}") String baseUrl) {
         return new RemotePipelineClient(builder, baseUrl);
     }
 }

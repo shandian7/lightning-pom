@@ -51,63 +51,63 @@ public class IdentityClientConfiguration {
     @Bean
     AssetClient assetClient(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.asset-operations.url:http://asset-operations:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.asset-operations.url:http://127.0.0.1:18083}") String baseUrl) {
         return new RemoteAssetClient(builder, baseUrl);
     }
 
     @Bean
     GitRepositoryClient gitRepositoryClient(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.pipeline-build.url:http://pipeline-build:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.pipeline-build.url:http://127.0.0.1:18084}") String baseUrl) {
         return new RemoteGitRepositoryClient(builder, baseUrl);
     }
 
     @Bean
     PipelineClient pipelineClient(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.pipeline-build.url:http://pipeline-build:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.pipeline-build.url:http://127.0.0.1:18084}") String baseUrl) {
         return new RemotePipelineClient(builder, baseUrl);
     }
 
     @Bean
     PipelineRunClient pipelineRunClient(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.pipeline-build.url:http://pipeline-build:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.pipeline-build.url:http://127.0.0.1:18084}") String baseUrl) {
         return new RemotePipelineRunClient(builder, baseUrl);
     }
 
     @Bean
     PipelineCrossTenantLinkClient pipelineCrossTenantLinkClient(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.pipeline-build.url:http://pipeline-build:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.pipeline-build.url:http://127.0.0.1:18084}") String baseUrl) {
         return new RemotePipelineCrossTenantLinkClient(builder, baseUrl);
     }
 
     @Bean
     PipelineShareClient pipelineShareClient(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.pipeline-build.url:http://pipeline-build:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.pipeline-build.url:http://127.0.0.1:18084}") String baseUrl) {
         return new RemotePipelineShareClient(builder, baseUrl);
     }
 
     @Bean
     TenantVariableClient tenantVariableClient(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.system-config.url:http://system-config:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.system-config.url:http://127.0.0.1:18087}") String baseUrl) {
         return new RemoteTenantVariableClient(builder, baseUrl);
     }
 
     @Bean
     AgentSessionCloser agentSessionCloser(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
         return new RemoteAgentSessionCloser(builder, baseUrl);
     }
 
     @Bean
     TerminalSessionCloser terminalSessionCloser(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.asset-operations.url:http://asset-operations:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.asset-operations.url:http://127.0.0.1:18083}") String baseUrl) {
         return new RemoteTerminalSessionCloser(builder, baseUrl);
     }
 }

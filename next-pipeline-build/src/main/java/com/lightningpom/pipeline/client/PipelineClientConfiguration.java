@@ -33,7 +33,7 @@ public class PipelineClientConfiguration {
     @Bean
     CommandRunStore commandRunStore(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.asset-operations.url:http://asset-operations:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.asset-operations.url:http://127.0.0.1:18083}") String baseUrl) {
         return new UnwiredCommandRunStore(builder, baseUrl);
     }
 
@@ -41,7 +41,7 @@ public class PipelineClientConfiguration {
     @Bean
     ScriptStore scriptStore(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.asset-operations.url:http://asset-operations:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.asset-operations.url:http://127.0.0.1:18083}") String baseUrl) {
         return new UnwiredScriptStore(builder, baseUrl);
     }
 
@@ -52,7 +52,7 @@ public class PipelineClientConfiguration {
     @Bean
     ReleaseFilePusher releaseFilePusher(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.asset-operations.url:http://asset-operations:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.asset-operations.url:http://127.0.0.1:18083}") String baseUrl) {
         return new RemoteReleaseFilePusher(builder, baseUrl);
     }
 
@@ -65,7 +65,7 @@ public class PipelineClientConfiguration {
     @ConditionalOnMissingBean
     BuildGateway buildGateway(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
         return new RemoteBuildGateway(builder, baseUrl);
     }
 
@@ -74,7 +74,7 @@ public class PipelineClientConfiguration {
     @ConditionalOnMissingBean
     AlertChannelSender alertChannelSender(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.observability.url:http://observability:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.observability.url:http://127.0.0.1:18086}") String baseUrl) {
         return new RemoteAlertChannelSender(builder, baseUrl);
     }
 
@@ -83,7 +83,7 @@ public class PipelineClientConfiguration {
     @ConditionalOnMissingBean
     CommandGateway commandGateway(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
         return new RemoteCommandGateway(builder, baseUrl);
     }
 
@@ -92,7 +92,7 @@ public class PipelineClientConfiguration {
     @ConditionalOnMissingBean
     FilePullGateway filePullGateway(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
         return new RemoteFilePullGateway(builder, baseUrl);
     }
 
@@ -100,7 +100,7 @@ public class PipelineClientConfiguration {
     @Bean
     TenantVariableResolver tenantVariableResolver(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.system-config.url:http://system-config:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.system-config.url:http://127.0.0.1:18087}") String baseUrl) {
         return new RemoteTenantVariableResolver(builder, baseUrl);
     }
 
@@ -111,7 +111,7 @@ public class PipelineClientConfiguration {
     @Bean
     FileDeleteGateway fileDeleteGateway(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
         return new RemoteFileDeleteGateway(builder, baseUrl);
     }
 
@@ -119,7 +119,7 @@ public class PipelineClientConfiguration {
     @Bean
     PullFileUseCase pullFileUseCase(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.asset-operations.url:http://asset-operations:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.asset-operations.url:http://127.0.0.1:18083}") String baseUrl) {
         return new UnwiredPullFileUseCase(builder, baseUrl);
     }
 
@@ -127,7 +127,7 @@ public class PipelineClientConfiguration {
     @Bean
     UnwiredRunScriptUseCase runScriptUseCase(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.asset-operations.url:http://asset-operations:8080}") String baseUrl,
+            @Value("${lightningpom.remote.asset-operations.url:http://127.0.0.1:18083}") String baseUrl,
             @Value("${lightningpom.remote.callback-url:http://localhost:18084}") String callbackUrl) {
         return new UnwiredRunScriptUseCase(builder, baseUrl, callbackUrl + UnwiredRunScriptUseCase.CALLBACK_PATH);
     }
@@ -136,7 +136,7 @@ public class PipelineClientConfiguration {
     @Bean
     TransferSpool transferSpool(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.asset-operations.url:http://asset-operations:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.asset-operations.url:http://127.0.0.1:18083}") String baseUrl) {
         return new UnwiredTransferSpool(builder, baseUrl);
     }
 
@@ -149,7 +149,7 @@ public class PipelineClientConfiguration {
     @Bean
     UnwiredAgentSessionHandler agentSessionHandler(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl,
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl,
             @Value("${lightningpom.remote.callback-url:http://localhost:18084}") String callbackUrl) {
         return new UnwiredAgentSessionHandler(builder, baseUrl, callbackUrl + UnwiredAgentSessionHandler.CALLBACK_PATH);
     }

@@ -29,7 +29,7 @@ public class AssetClientConfiguration {
     @Bean
     RemoteDockerGateway dockerGateway(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
         return new RemoteDockerGateway(builder, baseUrl);
     }
 
@@ -37,7 +37,7 @@ public class AssetClientConfiguration {
     @Bean
     RemoteCommandGateway commandGateway(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
         return new RemoteCommandGateway(builder, baseUrl);
     }
 
@@ -45,7 +45,7 @@ public class AssetClientConfiguration {
     @Bean
     RemoteServiceGateway serviceGateway(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
         return new RemoteServiceGateway(builder, baseUrl);
     }
 
@@ -53,7 +53,7 @@ public class AssetClientConfiguration {
     @Bean
     RemoteAgentUpgradeGateway agentUpgradeGateway(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
         return new RemoteAgentUpgradeGateway(builder, baseUrl);
     }
 
@@ -61,7 +61,7 @@ public class AssetClientConfiguration {
     @Bean
     RemoteFileGateway fileGateway(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
         return new RemoteFileGateway(builder, baseUrl);
     }
 
@@ -69,7 +69,7 @@ public class AssetClientConfiguration {
     @Bean
     UserDirectory userDirectory(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.identity-access.url:http://identity-access:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.identity-access.url:http://127.0.0.1:18082}") String baseUrl) {
         return new RemoteUserDirectory(builder, baseUrl);
     }
 
@@ -77,7 +77,7 @@ public class AssetClientConfiguration {
     @Bean
     com.lightningpom.core.identity.TenantStore tenantStore(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.identity-access.url:http://identity-access:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.identity-access.url:http://127.0.0.1:18082}") String baseUrl) {
         return new RemoteTenantStore(builder, baseUrl);
     }
 
@@ -85,7 +85,7 @@ public class AssetClientConfiguration {
     @Bean
     com.lightningpom.core.security.PlatformAdminStore platformAdminStore(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.identity-access.url:http://identity-access:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.identity-access.url:http://127.0.0.1:18082}") String baseUrl) {
         return new RemotePlatformAdminStore(builder, baseUrl);
     }
 
@@ -93,7 +93,7 @@ public class AssetClientConfiguration {
     @Bean
     com.lightningpom.core.security.PermissionResolver permissionResolver(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.identity-access.url:http://identity-access:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.identity-access.url:http://127.0.0.1:18082}") String baseUrl) {
         return new RemotePermissionResolver(builder, baseUrl);
     }
 
@@ -101,7 +101,7 @@ public class AssetClientConfiguration {
     @Bean
     com.lightningpom.core.port.SessionRegistry sessionRegistry(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.identity-access.url:http://identity-access:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.identity-access.url:http://127.0.0.1:18082}") String baseUrl) {
         return new RemoteSessionRegistry(builder, baseUrl);
     }
 
@@ -109,7 +109,7 @@ public class AssetClientConfiguration {
     @Bean
     com.lightningpom.core.variable.TenantVariableResolver tenantVariableResolver(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.system-config.url:http://system-config:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.system-config.url:http://127.0.0.1:18087}") String baseUrl) {
         return new RemoteTenantVariableResolver(builder, baseUrl);
     }
 
@@ -117,7 +117,7 @@ public class AssetClientConfiguration {
     @Bean
     com.lightningpom.core.system.UpgradeJobStore upgradeJobStore(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.system-config.url:http://system-config:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.system-config.url:http://127.0.0.1:18087}") String baseUrl) {
         return new RemoteUpgradeJobStore(builder, baseUrl);
     }
 
@@ -125,7 +125,7 @@ public class AssetClientConfiguration {
     @Bean
     com.lightningpom.core.system.ReleaseChannel releaseChannel(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.system-config.url:http://system-config:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.system-config.url:http://127.0.0.1:18087}") String baseUrl) {
         return new RemoteReleaseChannel(builder, baseUrl);
     }
 
@@ -133,7 +133,7 @@ public class AssetClientConfiguration {
     @Bean
     UpgradeJobService upgradeJobService(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.system-config.url:http://system-config:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.system-config.url:http://127.0.0.1:18087}") String baseUrl) {
         return new RemoteUpgradeJobService(builder, baseUrl);
     }
 
@@ -141,7 +141,7 @@ public class AssetClientConfiguration {
     @Bean
     ReleasePackageStore releasePackageStore(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.system-config.url:http://system-config:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.system-config.url:http://127.0.0.1:18087}") String baseUrl) {
         return new RemoteReleasePackageStore(builder, baseUrl);
     }
 
@@ -154,7 +154,7 @@ public class AssetClientConfiguration {
     @Bean(destroyMethod = "close")
     RemoteAgentSessionBroker agentSessionBroker(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl,
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl,
             @Value("${lightningpom.remote.callback-url:http://localhost:18083}") String callbackUrl) {
         return new RemoteAgentSessionBroker(builder, baseUrl, callbackUrl + RemoteAgentSessionBroker.CALLBACK_PATH);
     }

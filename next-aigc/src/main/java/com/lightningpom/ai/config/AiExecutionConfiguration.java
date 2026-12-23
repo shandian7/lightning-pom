@@ -53,21 +53,21 @@ public class AiExecutionConfiguration {
     @Bean
     CommandGateway commandGateway(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
         return new RemoteCommandGateway(builder, baseUrl);
     }
 
     @Bean
     DockerGateway dockerGateway(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
         return new RemoteDockerGateway(builder, baseUrl);
     }
 
     @Bean
     FileWriteGateway fileWriteGateway(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.access-gateway.url:http://access-gateway:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
         return new RemoteFileGateway(builder, baseUrl);
     }
 

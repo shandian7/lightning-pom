@@ -22,7 +22,7 @@ public final class RemoteSystemSettingsService implements SystemSettingsService 
 
     public RemoteSystemSettingsService(
             RestClient.Builder builder,
-            @Value("${lightningpom.remote.system-config.url:http://system-config:8080}") String baseUrl) {
+            @Value("${lightningpom.remote.system-config.url:http://127.0.0.1:18087}") String baseUrl) {
         this.http = builder.baseUrl(baseUrl).build();
     }
 

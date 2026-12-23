@@ -43,8 +43,8 @@ cd ui && pnpm licenses list --json
 
 | Component | Version | License |
 |---|---|---|
-| `ch.qos.logback:logback-classic` | 1.5.38 | `EPL-2.0, LGPL-2.1-only` |
-| `ch.qos.logback:logback-core` | 1.5.38 | `EPL-2.0, LGPL-2.1-only` |
+| `ch.qos.logback:logback-classic` | 1.6.6|
+| `ch.qos.logback:logback-core` | 1.6.6|
 | `com.alibaba.cloud:spring-alibaba-nacos-config` | 2025.1.0.0 | `Apache-2.0` |
 | `com.alibaba.cloud:spring-cloud-alibaba-commons` | 2025.1.0.0 | `Apache-2.0` |
 | `com.alibaba.cloud:spring-cloud-alibaba-sentinel-datasource` | 2025.1.0.0 | `Apache-2.0` |
@@ -101,15 +101,14 @@ cd ui && pnpm licenses list --json
 | `com.lightningpom:next-runner` | 1.0.0 | `Apache-2.0` |
 | `com.lightningpom:next-system-config` | 1.0.0 | `Apache-2.0` |
 | `com.mysql:mysql-connector-j` | 26.10.0 | `GPL-2.0-with-classpath-exception` |
-| `com.zaxxer:HikariCP` | 7.0.2 | `Apache-2.0` |
-| `commons-codec:commons-codec` | 1.21.0 | `Apache-2.0` |
+| `com.zaxxer:HikariCP` | 7.1.0|
+| `commons-codec:commons-codec` | 1.22.1|
 | `commons-io:commons-io` | 2.22.0 | `Apache-2.0` |
 | `commons-logging:commons-logging` | 1.4.0 | `Apache-2.0` |
-| `io.micrometer:micrometer-commons` | 1.17.3 | `Apache-2.0` |
-| `io.micrometer:micrometer-core` | 1.17.3 | `Apache-2.0` |
-| `io.micrometer:micrometer-jakarta9` | 1.17.3 | `Apache-2.0` |
-| `io.micrometer:micrometer-observation` | 1.17.3 | `Apache-2.0` |
-| `io.micrometer:micrometer-registry-prometheus` | 1.17.3 | `Apache-2.0` |
+| `io.micrometer:micrometer-commons` | 1.18.0|
+| `io.micrometer:micrometer-core` | 1.18.0|
+| `io.micrometer:micrometer-observation` | 1.18.0|
+| `io.micrometer:micrometer-registry-prometheus` | 1.18.0|
 | `io.netty:netty-buffer` | 4.2.20.Final | `Apache-2.0` |
 | `io.netty:netty-codec-base` | 4.2.20.Final | `Apache-2.0` |
 | `io.netty:netty-common` | 4.2.20.Final | `Apache-2.0` |
@@ -117,12 +116,12 @@ cd ui && pnpm licenses list --json
 | `io.netty:netty-resolver` | 4.2.20.Final | `Apache-2.0` |
 | `io.netty:netty-transport` | 4.2.20.Final | `Apache-2.0` |
 | `io.netty:netty-transport-native-unix-common` | 4.2.20.Final | `Apache-2.0` |
-| `io.prometheus:prometheus-metrics-config` | 1.7.0 | `Apache-2.0` |
-| `io.prometheus:prometheus-metrics-core` | 1.7.0 | `Apache-2.0` |
-| `io.prometheus:prometheus-metrics-exposition-formats` | 1.7.0 | `Apache-2.0` |
-| `io.prometheus:prometheus-metrics-exposition-textformats` | 1.7.0 | `Apache-2.0` |
-| `io.prometheus:prometheus-metrics-model` | 1.7.0 | `Apache-2.0` |
-| `io.prometheus:prometheus-metrics-tracer-common` | 1.7.0 | `Apache-2.0` |
+| `io.prometheus:prometheus-metrics-config` | 1.10.0|
+| `io.prometheus:prometheus-metrics-core` | 1.10.0|
+| `io.prometheus:prometheus-metrics-exposition-formats` | 1.10.0|
+| `io.prometheus:prometheus-metrics-exposition-textformats` | 1.10.0|
+| `io.prometheus:prometheus-metrics-model` | 1.10.0|
+| `io.prometheus:prometheus-metrics-tracer-common` | 1.10.0|
 | `io.prometheus:simpleclient` | 0.16.0 | `Apache-2.0` |
 | `io.prometheus:simpleclient_tracer_common` | 0.16.0 | `Apache-2.0` |
 | `io.prometheus:simpleclient_tracer_otel` | 0.16.0 | `Apache-2.0` |
@@ -130,12 +129,12 @@ cd ui && pnpm licenses list --json
 | `jakarta.annotation:jakarta.annotation-api` | 3.0.0 | `EPL-2.0, GPL-2.0-with-classpath-exception` |
 | `net.java.dev.jna:jna` | 5.19.1 | `Apache-2.0, LGPL-2.1-or-later` |
 | `org.apache.commons:commons-compress` | 1.28.0 | `Apache-2.0` |
-| `org.apache.commons:commons-lang3` | 3.20.0 | `Apache-2.0` |
+| `org.apache.commons:commons-lang3` | 3.21.0|
 | `org.apache.httpcomponents.client5:httpclient5` | 5.6.5 | `Apache-2.0` |
 | `org.apache.httpcomponents.core5:httpcore5` | 5.4.4 | `Apache-2.0` |
 | `org.apache.httpcomponents.core5:httpcore5-h2` | 5.4.4 | `Apache-2.0` |
-| `org.apache.logging.log4j:log4j-api` | 2.25.5 | `Apache-2.0` |
-| `org.apache.logging.log4j:log4j-to-slf4j` | 2.25.5 | `Apache-2.0` |
+| `org.apache.logging.log4j:log4j-api` | 2.26.1|
+| `org.apache.logging.log4j:log4j-to-slf4j` | 2.26.1|
 | `org.apache.sshd:sshd-common` | 2.20.1 | `Apache-2.0` |
 | `org.apache.sshd:sshd-core` | 2.20.1 | `Apache-2.0` |
 | `org.apache.sshd:sshd-sftp` | 2.20.1 | `Apache-2.0` |
@@ -145,69 +144,69 @@ cd ui && pnpm licenses list --json
 | `org.apiguardian:apiguardian-api` | 1.1.2 | `Apache-2.0` |
 | `org.aspectj:aspectjweaver` | 1.9.27 | `EPL-2.0` |
 | `org.bouncycastle:bcprov-jdk18on` | 1.87 | `Bouncy Castle License` |
-| `org.flywaydb:flyway-core` | 12.4.0 | `Apache-2.0` |
-| `org.flywaydb:flyway-mysql` | 12.4.0 | `Apache-2.0` |
+| `org.flywaydb:flyway-core` | 12.11.0|
+| `org.flywaydb:flyway-mysql` | 12.11.0|
 | `org.hdrhistogram:HdrHistogram` | 2.2.2 | `BSD-2-Clause, CC0-1.0` |
 | `org.jspecify:jspecify` | 1.0.1 | `Apache-2.0` |
-| `org.junit.jupiter:junit-jupiter-api` | 6.0.3 | `EPL-2.0` |
-| `org.junit.platform:junit-platform-commons` | 6.0.3 | `EPL-2.0` |
+| `org.junit.jupiter:junit-jupiter-api` | 6.1.3|
+| `org.junit.platform:junit-platform-commons` | 6.1.3|
 | `org.opentest4j:opentest4j` | 1.3.0 | `Apache-2.0` |
 | `org.slf4j:jul-to-slf4j` | 2.0.20 | `MIT` |
 | `org.slf4j:slf4j-api` | 2.0.20 | `MIT` |
-| `org.springframework.boot:spring-boot` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-actuator` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-actuator-autoconfigure` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-autoconfigure` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-health` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-http-converter` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-jackson` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-jdbc` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-micrometer-metrics` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-micrometer-observation` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-persistence` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-security` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-servlet` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-session` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-session-jdbc` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-sql` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-starter` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-starter-actuator` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-starter-jackson` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-starter-jdbc` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-starter-logging` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-starter-micrometer-metrics` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-starter-security` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-starter-session-jdbc` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-starter-tomcat` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-starter-tomcat-runtime` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-starter-web` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-starter-webmvc` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-starter-websocket` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-tomcat` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-transaction` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-web-server` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-webmvc` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.boot:spring-boot-websocket` | 4.1.3 | `Apache-2.0` |
-| `org.springframework.cloud:spring-cloud-commons` | 5.0.5 | `Apache-2.0` |
-| `org.springframework.cloud:spring-cloud-context` | 5.0.5 | `Apache-2.0` |
-| `org.springframework.security:spring-security-config` | 7.1.3 | `Apache-2.0` |
-| `org.springframework.security:spring-security-core` | 7.1.3 | `Apache-2.0` |
-| `org.springframework.security:spring-security-crypto` | 7.1.3 | `Apache-2.0` |
-| `org.springframework.security:spring-security-web` | 7.1.3 | `Apache-2.0` |
-| `org.springframework.session:spring-session-core` | 4.1.2 | `Apache-2.0` |
-| `org.springframework.session:spring-session-jdbc` | 4.1.2 | `Apache-2.0` |
-| `org.springframework:spring-aop` | 7.0.11 | `Apache-2.0` |
-| `org.springframework:spring-beans` | 7.0.11 | `Apache-2.0` |
-| `org.springframework:spring-context` | 7.0.11 | `Apache-2.0` |
-| `org.springframework:spring-core` | 7.0.11 | `Apache-2.0` |
-| `org.springframework:spring-expression` | 7.0.11 | `Apache-2.0` |
-| `org.springframework:spring-jdbc` | 7.0.11 | `Apache-2.0` |
-| `org.springframework:spring-messaging` | 7.0.11 | `Apache-2.0` |
-| `org.springframework:spring-tx` | 7.0.11 | `Apache-2.0` |
-| `org.springframework:spring-web` | 7.0.11 | `Apache-2.0` |
-| `org.springframework:spring-webmvc` | 7.0.11 | `Apache-2.0` |
-| `org.springframework:spring-websocket` | 7.0.11 | `Apache-2.0` |
-| `org.yaml:snakeyaml` | 2.6 | `Apache-2.0` |
+| `org.springframework.boot:spring-boot` | 4.2.0|
+| `org.springframework.boot:spring-boot-actuator` | 4.2.0|
+| `org.springframework.boot:spring-boot-actuator-autoconfigure` | 4.2.0|
+| `org.springframework.boot:spring-boot-autoconfigure` | 4.2.0|
+| `org.springframework.boot:spring-boot-health` | 4.2.0|
+| `org.springframework.boot:spring-boot-http-converter` | 4.2.0|
+| `org.springframework.boot:spring-boot-jackson` | 4.2.0 | `Apache-2.0` |
+| `org.springframework.boot:spring-boot-jdbc` | 4.2.0|
+| `org.springframework.boot:spring-boot-micrometer-metrics` | 4.2.0|
+| `org.springframework.boot:spring-boot-micrometer-observation` | 4.2.0|
+| `org.springframework.boot:spring-boot-persistence` | 4.2.0|
+| `org.springframework.boot:spring-boot-security` | 4.2.0|
+| `org.springframework.boot:spring-boot-servlet` | 4.2.0|
+| `org.springframework.boot:spring-boot-session` | 4.2.0|
+| `org.springframework.boot:spring-boot-session-jdbc` | 4.2.0|
+| `org.springframework.boot:spring-boot-sql` | 4.2.0|
+| `org.springframework.boot:spring-boot-starter` | 4.2.0|
+| `org.springframework.boot:spring-boot-starter-actuator` | 4.2.0 | `Apache-2.0` |
+| `org.springframework.boot:spring-boot-starter-jackson` | 4.2.0 | `Apache-2.0` |
+| `org.springframework.boot:spring-boot-starter-jdbc` | 4.2.0 | `Apache-2.0` |
+| `org.springframework.boot:spring-boot-starter-logging` | 4.2.0|
+| `org.springframework.boot:spring-boot-starter-micrometer-metrics` | 4.2.0 | `Apache-2.0` |
+| `org.springframework.boot:spring-boot-starter-security` | 4.2.0 | `Apache-2.0` |
+| `org.springframework.boot:spring-boot-starter-session-jdbc` | 4.2.0 | `Apache-2.0` |
+| `org.springframework.boot:spring-boot-starter-tomcat` | 4.2.0 | `Apache-2.0` |
+| `org.springframework.boot:spring-boot-starter-tomcat-runtime` | 4.2.0 | `Apache-2.0` |
+| `org.springframework.boot:spring-boot-starter-web` | 4.2.0 | `Apache-2.0` |
+| `org.springframework.boot:spring-boot-starter-webmvc` | 4.2.0 | `Apache-2.0` |
+| `org.springframework.boot:spring-boot-starter-websocket` | 4.2.0 | `Apache-2.0` |
+| `org.springframework.boot:spring-boot-tomcat` | 4.2.0|
+| `org.springframework.boot:spring-boot-transaction` | 4.2.0|
+| `org.springframework.boot:spring-boot-web-server` | 4.2.0|
+| `org.springframework.boot:spring-boot-webmvc` | 4.2.0|
+| `org.springframework.boot:spring-boot-websocket` | 4.2.0|
+| `org.springframework.cloud:spring-cloud-commons` | 5.1.0|
+| `org.springframework.cloud:spring-cloud-context` | 5.1.0|
+| `org.springframework.security:spring-security-config` | 7.2.0|
+| `org.springframework.security:spring-security-core` | 7.2.0|
+| `org.springframework.security:spring-security-crypto` | 7.2.0|
+| `org.springframework.security:spring-security-web` | 7.2.0|
+| `org.springframework.session:spring-session-core` | 4.2.0|
+| `org.springframework.session:spring-session-jdbc` | 4.2.0|
+| `org.springframework:spring-aop` | 7.1.0|
+| `org.springframework:spring-beans` | 7.1.0|
+| `org.springframework:spring-context` | 7.1.0|
+| `org.springframework:spring-core` | 7.1.0|
+| `org.springframework:spring-expression` | 7.1.0|
+| `org.springframework:spring-jdbc` | 7.1.0|
+| `org.springframework:spring-messaging` | 7.1.0|
+| `org.springframework:spring-tx` | 7.1.0|
+| `org.springframework:spring-web` | 7.1.0|
+| `org.springframework:spring-webmvc` | 7.1.0|
+| `org.springframework:spring-websocket` | 7.1.0|
+| `org.yaml:snakeyaml` | 2.7|
 | `tools.jackson.core:jackson-core` | 3.1.8 | `Apache-2.0` |
 | `tools.jackson.core:jackson-databind` | 3.1.8 | `Apache-2.0` |
 

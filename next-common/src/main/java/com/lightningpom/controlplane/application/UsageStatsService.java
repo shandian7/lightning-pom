@@ -28,7 +28,7 @@ public final class UsageStatsService {
 
     public UsageView read(Principal caller, TenantId tenant, int days, Instant now) {
         RoleBasedAuthorizer.require(caller, Action.READ_AGENTS, tenant);
-        int window = Math.max(1, Math.min(days, 90));
+        int window = Math.clamp(days, 1, 90);
         Instant from = now.atZone(ZoneOffset.UTC)
                 .toLocalDate()
                 .minusDays(window - 1L)

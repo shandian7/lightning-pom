@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lightningpom.asset.AssetOperationsApplication;
 import com.lightningpom.asset.core.asset.HostKeyChangedException;
 import com.lightningpom.asset.core.asset.ProbeOutcome;
 import com.lightningpom.asset.core.asset.ProbeResult;
@@ -19,7 +20,6 @@ import com.lightningpom.core.asset.AssetSecretCipher;
 import com.lightningpom.core.asset.AssetStore;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
-import com.lightningpom.gateway.controlplane.ControlPlaneApplication;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Base64;
@@ -37,7 +37,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 
 /**
- * The asset credential contract across two control-plane instances on one database.
+ * The asset credential contract across two asset-operations service instances on one database.
  *
  * <p>A host-key pin is a security decision recorded once and enforced everywhere: whichever instance
  * happens to answer the next probe must honour a pin written by the other, and a reset filed through
@@ -165,7 +165,7 @@ class ClusterAssetCredentialContractTest {
     }
 
     private static ConfigurableApplicationContext startInstance(Path database) {
-        return new SpringApplicationBuilder(ControlPlaneApplication.class, FakeProbeConfiguration.class)
+        return new SpringApplicationBuilder(AssetOperationsApplication.class, FakeProbeConfiguration.class)
                 .profiles("cluster")
                 .run(
                         "--server.port=0",

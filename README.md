@@ -79,44 +79,64 @@ SVG/PNG/PDF. The static SVG export remains available when the CDN-backed image e
 
 ## Quick start (standalone, local)
 
-Standalone mode uses SQLite and no middleware. The platform ships as several services,
-each its own process on its own port; the sign-in API the console starts with belongs to the
-identity service.
+Standalone mode uses SQLite and no middleware. The control plane runs as eight Spring Boot
+services, each its own process on its own port, plus the agent and the build runner. Every service
+shares the same SQLite database (`lightningpom.db`, override with `LIGHTNINGPOM_DB`), the same
+`asset-credential.key`, and the same `LIGHTNINGPOM_INTERNAL_TOKEN` for internal doors (blank is
+acceptable on one trusted box, but all processes must agree).
+
+| Service | Port | Role |
+|---|---|---|
+| `next-access-gateway` | 18081 | Front door: console shell, routes, agent WSS sessions |
+| `next-identity-access` | 18082 | Tenants, accounts, sign-in, bootstrap admin, sessions |
+| `next-asset-operations` | 18083 | Docker/Swarm, commands, files, transfers |
+| `next-pipeline-build` | 18084 | Definitions, runs, templates, real engines |
+| `next-aigc` | 18085 | AI providers, MCP, knowledge base |
+| `next-observability` | 18086 | Alerts, rules, metrics, delivery |
+| `next-system-config` | 18087 | Tenant variables, upgrades, release channel |
+| `next-audit-service` | 18088 | Audit chain read side |
+
+**Startup order (local processes)**
+
+1. Start `identity-access` first: it creates the bootstrap administrator only while the user
+   table is empty and owns the sign-in API the console needs.
+2. Start the remaining seven services (they can start in parallel; the gateway forwards to each
+   via its route table). `access-gateway` on 18081 is the only port the console talks to.
+3. Start `agent` and `runner` when you need managed nodes or builds; both connect outbound over
+   WSS and need no inbound port.
+4. Start the console last: `cd ui && pnpm install && pnpm dev` (Vite on 5173). Its `/api` and
+   `/actuator` proxy targets `LIGHTNINGPOM_BACKEND`, defaulting to
+   `http://127.0.0.1:18081` (the gateway) - do not point it at a single business service.
 
 ```bash
-# 1. Backend (port 18081)
 export JAVA_HOME=$(/usr/libexec/java_home -v 25)   # macOS; elsewhere point at your JDK 25
-SERVER_PORT=18081 ./mvnw -B -ntp -pl next-identity-access -am -P standalone spring-boot:run
-```
 
-The bootstrap administrator is created only when the user table is empty:
-
-```bash
+# 1. Identity first (bootstrap admin created on an empty user table)
+SERVER_PORT=18082 ./mvnw -B -ntp -pl next-identity-access -am -P standalone spring-boot:run
+# or from the packaged jar:
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=admin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='a-long-random-password' \
-  java -jar next-identity-access/target/next-identity-access-1.0.0-exec.jar --server.port=18081
-```
+  java -jar next-identity-access/target/next-identity-access-1.0.0-exec.jar --server.port=18082
 
-The console shell is served by the access gateway: that module owns the `static/` slot the built
-UI lands in, and it is the front door the other services' APIs are reached through. The
-cross-service wiring is still being finished - the access gateway, the pipeline build service and
-the observability service do not assemble their Spring context yet - so a local console run points
-`LIGHTNINGPOM_BACKEND` at the service that owns the screen in hand.
+# 2. Access gateway and the other six services (one process per module)
+SERVER_PORT=18081 ./mvnw -B -ntp -pl next-access-gateway -am -P standalone spring-boot:run
+# repeat for next-asset-operations (18083), next-pipeline-build (18084), next-aigc (18085),
+# next-observability (18086), next-system-config (18087), next-audit-service (18088)
 
-MFA is optional by default: only accounts that enable and confirm an authenticator are
-challenged at sign-in. Set `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=true` only when
-deployment policy requires OWNER/OPERATOR enrollment. The database defaults to
-`lightningpom.db` in the repository root (override with `LIGHTNINGPOM_DB`); the first
-standalone start also generates `asset-credential.key` (mode 0600) next to it.
-
-```bash
-# 2. Console (Vite dev server, port 5173, proxies /api to 18081)
+# 3. Console (Vite dev server, port 5173, proxies /api and /actuator to 18081)
 cd ui
 pnpm install
 pnpm dev
 ```
 
-Open <http://127.0.0.1:5173> and sign in as `admin`.
+For a same-origin build instead of the Vite dev server, run `pnpm build` in `ui/`; the output
+lands in `next-access-gateway/src/main/resources/static/` and is served by the gateway at
+<http://127.0.0.1:18081>. Open <http://127.0.0.1:5173> with `pnpm dev` and sign in as `admin`.
+
+MFA is optional by default: only accounts that enable and confirm an authenticator are
+challenged at sign-in. Set `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=true` only when
+deployment policy requires OWNER/OPERATOR enrollment. The first standalone start also generates
+`asset-credential.key` (mode 0600) beside the database.
 
 ## Quick start (Docker)
 
@@ -137,6 +157,19 @@ spool), so replacing the container does not lose it.
 secret of your own instead, set it in `.env` before the first `up` and set
 `LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE=false`. Docker does not rebuild the console: run
 `pnpm build` in `ui/` before `docker compose up --build` when its sources changed.
+
+### Cluster compose (MySQL + optional Nacos 3.x)
+
+Build the cluster image once, then Compose resolves the startup chain:
+`mysql (healthy) → access-gateway (healthy) → identity-access → asset-operations →
+pipeline-build → aigc → observability → system-config → audit-service`. Nacos 3.x serves optional
+config import only (`lp-gate` namespace), never service discovery.
+
+```bash
+docker build --build-arg MAVEN_PROFILES=cluster -t lightningpom:cluster .
+docker compose -f compose-cluster.yaml up -d --build
+curl -i http://127.0.0.1:18081/actuator/health
+```
 
 ## Build and test
 

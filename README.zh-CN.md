@@ -71,41 +71,59 @@ CDN 图片导出不可用时，仍可离线导出静态 SVG。
 
 ## 快速开始（standalone，本地）
 
-standalone 用 SQLite，无中间件。平台现在按服务拆开，每个服务是独立进程、独立端口；
-控制台起步要用的登录 API 属于身份服务。
+standalone 用 SQLite，无中间件。控制面拆为 8 个 Spring Boot 服务，每个服务独立进程、独立端口，
+另有 agent 与构建 runner。所有服务共用同一个 SQLite 数据库（仓库根 `lightningpom.db`，可用
+`LIGHTNINGPOM_DB` 覆盖）、同一份 `asset-credential.key`，以及一致的 `LIGHTNINGPOM_INTERNAL_TOKEN`
+（单机可信环境可留空，但各进程取值必须一致）。
+
+| 服务 | 端口 | 职责 |
+|---|---|---|
+| `next-access-gateway` | 18081 | 入口：控制台外壳、路由表、agent WSS 会话 |
+| `next-identity-access` | 18082 | 租户、账号、登录、引导管理员、会话 |
+| `next-asset-operations` | 18083 | Docker/Swarm、命令、文件、传输 |
+| `next-pipeline-build` | 18084 | 定义、实例、模板、真实构建引擎 |
+| `next-aigc` | 18085 | AI provider、MCP、知识库 |
+| `next-observability` | 18086 | 告警、规则、指标、投递 |
+| `next-system-config` | 18087 | 租户变量、升级任务、发布通道 |
+| `next-audit-service` | 18088 | 审计链读侧 |
+
+**启动顺序（本地逐进程）**
+
+1. 先启动 `identity-access`：用户表为空时由它创建引导管理员，登录 API 也属于它。
+2. 再启动其余 7 个服务（可并行；网关按路由表转发）。控制台只访问 `access-gateway` 的 18081。
+3. 需要纳管节点或构建时再启动 `agent` 与 `runner`：两者都主动建立出站 WSS 会话，无需入站端口。
+4. 最后启动前端：`cd ui && pnpm install && pnpm dev`（Vite 5173）。`/api` 与 `/actuator`
+   代理到 `LIGHTNINGPOM_BACKEND`，默认 `http://127.0.0.1:18081`（即接入网关），**不要**
+   指向某个单一业务服务。
 
 ```bash
-# 1. 后端（18081）
 export JAVA_HOME=$(/usr/libexec/java_home -v 25)   # macOS；其他系统指向你的 JDK 25
-SERVER_PORT=18081 ./mvnw -B -ntp -pl next-identity-access -am -P standalone spring-boot:run
-```
 
-引导管理员只在用户表为空时创建：
-
-```bash
+# 1. 身份服务优先（空用户表时创建引导管理员）
+SERVER_PORT=18082 ./mvnw -B -ntp -pl next-identity-access -am -P standalone spring-boot:run
+# 或用打好的 jar：
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=admin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的随机口令' \
-  java -jar next-identity-access/target/next-identity-access-1.0.0-exec.jar --server.port=18081
-```
+  java -jar next-identity-access/target/next-identity-access-1.0.0-exec.jar --server.port=18082
 
-控制台外壳由接入网关提供：前端构建物落在它自己的 `static/` 槽里，它也是别的服务的 API
-被同源访问的那道门。跨服务接线仍在收尾——接入网关、流水线构建、可观测三个服务目前还装配不
-起自己的 Spring 上下文——所以本地跑控制台时，`LIGHTNINGPOM_BACKEND` 要指向当前那一屏所属
-的服务。
+# 2. 接入网关与其余六个服务（一模块一进程）
+SERVER_PORT=18081 ./mvnw -B -ntp -pl next-access-gateway -am -P standalone spring-boot:run
+# 依次对 next-asset-operations (18083)、next-pipeline-build (18084)、next-aigc (18085)、
+# next-observability (18086)、next-system-config (18087)、next-audit-service (18088) 重复执行
 
-本地开发默认不需要二次验证：只有账号主动登记并确认验证器后，登录才要求六位码；只有
-部署策略要求时才显式设置 `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=true`。数据库默认
-落在仓库根 `lightningpom.db`（可用 `LIGHTNINGPOM_DB` 覆盖）；standalone 首次启动会在库旁
-生成 `asset-credential.key`（0600）。
-
-```bash
-# 2. 控制台（Vite，5173，/api 代理到 18081）
+# 3. 控制台（Vite，5173，/api 与 /actuator 代理到 18081）
 cd ui
 pnpm install
 pnpm dev
 ```
 
-浏览器打开 <http://127.0.0.1:5173>，用 `admin` 登录。
+若不用 Vite 开发服务而走同源部署，在 `ui/` 执行 `pnpm build`，构建物落在
+`next-access-gateway/src/main/resources/static/`，由网关在 <http://127.0.0.1:18081> 提供。
+用 `pnpm dev` 时打开 <http://127.0.0.1:5173>，以 `admin` 登录。
+
+本地开发默认不需要二次验证：只有账号主动登记并确认验证器后，登录才要求六位码；只有
+部署策略要求时才显式设置 `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=true`。standalone 首次
+启动会在数据库旁生成 `asset-credential.key`（0600）。
 
 ## 快速开始（Docker）
 
@@ -125,6 +143,19 @@ spool），替换容器不会丢数据。
 `up` 之前改好 `.env`，并把
 `LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE` 设为 `false`。Docker
 不会重新构建控制台：改过 `ui/` 源码后，先执行 `pnpm build`，再 `docker compose up --build`。
+
+### 集群编排（MySQL + 可选 Nacos 3.x）
+
+先构建集群镜像，再由 Compose 按依赖链拉起：
+`mysql (healthy) → access-gateway (healthy) → identity-access → asset-operations →
+pipeline-build → aigc → observability → system-config → audit-service`。Nacos 3.x 只承担可选
+配置导入（`lp-gate` 命名空间），**不是**服务注册中心。
+
+```bash
+docker build --build-arg MAVEN_PROFILES=cluster -t lightningpom:cluster .
+docker compose -f compose-cluster.yaml up -d --build
+curl -i http://127.0.0.1:18081/actuator/health
+```
 
 ## 构建与测试
 

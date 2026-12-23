@@ -1,6 +1,6 @@
 package com.lightningpom.asset.controlplane.transfer;
 
-import com.lightningpom.asset.client.ReleaseBackupStore;
+import com.lightningpom.core.port.ReleaseBackupStore;
 import java.nio.file.Path;
 import java.util.UUID;
 

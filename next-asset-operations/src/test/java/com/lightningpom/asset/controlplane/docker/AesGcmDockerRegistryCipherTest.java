@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lightningpom.controlplane.crypto.AesGcmDockerRegistryCipher;
 import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.docker.DockerRegistryCredentials;
 import java.util.Arrays;

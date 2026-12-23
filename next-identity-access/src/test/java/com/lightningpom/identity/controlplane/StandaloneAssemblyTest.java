@@ -2,7 +2,7 @@ package com.lightningpom.identity.controlplane;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.lightningpom.identity.core.port.LoginThrottle;
+import com.lightningpom.core.port.LoginThrottle;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;

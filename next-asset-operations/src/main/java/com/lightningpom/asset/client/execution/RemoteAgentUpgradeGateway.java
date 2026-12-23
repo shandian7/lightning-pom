@@ -1,5 +1,7 @@
 package com.lightningpom.asset.client.execution;
 
+import com.lightningpom.client.execution.ExecutionErrorDecoder;
+import com.lightningpom.client.execution.RemoteDockerGateway;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.port.AgentUpgradeGateway;
 import com.lightningpom.protocol.AgentUpgradeApplyAck;

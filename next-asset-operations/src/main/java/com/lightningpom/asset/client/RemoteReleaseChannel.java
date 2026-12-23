@@ -1,5 +1,6 @@
 package com.lightningpom.asset.client;
 
+import com.lightningpom.client.RemoteCall;
 import com.lightningpom.core.system.ReleaseChannel;
 import com.lightningpom.core.system.ReleaseInfo;
 import java.util.Optional;

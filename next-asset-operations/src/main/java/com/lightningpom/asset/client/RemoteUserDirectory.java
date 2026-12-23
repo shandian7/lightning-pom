@@ -1,5 +1,6 @@
 package com.lightningpom.asset.client;
 
+import com.lightningpom.client.RemoteCall;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.security.Role;
 import java.util.Collection;

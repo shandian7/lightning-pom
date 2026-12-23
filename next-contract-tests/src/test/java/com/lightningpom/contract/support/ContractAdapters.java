@@ -28,9 +28,9 @@ public final class ContractAdapters {
                 run.stderrBytes());
     }
 
-    public static com.lightningpom.pipeline.core.port.ReleaseBackupStore releaseBackupStore(
-            com.lightningpom.asset.client.ReleaseBackupStore delegate) {
-        return new com.lightningpom.pipeline.core.port.ReleaseBackupStore() {
+    public static com.lightningpom.core.port.ReleaseBackupStore releaseBackupStore(
+            com.lightningpom.core.port.ReleaseBackupStore delegate) {
+        return new com.lightningpom.core.port.ReleaseBackupStore() {
             @Override
             public java.nio.file.Path groundFor(java.util.UUID a, java.util.UUID b, String c) {
                 return delegate.groundFor(a, b, c);

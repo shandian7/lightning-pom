@@ -10,9 +10,7 @@
 767	next-agent/src/main/java/com/lightningpom/agent/session/AgentServiceWorker.java
 508	next-agent/src/main/java/com/lightningpom/agent/session/AgentSessionClient.java
 482	next-agent/src/main/java/com/lightningpom/agent/session/AgentSessionLifecycle.java
-616	next-aigc/src/main/java/com/lightningpom/ai/client/execution/RemoteDockerGateway.java
 599	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiCatalogService.java
-616	next-asset-operations/src/main/java/com/lightningpom/asset/client/execution/RemoteDockerGateway.java
 837	next-asset-operations/src/main/java/com/lightningpom/asset/config/AssetOperationsConfiguration.java
 547	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/terminal/TerminalWebSocketHandler.java
 650	next-asset-operations/src/main/java/com/lightningpom/asset/core/usecase/RunScriptUseCase.java
@@ -33,4 +31,5 @@
 626	next-platform-starter/src/main/java/com/lightningpom/platform/tck/TransferLedgerTck.java
 810	next-runner/src/main/java/com/lightningpom/runner/SystemBuildDaemon.java
 632	next-runtime-io/src/main/java/com/lightningpom/session/transfer/PartialTransfer.java
+616	next-service-clients/src/main/java/com/lightningpom/client/execution/RemoteDockerGateway.java
 585	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/PlatformUpgradeExecutor.java

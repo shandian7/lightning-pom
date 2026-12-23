@@ -1,7 +1,7 @@
 package com.lightningpom.system.controlplane.upgrade;
 
+import com.lightningpom.core.port.ReleasePackageStore;
 import com.lightningpom.core.system.ReleaseChannelException;
-import com.lightningpom.system.core.system.ReleasePackageStore;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;

@@ -1,12 +1,13 @@
 package com.lightningpom.pipeline.client;
 
+import com.lightningpom.client.RemoteTenantVariableResolver;
+import com.lightningpom.client.execution.RemoteCommandGateway;
 import com.lightningpom.core.alert.AlertChannelSender;
 import com.lightningpom.core.port.BuildGateway;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.FileDeleteGateway;
 import com.lightningpom.core.port.FilePullGateway;
 import com.lightningpom.core.variable.TenantVariableResolver;
-import com.lightningpom.pipeline.client.execution.RemoteCommandGateway;
 import com.lightningpom.pipeline.core.port.ReleaseFilePusher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;

@@ -1,6 +1,6 @@
 package com.lightningpom.identity.infra.standalone.throttle;
 
-import com.lightningpom.identity.core.port.LoginThrottle;
+import com.lightningpom.core.port.LoginThrottle;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;

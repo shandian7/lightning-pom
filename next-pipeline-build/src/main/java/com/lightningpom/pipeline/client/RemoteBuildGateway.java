@@ -1,5 +1,6 @@
 package com.lightningpom.pipeline.client;
 
+import com.lightningpom.client.RemoteCall;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;

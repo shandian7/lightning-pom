@@ -1,10 +1,12 @@
 package com.lightningpom.asset.client;
 
 import com.lightningpom.asset.client.execution.RemoteAgentUpgradeGateway;
-import com.lightningpom.asset.client.execution.RemoteCommandGateway;
-import com.lightningpom.asset.client.execution.RemoteDockerGateway;
-import com.lightningpom.asset.client.execution.RemoteFileGateway;
 import com.lightningpom.asset.client.execution.RemoteServiceGateway;
+import com.lightningpom.client.RemoteTenantVariableResolver;
+import com.lightningpom.client.execution.RemoteCommandGateway;
+import com.lightningpom.client.execution.RemoteDockerGateway;
+import com.lightningpom.client.execution.RemoteFileGateway;
+import com.lightningpom.core.port.ReleasePackageStore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

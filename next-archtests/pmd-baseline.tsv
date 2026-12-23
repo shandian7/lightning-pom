@@ -48,7 +48,6 @@
 1	CognitiveComplexity	next-agent/src/main/java/com/lightningpom/agent/file/ServiceLogStore.java
 3	CognitiveComplexity	next-agent/src/main/java/com/lightningpom/agent/session/AgentDockerWorker.java
 1	CognitiveComplexity	next-agent/src/main/java/com/lightningpom/agent/session/ServiceLaunchers.java
-1	CognitiveComplexity	next-aigc/src/main/java/com/lightningpom/ai/client/execution/RemoteDockerGateway.java
 1	CognitiveComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiCatalogResolver.java
 1	CognitiveComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiCatalogService.java
 1	CognitiveComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiChatStreamService.java
@@ -65,7 +64,6 @@
 2	CognitiveComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/client/RemoteMcpClient.java
 2	CognitiveComplexity	next-aigc/src/main/java/com/lightningpom/ai/core/kb/KbEmbedding.java
 1	CognitiveComplexity	next-aigc/src/main/java/com/lightningpom/ai/infra/jdbc/mcp/JdbcMcpServerStore.java
-1	CognitiveComplexity	next-asset-operations/src/main/java/com/lightningpom/asset/client/execution/RemoteDockerGateway.java
 1	CognitiveComplexity	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/application/CommandBatchService.java
 1	CognitiveComplexity	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/asset/SftpArchiveCompressor.java
 3	CognitiveComplexity	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/asset/SftpArchiveExtractor.java
@@ -137,6 +135,7 @@
 2	CognitiveComplexity	next-runner/src/main/java/com/lightningpom/runner/SystemBuildDaemon.java
 1	CognitiveComplexity	next-runtime-io/src/main/java/com/lightningpom/core/system/InstalledVersion.java
 1	CognitiveComplexity	next-runtime-io/src/main/java/com/lightningpom/session/transfer/PartialTransfer.java
+1	CognitiveComplexity	next-service-clients/src/main/java/com/lightningpom/client/execution/RemoteDockerGateway.java
 1	CognitiveComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/PlatformUpgradeExecutor.java
 1	CognitiveComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/SystemSettingsService.java
 1	CognitiveComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/upgrade/ReleaseFetcher.java
@@ -259,11 +258,8 @@
 1	EmptyCatchBlock	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/GatewayTerminalBridge.java
 1	EmptyCatchBlock	next-access-gateway/src/main/java/com/lightningpom/gateway/internal/DockerExecInternalWebSocketHandler.java
 1	EmptyCatchBlock	next-access-gateway/src/main/java/com/lightningpom/gateway/internal/InternalSse.java
-1	EmptyCatchBlock	next-aigc/src/main/java/com/lightningpom/ai/client/execution/ExecutionErrorDecoder.java
-1	EmptyCatchBlock	next-asset-operations/src/main/java/com/lightningpom/asset/client/execution/ExecutionErrorDecoder.java
 1	EmptyCatchBlock	next-identity-access/src/main/java/com/lightningpom/identity/internal/IdentityReadInternalController.java
-1	EmptyCatchBlock	next-observability/src/main/java/com/lightningpom/observability/client/execution/ExecutionErrorDecoder.java
-1	EmptyCatchBlock	next-pipeline-build/src/main/java/com/lightningpom/pipeline/client/execution/ExecutionErrorDecoder.java
+1	EmptyCatchBlock	next-service-clients/src/main/java/com/lightningpom/client/execution/ExecutionErrorDecoder.java
 3	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/config/AccessGatewayConfiguration.java
 1	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/config/GatewaySecurityConfiguration.java
 2	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/application/AgentSessionTaskDispatcher.java

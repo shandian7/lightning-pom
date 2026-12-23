@@ -5,6 +5,7 @@ import com.lightningpom.core.agent.InvalidAgentPublicKeyException;
 import com.lightningpom.core.enroll.EnrollmentCodeRejectedException;
 import com.lightningpom.core.port.AgentNotDispatchableException;
 import com.lightningpom.core.port.AgentUnreachableException;
+import com.lightningpom.platform.controlplane.controller.AdviceSupport;
 import com.lightningpom.platform.controlplane.error.ErrorView;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

@@ -1,6 +1,6 @@
 package com.lightningpom.identity.infra.jdbc.throttle;
 
-import com.lightningpom.identity.core.port.LoginThrottle;
+import com.lightningpom.core.port.LoginThrottle;
 import java.time.Duration;
 import java.time.Instant;
 
@@ -13,28 +13,28 @@ import java.time.Instant;
  */
 final class IdentityLoginThrottleAdapter implements LoginThrottle {
 
-    private final com.lightningpom.asset.client.LoginThrottle delegate;
+    private final com.lightningpom.core.port.LoginThrottle delegate;
 
-    IdentityLoginThrottleAdapter(com.lightningpom.asset.client.LoginThrottle delegate) {
+    IdentityLoginThrottleAdapter(com.lightningpom.core.port.LoginThrottle delegate) {
         this.delegate = delegate;
     }
 
     @Override
     public AttemptReservation tryAcquire(String key, Instant at, int maxFailures, Duration window) {
-        com.lightningpom.asset.client.LoginThrottle.AttemptReservation reservation =
+        com.lightningpom.core.port.LoginThrottle.AttemptReservation reservation =
                 delegate.tryAcquire(key, at, maxFailures, window);
         return reservation == null ? null : new AttemptReservation(reservation.key(), reservation.sequence());
     }
 
     @Override
     public void release(AttemptReservation reservation) {
-        delegate.release(new com.lightningpom.asset.client.LoginThrottle.AttemptReservation(
+        delegate.release(new com.lightningpom.core.port.LoginThrottle.AttemptReservation(
                 reservation.key(), reservation.sequence()));
     }
 
     @Override
     public void clearOnSuccess(AttemptReservation reservation) {
-        delegate.clearOnSuccess(new com.lightningpom.asset.client.LoginThrottle.AttemptReservation(
+        delegate.clearOnSuccess(new com.lightningpom.core.port.LoginThrottle.AttemptReservation(
                 reservation.key(), reservation.sequence()));
     }
 }

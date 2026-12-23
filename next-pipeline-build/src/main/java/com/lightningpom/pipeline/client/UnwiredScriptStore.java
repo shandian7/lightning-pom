@@ -1,5 +1,6 @@
 package com.lightningpom.pipeline.client;
 
+import com.lightningpom.client.RemoteCall;
 import com.lightningpom.core.TenantId;
 import java.util.Optional;
 import java.util.UUID;

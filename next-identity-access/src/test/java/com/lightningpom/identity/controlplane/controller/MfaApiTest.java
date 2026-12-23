@@ -10,9 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.core.security.Base32;
 import com.lightningpom.core.security.Totp;
-import com.lightningpom.identity.core.port.LoginThrottle;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;

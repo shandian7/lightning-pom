@@ -1,9 +1,9 @@
 package com.lightningpom.asset.controlplane.application;
 
-import com.lightningpom.asset.client.ReleasePackageStore;
 import com.lightningpom.asset.client.UpgradePackage;
 import com.lightningpom.core.agent.AgentVersions;
 import com.lightningpom.core.port.AgentUpgradePackageSource;
+import com.lightningpom.core.port.ReleasePackageStore;
 import com.lightningpom.core.system.PackageCompatibility;
 import com.lightningpom.core.system.ReleaseChannel;
 import com.lightningpom.core.system.ReleaseChannelException;

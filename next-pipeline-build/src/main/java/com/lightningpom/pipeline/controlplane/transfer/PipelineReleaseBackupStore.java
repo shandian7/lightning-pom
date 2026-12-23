@@ -1,6 +1,6 @@
 package com.lightningpom.pipeline.controlplane.transfer;
 
-import com.lightningpom.pipeline.core.port.ReleaseBackupStore;
+import com.lightningpom.core.port.ReleaseBackupStore;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;

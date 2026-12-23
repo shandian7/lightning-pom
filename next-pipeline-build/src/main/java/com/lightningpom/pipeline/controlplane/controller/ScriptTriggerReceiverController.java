@@ -1,6 +1,7 @@
 package com.lightningpom.pipeline.controlplane.controller;
 
 import com.lightningpom.pipeline.core.usecase.RunScriptTriggerUseCase;
+import com.lightningpom.platform.controlplane.controller.BearerHeader;
 import java.time.Clock;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;

@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.lightningpom.asset.infra.jdbc.throttle.JdbcLoginThrottle;
-import com.lightningpom.identity.core.port.LoginThrottle;
+import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.identity.tck.LoginThrottleTck;
 import com.lightningpom.platform.infra.jdbc.DatabaseVendor;
 import com.lightningpom.platform.infra.jdbc.SqliteFixture;

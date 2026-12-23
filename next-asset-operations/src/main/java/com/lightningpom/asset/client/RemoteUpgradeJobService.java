@@ -1,5 +1,6 @@
 package com.lightningpom.asset.client;
 
+import com.lightningpom.client.RemoteCall;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.system.UpgradeStage;
 import java.util.UUID;

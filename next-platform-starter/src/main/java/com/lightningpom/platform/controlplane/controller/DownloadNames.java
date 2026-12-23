@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * the path a browser sees is its last segment, and every character that could close the quoted value is
  * replaced. A last segment that is not a name at all answers the literal {@code file}.
  */
-final class DownloadNames {
+public final class DownloadNames {
 
     private static final Pattern UNSAFE_NAME = Pattern.compile("[^A-Za-z0-9._-]");
     private static final int MAX_FILENAME_CHARS = 128;
@@ -15,12 +15,12 @@ final class DownloadNames {
     private DownloadNames() {}
 
     /** A remote POSIX path, where only {@code /} separates segments. */
-    static String posix(String remotePath) {
+    public static String posix(String remotePath) {
         return clean(remotePath.substring(remotePath.lastIndexOf('/') + 1));
     }
 
     /** An agent-reported path, where either separator may separate segments. */
-    static String relative(String relativePath) {
+    public static String relative(String relativePath) {
         int lastSlash = Math.max(relativePath.lastIndexOf('/'), relativePath.lastIndexOf('\\'));
         return clean(relativePath.substring(lastSlash + 1));
     }

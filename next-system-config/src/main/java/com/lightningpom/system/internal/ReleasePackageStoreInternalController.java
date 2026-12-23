@@ -1,6 +1,6 @@
 package com.lightningpom.system.internal;
 
-import com.lightningpom.system.core.system.ReleasePackageStore;
+import com.lightningpom.core.port.ReleasePackageStore;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;

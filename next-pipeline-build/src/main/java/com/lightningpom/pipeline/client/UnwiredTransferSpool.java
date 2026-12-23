@@ -1,5 +1,6 @@
 package com.lightningpom.pipeline.client;
 
+import com.lightningpom.client.RemoteCall;
 import java.nio.file.Path;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;

@@ -1,5 +1,6 @@
 package com.lightningpom.asset.client;
 
+import com.lightningpom.client.RemoteCall;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.identity.TenantRecord;
 import com.lightningpom.core.identity.TenantStatus;

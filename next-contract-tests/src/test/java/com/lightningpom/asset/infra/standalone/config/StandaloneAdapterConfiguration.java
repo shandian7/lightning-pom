@@ -1,9 +1,9 @@
 package com.lightningpom.asset.infra.standalone.config;
 
 import com.lightningpom.core.port.CommandAbortStore;
+import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.core.port.RunningCommandStore;
 import com.lightningpom.core.port.TransferLedger;
-import com.lightningpom.identity.core.port.LoginThrottle;
 import com.lightningpom.identity.infra.standalone.throttle.InMemoryLoginThrottle;
 import com.lightningpom.platform.infra.standalone.abort.InMemoryCommandAbortStore;
 import com.lightningpom.platform.infra.standalone.abort.InMemoryRunningCommandStore;

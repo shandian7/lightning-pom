@@ -1,6 +1,6 @@
 package com.lightningpom.asset.infra.jdbc.throttle;
 
-import com.lightningpom.asset.client.LoginThrottle;
+import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.platform.infra.jdbc.DatabaseVendor;
 import java.sql.PreparedStatement;
 import java.time.Duration;

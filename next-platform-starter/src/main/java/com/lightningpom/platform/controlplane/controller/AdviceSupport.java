@@ -13,15 +13,15 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 /**
  * The logging and refusal-mapping helpers the domain advice classes share. They lived in the monolithic
  * advice; splitting the handlers by domain moved these here so every advice maps a protocol refusal and logs
- * a request line the same way. Package-private: this is the advice layer's own plumbing, not a public surface.
+ * a request line the same way. Public so services whose advice classes live in their own packages can share the same refusal mapping and request line instead of keeping a drifting copy.
  */
-final class AdviceSupport {
+public final class AdviceSupport {
 
     private static final Logger log = LoggerFactory.getLogger(AdviceSupport.class);
 
     private AdviceSupport() {}
 
-    static ResponseEntity<ErrorView> refusedTo(String what, ErrorCode code, String message) {
+    public static ResponseEntity<ErrorView> refusedTo(String what, ErrorCode code, String message) {
         HttpStatus status = statusOf(code);
         String line = what + " refusal " + code + " maps to " + status.value() + " for " + requestLine() + ": "
                 + boundedForLog(message);
@@ -38,7 +38,7 @@ final class AdviceSupport {
      * the handler signatures stay shaped for their callers, and a unit test that builds the advice by
      * hand outside any request still logs, saying so instead of pretending.
      */
-    static String requestLine() {
+    public static String requestLine() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
             HttpServletRequest request = attributes.getRequest();
             return request.getMethod() + " " + request.getRequestURI();
@@ -47,7 +47,7 @@ final class AdviceSupport {
     }
 
     /** The same discipline the response bodies follow: bounded, and stripped of control characters. */
-    static String boundedForLog(String text) {
+    public static String boundedForLog(String text) {
         if (text == null) {
             return "";
         }
@@ -55,7 +55,7 @@ final class AdviceSupport {
         return cleaned.length() <= 160 ? cleaned : cleaned.substring(0, 160) + "...";
     }
 
-    static HttpStatus statusOf(ErrorCode code) {
+    public static HttpStatus statusOf(ErrorCode code) {
         return switch (code) {
             case TIMEOUT -> HttpStatus.GATEWAY_TIMEOUT;
             case NOT_FOUND, NO_SUCH_FILE -> HttpStatus.NOT_FOUND;

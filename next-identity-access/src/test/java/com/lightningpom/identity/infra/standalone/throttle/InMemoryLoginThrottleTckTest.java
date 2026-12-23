@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lightningpom.identity.core.port.LoginThrottle;
+import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.identity.tck.LoginThrottleTck;
 import java.time.Duration;
 import java.time.Instant;

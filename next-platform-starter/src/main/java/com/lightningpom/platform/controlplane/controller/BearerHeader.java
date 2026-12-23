@@ -5,13 +5,13 @@ package com.lightningpom.platform.controlplane.controller;
  * empty value all arrive at the use case as "no token", which is the same 401 an unknown token gets - the caller
  * learns nothing about which part of its request was wrong.
  */
-final class BearerHeader {
+public final class BearerHeader {
 
     private static final String PREFIX = "Bearer ";
 
     private BearerHeader() {}
 
-    static String token(String authorization) {
+    public static String token(String authorization) {
         if (authorization == null || authorization.length() <= PREFIX.length()) {
             return null;
         }

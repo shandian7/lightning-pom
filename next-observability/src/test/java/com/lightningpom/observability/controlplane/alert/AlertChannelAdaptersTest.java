@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lightningpom.controlplane.crypto.AesGcmAlertChannelCipher;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.alert.AlertChannel;
 import com.lightningpom.core.alert.AlertChannelConfig;

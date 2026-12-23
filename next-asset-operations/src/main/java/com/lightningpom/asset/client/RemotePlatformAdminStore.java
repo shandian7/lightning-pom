@@ -1,5 +1,6 @@
 package com.lightningpom.asset.client;
 
+import com.lightningpom.client.RemoteCall;
 import com.lightningpom.core.security.PlatformAdminStore;
 import java.time.Instant;
 import java.util.List;

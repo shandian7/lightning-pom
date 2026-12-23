@@ -1,5 +1,6 @@
 package com.lightningpom.pipeline.client;
 
+import com.lightningpom.client.RemoteCall;
 import com.lightningpom.core.alert.AlertChannel;
 import com.lightningpom.core.alert.AlertChannelConfig;
 import com.lightningpom.core.alert.AlertChannelSender;

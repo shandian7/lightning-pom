@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lightningpom.asset.client.LoginThrottle;
 import com.lightningpom.asset.controlplane.transfer.TransferSpool;
 import com.lightningpom.asset.core.usecase.PullFileUseCase;
 import com.lightningpom.asset.infra.jdbc.throttle.JdbcLoginThrottle;
@@ -20,6 +19,7 @@ import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.AgentSessionTaskStore;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.CommandGateway;
+import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.core.port.RunningCommandStore;
 import com.lightningpom.core.port.TransferLedger;
 import com.lightningpom.core.security.Principal;

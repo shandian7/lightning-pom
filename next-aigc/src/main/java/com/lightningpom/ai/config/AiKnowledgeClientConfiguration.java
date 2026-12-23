@@ -8,7 +8,7 @@ import com.lightningpom.ai.client.McpPipelineRunClient;
 import com.lightningpom.ai.client.RemoteMcpAssetClient;
 import com.lightningpom.ai.client.RemoteMcpMetricsClient;
 import com.lightningpom.ai.client.RemotePipelineClient;
-import com.lightningpom.ai.client.RemoteTenantVariableResolver;
+import com.lightningpom.client.RemoteTenantVariableResolver;
 import com.lightningpom.controlplane.crypto.CredentialEnvelopes;
 import com.lightningpom.core.credential.CredentialKeyring;
 import com.lightningpom.core.variable.TenantVariableCipher;

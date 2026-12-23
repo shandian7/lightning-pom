@@ -1,5 +1,6 @@
 package com.lightningpom.pipeline.client;
 
+import com.lightningpom.client.RemoteCall;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.port.FileDeleteGateway;
 import org.springframework.http.MediaType;

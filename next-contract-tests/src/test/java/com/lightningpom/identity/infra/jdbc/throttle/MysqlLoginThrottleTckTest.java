@@ -1,7 +1,7 @@
 package com.lightningpom.identity.infra.jdbc.throttle;
 
 import com.lightningpom.asset.infra.jdbc.throttle.JdbcLoginThrottle;
-import com.lightningpom.identity.core.port.LoginThrottle;
+import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.identity.tck.LoginThrottleTck;
 import com.lightningpom.platform.infra.jdbc.DatabaseVendor;
 import com.lightningpom.platform.infra.jdbc.FlywayMigrator;

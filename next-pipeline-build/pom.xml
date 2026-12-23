@@ -30,6 +30,10 @@
         </dependency>
         <dependency>
             <groupId>com.lightningpom</groupId>
+            <artifactId>next-service-clients</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
             <artifactId>next-platform-starter</artifactId>
         </dependency>
         <!-- The operator session is a row in the shared database (A-8), so a service that serves a browser

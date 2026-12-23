@@ -11,6 +11,7 @@ import com.lightningpom.core.usecase.ListAgentsUseCase;
 import com.lightningpom.core.usecase.RevokeAgentUseCase;
 import com.lightningpom.observability.core.observation.MetricPoint;
 import com.lightningpom.observability.core.usecase.ReadMetricHistoryUseCase;
+import com.lightningpom.platform.controlplane.controller.ViewTimes;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;

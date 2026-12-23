@@ -23,6 +23,10 @@
             <groupId>com.lightningpom</groupId>
             <artifactId>next-common</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-service-clients</artifactId>
+        </dependency>
         <!-- The MCP controller reports the installed version; that resolver moved to the runtime I/O module,
              and the dependency is declared where the class is imported. -->
         <dependency>

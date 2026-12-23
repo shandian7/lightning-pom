@@ -1,0 +1,199 @@
+# Cluster delivery shape: the eight Spring services on MySQL, with an optional Nacos config server.
+#
+# This is the profile the split was designed for (§6.6 of the split plan): one shared SQL schema,
+# Spring Session JDBC, per-service audit chains, and the operator's session readable by any instance.
+# The app image is the same one compose.yaml builds; the Spring "cluster" profile is selected at runtime.
+# Nacos is optional by design (application-cluster.yml imports "optional:nacos:lightningpom.yaml"), so a
+# config-server outage cannot become a control-plane outage; the service still boots from local config.
+#
+#   docker compose -f compose-cluster.yaml up -d
+#   docker compose -f compose-cluster.yaml down -v
+
+services:
+  mysql:
+    # Follows the developer's local MySQL (currently 26.x) and the CI gate (mysql:26); never pin an older line here.
+    image: mysql:26
+    # The schema keeps a BEFORE DELETE trigger (V122) because a composite tenant-scoped foreign key
+    # cannot use ON DELETE SET NULL while tenant_id is part of the child's primary key. Recent MySQL
+    # enables binary logging by default, where CREATE TRIGGER needs SUPER unless this option is set.
+    command:
+      - "--character-set-server=utf8mb4"
+      - "--collation-server=utf8mb4_bin"
+      - "--log-bin-trust-function-creators=1"
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${LIGHTNINGPOM_MYSQL_ROOT_PASSWORD:-lp_root_dev}
+      MYSQL_DATABASE: lightningpom
+      MYSQL_USER: lightningpom
+      MYSQL_PASSWORD: ${LIGHTNINGPOM_MYSQL_PASSWORD:-lp_pwd_dev}
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - lightningpom-cluster-db:/var/lib/mysql
+
+  nacos:
+    # Nacos 3.x is required by the shipped client (spring-cloud-alibaba pins nacos.client 3.1.1)
+    # and by the CI baseline (docs/QUALITY-BASELINE.md records 3.3.0); v2.x serves an incompatible
+    # v1 admin surface. 8848 is the HTTP port and 9848 the client gRPC port (derived as 8848+1000).
+    image: nacos/nacos-server:v3.3.0
+    environment:
+      MODE: standalone
+      NACOS_AUTH_ENABLE: "false"
+      # 3.x also gates the admin/console surfaces behind their own switches, which default on; a local
+      # no-auth server needs them off explicitly or every admin call answers 401/403.
+      NACOS_AUTH_ADMIN_ENABLE: "false"
+      NACOS_AUTH_CONSOLE_ENABLE: "false"
+      # The 3.x docker-startup.sh exits unless this is set, even with auth disabled; it is a local
+      # placeholder only and is never presented because the client runs without credentials.
+      NACOS_AUTH_TOKEN: ${LIGHTNINGPOM_NACOS_AUTH_TOKEN:-bGlnaHRuaW5ncG9tLW5hY29zLWNsdXN0ZXItZGV2LXRva2VuLTAxMjM0NTY3ODk=}
+      NACOS_AUTH_IDENTITY_KEY: ${LIGHTNINGPOM_NACOS_AUTH_IDENTITY_KEY:-lightningpom}
+      NACOS_AUTH_IDENTITY_VALUE: ${LIGHTNINGPOM_NACOS_AUTH_IDENTITY_VALUE:-cluster-dev-only}
+    ports:
+      - "${LIGHTNINGPOM_NACOS_PORT:-8848}:8848"
+      - "${LIGHTNINGPOM_NACOS_GRPC_PORT:-9848}:9848"
+      # In Nacos 3.x the console serves on its own port (nacos.console.port, default 8080), while 8848
+      # carries the client/admin API; the readiness probe must target the console port.
+      - "${LIGHTNINGPOM_NACOS_CONSOLE_PORT:-8849}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/v3/console/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  access-gateway:
+    image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 35s
+    environment: &cluster-env
+      SPRING_PROFILES_ACTIVE: cluster
+      SERVER_PORT: "18081"
+      LIGHTNINGPOM_SERVICE: access-gateway
+      LIGHTNINGPOM_DB: jdbc:mysql://mysql:3306/lightningpom?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: lightningpom
+      SPRING_DATASOURCE_PASSWORD: ${LIGHTNINGPOM_MYSQL_PASSWORD:-lp_pwd_dev}
+      LIGHTNINGPOM_NACOS_ADDR: nacos:8848
+      # The config import targets this namespace; without it the client defaults to public and the
+      # optional:nacos:lightningpom.yaml import resolves against the wrong tenant-like scope. Both
+      # spellings are passed: the placeholder feeds application-cluster.yml, and the relaxed-binding
+      # SPRING_ form binds spring.cloud.nacos.config.namespace directly, which is what the client reads.
+      LIGHTNINGPOM_NACOS_NAMESPACE: ${LIGHTNINGPOM_NACOS_NAMESPACE:-lp-gate}
+      SPRING_CLOUD_NACOS_CONFIG_NAMESPACE: ${LIGHTNINGPOM_NACOS_NAMESPACE:-lp-gate}
+      # The config starter binds during bootstrap; the relaxed spelling is what the client reads, so it is
+      # passed explicitly rather than relying on the YAML placeholder alone.
+      SPRING_CLOUD_NACOS_CONFIG_SERVERADDR: "nacos:8848"
+      LIGHTNINGPOM_INTERNAL_TOKEN: ${LIGHTNINGPOM_INTERNAL_TOKEN:-cluster-dev-token}
+      LIGHTNINGPOM_REMOTE_ACCESS_GATEWAY_URL: http://access-gateway:18081
+      LIGHTNINGPOM_REMOTE_IDENTITY_ACCESS_URL: http://identity-access:18082
+      LIGHTNINGPOM_REMOTE_ASSET_OPERATIONS_URL: http://asset-operations:18083
+      LIGHTNINGPOM_REMOTE_PIPELINE_BUILD_URL: http://pipeline-build:18084
+      LIGHTNINGPOM_REMOTE_AIGC_URL: http://aigc:18085
+      LIGHTNINGPOM_REMOTE_OBSERVABILITY_URL: http://observability:18086
+      LIGHTNINGPOM_REMOTE_SYSTEM_CONFIG_URL: http://system-config:18087
+      LIGHTNINGPOM_REMOTE_AUDIT_SERVICE_URL: http://audit-service:18088
+      LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN: ${LIGHTNINGPOM_ADMIN_LOGIN:-admin}
+      LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD: ${LIGHTNINGPOM_ADMIN_PASSWORD:-admin1234567}
+      LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE: "false"
+      LIGHTNINGPOM_COOKIE_SECURE: "false"
+      LIGHTNINGPOM_ASSET_CREDENTIAL_KEY: ${LIGHTNINGPOM_ASSET_CREDENTIAL_KEY:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      LIGHTNINGPOM_MFA_KEY: ${LIGHTNINGPOM_MFA_KEY:-AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=}
+      LIGHTNINGPOM_SYSTEM_BACKUP_KEY: ${LIGHTNINGPOM_SYSTEM_BACKUP_KEY:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      LIGHTNINGPOM_SYSTEM_CERTIFICATE_KEY: ${LIGHTNINGPOM_SYSTEM_CERTIFICATE_KEY:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      LIGHTNINGPOM_AUDIT_ANCHORING: explicitly-disabled
+    ports:
+      - "${LIGHTNINGPOM_CLUSTER_PORT:-18091}:18081"
+
+  identity-access:
+    image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      access-gateway:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: *cluster-env
+      SERVER_PORT: "18082"
+      LIGHTNINGPOM_SERVICE: identity-access
+
+  asset-operations:
+    image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
+    depends_on:
+      identity-access:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: *cluster-env
+      SERVER_PORT: "18083"
+      LIGHTNINGPOM_SERVICE: asset-operations
+
+  pipeline-build:
+    image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
+    depends_on:
+      asset-operations:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: *cluster-env
+      SERVER_PORT: "18084"
+      LIGHTNINGPOM_SERVICE: pipeline-build
+
+  aigc:
+    image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
+    depends_on:
+      pipeline-build:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: *cluster-env
+      SERVER_PORT: "18085"
+      LIGHTNINGPOM_SERVICE: aigc
+
+  observability:
+    image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
+    depends_on:
+      aigc:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: *cluster-env
+      SERVER_PORT: "18086"
+      LIGHTNINGPOM_SERVICE: observability
+
+  system-config:
+    image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
+    depends_on:
+      observability:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: *cluster-env
+      SERVER_PORT: "18087"
+      LIGHTNINGPOM_SERVICE: system-config
+
+  audit-service:
+    image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
+    depends_on:
+      system-config:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: *cluster-env
+      SERVER_PORT: "18088"
+      LIGHTNINGPOM_SERVICE: audit-service
+
+volumes:
+  lightningpom-cluster-db:

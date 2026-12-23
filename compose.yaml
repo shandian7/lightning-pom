@@ -1,23 +1,37 @@
+# Single-box compose for the split delivery: the eight Spring services plus the two edge
+# processes, all on one Docker network. It is a demonstration shape, not the production one -
+# see docs/runbooks/deployment.md for systemd/multi-instance guidance and the MySQL or
+# PostgreSQL profile for a real deployment.
+#
+# One image serves all ten processes: LIGHTNINGPOM_SERVICE names the jar the entrypoint runs.
+# The healthcheck comes from the image and reads the service's own SERVER_PORT.
 services:
-  control-plane:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: lightningpom-control-plane:local
+  access-gateway:
+    build: .
+    image: lightningpom:local
     restart: unless-stopped
-    # Reap orphaned children and forward SIGTERM to the JVM so Spring Boot's
-    # graceful shutdown gets the full window.
     init: true
     stop_grace_period: 35s
-    ports:
-      - "${LIGHTNINGPOM_PORT:-18081}:18081"
-    environment:
+    environment: &lightningpom-env
       SERVER_PORT: "18081"
+      LIGHTNINGPOM_SERVICE: access-gateway
       # Everything mutable lives on the named volume mounted at /data.
       LIGHTNINGPOM_DB: jdbc:sqlite:/data/lightningpom.db
       LIGHTNINGPOM_LOG_FILE: /data/logs/lightningpom.log
       LIGHTNINGPOM_SYSTEM_BACKUP_DIR: /data/backups
-      # The bootstrap account is created only while the user table is empty.
+      # The service-to-service door. Every process must carry the same value; blank leaves
+      # the door open, which is acceptable only on a trusted single box.
+      LIGHTNINGPOM_INTERNAL_TOKEN: ${LIGHTNINGPOM_INTERNAL_TOKEN:-}
+      # Peer addresses. Inject the Compose service names on this network; the jar's own defaults
+      # point at 127.0.0.1:<service port> for a single-box checkout without Compose.
+      LIGHTNINGPOM_REMOTE_ACCESS_GATEWAY_URL: ${LIGHTNINGPOM_REMOTE_ACCESS_GATEWAY_URL:-http://access-gateway:18081}
+      LIGHTNINGPOM_REMOTE_IDENTITY_ACCESS_URL: ${LIGHTNINGPOM_REMOTE_IDENTITY_ACCESS_URL:-http://identity-access:18082}
+      LIGHTNINGPOM_REMOTE_ASSET_OPERATIONS_URL: ${LIGHTNINGPOM_REMOTE_ASSET_OPERATIONS_URL:-http://asset-operations:18083}
+      LIGHTNINGPOM_REMOTE_PIPELINE_BUILD_URL: ${LIGHTNINGPOM_REMOTE_PIPELINE_BUILD_URL:-http://pipeline-build:18084}
+      LIGHTNINGPOM_REMOTE_AIGC_URL: ${LIGHTNINGPOM_REMOTE_AIGC_URL:-http://aigc:18085}
+      LIGHTNINGPOM_REMOTE_OBSERVABILITY_URL: ${LIGHTNINGPOM_REMOTE_OBSERVABILITY_URL:-http://observability:18086}
+      LIGHTNINGPOM_REMOTE_SYSTEM_CONFIG_URL: ${LIGHTNINGPOM_REMOTE_SYSTEM_CONFIG_URL:-http://system-config:18087}
+      LIGHTNINGPOM_REMOTE_AUDIT_SERVICE_URL: ${LIGHTNINGPOM_REMOTE_AUDIT_SERVICE_URL:-http://audit-service:18088}
       LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN: ${LIGHTNINGPOM_ADMIN_LOGIN:-admin}
       LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD: ${LIGHTNINGPOM_ADMIN_PASSWORD:-admin1234567}
       # The default password is published, so the first sign-in must replace it.
@@ -31,19 +45,134 @@ services:
       LIGHTNINGPOM_SYSTEM_CERTIFICATE_KEY: ${LIGHTNINGPOM_SYSTEM_CERTIFICATE_KEY:-}
     volumes:
       - lightningpom-data:/data
+    ports:
+      - "${LIGHTNINGPOM_PORT:-18081}:18081"
+
+  identity-access:
+    image: lightningpom:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 35s
+    environment:
+      <<: *lightningpom-env
+      SERVER_PORT: "18082"
+      LIGHTNINGPOM_SERVICE: identity-access
+    volumes:
+      - lightningpom-data:/data
+
+  asset-operations:
+    image: lightningpom:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 35s
+    environment:
+      <<: *lightningpom-env
+      SERVER_PORT: "18083"
+      LIGHTNINGPOM_SERVICE: asset-operations
+    volumes:
+      - lightningpom-data:/data
+
+  pipeline-build:
+    image: lightningpom:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 35s
+    environment:
+      <<: *lightningpom-env
+      SERVER_PORT: "18084"
+      LIGHTNINGPOM_SERVICE: pipeline-build
+    volumes:
+      - lightningpom-data:/data
+
+  aigc:
+    image: lightningpom:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 35s
+    environment:
+      <<: *lightningpom-env
+      SERVER_PORT: "18085"
+      LIGHTNINGPOM_SERVICE: aigc
+    volumes:
+      - lightningpom-data:/data
+
+  observability:
+    image: lightningpom:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 35s
+    environment:
+      <<: *lightningpom-env
+      SERVER_PORT: "18086"
+      LIGHTNINGPOM_SERVICE: observability
+    volumes:
+      - lightningpom-data:/data
+
+  system-config:
+    image: lightningpom:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 35s
+    environment:
+      <<: *lightningpom-env
+      SERVER_PORT: "18087"
+      LIGHTNINGPOM_SERVICE: system-config
+    volumes:
+      - lightningpom-data:/data
+
+  audit-service:
+    image: lightningpom:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 35s
+    environment:
+      <<: *lightningpom-env
+      SERVER_PORT: "18088"
+      LIGHTNINGPOM_SERVICE: audit-service
+    volumes:
+      - lightningpom-data:/data
+
+  # The edge processes are optional here: a runner builds on this box, an agent is installed
+  # on each managed host. Both dial out to the gateway, so no port is published.
+  runner:
+    image: lightningpom:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 35s
+    environment:
+      <<: *lightningpom-env
+      LIGHTNINGPOM_SERVICE: runner
+      LIGHTNINGPOM_SERVER: ${LIGHTNINGPOM_RUNNER_URL:-ws://access-gateway:18081/api/v1/agent/session}
+      LIGHTNINGPOM_RUNNER_NAME: ${LIGHTNINGPOM_RUNNER_NAME:-build-01}
+    # Single-box Compose is a trusted network; the runner otherwise refuses ws:// to a named host.
+    command: ["--allow-insecure-ws"]
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18081/actuator/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
+      disable: true
+    volumes:
+      - lightningpom-data:/data
+
+  agent:
+    image: lightningpom:local
+    profiles: ["agent"]
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 35s
+    environment:
+      <<: *lightningpom-env
+      LIGHTNINGPOM_SERVICE: agent
+      LIGHTNINGPOM_AGENT_EXEC_ROOTS: ${LIGHTNINGPOM_AGENT_EXEC_ROOTS:-build=/srv/build}
+      LIGHTNINGPOM_AGENT_EXEC_POLICY: ${LIGHTNINGPOM_AGENT_EXEC_POLICY:-enforce}
+    healthcheck:
+      disable: true
+    volumes:
+      - lightningpom-data:/data
 
   # The third dialect's real engine, for local runs and the gate scripts. Behind the "pg" profile so a
-  # default `docker compose up` still brings up exactly what it did before; start it with
+  # default `docker compose up` still brings up the standalone set; start it with
   #   docker compose --profile pg up -d postgres
-  # and point the control plane at it with
-  #   LIGHTNINGPOM_DB=jdbc:postgresql://127.0.0.1:5432/lightningpom LIGHTNINGPOM_DB_DRIVER=org.postgresql.Driver
-  # The image is the pgvector one: the knowledge-base slice (plan C, C2) needs the vector extension, and a
+  # and point every service at it with
+  #   LIGHTNINGPOM_DB=jdbc:postgresql://postgres:5432/lightningpom LIGHTNINGPOM_DB_DRIVER=org.postgresql.Driver
+  # The image is the pgvector one: the knowledge-base slice needs the vector extension, and a
   # plain postgres image would refuse CREATE EXTENSION vector later.
   postgres:
     profiles: ["pg"]

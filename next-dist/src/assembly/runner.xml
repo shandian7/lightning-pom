@@ -123,7 +123,14 @@
             <scope>runtime</scope>
             <excludes>
                 <exclude>com.lightningpom:next-runner</exclude>
-                <exclude>com.lightningpom:next-control-plane</exclude>
+                <exclude>com.lightningpom:next-access-gateway</exclude>
+                <exclude>com.lightningpom:next-identity-access</exclude>
+                <exclude>com.lightningpom:next-asset-operations</exclude>
+                <exclude>com.lightningpom:next-pipeline-build</exclude>
+                <exclude>com.lightningpom:next-aigc</exclude>
+                <exclude>com.lightningpom:next-observability</exclude>
+                <exclude>com.lightningpom:next-system-config</exclude>
+                <exclude>com.lightningpom:next-audit-service</exclude>
             </excludes>
         </dependencySet>
     </dependencySets>

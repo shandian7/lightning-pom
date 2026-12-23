@@ -6,7 +6,7 @@
 
     <groupId>com.lightningpom</groupId>
     <artifactId>lightningpom-parent</artifactId>
-    <version>1.0.0</version>
+    <version>2.0.0</version>
     <packaging>pom</packaging>
     <name>LightningPom parent</name>
     <description>Self-hosted operations platform: control plane, agent, runner and console.</description>
@@ -36,8 +36,8 @@
         -->
         <project.build.outputTimestamp>1980-02-01T00:00:00Z</project.build.outputTimestamp>
 
-        <spring-boot.version>4.1.3</spring-boot.version>
-        <spring-cloud.version>2025.1.5</spring-cloud.version>
+        <spring-boot.version>4.2.0</spring-boot.version>
+        <spring-cloud.version>2026.0.0</spring-cloud.version>
         <spring-cloud-alibaba.version>2025.1.0.0</spring-cloud-alibaba.version>
 
         <archunit.version>1.5.1</archunit.version>
@@ -111,30 +111,27 @@
     </properties>
 
     <modules>
-        <module>next-protocol</module>
-        <module>next-core</module>
-        <module>next-core-tck</module>
-        <module>next-session</module>
-        <module>next-credential</module>
-        <module>next-infra-jdbc</module>
-        <module>next-infra-standalone</module>
-        <module>next-control-plane-adapters</module>
-        <module>next-control-plane</module>
-        <module>next-runner</module>
+        <module>next-common</module>
+        <module>next-runtime-io</module>
+        <module>next-service-clients</module>
+        <module>next-platform-starter</module>
+        <module>next-access-gateway</module>
+        <module>next-identity-access</module>
+        <module>next-asset-operations</module>
+        <module>next-pipeline-build</module>
+        <module>next-aigc</module>
+        <module>next-observability</module>
+        <module>next-system-config</module>
+        <module>next-audit-service</module>
         <module>next-agent</module>
-        <module>next-contract-tests</module>
+        <module>next-runner</module>
         <module>next-archtests</module>
+        <module>next-contract-tests</module>
         <module>next-dist</module>
     </modules>
 
     <dependencyManagement>
         <dependencies>
-            <!--
-              Spring Session 4.1.1 declares commons-logging 1.4.0 while Boot's BOM still carries the
-              previous lower bound; the enforcer's RequireUpperBoundDeps refuses the pair before any
-              test runs. One owner for the version is enough: pin the upper bound here rather than
-              letting each path inherit whichever value its own BOM happened to state.
-            -->
             <dependency>
                 <groupId>commons-logging</groupId>
                 <artifactId>commons-logging</artifactId>
@@ -154,55 +151,34 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-
             <dependency>
                 <groupId>com.lightningpom</groupId>
-                <artifactId>next-protocol</artifactId>
+                <artifactId>next-common</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.lightningpom</groupId>
-                <artifactId>next-core</artifactId>
+                <artifactId>next-runtime-io</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.lightningpom</groupId>
-                <artifactId>next-core-tck</artifactId>
+                <artifactId>next-service-clients</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.lightningpom</groupId>
-                <artifactId>next-session</artifactId>
+                <artifactId>next-platform-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.lightningpom</groupId>
-                <artifactId>next-credential</artifactId>
+                <artifactId>next-system-config</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.lightningpom</groupId>
-                <artifactId>next-infra-jdbc</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.lightningpom</groupId>
-                <artifactId>next-infra-standalone</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.lightningpom</groupId>
-                <artifactId>next-cloud-alibaba</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.lightningpom</groupId>
-                <artifactId>next-control-plane-adapters</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.lightningpom</groupId>
-                <artifactId>next-control-plane</artifactId>
+                <artifactId>next-access-gateway</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -215,7 +191,6 @@
                 <artifactId>next-agent</artifactId>
                 <version>${project.version}</version>
             </dependency>
-
             <dependency>
                 <groupId>com.tngtech.archunit</groupId>
                 <artifactId>archunit-junit5</artifactId>
@@ -231,13 +206,11 @@
                 <artifactId>archunit</artifactId>
                 <version>${archunit.version}</version>
             </dependency>
-
             <dependency>
                 <groupId>org.bouncycastle</groupId>
                 <artifactId>bcprov-jdk18on</artifactId>
                 <version>${bouncycastle.version}</version>
             </dependency>
-
             <dependency>
                 <groupId>org.apache.sshd</groupId>
                 <artifactId>sshd-core</artifactId>
@@ -676,10 +649,10 @@
 
                                   Everything else that used to sit here has moved to the pom of the module
                                   that actually declares it — the two reflectively-wired delivery modules
-                                  (next-infra-standalone's auto-configuration, next-cloud-alibaba's
-                                  nacos-config EnvironmentPostProcessor), the JDBC drivers and flyway-mysql
-                                  (next-infra-jdbc, next-control-plane) and the starters next-control-plane
-                                  needs. A blanket exemption forgives the mistake everywhere; the same entry
+                                  (next-cloud-alibaba's nacos-config EnvironmentPostProcessor), the
+                                  JDBC drivers and flyway-mysql (next-platform-starter, and the services
+                                  that hold a dialect suite) and the starters each service needs. A
+                                  blanket exemption forgives the mistake everywhere; the same entry
                                   in one pom forgives it once, where there is a reason for it. That is the
                                   difference between a gate and a habit: measured by adding a driver to a
                                   module that does not need it, which this narrowing turns into a build

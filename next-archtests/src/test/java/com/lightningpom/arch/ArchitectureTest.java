@@ -8,6 +8,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
@@ -171,7 +172,7 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule control_plane_never_reaches_into_the_runner = noClasses()
             .that()
-            .resideInAPackage("com.lightningpom.controlplane..")
+            .resideInAPackage("com.lightningpom..controlplane..")
             .should()
             .dependOnClassesThat()
             .resideInAPackage("com.lightningpom.runner..")
@@ -189,7 +190,7 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule core_does_not_depend_on_adapters_or_applications = noClasses()
             .that()
-            .resideInAPackage("com.lightningpom.core..")
+            .resideInAPackage("com.lightningpom..core..")
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage(
@@ -210,10 +211,15 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule controllers_do_not_touch_persistence = noClasses()
             .that()
-            .resideInAPackage("com.lightningpom.controlplane.controller..")
+            .resideInAPackage("..controlplane.controller..")
             .should()
             .dependOnClassesThat()
-            .resideInAnyPackage("java.sql..", "javax.sql..", "com.lightningpom.infra.jdbc..", "..repository..")
+            .resideInAnyPackage(
+                    "java.sql..",
+                    "javax.sql..",
+                    "com.lightningpom.infra.jdbc..",
+                    "com.lightningpom.platform.infra.jdbc..",
+                    "..repository..")
             .because("controllers call use cases, persistence belongs behind them");
 
     /**
@@ -237,7 +243,7 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule application_services_go_through_ports = classes()
             .that()
-            .resideInAPackage("com.lightningpom.controlplane.application..")
+            .resideInAPackage("..controlplane.application..")
             .should(new ArchCondition<JavaClass>("go through core ports rather than the JDBC driver") {
                 private final Set<String> bypassers = new TreeSet<>();
 
@@ -247,6 +253,7 @@ class ArchitectureTest {
                             .anyMatch(dependency -> {
                                 String target = dependency.getTargetClass().getName();
                                 return target.startsWith("org.springframework.jdbc.")
+                                        || target.contains(".infra.jdbc.")
                                         || target.startsWith("com.lightningpom.infra.jdbc.");
                             });
                     if (!bypasses) {
@@ -283,7 +290,7 @@ class ArchitectureTest {
             .that()
             .haveSimpleNameEndingWith("Controller")
             .should()
-            .resideInAPackage("com.lightningpom.controlplane..")
+            .resideInAnyPackage("..controlplane.controller..", "..internal..", "..client..")
             .because("the control plane is the only inbound surface that is assembled, secured and audited;"
                     + " a controller living anywhere else is a route the security chain never sees");
 
@@ -296,7 +303,7 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule uploads_are_streamed_not_buffered = noClasses()
             .that()
-            .resideInAPackage("com.lightningpom.controlplane.controller..")
+            .resideInAPackage("..controlplane.controller..")
             .should()
             .callMethodWhere(target(nameMatching("getBytes"))
                     .and(target(owner(nameMatching("org\\.springframework\\.web\\.multipart\\.MultipartFile")))))
@@ -358,12 +365,19 @@ class ArchitectureTest {
             "RunPipelineUseCase.startSubPipeline",
             // The cross-tenant child is authorized by the parent's bilateral CALL grant inside the creation
             // transaction; no operator session exists in the callee tenant.
-            "RunPipelineUseCase.startCrossTenantSubPipeline");
+            "RunPipelineUseCase.startCrossTenantSubPipeline",
+            // The audit verifier's nested service fan-out: the outer use case has already checked the
+            // operator's platform-admin authority and passes the tenant it asked about; these methods are the
+            // port adapter that fans out to each audit service, not operator entry points.
+            "SingleServiceQuery.chainAfter",
+            "SingleServiceQuery.chainBefore",
+            "SingleServiceQuery.services",
+            "SingleServiceQuery.tenantTrail");
 
     @ArchTest
     static final ArchRule operator_use_cases_name_their_caller = classes()
             .that()
-            .resideInAPackage("com.lightningpom.core.usecase..")
+            .resideInAPackage("..core.usecase..")
             .should(new ArchCondition<JavaClass>("expose only operations that name their caller first") {
                 @Override
                 public void check(JavaClass clazz, ConditionEvents events) {
@@ -419,64 +433,95 @@ class ArchitectureTest {
                     + " reach for each other stop being separately understandable, which is where the old"
                     + " LightningPom's layering rotted");
 
+    /** Packages that stayed wire-level after the split: frame codec, receive spool and the key helpers. */
+    private static final DescribedPredicate<JavaClass> WIRE_PACKAGES = DescribedPredicate.describe(
+            "wire packages",
+            clazz -> startsWith(clazz, "com.lightningpom.session") || startsWith(clazz, "com.lightningpom.credential"));
+
+    private static final DescribedPredicate<JavaClass> PROTOCOL_PACKAGES =
+            DescribedPredicate.describe("protocol packages", clazz -> startsWith(clazz, "com.lightningpom.protocol"));
+
+    /** The shared core plus each service's own domain core, which every split module keeps under {@code *.core}. */
+    private static final DescribedPredicate<JavaClass> CORE_PACKAGES =
+            DescribedPredicate.describe("core packages", clazz -> {
+                String pkg = clazz.getPackageName();
+                return pkg.equals("com.lightningpom.core")
+                        || pkg.startsWith("com.lightningpom.core.")
+                        || pkg.contains(".core.")
+                        || pkg.endsWith(".core")
+                        // Cross-service clients are the split's port contracts: a service's core use cases name the
+                        // client type directly (the implementation behind it is the HTTP adapter in the same package).
+                        || pkg.contains(".client.")
+                        || pkg.endsWith(".client")
+                        // next-common's controlplane packages are shared kernel contracts and helpers (session
+                        // listener events, frame constants, run acceptance), not a service's application layer.
+                        || startsWith(clazz, "com.lightningpom.controlplane");
+            });
+
+    /**
+     * Technology adapters after the split: JDBC/standalone infrastructure, cross-service clients, conformance
+     * TCKs, the platform starter's shared infrastructure, and the adapter-shaped controlplane subpackages
+     * (sockets, security filters, OIDC, transport and cipher adapters) that stayed beside the use cases.
+     */
+    private static final DescribedPredicate<JavaClass> ADAPTER_PACKAGES =
+            DescribedPredicate.describe("adapter packages", clazz -> {
+                String pkg = clazz.getPackageName();
+                if (startsWith(clazz, "com.lightningpom.controlplane")) {
+                    return false;
+                }
+                return startsWith(clazz, "com.lightningpom.infra")
+                        || startsWith(clazz, "com.lightningpom.cloud")
+                        || pkg.contains(".infra.")
+                        || pkg.endsWith(".infra")
+                        || pkg.contains(".tck.")
+                        || pkg.endsWith(".tck")
+                        || startsWith(clazz, "com.lightningpom.platform")
+                        || pkg.contains(".controlplane.alert")
+                        || pkg.contains(".controlplane.asset")
+                        || pkg.contains(".controlplane.build")
+                        || pkg.contains(".controlplane.crypto")
+                        || pkg.contains(".controlplane.docker")
+                        || pkg.contains(".controlplane.oidc")
+                        || pkg.contains(".controlplane.service")
+                        || pkg.contains(".controlplane.session")
+                        || pkg.contains(".controlplane.terminal")
+                        || pkg.contains(".controlplane.transfer")
+                        || pkg.contains(".controlplane.upgrade")
+                        || pkg.contains(".controlplane.variable");
+            });
+
+    /** Everything else (controllers, application services, configs, internal doors, agent, runner). */
+    private static final DescribedPredicate<JavaClass> APPLICATION_PACKAGES = DescribedPredicate.describe(
+            "application packages",
+            clazz -> !PROTOCOL_PACKAGES.test(clazz)
+                    && !WIRE_PACKAGES.test(clazz)
+                    && !CORE_PACKAGES.test(clazz)
+                    && !ADAPTER_PACKAGES.test(clazz));
+
+    private static boolean startsWith(JavaClass clazz, String prefix) {
+        String pkg = clazz.getPackageName();
+        return pkg.equals(prefix) || pkg.startsWith(prefix + ".");
+    }
+
     @ArchTest
     static final ArchRule layers = layeredArchitecture()
             .consideringOnlyDependenciesInLayers()
             .layer("Protocol")
-            .definedBy("com.lightningpom.protocol..")
-            // next-session (frame codec, receive-side spool) and next-credential (Ed25519, nonce, agent key
-            // file) are wire-side: each depends on nothing but next-protocol today. They were absent from this
-            // rule, and an absent layer is not a permitted one — every dependency those modules make simply
-            // went unchecked. ensureAllClassesAreContainedInArchitecture() at the bottom is what keeps a
-            // future module from being forgotten the same way.
+            .definedBy(PROTOCOL_PACKAGES)
             .layer("Wire")
-            .definedBy("com.lightningpom.session..", "com.lightningpom.credential..")
+            .definedBy(WIRE_PACKAGES)
             .layer("Core")
-            .definedBy("com.lightningpom.core..")
+            .definedBy(CORE_PACKAGES)
             .layer("Adapters")
-            // The control-plane adapters module shares the controlplane root package, but its subpackages are
-            // protocol/technology adapters (WebSocket gateways, SSH/SFTP, ciphers, OIDC, webhook senders), not
-            // application orchestration. They are classified here as Adapters so the matrix matches reality:
-            // only Applications may reach them, and they may not reach back into Applications. The application
-            // side of the same root package (application/config/controller/error/security) stays Applications.
-            .definedBy(
-                    "com.lightningpom.infra..",
-                    "com.lightningpom.cloud..",
-                    "com.lightningpom.controlplane.alert..",
-                    "com.lightningpom.controlplane.asset..",
-                    "com.lightningpom.controlplane.audit..",
-                    "com.lightningpom.controlplane.build..",
-                    "com.lightningpom.controlplane.crypto..",
-                    "com.lightningpom.controlplane.docker..",
-                    "com.lightningpom.controlplane.http..",
-                    "com.lightningpom.controlplane.logging..",
-                    "com.lightningpom.controlplane.observation..",
-                    "com.lightningpom.controlplane.oidc..",
-                    "com.lightningpom.controlplane.service..",
-                    "com.lightningpom.controlplane.session..",
-                    "com.lightningpom.controlplane.terminal..",
-                    "com.lightningpom.controlplane.transfer..",
-                    "com.lightningpom.controlplane.upgrade..",
-                    "com.lightningpom.controlplane.variable..")
+            .definedBy(ADAPTER_PACKAGES)
             .layer("Applications")
-            .definedBy(
-                    "com.lightningpom.controlplane",
-                    "com.lightningpom.controlplane.ai..",
-                    "com.lightningpom.controlplane.api..",
-                    "com.lightningpom.controlplane.application..",
-                    "com.lightningpom.controlplane.config..",
-                    "com.lightningpom.controlplane.controller..",
-                    "com.lightningpom.controlplane.error..",
-                    "com.lightningpom.controlplane.mcp..",
-                    "com.lightningpom.controlplane.kb..",
-                    "com.lightningpom.controlplane.pipeline..",
-                    "com.lightningpom.controlplane.security..",
-                    "com.lightningpom.runner..",
-                    "com.lightningpom.agent..")
+            .definedBy(APPLICATION_PACKAGES)
             .whereLayer("Applications")
             .mayNotBeAccessedByAnyLayer()
+            // Service adapters build on the shared platform adapters (JDBC helpers, config), which are
+            // infrastructure too after the split; applications are still the only callers of either side.
             .whereLayer("Adapters")
-            .mayOnlyBeAccessedByLayers("Applications")
+            .mayOnlyBeAccessedByLayers("Adapters", "Applications")
             .whereLayer("Core")
             .mayOnlyBeAccessedByLayers("Adapters", "Applications")
             .whereLayer("Wire")

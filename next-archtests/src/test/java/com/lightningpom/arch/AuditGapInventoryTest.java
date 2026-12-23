@@ -3,16 +3,17 @@ package com.lightningpom.arch;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lightningpom.asset.core.usecase.ListAssetFilesUseCase;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.usecase.DispatchCommandUseCase;
-import com.lightningpom.core.usecase.ListAssetFilesUseCase;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -65,7 +66,7 @@ class AuditGapInventoryTest {
 
     @Test
     void everyGatewayBackedUseCaseThatBooksAfterwardsCarriesTheGapCounter() {
-        for (JavaClass useCase : CLASSES.getPackage(USE_CASE_PACKAGE).getClasses()) {
+        for (JavaClass useCase : useCaseClasses()) {
             if (useCase.isNestedClass() || useCase.isInterface()) {
                 continue;
             }
@@ -110,14 +111,25 @@ class AuditGapInventoryTest {
                 "a pure read holds a gateway but no unit of work, so the rule must not judge it");
 
         for (String exempted : EXEMPTED.keySet()) {
-            Optional<JavaClass> claimed = CLASSES.getPackage(USE_CASE_PACKAGE).getClasses().stream()
+            Optional<JavaClass> claimed = useCaseClasses().stream()
                     .filter(candidate -> candidate.getSimpleName().equals(exempted))
                     .findFirst();
             assertTrue(
                     claimed.isPresent(),
-                    "exemption '" + exempted + "' names no class in " + USE_CASE_PACKAGE
+                    "exemption '" + exempted + "' names no class in any core use-case package"
                             + " - a stale exemption is a rule that pretends to answer for nobody");
         }
+    }
+
+    /** Every service now owns its use cases under its own {@code *core.usecase} package. */
+    private static List<JavaClass> useCaseClasses() {
+        return CLASSES.stream()
+                .filter(clazz -> isUseCasePackage(clazz.getPackageName()))
+                .toList();
+    }
+
+    private static boolean isUseCasePackage(String pkg) {
+        return pkg.equals(USE_CASE_PACKAGE) || pkg.endsWith(".core.usecase");
     }
 
     private static boolean hasFieldOfType(JavaClass owner, String simpleNameSuffix) {

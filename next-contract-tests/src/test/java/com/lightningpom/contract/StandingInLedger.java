@@ -22,7 +22,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>Constructed with an instruction, {@link #cancelRequested} answers with it on every read — which is exactly
  * what a sibling instance's write looks like to a driver that has not closed its row yet.
  */
-final class StandingInLedger implements TransferLedger {
+public final class StandingInLedger implements TransferLedger {
 
     private final Map<String, Transfer> rows = new ConcurrentHashMap<>();
     private final Map<String, String> instructions = new ConcurrentHashMap<>();
@@ -38,11 +38,11 @@ final class StandingInLedger implements TransferLedger {
 
     private final String preset;
 
-    StandingInLedger() {
+    public StandingInLedger() {
         this(null);
     }
 
-    StandingInLedger(String instructionLeftByAnotherInstance) {
+    public StandingInLedger(String instructionLeftByAnotherInstance) {
         this.preset = instructionLeftByAnotherInstance;
     }
 

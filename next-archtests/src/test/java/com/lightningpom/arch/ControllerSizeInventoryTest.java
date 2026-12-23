@@ -10,7 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -72,7 +71,7 @@ class ControllerSizeInventoryTest {
     void theRunControllerIsARouterNotAMapper() throws IOException {
         Path root = RepoTree.root();
         Path runController = root.resolve(
-                "next-control-plane/src/main/java/com/lightningpom/controlplane/controller/PipelineRunController.java");
+                "next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/controller/PipelineRunController.java");
         String source = Files.readString(runController);
         int lines = (int) source.lines().count();
         assertTrue(lines <= 300, "PipelineRunController has " + lines + " lines; the target is under 300");
@@ -82,20 +81,21 @@ class ControllerSizeInventoryTest {
     }
 
     private static Map<String, Integer> scan() throws IOException {
-        Path dir = RepoTree.root().resolve("next-control-plane/src/main/java/com/lightningpom/controlplane/controller");
         Map<String, Integer> out = new LinkedHashMap<>();
-        try (Stream<Path> files = Files.list(dir)) {
-            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
-                String source = Files.readString(file);
-                if (!java.util.regex.Pattern.compile("(?m)^@RestController\\s*$")
-                        .matcher(source)
-                        .find()) {
-                    continue;
-                }
-                int lines = Files.readAllLines(file).size();
-                if (lines > CEILING) {
-                    out.put(file.getFileName().toString(), lines);
-                }
+        for (Path file : MainSources.javaFiles()) {
+            String path = file.toString().replace('\\', '/');
+            if (!path.contains("/controlplane/controller/") || !path.endsWith(".java")) {
+                continue;
+            }
+            String source = Files.readString(file);
+            if (!java.util.regex.Pattern.compile("(?m)^@RestController\\s*$")
+                    .matcher(source)
+                    .find()) {
+                continue;
+            }
+            int lines = Files.readAllLines(file).size();
+            if (lines > CEILING) {
+                out.put(file.getFileName().toString(), lines);
             }
         }
         return out;

@@ -76,7 +76,7 @@ done
 
 status=0
 summary=""
-for component in control-plane agent runner; do
+for component in access-gateway identity-access asset-operations pipeline-build aigc observability system-config audit-service agent runner; do
   first="$(archive_of "$work/one" "$component")"
   second="$(archive_of "$work/two" "$component")"
   if [ -z "$first" ] || [ -z "$second" ]; then

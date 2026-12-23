@@ -47,7 +47,7 @@ The ceiling in the test is deliberately generous (2 s for 10k). It exists to cat
 linear scan into something quadratic, not to promise a production latency figure. Re-run:
 
 ```bash
-./mvnw -B -ntp -pl next-core -am -Dtest=KbEmbeddingBenchmarkTest \
+./mvnw -B -ntp -pl :next-aigc -am -Dtest=KbEmbeddingBenchmarkTest \
   -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 

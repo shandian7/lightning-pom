@@ -1,3 +1,0 @@
-import{v as e}from"./app-core-C-KVZG88.js";async function t(t,n,r){let i=t.getReader(),a=new TextDecoder,o=``;try{for(;;){let{done:e,value:t}=await i.read();if(e)break;o+=a.decode(t,{stream:!0});let n=o.indexOf(`
-`);for(;n>=0;){let e=o.slice(0,n).trim();o=o.slice(n+1),r(e),n=o.indexOf(`
-`)}}}catch(t){return n.aborted?null:e(t)}let s=(o+a.decode()).trim();return s.length>0&&r(s),null}function n(e,t){return t.aborted?null:t.timedOut?{kind:`unreachable`,code:null,message:{key:`failure.unreachable`},detail:{key:`failure.timeoutDetail`,params:{timeout:String(t.timeoutMillis)}}}:{kind:`unreachable`,code:null,message:{text:e instanceof Error&&e.message.length>0?e.message:t.messageFallback},detail:{key:t.detailKey}}}export{n,t};

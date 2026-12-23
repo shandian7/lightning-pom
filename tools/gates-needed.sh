@@ -27,27 +27,39 @@ need_archtests=0
 
 for f in $changed; do
   case "$f" in
-    next-protocol/*|next-core/*|next-session/*|next-credential/*|next-core-tck/*)
-      # Everything downstream recompiles and every contract re-runs.
+    next-common/*)
+      # The protocol frames, the core ports and the session handling all live in this one module now:
+      # everything downstream recompiles and every contract re-runs.
       need_standalone=1; need_cluster=1; need_realdb=1 ;;
-    next-infra-jdbc/*)
+    next-runtime-io/*|next-service-clients/*)
+      # Shared libraries used by several services: a change recompiles their consumers and can alter
+      # transfer, internal-call or cross-service wire behaviour, so the full gate set applies.
+      need_standalone=1; need_cluster=1; need_realdb=1; need_archtests=1 ;;
+    next-platform-starter/*)
       need_standalone=1; need_cluster=1
       # The SQL lives in the Java adapters, not only in the migration files: they are the primary input to
       # the MySQL TCK, so any main-source change here needs the real engine.
       case "$f" in
         */src/main/*) need_realdb=1 ;;
       esac ;;
-    next-infra-standalone/*|next-agent/*|next-runner/*|next-contract-tests/*|next-test-infra/*)
+    next-agent/*|next-runner/*|next-contract-tests/*)
       need_standalone=1; need_cluster=1 ;;
-    next-control-plane/*)
+    next-access-gateway/*)
       case "$f" in
         */src/main/resources/static/*|*/build/ui-src.stamp)
           # The slot and its stamp feed the frontend gate AND the architecture book: UiSlotFreshnessTest
           # recomputes the digest and UiContractFreshnessTest byte-compares the generated contract, and
-          # neither is in the frontend gate's reactor (-pl next-control-plane -am does not build it).
+          # neither is in the frontend gate's reactor (-pl next-access-gateway -am does not build it).
           need_ui=1; need_archtests=1 ;;
         *)
           need_standalone=1; need_cluster=1 ;;
+      esac ;;
+    next-identity-access/*|next-asset-operations/*|next-pipeline-build/*|next-aigc/*|next-observability/*|next-system-config/*|next-audit-service/*)
+      need_standalone=1; need_cluster=1
+      # Every service owns its own stores now, so a main-source change in one of them can change SQL:
+      # the real engine is the only place that sees that statement run against InnoDB or PostgreSQL.
+      case "$f" in
+        */src/main/*) need_realdb=1 ;;
       esac ;;
     next-cloud-alibaba/*)
       need_cluster=1 ;;
@@ -78,14 +90,14 @@ if [ "$need_cluster" = 1 ]; then
   echo "cluster:    ./mvnw -B -ntp -P cluster clean verify -Dspotless.ratchetFrom=\"\$(bash tools/format-ratchet-base.sh)\""
 fi
 if [ "$need_realdb" = 1 ]; then
-  echo "real-db:    ./mvnw -B -ntp -pl :next-infra-jdbc -am test \\"
+  echo "real-db:    ./mvnw -B -ntp -pl :next-platform-starter,:next-access-gateway,:next-identity-access,:next-asset-operations,:next-pipeline-build,:next-system-config -am test \\"
   echo "              -Dlightningpom.test.mysql.url=... -Dlightningpom.test.mysql.username=... -Dlightningpom.test.mysql.password=..."
-  echo "            ./mvnw -B -ntp -P cluster -pl :next-control-plane -am verify \\"
+  echo "            ./mvnw -B -ntp -P cluster -pl :next-contract-tests -am verify \\"
   echo "              -Dspotless.ratchetFrom=\"\$(bash tools/format-ratchet-base.sh)\" \\"
   echo "              -Dlightningpom.test.mysql.url=<a NEW empty schema> ... (the cluster delivery's first boot)"
 fi
 if [ "$need_ui" = 1 ]; then
-  echo "frontend:   (cd ui && pnpm install --frozen-lockfile) && ./mvnw -B -ntp -pl next-control-plane -am -P standalone,ui-tests test"
+  echo "frontend:   (cd ui && pnpm install --frozen-lockfile) && ./mvnw -B -ntp -pl :next-access-gateway -am -P standalone,ui-tests test"
   echo "            (this gate drives a real headless Chrome; see ui/README.md for LIGHTNINGPOM_E2E_CHROME)"
 fi
 if [ "$need_archtests" = 1 ]; then

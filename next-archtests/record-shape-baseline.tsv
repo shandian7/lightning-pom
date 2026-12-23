@@ -1,2 +1,3 @@
 # Wide records (15+ components) measured by RecordShapeInventoryTest. Only shrink.
 # count	name	path
+25	CommandRunView	next-identity-access/src/main/java/com/lightningpom/identity/client/CommandRunView.java

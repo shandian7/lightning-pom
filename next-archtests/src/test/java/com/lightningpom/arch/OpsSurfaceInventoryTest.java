@@ -3,10 +3,10 @@ package com.lightningpom.arch;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lightningpom.controlplane.controller.OpsController;
-import com.lightningpom.controlplane.controller.OpsView;
 import com.lightningpom.core.usecase.OpsSummary;
 import com.lightningpom.core.usecase.ReadOpsSummaryUseCase;
+import com.lightningpom.gateway.controlplane.controller.OpsController;
+import com.lightningpom.gateway.controlplane.controller.OpsView;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -196,7 +196,8 @@ class OpsSurfaceInventoryTest {
             Class<?> raw = component.getType();
             boolean unwrapped = Arrays.stream(component.getAnnotations())
                     .anyMatch(a -> a.annotationType().getSimpleName().equals("JsonUnwrapped"));
-            boolean group = raw.getPackageName().equals("com.lightningpom.controlplane.api.groups")
+            boolean group = raw.getPackageName().endsWith(".controlplane.api.groups")
+                    || raw.getPackageName().equals("com.lightningpom.controlplane.api.groups")
                     || raw.getSimpleName().startsWith("OpsSummaryCounts")
                     || raw.getSimpleName().startsWith("OpsSummaryTransfers")
                     || raw.getSimpleName().startsWith("OpsSummaryFlags");

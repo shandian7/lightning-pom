@@ -6,7 +6,7 @@
     <parent>
         <groupId>com.lightningpom</groupId>
         <artifactId>lightningpom-parent</artifactId>
-        <version>1.0.0</version>
+        <version>2.0.0</version>
     </parent>
 
     <artifactId>next-runner</artifactId>
@@ -39,26 +39,13 @@
             <groupId>com.lightningpom</groupId>
             <artifactId>next-agent</artifactId>
         </dependency>
-        <dependency>
-            <groupId>com.lightningpom</groupId>
-            <artifactId>next-core</artifactId>
-        </dependency>
         <!-- HelloAck comes straight from the protocol: the daemon reads its heartbeat interval. -->
         <dependency>
             <groupId>com.lightningpom</groupId>
-            <artifactId>next-protocol</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.lightningpom</groupId>
-            <artifactId>next-credential</artifactId>
+            <artifactId>next-common</artifactId>
         </dependency>
         <!-- The entry-point test's fake peer speaks the shipped session protocol (FrameCodec/DecodedFrame);
              it is a test-only edge, declared rather than reached through next-agent's transitive jar. -->
-        <dependency>
-            <groupId>com.lightningpom</groupId>
-            <artifactId>next-session</artifactId>
-            <scope>test</scope>
-        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>

@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The committed console bundle, under a ceiling and above a floor.
  *
- * <p>The slot under {@code next-control-plane/src/main/resources/static/assets} is what ships inside the jar, so
+ * <p>The slot under {@code next-access-gateway/src/main/resources/static/assets} is what ships inside the jar, so
  * its size is a delivery fact, not a build-hall artifact: a UI change that doubles the vendor chunk would be
  * visible here on every build, and the check is cheap because the files are committed. {@code T318} added it as
  * the ui half of the perf item (D-1=A: a ratchet with a written headroom, not a per-PR byte budget).
@@ -168,7 +168,7 @@ class BundleSizeInventoryTest {
 
     @Test
     void theCommittedBundleStaysUnderItsCeiling() {
-        Path assets = repoRoot().resolve("next-control-plane/src/main/resources/static/assets");
+        Path assets = repoRoot().resolve("next-access-gateway/src/main/resources/static/assets");
         List<Path> files;
         try (Stream<Path> walk = Files.walk(assets)) {
             files = walk.filter(Files::isRegularFile).toList();

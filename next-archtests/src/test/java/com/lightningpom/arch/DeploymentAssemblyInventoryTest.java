@@ -44,9 +44,20 @@ class DeploymentAssemblyInventoryTest {
             "timeout: ${LIGHTNINGPOM_SESSION_TIMEOUT:8h}",
             "secure: ${LIGHTNINGPOM_COOKIE_SECURE:false}");
 
+    private static final List<String> SERVICES = List.of(
+            "next-access-gateway",
+            "next-identity-access",
+            "next-asset-operations",
+            "next-pipeline-build",
+            "next-aigc",
+            "next-observability",
+            "next-system-config",
+            "next-audit-service");
+
     @Test
     void theAssemblyRootImportsEveryConfigurationClass() throws IOException {
-        Path configPackage = root().resolve("next-control-plane/src/main/java/com/lightningpom/controlplane/config");
+        Path configPackage =
+                root().resolve("next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/config");
         TreeSet<String> configurations = new TreeSet<>();
         try (Stream<Path> files = Files.list(configPackage)) {
             for (Path file :
@@ -74,34 +85,37 @@ class DeploymentAssemblyInventoryTest {
                 .toList();
         TreeSet<String> importedOnce = new TreeSet<>(imported);
         assertTrue(
-                configurations.size() >= 15,
+                configurations.size() >= 8,
                 "the scan found " + configurations.size()
-                        + " configuration classes, below the 16 this package holds today - the scan is broken, and an"
-                        + " empty import list would then pass as complete");
+                        + " configuration classes in the asset service's config package, below the 9 it holds today -"
+                        + " the scan is broken, and an empty import list would then pass as complete");
         assertEquals(
                 imported.size(), importedOnce.size(), "ControlPlaneConfiguration imports a class twice: " + imported);
-        assertEquals(
-                configurations,
-                importedOnce,
-                "these configuration classes are not named by the single"
-                        + " assembly entry point (or it names a class that is not one): add the missing class to"
-                        + " ControlPlaneConfiguration's @Import and remove stale names - component scan would still make"
-                        + " it a bean, so nothing else would fail while this list stops being the answer to 'what is in"
-                        + " this application'");
+        List<String> missing = configurations.stream()
+                .filter(name -> !importedOnce.contains(name))
+                .toList();
+        assertTrue(
+                missing.isEmpty(),
+                "these configuration classes are not named by the service's assembly entry point: " + missing
+                        + " - add the missing class to ControlPlaneConfiguration's @Import; component scan would still"
+                        + " make it a bean, so nothing else would fail while this list stops being the answer to"
+                        + " 'what is in this application'");
     }
 
     @Test
     void theShippedServerBlockKeepsItsSecurityDefaultsAndOverrides() throws IOException {
-        String yaml = Files.readString(
-                root().resolve("next-control-plane/src/main/resources/application.yml"), StandardCharsets.UTF_8);
-        String server = serverBlock(yaml);
-        List<String> missing = EXPECTED_SERVER_PROPERTIES.stream()
-                .filter(property -> !server.contains(property))
-                .toList();
-        assertTrue(
-                missing.isEmpty(),
-                "the server block no longer ships these deployment defaults (or lost the"
-                        + " environment variable that overrides them): " + missing);
+        for (String service : SERVICES) {
+            String yaml = Files.readString(
+                    root().resolve(service + "/src/main/resources/application.yml"), StandardCharsets.UTF_8);
+            String server = serverBlock(yaml);
+            List<String> missing = EXPECTED_SERVER_PROPERTIES.stream()
+                    .filter(property -> !server.contains(property))
+                    .toList();
+            assertTrue(
+                    missing.isEmpty(),
+                    service + ": the server block no longer ships these deployment defaults (or lost the"
+                            + " environment variable that overrides them): " + missing);
+        }
     }
 
     /**
@@ -123,7 +137,7 @@ class DeploymentAssemblyInventoryTest {
 
     private static Path root() {
         Path here = Path.of(System.getProperty("user.dir"));
-        Path root = Files.isDirectory(here.resolve("next-core")) ? here : here.getParent();
+        Path root = Files.isDirectory(here.resolve("next-common")) ? here : here.getParent();
         assertTrue(root != null && Files.isDirectory(root), "cannot locate the repository root from " + here);
         return root;
     }

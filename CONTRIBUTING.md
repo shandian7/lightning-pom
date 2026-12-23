@@ -52,7 +52,7 @@ claiming a change is safe.
 
 - **Frontend assets are committed in pairs.** After changing `ui/src`, run `pnpm build`;
   otherwise `UiSlotFreshnessTest` fails. The built assets live in
-  `next-control-plane/src/main/resources/static/`.
+  `next-access-gateway/src/main/resources/static/`.
 - **Public documentation is intentionally small.** Keep API contracts, the roadmap,
   quality baseline and user-facing runbooks under `docs/`; do not add internal handoff
   ledgers, delivery archives or local environment notes.
@@ -68,7 +68,7 @@ claiming a change is safe.
   - [ ] `next-archtests/contract-baseline.tsv` + `.sha256` regenerated via `bash tools/contract-baseline.sh`
         and the digest line added to both API documents
   - [ ] `cd ui && pnpm check && pnpm test:coverage && pnpm typecheck && pnpm build` passes
-  - [ ] the rebuilt `next-control-plane/src/main/resources/static/` slot and `ui-src.stamp` are committed
+  - [ ] the rebuilt `next-access-gateway/src/main/resources/static/` slot and `ui-src.stamp` are committed
 - **Migrations are authored for all three dialects.** SQLite and MySQL must add the same versioned
   file; PostgreSQL must receive the equivalent change in its baseline/incremental set or an explicit
   parity note. New columns must state nullability and defaults that are compatible across SQLite,

@@ -251,7 +251,7 @@ class ExpandContractMigrationTest {
 
     private static List<Migration> scan(String dialect) throws IOException {
         Path directory = RepoTree.root()
-                .resolve("next-infra-jdbc/src/main/resources/db/migration")
+                .resolve("next-platform-starter/src/main/resources/db/migration")
                 .resolve(dialect);
         List<Migration> out = new ArrayList<>();
         try (Stream<Path> files = Files.list(directory)) {

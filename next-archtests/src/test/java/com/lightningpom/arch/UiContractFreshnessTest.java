@@ -118,12 +118,12 @@ class UiContractFreshnessTest {
         // event vocabulary stays pinned to the code that actually sends it.
         String aiController = Files.readString(
                         root.resolve(
-                                "next-control-plane/src/main/java/com/lightningpom/controlplane/controller/AiController.java"),
+                                "next-aigc/src/main/java/com/lightningpom/ai/controlplane/controller/AiController.java"),
                         StandardCharsets.UTF_8)
                 + "\n"
                 + Files.readString(
                         root.resolve(
-                                "next-control-plane/src/main/java/com/lightningpom/controlplane/ai/AiChatStreamService.java"),
+                                "next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiChatStreamService.java"),
                         StandardCharsets.UTF_8);
         Set<String> events = new TreeSet<>();
         Matcher sent =
@@ -143,7 +143,7 @@ class UiContractFreshnessTest {
 
         String terminalConfig = Files.readString(
                 root.resolve(
-                        "next-control-plane/src/main/java/com/lightningpom/controlplane/config/TerminalWebSocketConfiguration.java"),
+                        "next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/config/TerminalWebSocketConfiguration.java"),
                 StandardCharsets.UTF_8);
         Matcher handler =
                 Pattern.compile("addHandler\\([^,]+,\\s*\"([^\"]+)\"\\)").matcher(terminalConfig);
@@ -154,7 +154,7 @@ class UiContractFreshnessTest {
                 "the terminal WebSocket path changed shape: " + wsPath);
         String assetController = Files.readString(
                 root.resolve(
-                        "next-control-plane/src/main/java/com/lightningpom/controlplane/controller/AssetController.java"),
+                        "next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/controller/AssetController.java"),
                 StandardCharsets.UTF_8);
         assertTrue(
                 assetController.contains("\"/api/v1/assets/\" + id + \"/terminal\"")
@@ -207,7 +207,7 @@ class UiContractFreshnessTest {
         }
         TreeSet<String> errorCodes = new TreeSet<>();
         Matcher member = ERROR_CODE_MEMBER.matcher(Files.readString(
-                root.resolve("next-protocol/src/main/java/com/lightningpom/protocol/ErrorCode.java"),
+                root.resolve("next-common/src/main/java/com/lightningpom/protocol/ErrorCode.java"),
                 StandardCharsets.UTF_8));
         while (member.find()) {
             errorCodes.add(member.group(1));
@@ -337,16 +337,10 @@ class UiContractFreshnessTest {
 
     private static Map<String, List<FieldDef>> fieldDefinitions(Path root) throws IOException {
         Map<String, List<FieldDef>> out = new HashMap<>();
-        for (Path dir :
-                List.of(root.resolve("next-core/src/main/java"), root.resolve("next-control-plane/src/main/java"))) {
-            try (Stream<Path> walk = Files.walk(dir)) {
-                for (Path file :
-                        walk.filter(p -> p.toString().endsWith(".java")).toList()) {
-                    Matcher record = RECORD_FIELDS.matcher(Files.readString(file, StandardCharsets.UTF_8));
-                    while (record.find()) {
-                        out.putIfAbsent(record.group(1), parseComponents(record.group(2)));
-                    }
-                }
+        for (Path file : MainSources.javaFiles()) {
+            Matcher record = RECORD_FIELDS.matcher(Files.readString(file, StandardCharsets.UTF_8));
+            while (record.find()) {
+                out.putIfAbsent(record.group(1), parseComponents(record.group(2)));
             }
         }
         return out;
@@ -392,11 +386,12 @@ class UiContractFreshnessTest {
                 String name = record.group(1);
                 Path previous = declaredBy.putIfAbsent(name, controller);
                 if (previous != null) {
-                    // The module is keyed by the simple name, so a second record with the same name would either
-                    // be dropped (the first wins) or overwrite the first - and the runtime guard for one answer
-                    // would silently be checking the other's fields. Two controllers declaring `Created` did
-                    // exactly that. Qualifying every name would churn every client; refusing the clash is the
-                    // smaller, louder rule.
+                    // Two services carry an identical copy of a request record after the split (for example the
+                    // identity and asset copies of ScriptApi). Identical shapes are one wire contract; only a
+                    // second record with the SAME simple name but a different shape is the clash this guards.
+                    if (out.get(name).equals(fields)) {
+                        continue;
+                    }
                     throw new IllegalStateException("two controllers declare a record named '" + name + "': "
                             + previous.getFileName() + " and " + controller.getFileName()
                             + ". The contract keys records by simple name; give one a unique name.");
@@ -416,16 +411,10 @@ class UiContractFreshnessTest {
         Set<String> enums = new HashSet<>();
         Set<String> records = new HashSet<>();
         Pattern declared = Pattern.compile("\\b(enum|record)\\s+([A-Za-z][A-Za-z0-9_]*)");
-        for (Path dir :
-                List.of(root.resolve("next-core/src/main/java"), root.resolve("next-control-plane/src/main/java"))) {
-            try (Stream<Path> walk = Files.walk(dir)) {
-                for (Path file :
-                        walk.filter(p -> p.toString().endsWith(".java")).toList()) {
-                    Matcher m = declared.matcher(Files.readString(file, StandardCharsets.UTF_8));
-                    while (m.find()) {
-                        (m.group(1).equals("enum") ? enums : records).add(m.group(2));
-                    }
-                }
+        for (Path file : MainSources.javaFiles()) {
+            Matcher m = declared.matcher(Files.readString(file, StandardCharsets.UTF_8));
+            while (m.find()) {
+                (m.group(1).equals("enum") ? enums : records).add(m.group(2));
             }
         }
         Map<String, List<FieldDef>> definitions = fieldDefinitions(root);
@@ -511,7 +500,7 @@ class UiContractFreshnessTest {
         if (dot > 0 && !token.contains("\"")) {
             String owner = token.substring(0, dot);
             String member = token.substring(dot + 1);
-            Path ownerFile = root.resolve("next-session/src/main/java/com/lightningpom/session/" + owner + ".java");
+            Path ownerFile = root.resolve("next-common/src/main/java/com/lightningpom/session/" + owner + ".java");
             if (Files.isRegularFile(ownerFile)) {
                 Matcher constants = STRING_CONSTANT.matcher(Files.readString(ownerFile, StandardCharsets.UTF_8));
                 while (constants.find()) {
@@ -612,12 +601,10 @@ class UiContractFreshnessTest {
     }
 
     private static List<Path> controllerSources(Path root) throws IOException {
-        Path dir = root.resolve("next-control-plane/src/main/java/com/lightningpom/controlplane/controller");
-        try (Stream<Path> files = Files.list(dir)) {
-            return files.filter(path -> path.toString().endsWith(".java"))
-                    .sorted()
-                    .toList();
-        }
+        return MainSources.javaFiles().stream()
+                .filter(path -> path.toString().replace('\\', '/').contains("/controlplane/controller/"))
+                .sorted()
+                .toList();
     }
 
     /**
@@ -630,12 +617,13 @@ class UiContractFreshnessTest {
         List<Path> sources = new ArrayList<>(controllerSources(root));
         // The pipeline run views moved to their own package so the controller stays a router. The contract
         // is keyed by simple record name, so the scan follows the declarations to where they live now.
-        Path viewDir = root.resolve("next-control-plane/src/main/java/com/lightningpom/controlplane/pipeline/view");
+        Path viewDir =
+                root.resolve("next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/view");
         try (Stream<Path> files = Files.list(viewDir)) {
             files.filter(path -> path.toString().endsWith(".java")).sorted().forEach(sources::add);
         }
-        Path errorView =
-                root.resolve("next-control-plane/src/main/java/com/lightningpom/controlplane/error/ErrorView.java");
+        Path errorView = root.resolve(
+                "next-platform-starter/src/main/java/com/lightningpom/platform/controlplane/error/ErrorView.java");
         assertTrue(
                 Files.isRegularFile(errorView),
                 "the error shape is no longer where this scan reads it: " + errorView

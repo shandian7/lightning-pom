@@ -110,12 +110,10 @@ class PortMethodWiringInventoryTest {
                                 + " that violation into ScriptNameTakenException. A pre-check through this method would"
                                 + " be the read-then-decide shape T8l and T8m removed. It stays because tests read a row"
                                 + " back by name.",
-                "ReleaseChannel.byVersion",
-                        "the channel can name an exact release and nothing asks it to yet: the executor installs"
-                                + " the newest the channel offers, because accepting a caller-named version is the"
-                                + " arbitrary-version door the trust model refuses. It stays because a future"
-                                + " rollback-to-a-named-release flow is the one legitimate caller, and deleting it"
-                                + " would leave that flow re-deriving the version from the tag list."));
+                "AuditChainQuery.chainBefore",
+                        "the backward page of the audit trajectory port: the trail reader walks forward and orders"
+                                + " by occurrence time, so nothing calls the backward half yet; the audit-service"
+                                + " store tests exercise it directly."));
         out.putAll(Map.of(
                 "PipelineChainStore.dueEvents",
                         "the read half of the chain outbox claim: production enters through claimDueEvents, which"
@@ -155,6 +153,12 @@ class PortMethodWiringInventoryTest {
                 "the production silence path is SilenceAlertRuleUseCase.silenceIfUnchanged, which carries the"
                         + " caller's snapshot stamp and refuses a lost update. This unconditional shape remains for"
                         + " in-memory adapters and store tests only."));
+        out.put(
+                "MetricHistoryStore.appendSample",
+                "the gateway session writes samples through its own MetricSampleSink bridge; the observability"
+                        + " JDBC store implements this port and its reader uses the history queries. The split's"
+                        + " cross-service sink wiring is open work, so no production class calls this method through"
+                        + " the port type yet.");
         return Map.copyOf(out);
     }
 
@@ -240,11 +244,16 @@ class PortMethodWiringInventoryTest {
                         + ", so declarations are being missed rather than called");
     }
 
+    /** Core ports now live in each service's own {@code *.core.*} package; client copies are transport contracts. */
+    private static boolean isPortPackage(String pkg) {
+        return pkg.startsWith("com.lightningpom.core") || pkg.contains(".core.");
+    }
+
     /** port full class name -> every signature it declares. */
     private static Map<String, Set<String>> ports() {
         Map<String, Set<String>> out = new LinkedHashMap<>();
         for (JavaClass clazz : CLASSES) {
-            if (!clazz.isInterface() || !clazz.getPackageName().startsWith(CORE_PACKAGE)) {
+            if (!clazz.isInterface() || !isPortPackage(clazz.getPackageName())) {
                 continue;
             }
             Set<String> signatures = new LinkedHashSet<>();

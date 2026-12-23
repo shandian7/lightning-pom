@@ -3,6 +3,8 @@ package com.lightningpom.controlplane.session;
 import static org.awaitility.Awaitility.await;
 
 import com.lightningpom.core.AgentId;
+import com.lightningpom.gateway.controlplane.session.AgentSession;
+import com.lightningpom.gateway.controlplane.session.AgentSessionHandler;
 import com.lightningpom.protocol.Base64Bytes;
 import com.lightningpom.protocol.FileChunk;
 import com.lightningpom.protocol.FileClose;

@@ -109,9 +109,9 @@ class CoverageFloorInventoryTest {
                 "floors outside [0.45, 1.0), which no measured reading has" + " ever honestly carried: "
                         + unmeasurableFloors);
         assertTrue(
-                measured >= 9,
-                "only " + measured + " modules measure their bundle, below the nine that"
-                        + " were measured once the adapter bundle calibrated - the claim is shrinking");
+                measured >= 2,
+                "only " + measured + " modules measure their bundle, below the two that still"
+                        + " carry calibrated floors after the service split - the claim is shrinking");
         assertTrue(
                 skipped >= 3,
                 "only " + skipped + " modules state a skip, below the three whose skips still"
@@ -203,9 +203,9 @@ class CoverageFloorInventoryTest {
                 "these coverage floors do not follow the derivation their own poms state"
                         + " (reading minus two points, truncated to two decimals): " + broken);
         assertTrue(
-                floors >= 16,
-                "only " + floors + " floor occurrences were derived, below the sixteen (eight"
-                        + " modules, two paths each) that T130 and T142 recorded - the derivation stopped seeing the poms");
+                floors >= 3,
+                "only " + floors + " floor occurrences were derived, below the three that survive on"
+                        + " next-agent and next-runner after the service split - the derivation stopped seeing the poms");
         assertEquals(
                 floors,
                 readings,

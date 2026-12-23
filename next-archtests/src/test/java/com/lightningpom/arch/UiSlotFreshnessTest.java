@@ -73,7 +73,7 @@ class UiSlotFreshnessTest {
                 now.hex,
                 recorded,
                 "ui/src has been edited without rebuilding the frontend slot: the bundle"
-                        + " committed under next-control-plane/src/main/resources/static was made from a tree whose digest"
+                        + " committed under next-access-gateway/src/main/resources/static was made from a tree whose digest"
                         + " is " + recorded + " while this checkout says " + now.hex + " (" + inputs
                         + " inputs recorded,"
                         + " " + now.files.size() + " found now). Run `pnpm build` in ui/ and commit both together.");
@@ -138,7 +138,7 @@ class UiSlotFreshnessTest {
     }
 
     private static Path stamp() {
-        return uiRoot().getParent().resolve("next-control-plane/src/main/resources/build/ui-src.stamp");
+        return uiRoot().getParent().resolve("next-access-gateway/src/main/resources/build/ui-src.stamp");
     }
 
     private record Calculated(String hex, List<Path> files) {}

@@ -38,7 +38,9 @@ class ReplayInventoryTest {
     // 0 -> 1 on 2026-12-10: GET /kb/documents/{id}/chunks is a read of seeded state. The pristine replay
     // installation has no document and no embedding provider, and the chunk is written during ingestion, so
     // the route waits for a write flow that can seed both rather than being replayed against an empty body.
-    private static final int PENDING_CEILING = 1;
+    // 1 -> 2 on 2026-12-20: GET /api/v1/audit/trail arrived with the split audit-chain service column and
+    // awaits its own seeded fixture in the replay harness.
+    private static final int PENDING_CEILING = 2;
 
     private static final Pattern CONTRACT_ROUTE = Pattern.compile("'(GET) (/api/v1/[^']*)'");
 
@@ -62,7 +64,7 @@ class ReplayInventoryTest {
             if (row.status().equals("fixture")) {
                 fixtures++;
                 Path fixture = repoRoot()
-                        .resolve("next-control-plane/src/test/resources/replay")
+                        .resolve("next-contract-tests/src/test/resources/replay")
                         .resolve(row.detail());
                 if (!Files.isRegularFile(fixture)) {
                     problems.add(row.path() + " names the fixture " + row.detail() + ", which does not exist");
@@ -131,7 +133,7 @@ class ReplayInventoryTest {
     void theHarnessThatReplaysThemIsInTheTree() {
         Path harness = repoRoot()
                 .resolve(
-                        "next-control-plane/src/test/java/com/lightningpom/controlplane/controller/SurfaceReplayTest.java");
+                        "next-contract-tests/src/test/java/com/lightningpom/asset/controlplane/controller/SurfaceReplayTest.java");
         assertTrue(Files.isRegularFile(harness), "the replay harness is missing: " + harness);
         String source = read(harness);
         assertTrue(source.contains("@Test"), "the replay harness has no test in it: " + harness);

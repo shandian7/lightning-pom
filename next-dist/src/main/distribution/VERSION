@@ -1,18 +1,20 @@
 lightningpom distribution
 ------------------
   version        ${project.version}
-  written by     next-dist, during `mvn verify` - all three archives carry this file with the same bytes
+  written by     next-dist, during `mvn verify` - every service/agent/runner archive carries this file with the same bytes
   needs          Java 25 or newer, and nothing else: not Maven, not a source tree, not a settings.xml
 
-control plane
-  app/           one executable Spring Boot jar (the `-exec` classifier). It is the only jar in this
-                 archive on purpose: the plain next-control-plane jar is a library with no Main-Class,
-                 and a second file in app/ that refuses to start reads like a packaging mistake.
-  the UI         the operator interface is served from INSIDE that jar (BOOT-INF/classes/static/).
-                 There is no web/ directory in this archive because there is no second copy of the
-                 frontend to keep in step - see the handoff's D1 decision.
+services (access-gateway, identity-access, asset-operations, pipeline-build, aigc,
+          observability, system-config, audit-service)
+  app/           one executable Spring Boot jar per service archive (the `-exec` classifier). It is
+                 the only jar in that archive on purpose: the plain module jar is a library with no
+                 Main-Class, and a second file in app/ that refuses to start reads like a packaging
+                 mistake. next-common and next-platform-starter are carried inside BOOT-INF/lib.
+  the UI         the operator interface is served from INSIDE the identity/console host jar
+                 (BOOT-INF/classes/static/). There is no web/ directory in any archive.
   conf           none. Everything an operator tunes is a flag or an environment variable, listed in
-                 HANDOFF §2 and §9; passing them to bin/start.sh is enough.
+                 HANDOFF §2 and §9; passing them to bin/start.sh is enough. Each service reads its
+                 own port from application.yml and its cluster profile from application-cluster.yml.
 
 agent
   app/           next-agent jar, plus app/lib/ with its runtime companions.

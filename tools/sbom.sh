@@ -10,7 +10,7 @@
 # need a plugin download, so the release script is the only caller.
 #
 # The checks below are the difference between "a file exists" and "the SBOM is usable": a document that
-# parsed but named two of the three delivered components, or dropped the purl every consumer keys on,
+# parsed but named only some of the delivered components, or dropped the purl every consumer keys on,
 # would sail through a size check. The floors are measured, not aspirational - the first real build of
 # this reactor produced 119 components and 15 modules.
 #
@@ -69,7 +69,18 @@ if no_purl:
     problems.append(f"components without a purl: {no_purl[:5]}")
 
 purls = {c.get("purl", "") for c in components}
-delivered = ["next-control-plane", "next-agent", "next-runner"]
+delivered = [
+    "next-access-gateway",
+    "next-identity-access",
+    "next-asset-operations",
+    "next-pipeline-build",
+    "next-aigc",
+    "next-observability",
+    "next-system-config",
+    "next-audit-service",
+    "next-agent",
+    "next-runner",
+]
 missing = [m for m in delivered if not any(f"/{m}@" in p for p in purls)]
 if missing:
     problems.append(f"the delivered components are absent: {missing}")

@@ -6,7 +6,7 @@
     <parent>
         <groupId>com.lightningpom</groupId>
         <artifactId>lightningpom-parent</artifactId>
-        <version>1.0.0</version>
+        <version>2.0.0</version>
     </parent>
 
     <artifactId>next-agent</artifactId>
@@ -23,19 +23,7 @@
     </properties>
 
     <dependencies>
-        <dependency>
-            <groupId>com.lightningpom</groupId>
-            <artifactId>next-protocol</artifactId>
-        </dependency>
         <!-- The Docker port the agent implements lives in the core, next to every other port. -->
-        <dependency>
-            <groupId>com.lightningpom</groupId>
-            <artifactId>next-core</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.lightningpom</groupId>
-            <artifactId>next-session</artifactId>
-        </dependency>
         <dependency>
             <!-- The durable definition cache is written as JSON by this module; next-session decodes frames,
                  not files, so the mapper is declared here rather than borrowed from a transitive classpath. -->
@@ -44,7 +32,14 @@
         </dependency>
         <dependency>
             <groupId>com.lightningpom</groupId>
-            <artifactId>next-credential</artifactId>
+            <artifactId>next-common</artifactId>
+        </dependency>
+        <!-- The edge runtime carries the transfer spool, content digest and installed-version reader onto the
+             customer machine, so they live in a framework-free module the agent already depends on by design;
+             declaring it here keeps dependency:analyze from seeing a transitive-only compile use. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-runtime-io</artifactId>
         </dependency>
         <!--
           docker-java is a chatty set of small artifacts: the client facade, the API model it returns,
@@ -134,6 +129,30 @@
                         </manifest>
                     </archive>
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-clean-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>wipe-stale-runtime-libraries</id>
+                        <!-- copy-dependencies adds new jars but never removes old versions left by an
+                             earlier build, so an incremental verify would stage a lib/ the manifest
+                             no longer describes after a dependency upgrade. -->
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>clean</goal>
+                        </goals>
+                        <configuration>
+                            <excludeDefaultDirectories>true</excludeDefaultDirectories>
+                            <filesets>
+                                <fileset>
+                                    <directory>${project.build.directory}/lib</directory>
+                                </fileset>
+                            </filesets>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

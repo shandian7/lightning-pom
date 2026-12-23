@@ -74,9 +74,23 @@ class PackagedDeliveryConformanceTest {
     /** The three things an operator is allowed to find at the top of an archive, nothing else. */
     private static final List<String> ARCHIVE_ROOT = List.of("bin", "current", "releases");
 
+    /** The eight Spring services that replaced the single control-plane archive at the split. */
+    private static final List<String> SERVICES = List.of(
+            "access-gateway",
+            "identity-access",
+            "asset-operations",
+            "pipeline-build",
+            "aigc",
+            "observability",
+            "system-config",
+            "audit-service");
+
+    private static final List<String> COMPONENTS =
+            Stream.concat(SERVICES.stream(), Stream.of("agent", "runner")).toList();
+
     @Test
     void everyArchiveWasBuiltByThisInvocation() throws IOException {
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             Path exploded = explodedRoot(component);
             Path tarball = matrixTarget().resolve(archiveName(component) + ".tar.gz");
             assertTrue(
@@ -94,7 +108,7 @@ class PackagedDeliveryConformanceTest {
 
     @Test
     void anArchiveCarriesVersionBinAppAndNothingElse() throws IOException {
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             List<String> top = children(archiveTop(component));
             assertEquals(
                     ARCHIVE_ROOT,
@@ -106,21 +120,30 @@ class PackagedDeliveryConformanceTest {
         }
     }
 
+    /** The delivered service name and the module that builds it do not always spell alike: the AI knowledge
+     * base ships as {@code next-aigc}. */
+    private static String moduleJar(String component) {
+        return "next-" + (component.equals("aigc") ? "aigc" : component) + ".jar";
+    }
+
     @Test
     void theControlPlaneArchiveCarriesOneJarAndItIsTheExecutableOne() throws IOException {
-        List<String> app = children(explodedRoot("control-plane").resolve("app"));
-        assertEquals(
-                1,
-                app.size(),
-                "app/ holds " + app + " - exactly one jar belongs here. The plain"
-                        + " next-control-plane jar has no Main-Class, so a second entry is a file that starts"
-                        + " with an error and looks like a packaging mistake; anything else in here is a"
-                        + " dependency that the executable jar already carries in its own BOOT-INF/lib");
-        String jar = app.getFirst();
-        assertTrue(
-                jar.equals("next-control-plane.jar"),
-                "the one jar in app/ is " + jar + ", which is not the executable artifact this"
-                        + " delivery claims to ship");
+        for (String component : SERVICES) {
+            List<String> app = children(explodedRoot(component).resolve("app"));
+            assertEquals(
+                    1,
+                    app.size(),
+                    "app/ of " + component + " holds " + app + " - exactly one jar belongs here. The plain"
+                            + " next-" + component + " jar has no Main-Class, so a second entry is a file that"
+                            + " starts with an error and looks like a packaging mistake; anything else in here is"
+                            + " a dependency that the executable jar already carries in its own BOOT-INF/lib");
+            String jar = app.getFirst();
+            assertEquals(
+                    moduleJar(component),
+                    jar,
+                    "the one jar in app/ of " + component + " is " + jar + ", which is not the executable"
+                            + " artifact this delivery claims to ship");
+        }
     }
 
     /**
@@ -136,34 +159,41 @@ class PackagedDeliveryConformanceTest {
      */
     @Test
     void thePackagedControlPlaneCarriesTheLibrariesItNeedsToStart() throws IOException {
-        Path jar = explodedRoot("control-plane")
-                .resolve("app")
-                .resolve(children(explodedRoot("control-plane").resolve("app")).getFirst());
-        List<String> libs;
-        try (JarFile packed = new JarFile(jar.toFile())) {
-            libs = packed.stream()
-                    .map(JarEntry::getName)
-                    .filter(name -> name.startsWith("BOOT-INF/lib/") && name.endsWith(".jar"))
-                    .map(name -> name.substring("BOOT-INF/lib/".length()))
-                    .toList();
-        }
-        for (String required : List.of("logback-classic", "logback-core", "sshd-core", "sshd-common", "sshd-sftp")) {
-            assertTrue(
-                    libs.stream().anyMatch(name -> name.startsWith(required + "-")),
-                    "the packaged control plane carries no " + required + " among its " + libs.size()
-                            + " BOOT-INF/lib jars. logback is the provider without which Boot cannot even"
-                            + " report a startup failure; the sshd trio is what AssetConfiguration's"
-                            + " MinaSftpFileGateway instantiates. A test-scope declaration in"
-                            + " next-control-plane shadows the transitive compile scope and disarms the"
-                            + " artifact while every gate stays green - declare these at runtime");
+        for (String component : SERVICES) {
+            Path jar = explodedRoot(component)
+                    .resolve("app")
+                    .resolve(children(explodedRoot(component).resolve("app")).getFirst());
+            List<String> libs;
+            try (JarFile packed = new JarFile(jar.toFile())) {
+                libs = packed.stream()
+                        .map(JarEntry::getName)
+                        .filter(name -> name.startsWith("BOOT-INF/lib/") && name.endsWith(".jar"))
+                        .map(name -> name.substring("BOOT-INF/lib/".length()))
+                        .toList();
+            }
+            List<String> required = new ArrayList<>(List.of("logback-classic", "logback-core"));
+            if (component.equals("asset-operations")) {
+                // MinaSftpFileGateway lives in this service; its MINA dependency is compile runtime only here.
+                required.addAll(List.of("sshd-core", "sshd-common", "sshd-sftp"));
+            }
+            for (String lib : required) {
+                assertTrue(
+                        libs.stream().anyMatch(name -> name.startsWith(lib + "-")),
+                        "the packaged " + component + " carries no " + lib + " among its " + libs.size()
+                                + " BOOT-INF/lib jars. logback is the provider without which Boot cannot even"
+                                + " report a startup failure; the sshd trio is what AssetConfiguration's"
+                                + " MinaSftpFileGateway instantiates. A test-scope declaration shadows the"
+                                + " transitive compile scope and disarms the artifact while every gate stays green"
+                                + " - declare these at runtime");
+            }
         }
     }
 
     @Test
     void theOperatorInterfaceShipsInsideThePackagedJar() throws IOException {
-        Path jar = explodedRoot("control-plane")
+        Path jar = explodedRoot("access-gateway")
                 .resolve("app")
-                .resolve(children(explodedRoot("control-plane").resolve("app")).getFirst());
+                .resolve(children(explodedRoot("access-gateway").resolve("app")).getFirst());
         try (JarFile packed = new JarFile(jar.toFile())) {
             JarEntry shell = packed.getJarEntry("BOOT-INF/classes/static/index.html");
             assertNotNull(
@@ -191,9 +221,9 @@ class PackagedDeliveryConformanceTest {
      */
     @Test
     void thePackagedSlotCarriesNoStaleBundle() throws IOException {
-        Path jar = explodedRoot("control-plane")
+        Path jar = explodedRoot("access-gateway")
                 .resolve("app")
-                .resolve(children(explodedRoot("control-plane").resolve("app")).getFirst());
+                .resolve(children(explodedRoot("access-gateway").resolve("app")).getFirst());
         try (JarFile packed = new JarFile(jar.toFile())) {
             String prefix = "BOOT-INF/classes/static/";
             Map<String, String> assets = new TreeMap<>();
@@ -291,7 +321,7 @@ class PackagedDeliveryConformanceTest {
 
     @Test
     void theLaunchScriptsAreExecutableAndNeverReachForMaven() throws IOException {
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             Path bin = explodedRoot(component).resolve("bin");
             String name = "lightningpom-" + component;
             // The agent carries two pieces of data besides its unit and scripts: the polkit rule that lets its
@@ -359,7 +389,7 @@ class PackagedDeliveryConformanceTest {
      */
     @Test
     void everyLaunchScriptOffersTheJarNameThePackageActuallyCarries() throws IOException {
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             Path app = explodedRoot(component).resolve("app");
             List<String> staged =
                     children(app).stream().filter(name -> name.endsWith(".jar")).toList();
@@ -403,7 +433,7 @@ class PackagedDeliveryConformanceTest {
      */
     @Test
     void theSystemdUnitWritesThePidFileThePackagedScriptWrites() throws IOException {
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             Path bin = explodedRoot(component).resolve("bin");
             String unit = Files.readString(bin.resolve("lightningpom-" + component + ".service"));
             assertTrue(
@@ -422,7 +452,7 @@ class PackagedDeliveryConformanceTest {
 
     @Test
     void theSystemdUnitRunsThePackagedScriptsRatherThanACopy() throws IOException {
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             Path bin = explodedRoot(component).resolve("bin");
             String unit = Files.readString(bin.resolve("lightningpom-" + component + ".service"));
             assertTrue(
@@ -492,14 +522,10 @@ class PackagedDeliveryConformanceTest {
 
     @Test
     void theWinswDefinitionNamesTheVersionThisBuildStamped() throws IOException {
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             Path bin = explodedRoot(component).resolve("bin");
             String winsw = Files.readString(bin.resolve("lightningpom-" + component + ".xml"));
-            String jar = switch (component) {
-                case "control-plane" -> "next-control-plane.jar";
-                case "runner" -> "next-runner.jar";
-                default -> "next-agent.jar";
-            };
+            String jar = moduleJar(component);
             assertTrue(
                     winsw.contains(jar),
                     "the WinSW definition does not name " + jar + " - the filtered version did not reach it: " + winsw);
@@ -560,7 +586,7 @@ class PackagedDeliveryConformanceTest {
      */
     @Test
     void theWinswDefinitionsResolveTheirPathsFromTheBinDirectory() throws IOException {
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             Path home = explodedRoot(component);
             Path bin = home.resolve("bin");
             String winsw = Files.readString(bin.resolve("lightningpom-" + component + ".xml"));
@@ -593,7 +619,7 @@ class PackagedDeliveryConformanceTest {
      */
     @Test
     void theSystemdUnitsParseAsUnitFilesWithTheDirectivesTheScriptsNeed() throws IOException {
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             Path unit = explodedRoot(component).resolve("bin").resolve("lightningpom-" + component + ".service");
             String text = Files.readString(unit);
             assertFalse(text.contains("\r"), "the " + component + " unit has CRLF line endings: " + unit);
@@ -650,7 +676,7 @@ class PackagedDeliveryConformanceTest {
 
     @Test
     void theWinswDefinitionsAreWellFormedXmlWithTheElementsWinswRequires() throws Exception {
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             Path definition = explodedRoot(component).resolve("bin").resolve("lightningpom-" + component + ".xml");
             Element root = DocumentBuilderFactory.newInstance()
                     .newDocumentBuilder()
@@ -679,7 +705,7 @@ class PackagedDeliveryConformanceTest {
 
     @Test
     void theLaunchScriptsPassAPosixShellSyntaxCheck() throws Exception {
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             for (String script : List.of("start.sh", "stop.sh")) {
                 Path file = explodedRoot(component).resolve("bin").resolve(script);
                 Process process = new ProcessBuilder("sh", "-n", file.toString())
@@ -708,7 +734,13 @@ class PackagedDeliveryConformanceTest {
      */
     @Test
     void theStableOuterDefinitionsFollowTheTextCurrentPointer() throws Exception {
-        Path stable = archiveTop("control-plane").resolve("bin");
+        for (String component : SERVICES) {
+            checkStableOuterDefinitions(component);
+        }
+    }
+
+    private static void checkStableOuterDefinitions(String component) throws Exception {
+        Path stable = archiveTop(component).resolve("bin");
         List<String> present = children(stable);
         assertTrue(present.contains("restart.sh"), "the stable bin/ has no restart.sh: " + present);
         assertTrue(present.contains("restart.cmd"), "the stable bin/ has no Windows restart.cmd: " + present);
@@ -738,7 +770,7 @@ class PackagedDeliveryConformanceTest {
 
         Element outer = DocumentBuilderFactory.newInstance()
                 .newDocumentBuilder()
-                .parse(stable.resolve("lightningpom-control-plane.xml").toFile())
+                .parse(stable.resolve("lightningpom-" + component + ".xml").toFile())
                 .getDocumentElement();
         assertEquals("cmd.exe", textOf(outer, "executable"), "the stable WinSW unit does not launch via cmd.exe");
         assertEquals(
@@ -808,7 +840,7 @@ class PackagedDeliveryConformanceTest {
     @Test
     void everyPackagedEntryCarriesTheDeclaredBuildTimestamp() throws IOException {
         Instant declared = Instant.parse("1980-02-01T00:00:00Z");
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             try (Stream<Path> walk = Files.walk(explodedRoot(component))) {
                 for (Path file : walk.filter(Files::isRegularFile).toList()) {
                     assertEquals(
@@ -830,7 +862,7 @@ class PackagedDeliveryConformanceTest {
     @Test
     void everyTarEntryCarriesTheDeclaredBuildTimestamp() throws IOException {
         Instant declared = Instant.parse("1980-02-01T00:00:00Z");
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             Path tarball = matrixTarget().resolve(archiveName(component) + ".tar.gz");
             try (InputStream raw = Files.newInputStream(tarball);
                     GZIPInputStream gzip = new GZIPInputStream(raw);
@@ -860,7 +892,7 @@ class PackagedDeliveryConformanceTest {
      */
     @Test
     void theSameTreeAssembledTwiceProducesTheSameBytes() throws IOException {
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             Path first = matrixTarget().resolve(archiveName(component) + ".tar.gz");
             Path second = matrixTarget().resolve(archiveName(component) + "-recheck.tar.gz");
             assertTrue(
@@ -887,7 +919,7 @@ class PackagedDeliveryConformanceTest {
      */
     @Test
     void theCompressedStreamPinsTheFieldsThatDriftAcrossBuildMachines() throws IOException {
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             Path tarball = matrixTarget().resolve(archiveName(component) + ".tar.gz");
             byte[] header = new byte[10];
             try (InputStream in = Files.newInputStream(tarball)) {
@@ -961,9 +993,9 @@ class PackagedDeliveryConformanceTest {
 
     @Test
     void oneVersionIsWrittenIntoEveryArchive() throws IOException {
-        String firstVersion = versionOf("control-plane");
+        String firstVersion = versionOf("access-gateway");
         byte[] first = null;
-        for (String component : List.of("control-plane", "agent", "runner")) {
+        for (String component : COMPONENTS) {
             assertEquals(
                     firstVersion,
                     versionOf(component),

@@ -35,10 +35,10 @@ class PackageBoundaryArchitectureTest {
     @ArchTest
     static final ArchRule security_never_depends_on_controllers = noClasses()
             .that()
-            .resideInAPackage("com.lightningpom.controlplane.security..")
+            .resideInAPackage("..controlplane.security..")
             .should()
             .dependOnClassesThat()
-            .resideInAPackage("com.lightningpom.controlplane.controller..")
+            .resideInAPackage("..controlplane.controller..")
             .because("the chain and its guards run before a controller and must not reach into the web layer below");
 
     /**
@@ -49,19 +49,19 @@ class PackageBoundaryArchitectureTest {
     @ArchTest
     static final ArchRule controllers_never_depend_on_the_session_package = noClasses()
             .that()
-            .resideInAPackage("com.lightningpom.controlplane.controller..")
+            .resideInAPackage("..controlplane.controller..")
             .should()
             .dependOnClassesThat()
-            .resideInAPackage("com.lightningpom.controlplane.session..")
+            .resideInAPackage("..controlplane.session..")
             .because("a controller reaches a machine through a use case; the socket belongs to the session");
 
     @ArchTest
     static final ArchRule the_session_package_never_depends_on_controllers = noClasses()
             .that()
-            .resideInAPackage("com.lightningpom.controlplane.session..")
+            .resideInAPackage("..controlplane.session..")
             .should()
             .dependOnClassesThat()
-            .resideInAPackage("com.lightningpom.controlplane.controller..")
+            .resideInAPackage("..controlplane.controller..")
             .because("the wire side answers frames, so a dependency on the HTTP boundary points the wrong way");
 
     /**
@@ -72,13 +72,13 @@ class PackageBoundaryArchitectureTest {
     @ArchTest
     static final ArchRule assets_do_not_reach_the_peer_web_modules = noClasses()
             .that()
-            .resideInAPackage("com.lightningpom.controlplane.asset..")
+            .resideInAPackage("com.lightningpom.asset.controlplane.asset..")
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage(
-                    "com.lightningpom.controlplane.transfer..",
-                    "com.lightningpom.controlplane.docker..",
-                    "com.lightningpom.controlplane.terminal..")
+                    "com.lightningpom.asset.controlplane.transfer..",
+                    "com.lightningpom.asset.controlplane.docker..",
+                    "com.lightningpom.asset.controlplane.terminal..")
             .because("the file manager is one peer face; the other three are separate adapters it should not know");
 
     /**

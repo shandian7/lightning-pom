@@ -123,7 +123,7 @@ class CiCommandListInventoryTest {
 
     private static String read(String relative) throws IOException {
         Path here = Path.of(System.getProperty("user.dir"));
-        Path root = Files.isDirectory(here.resolve("next-core")) ? here : here.getParent();
+        Path root = Files.isDirectory(here.resolve("next-common")) ? here : here.getParent();
         assertTrue(root != null && Files.isDirectory(root), "cannot locate the repository root from " + here);
         return Files.readString(root.resolve(relative), StandardCharsets.UTF_8);
     }

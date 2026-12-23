@@ -1,6 +1,8 @@
 package com.lightningpom.controlplane.session;
 
 import com.lightningpom.core.AgentId;
+import com.lightningpom.gateway.controlplane.session.AgentSession;
+import com.lightningpom.gateway.controlplane.session.AgentSessionHandler;
 import java.util.List;
 
 /**

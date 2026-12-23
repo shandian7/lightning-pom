@@ -47,6 +47,15 @@ class ErrorCodeCarrierInventoryTest {
 
     private static final List<String> PLATFORM_PACKAGES = List.of(
             "com.lightningpom.controlplane",
+            "com.lightningpom.gateway",
+            "com.lightningpom.identity",
+            "com.lightningpom.asset",
+            "com.lightningpom.pipeline",
+            "com.lightningpom.ai",
+            "com.lightningpom.observability",
+            "com.lightningpom.system",
+            "com.lightningpom.audit",
+            "com.lightningpom.platform",
             "com.lightningpom.session",
             "com.lightningpom.core",
             "com.lightningpom.infra");

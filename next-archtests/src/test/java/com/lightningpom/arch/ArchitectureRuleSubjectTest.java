@@ -50,16 +50,17 @@ class ArchitectureRuleSubjectTest {
         subjects.put("control_plane_never_reaches_into_the_runner", count("com.lightningpom.controlplane.."));
         subjects.put("core_does_not_depend_on_adapters_or_applications", count("com.lightningpom.core.."));
         subjects.put("no_service_locator", CLASSES.size());
-        subjects.put("controllers_do_not_touch_persistence", count("com.lightningpom.controlplane.controller.."));
+        subjects.put("controllers_do_not_touch_persistence", count("..controlplane.controller.."));
         subjects.put("controllers_live_in_the_control_plane", countControllers());
-        subjects.put("uploads_are_streamed_not_buffered", count("com.lightningpom.controlplane.controller.."));
-        subjects.put("operator_use_cases_name_their_caller", count("com.lightningpom.core.usecase.."));
-        subjects.put("security_never_depends_on_controllers", count("com.lightningpom.controlplane.security.."));
-        subjects.put(
-                "controllers_never_depend_on_the_session_package", count("com.lightningpom.controlplane.controller.."));
-        subjects.put(
-                "the_session_package_never_depends_on_controllers", count("com.lightningpom.controlplane.session.."));
-        subjects.put("assets_do_not_reach_the_peer_web_modules", count("com.lightningpom.controlplane.asset.."));
+        subjects.put("uploads_are_streamed_not_buffered", count("..controlplane.controller.."));
+        subjects.put("operator_use_cases_name_their_caller", (int) CLASSES.stream()
+                .filter(c -> c.getPackageName().equals("com.lightningpom.core.usecase")
+                        || c.getPackageName().endsWith(".core.usecase"))
+                .count());
+        subjects.put("security_never_depends_on_controllers", count("..controlplane.security.."));
+        subjects.put("controllers_never_depend_on_the_session_package", count("..controlplane.controller.."));
+        subjects.put("the_session_package_never_depends_on_controllers", count("..controlplane.session.."));
+        subjects.put("assets_do_not_reach_the_peer_web_modules", count("com.lightningpom.asset.controlplane.asset.."));
         // Both cycles rules' slice patterns are measured class by class below (one method each) — a count here
         // would only repeat the measurement that can actually catch a pattern that stopped matching.
         subjects.put("no_cycles_between_top_level_modules", count("com.lightningpom.."));

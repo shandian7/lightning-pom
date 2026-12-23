@@ -1,0 +1,42 @@
+package com.lightningpom.pipeline.infra.jdbc.pipeline;
+
+import com.lightningpom.pipeline.core.pipeline.PipelineChainStore;
+import com.lightningpom.pipeline.core.pipeline.PipelineStore;
+import com.lightningpom.platform.infra.jdbc.DatabaseVendor;
+import com.lightningpom.platform.infra.jdbc.FlywayMigrator;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+
+/** One opted-in real engine, migrated and wired to both pipeline stores the conformance suites inspect. */
+final class PipelineTckDatabaseFixture implements AutoCloseable {
+
+    final HikariDataSource dataSource;
+    final PipelineStore pipelines;
+    final PipelineChainStore chains;
+
+    private PipelineTckDatabaseFixture(HikariDataSource dataSource, DatabaseVendor vendor) {
+        this.dataSource = dataSource;
+        new FlywayMigrator(dataSource);
+        DataSourceTransactionManager transactions = new DataSourceTransactionManager(dataSource);
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        this.pipelines = new JdbcPipelineStore(jdbc, vendor, transactions);
+        this.chains = new JdbcPipelineChainStore(jdbc, vendor, transactions);
+    }
+
+    static PipelineTckDatabaseFixture open(
+            DatabaseVendor vendor, String urlProperty, String userProperty, String passwordProperty) {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl(System.getProperty(urlProperty));
+        config.setUsername(System.getProperty(userProperty, "lightningpom"));
+        config.setPassword(System.getProperty(passwordProperty, ""));
+        config.setMaximumPoolSize(4);
+        return new PipelineTckDatabaseFixture(new HikariDataSource(config), vendor);
+    }
+
+    @Override
+    public void close() {
+        dataSource.close();
+    }
+}

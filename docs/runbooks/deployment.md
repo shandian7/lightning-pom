@@ -8,32 +8,62 @@
 
 ## 1. 组件与形态
 
-| 组件 | 监听端口 | 出站连接 | 进程模型 |
+| 进程 | 监听端口 | 出站连接 | 进程模型 |
 | --- | --- | --- | --- |
-| 控制面 `next-control-plane` | `18081`（`SERVER_PORT`） | 可选：OIDC / SMTP / Webhook / S3 / AI provider / Nacos（仅配置导入） | 单进程，多实例共享 MySQL 或 PostgreSQL |
-| runner `next-runner` | **无** | `wss://<控制面>/api/v1/agent/session` | 单进程，**同时只跑一个构建** |
+| access-gateway | 18081 | 其余七个服务的 `/internal/**`；可选 OIDC / SMTP / Webhook / S3 / AI provider / Nacos（仅配置导入） | 每服务一进程，多实例共享 MySQL 或 PostgreSQL |
+| identity-access | 18082 | — | 同上 |
+| asset-operations | 18083 | access-gateway 的会话内网端点 | 同上 |
+| pipeline-build | 18084 | access-gateway / system-config 的内网端点 | 同上 |
+| aigc | 18085 | access-gateway / observability / pipeline-build / system-config 的内网端点 | 同上 |
+| observability | 18086 | — | 同上 |
+| system-config | 18087 | — | 同上 |
+| audit-service | 18088 | — | 同上 |
+| runner `next-runner` | **无** | `wss://<网关>/api/v1/agent/session` | 单进程，**同时只跑一个构建** |
 | agent `next-agent` | 视配置 | 同上 | 单进程 |
 
-要点：runner/agent 没有自己的 HTTP 面，全部动作都由控制面发起、它们持有一条出站 WebSocket。因此**防火墙只需放行
-runner/agent 到控制面的出站长连接**，控制面对外只暴露 18081。
+要点：runner/agent 没有自己的 HTTP 面，全部动作都由网关发起、它们持有一条出站 WebSocket。控制台流量**只从
+18081 进**，网关按路由表把 `/api/**` 转发给对应服务；服务之间只走 `/internal/**`，由一个所有进程共享的
+`LIGHTNINGPOM_INTERNAL_TOKEN` 守门（见 §1.1）。因此防火墙对外只放行 18081，内网只需放行各服务到对端的端口。
+
+### 1.1 端口、路由与内部调用
+
+| 服务 | 端口 | 环境变量前缀 |
+| --- | --- | --- |
+| access-gateway | 18081 | `LIGHTNINGPOM_REMOTE_*`（作为客户端指向各服务） |
+| identity-access | 18082 | `LIGHTNINGPOM_REMOTE_IDENTITY_ACCESS_URL` 等 |
+| asset-operations | 18083 | 同上 |
+| pipeline-build | 18084 | 同上 |
+| aigc | 18085 | 同上 |
+| observability | 18086 | 同上 |
+| system-config | 18087 | 同上 |
+| audit-service | 18088 | 同上 |
+
+- 每个服务的 HTTP 端口由 `server.port`（默认即上表）决定；容器形态用 `SERVER_PORT` 覆盖。
+- 网关的路由表把 `/api/v1/ops/**` 留在本地，其余 `/api/**` 按前缀转发：身份与租户（含 users/tenants/session）、
+  资产与终端与命令与文件、流水线与构建、AI/知识库/MCP、告警与指标、系统设置与升级、审计读侧。
+- 服务间调用一律走 `/internal/**`，并带 `X-LightningPOM-Service-Token`。所有进程必须设置同一个
+  `LIGHTNINGPOM_INTERNAL_TOKEN`；留空表示不校验，只适用于可信单盒。
+- 客户端地址属性形如 `LIGHTNINGPOM_REMOTE_<服务名>_URL`（如 `LIGHTNINGPOM_REMOTE_SYSTEM_CONFIG_URL`）。
+  各服务的兜底默认值是上表的本机端口（`http://127.0.0.1:<端口>`），因此在一台机器上直接启动全部服务
+  无需额外配置；容器、systemd 与多机部署按实际地址填写，`compose.yaml` 已把 Compose 服务名注入这些变量。
 
 ## 2. 形态 A：systemd（推荐，随包提供）
 
 交付包已自带单元模板，**不要手写第二份**：
 
 ```
-next-dist/src/main/distribution/bin/control-plane/lightningpom-control-plane.service
+next-dist/src/main/distribution/bin/access-gateway/lightningpom-access-gateway.service
 next-dist/src/main/distribution/bin/agent/lightningpom-agent.service
 next-dist/src/main/distribution/bin/runner/lightningpom-runner.service
 ```
 
-控制面（模板已是 drop-in，替换两个占位符即可）：
+八个服务各自一份单元（模板已是 drop-in，替换占位符即可）；以网关为例：
 
 ```ini
-# /etc/systemd/system/lightningpom-control-plane.service
+# /etc/systemd/system/lightningpom-access-gateway.service
 [Service]
 Type=forking
-PIDFile=/opt/lightningpom/run/control-plane.pid
+PIDFile=/opt/lightningpom/run/access-gateway.pid
 Environment="JAVA_HOME=/usr/lib/jvm/java-25"
 WorkingDirectory=/opt/lightningpom
 ExecStart=/opt/lightningpom/bin/start.sh
@@ -131,12 +161,12 @@ systemctl daemon-reload && systemctl restart lightningpom-agent
 
 ## 3. 形态 B：容器（Compose）
 
-仓库根目录 `compose.yaml` + `Dockerfile` 提供单控制面容器，数据全在命名卷 `lightningpom-data`（挂 `/data`）。
+仓库根目录 `compose.yaml` + `Dockerfile` 提供**单盒八服务**（外加可选的 runner / agent）形态，数据全在命名卷 `lightningpom-data`（挂 `/data`）。同一个镜像用 `LIGHTNINGPOM_SERVICE` 选择要启动的 jar。
 
 ```bash
 cp .env.example .env          # 改掉默认口令
 docker compose up -d --build
-docker compose ps             # healthcheck 走 /actuator/health
+docker compose ps             # healthcheck 走该服务自己的 /actuator/health
 ```
 
 `Dockerfile` 运行期把可写路径固定为 `/data/{logs,backups,spool}`，`/app` 只读。若用 bind mount 而非命名卷，

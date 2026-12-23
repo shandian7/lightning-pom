@@ -2,8 +2,14 @@
 #
 # The unit and integration gates prove correctness on bounded inputs; they cannot see a session
 # store that stops releasing rows, a read path that degrades over minutes, or a heap that only
-# grows under sustained traffic. This job boots the packaged control plane on SQLite, signs in
+# grows under sustained traffic. This job boots the packaged identity service on SQLite, signs in
 # through the real CSRF/cookie handshake and keeps reading the routes an idle console reads.
+#
+# The identity service is the target because it owns the handshake, and a standalone process keeps
+# its own session store: the other read routes an idle console used to touch now live in the access
+# gateway and in observability, and a cookie minted here is not the cookie they would read. Soaking
+# the console as a whole needs one process to front them - a decision about the split, not a
+# change to this workflow.
 #
 # It is deliberately not on the push path: a five-minute run belongs on a schedule, and a red
 # here is a stability signal rather than a merge blocker. Run it manually with a longer
@@ -41,7 +47,7 @@ jobs:
         with:
           node-version: 22
       # The soak tests the artifact the delivery ships, not a test-scoped Spring context.
-      - run: ./mvnw -B -ntp -pl next-control-plane -am package -Dmaven.test.skip=true -Dspotless.check.skip=true
+      - run: ./mvnw -B -ntp -pl next-identity-access -am package -Dmaven.test.skip=true -Dspotless.check.skip=true
       - name: start, soak, stop
         env:
           DURATION: ${{ inputs.duration || '300' }}
@@ -50,7 +56,7 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/lightningpom-soak"
           mkdir -p "$work"
-          jar="$(find next-control-plane/target -maxdepth 1 -name 'next-control-plane-*-exec.jar' | head -1)"
+          jar="$(find next-identity-access/target -maxdepth 1 -name 'next-identity-access-*-exec.jar' | head -1)"
           if [ -z "$jar" ]; then
             echo "no executable jar was packaged" >&2
             exit 1

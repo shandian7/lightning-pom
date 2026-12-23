@@ -1,2 +1,10 @@
 # Empty catch blocks in main sources measured by EmptyCatchInventoryTest. Only shrink.
 # count	path
+1	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/GatewayTerminalBridge.java
+2	next-access-gateway/src/main/java/com/lightningpom/gateway/internal/DockerExecInternalWebSocketHandler.java
+2	next-access-gateway/src/main/java/com/lightningpom/gateway/internal/FileGatewayInternalController.java
+1	next-access-gateway/src/main/java/com/lightningpom/gateway/internal/InternalSse.java
+1	next-identity-access/src/main/java/com/lightningpom/identity/internal/IdentityReadInternalController.java
+1	next-service-clients/src/main/java/com/lightningpom/client/execution/ExecutionErrorDecoder.java
+1	next-service-clients/src/main/java/com/lightningpom/client/execution/RemoteDockerGateway.java
+1	next-system-config/src/main/java/com/lightningpom/system/internal/ReleasePackageStoreInternalController.java

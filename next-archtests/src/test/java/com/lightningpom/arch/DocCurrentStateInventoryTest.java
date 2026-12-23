@@ -3,8 +3,8 @@ package com.lightningpom.arch;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lightningpom.controlplane.controller.CommandApi;
-import com.lightningpom.controlplane.controller.SessionView;
+import com.lightningpom.asset.controlplane.controller.CommandApi;
+import com.lightningpom.platform.controlplane.controller.SessionView;
 import java.io.IOException;
 import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
@@ -253,8 +253,22 @@ class DocCurrentStateInventoryTest {
     private static final Pattern RUNBOOK_LINK = Pattern.compile("\\]\\(([a-z0-9._-]+\\.md)(?:#[a-z0-9-]+)?\\)");
     private static final Pattern ENV_KEY = Pattern.compile("LIGHTNINGPOM_[A-Z0-9_]+");
     private static final List<String> CONFIGURATION_SOURCES = List.of(
-            "next-control-plane/src/main/resources/application.yml",
-            "next-control-plane/src/main/resources/application-cluster.yml",
+            "next-access-gateway/src/main/resources/application.yml",
+            "next-access-gateway/src/main/resources/application-cluster.yml",
+            "next-identity-access/src/main/resources/application.yml",
+            "next-identity-access/src/main/resources/application-cluster.yml",
+            "next-asset-operations/src/main/resources/application.yml",
+            "next-asset-operations/src/main/resources/application-cluster.yml",
+            "next-pipeline-build/src/main/resources/application.yml",
+            "next-pipeline-build/src/main/resources/application-cluster.yml",
+            "next-aigc/src/main/resources/application.yml",
+            "next-aigc/src/main/resources/application-cluster.yml",
+            "next-observability/src/main/resources/application.yml",
+            "next-observability/src/main/resources/application-cluster.yml",
+            "next-system-config/src/main/resources/application.yml",
+            "next-system-config/src/main/resources/application-cluster.yml",
+            "next-audit-service/src/main/resources/application.yml",
+            "next-audit-service/src/main/resources/application-cluster.yml",
             "compose.yaml",
             "Dockerfile",
             ".env.example",
@@ -301,12 +315,10 @@ class DocCurrentStateInventoryTest {
     }
 
     private static int countMappings() throws IOException {
-        Path dir =
-                repositoryRoot().resolve("next-control-plane/src/main/java/com/lightningpom/controlplane/controller");
         int total = 0;
-        try (Stream<Path> walk = Files.list(dir)) {
-            for (Path file :
-                    walk.filter(p -> p.toString().endsWith("Controller.java")).toList()) {
+        for (Path file : MainSources.javaFiles()) {
+            String path = file.toString().replace('\\', '/');
+            if (path.contains("/controlplane/controller/") && path.endsWith("Controller.java")) {
                 total += count(MAPPING, Files.readString(file, StandardCharsets.UTF_8));
             }
         }
@@ -365,7 +377,7 @@ class DocCurrentStateInventoryTest {
 
     private static Path repositoryRoot() {
         Path here = Path.of(System.getProperty("user.dir"));
-        Path root = Files.isDirectory(here.resolve("next-core")) ? here : here.getParent();
+        Path root = Files.isDirectory(here.resolve("next-common")) ? here : here.getParent();
         assertTrue(root != null && Files.isDirectory(root), "cannot locate the repository root from " + here);
         return root;
     }

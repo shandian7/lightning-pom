@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>2.0.0</version>
+    </parent>
+
+    <artifactId>next-service-clients</artifactId>
+    <name>LightningPom shared service clients</name>
+
+    <!--
+      Coverage floor for this bundle. Measured 49.91% on the standalone reactor at the 2026-12-23
+      tech-debt cleanup batch; the floor is that reading minus two points, truncated to two decimals.
+    -->
+    <properties>
+        <jacoco.bundle.line.minimum>0.47</jacoco.bundle.line.minimum>
+    </properties>
+
+    <!--
+      The HTTP adapters that several services use to reach the same peer (docker/file/command execution,
+      error decoding, tenant variables and internal-call headers). Before the split these lived as
+      identical copies inside each service's client package, so a wire or refusal fix had to be applied
+      four times. They now live in one framework-aware bundle that depends on the shared contracts, the
+      platform starter's port interfaces, Spring Web and Jackson - never on a service module - so no
+      service depends on another service's classpath.
+    -->
+    <dependencies>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-common</artifactId>
+        </dependency>
+        <dependency>
+            <!-- The peer port contracts (FileBrowseGateway and its nested records, DockerGateway,
+                 CommandGateway, TenantVariableResolver) live in the starter's core.port package. -->
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-platform-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-annotations</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- MockRestServiceServer's matcher signatures name org.hamcrest.Matcher at compile time. -->
+            <groupId>org.hamcrest</groupId>
+            <artifactId>hamcrest</artifactId>
+            <version>3.0</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>analyze-declared-usage</id>
+                        <configuration>
+                            <ignoredUnusedDeclaredDependencies>
+                                <ignoredUnusedDeclaredDependency>org.springframework.boot:spring-boot-starter-test</ignoredUnusedDeclaredDependency>
+                                <ignoredUnusedDeclaredDependency>org.junit.jupiter:junit-jupiter</ignoredUnusedDeclaredDependency>
+                                <!-- Compile-time signature of spring-test's MockRestServiceServer matchers. -->
+                                <ignoredUnusedDeclaredDependency>org.hamcrest:hamcrest</ignoredUnusedDeclaredDependency>
+                            </ignoredUnusedDeclaredDependencies>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-shared-clients-have-no-service-dependencies</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <phase>validate</phase>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>com.lightningpom:next-access-gateway</exclude>
+                                        <exclude>com.lightningpom:next-identity-access</exclude>
+                                        <exclude>com.lightningpom:next-asset-operations</exclude>
+                                        <exclude>com.lightningpom:next-pipeline-build</exclude>
+                                        <exclude>com.lightningpom:next-aigc</exclude>
+                                        <exclude>com.lightningpom:next-observability</exclude>
+                                        <exclude>com.lightningpom:next-system-config</exclude>
+                                        <exclude>com.lightningpom:next-audit-service</exclude>
+                                        <exclude>com.lightningpom:next-agent</exclude>
+                                        <exclude>com.lightningpom:next-runner</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

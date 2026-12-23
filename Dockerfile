@@ -3,24 +3,25 @@
 # ---------------------------------------------------------------------------
 # Build stage
 #
-# The console's compiled assets are committed under
-# next-control-plane/src/main/resources/static, so this stage needs a JDK and
-# Maven only - no Node, pnpm or network access to the frontend toolchain.
+# The split delivery builds eight Spring services plus the agent and runner.
+# Tests are skipped on purpose: the image is a delivery artifact, not a quality
+# gate. The cache mount keeps the Maven repository between builds on the same host.
+# tools/maven-settings.xml is the repository's own Aliyun proxy for Maven
+# Central; drop `-s tools/maven-settings.xml` if your network reaches Central
+# directly and the proxy is slower for you.
 # ---------------------------------------------------------------------------
 FROM maven:3.9-eclipse-temurin-25 AS build
+
+# standalone is the single-box delivery; pass --build-arg MAVEN_PROFILES=cluster for the
+# cluster image, which puts the Nacos config client on every service classpath.
+ARG MAVEN_PROFILES=standalone
 
 WORKDIR /src
 COPY . .
 
-# Only the control plane and the modules it depends on are built. Tests are
-# skipped on purpose: the image is a delivery artifact, not a quality gate.
-# The cache mount keeps the Maven repository between builds on the same host.
-# tools/maven-settings.xml is the repository's own Aliyun proxy for Maven
-# Central; drop `-s tools/maven-settings.xml` if your network reaches Central
-# directly and the proxy is slower for you.
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn -B -ntp -s tools/maven-settings.xml -Pstandalone \
-        -pl next-control-plane -am -Dmaven.test.skip=true package
+    mvn -B -ntp -s tools/maven-settings.xml -P${MAVEN_PROFILES} \
+        -Dmaven.test.skip=true package
 
 # ---------------------------------------------------------------------------
 # Runtime stage
@@ -40,24 +41,63 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# The version is part of the file name; the glob keeps the Dockerfile stable
-# across releases. Spring Boot's repackage goal is what makes this jar runnable.
+# One runnable jar per process. Each service names itself through
+# LIGHTNINGPOM_SERVICE; the entrypoint picks the matching file, so the same image
+# serves all ten processes instead of ten near-identical images.
 COPY --chown=lightningpom:lightningpom \
-     --from=build /src/next-control-plane/target/next-control-plane-*-exec.jar \
-     /app/app.jar
+     --from=build /src/next-access-gateway/target/next-access-gateway-*-exec.jar \
+     /app/access-gateway.jar
+COPY --chown=lightningpom:lightningpom \
+     --from=build /src/next-identity-access/target/next-identity-access-*-exec.jar \
+     /app/identity-access.jar
+COPY --chown=lightningpom:lightningpom \
+     --from=build /src/next-asset-operations/target/next-asset-operations-*-exec.jar \
+     /app/asset-operations.jar
+COPY --chown=lightningpom:lightningpom \
+     --from=build /src/next-pipeline-build/target/next-pipeline-build-*-exec.jar \
+     /app/pipeline-build.jar
+COPY --chown=lightningpom:lightningpom \
+     --from=build /src/next-aigc/target/next-aigc-*-exec.jar \
+     /app/aigc.jar
+COPY --chown=lightningpom:lightningpom \
+     --from=build /src/next-observability/target/next-observability-*-exec.jar \
+     /app/observability.jar
+COPY --chown=lightningpom:lightningpom \
+     --from=build /src/next-system-config/target/next-system-config-*-exec.jar \
+     /app/system-config.jar
+COPY --chown=lightningpom:lightningpom \
+     --from=build /src/next-audit-service/target/next-audit-service-*-exec.jar \
+     /app/audit-service.jar
+# Agent and runner are deliberately framework-free: they are built as thin jars whose manifest
+# Class-Path names lib/*.jar, just as next-dist ships them. Runner's lib set is a superset of
+# agent's (it adds next-agent.jar itself), so this one directory satisfies both manifests.
+COPY --chown=lightningpom:lightningpom \
+     --from=build /src/next-agent/target/next-agent-*.jar \
+     /app/agent.jar
+COPY --chown=lightningpom:lightningpom \
+     --from=build /src/next-runner/target/next-runner-*.jar \
+     /app/runner.jar
+COPY --chown=lightningpom:lightningpom \
+     --from=build /src/next-runner/target/lib/ \
+     /app/lib/
 
 # Every path the process writes to lives under /data, so one volume is enough.
 ENV SERVER_PORT=18081 \
+    LIGHTNINGPOM_SERVICE=access-gateway \
     LIGHTNINGPOM_DB=jdbc:sqlite:/data/lightningpom.db \
     LIGHTNINGPOM_LOG_FILE=/data/logs/lightningpom.log \
     LIGHTNINGPOM_SYSTEM_BACKUP_DIR=/data/backups \
     LIGHTNINGPOM_TRANSFER_SPOOL=/data/spool
 
 USER lightningpom
-EXPOSE 18081
+EXPOSE 18081 18082 18083 18084 18085 18086 18087 18088
 
 # /actuator/health is anonymous by design and returns 200 once the app is up.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=5 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=5 \
     CMD curl -fsS "http://127.0.0.1:${SERVER_PORT}/actuator/health" || exit 1
 
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/app.jar"]
+# The jar name is a deployment fact, not a build one: the same image starts any of
+# the ten processes by setting LIGHTNINGPOM_SERVICE. Extra command arguments are
+# forwarded so edge processes can pass their own switches (for example the runner's
+# --allow-insecure-ws on a trusted single-box network).
+ENTRYPOINT ["/bin/sh", "-c", "exec java -XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError -jar \"/app/${LIGHTNINGPOM_SERVICE}.jar\" \"$@\"", "--"]

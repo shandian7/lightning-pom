@@ -1,9 +1,0 @@
-package com.lightningpom.core.build;
-
-/** A bearer-token build trigger refusal (P2#17); the controller maps it to its own HTTP status. */
-public class BuildTriggerRejectedException extends RuntimeException {
-
-    public BuildTriggerRejectedException(String message) {
-        super(message);
-    }
-}

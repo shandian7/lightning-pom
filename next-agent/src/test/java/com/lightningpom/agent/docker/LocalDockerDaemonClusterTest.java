@@ -1,5 +1,6 @@
 package com.lightningpom.agent.docker;
 
+import static com.lightningpom.core.port.DockerDaemon.LogChunk;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -7,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.github.dockerjava.core.DefaultDockerClientConfig;
 import com.github.dockerjava.core.DockerClientConfig;
-import com.lightningpom.core.port.DockerDaemon.LogChunk;
 import com.lightningpom.core.port.DockerSwarmException;
 import com.lightningpom.protocol.SwarmClusterActionArgs;
 import com.lightningpom.protocol.SwarmLogTarget;

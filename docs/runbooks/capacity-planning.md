@@ -3,7 +3,7 @@
 **适用**：运维评估一台控制面能扛多少租户/runner/并发，以及磁盘该配多大。**不适用**：压测结论（本文件是
 从配置读出的**静态上限与增长来源**，不是实测吞吐；soak 尚未做，见清单第 3 项）。
 
-数字全部来自 `next-control-plane/src/main/resources/application.yml`、`application-cluster.yml` 与
+数字全部来自各服务 `src/main/resources/application.yml`、`application-cluster.yml` 与
 `next-runner` 的启动参数，改动时以代码为准。
 
 ## 1. 控制面单实例上限（读配置得出）

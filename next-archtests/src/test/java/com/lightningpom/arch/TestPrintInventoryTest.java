@@ -163,41 +163,41 @@ class TestPrintInventoryTest {
                 "src/test/java/com/lightningpom/arch/UseCaseAuthorizationInventoryTest.java",
                 "gate print: use case authorization coverage");
         put(
-                "next-control-plane",
-                "src/test/java/com/lightningpom/controlplane/ClusterConfigOnNacosTest.java",
+                "next-access-gateway",
+                "src/test/java/com/lightningpom/gateway/controlplane/ClusterConfigOnNacosTest.java",
                 "error-path notice: @AfterAll reports a shared Nacos namespace it could not restore, "
                         + "never a success-path print");
         put(
-                "next-control-plane",
-                "src/test/java/com/lightningpom/controlplane/ClusterTransferOnMysqlTest.java",
+                "next-contract-tests",
+                "src/test/java/com/lightningpom/asset/controlplane/ClusterTransferOnMysqlTest.java",
                 "gate print: the prune rounds the ledger's transfer row quotes");
         put(
-                "next-control-plane",
-                "src/test/java/com/lightningpom/controlplane/TenantMembershipOnMysqlTest.java",
+                "next-identity-access",
+                "src/test/java/com/lightningpom/identity/controlplane/TenantMembershipOnMysqlTest.java",
                 "gate prints: the race rounds the ledger's tenancy rows quote");
         put(
-                "next-control-plane",
-                "src/test/java/com/lightningpom/controlplane/controller/ApiExceptionHandlerRefusalMatrixTest.java",
+                "next-pipeline-build",
+                "src/test/java/com/lightningpom/pipeline/controlplane/controller/ApiExceptionHandlerRefusalMatrixTest.java",
                 "gate print: the refusal matrix row");
         put(
-                "next-control-plane",
-                "src/test/java/com/lightningpom/controlplane/controller/CsrfSurfaceTest.java",
+                "next-pipeline-build",
+                "src/test/java/com/lightningpom/pipeline/controlplane/controller/CsrfSurfaceTest.java",
                 "gate print: the csrf surface row");
         put(
-                "next-infra-jdbc",
-                "src/test/java/com/lightningpom/infra/jdbc/DeploymentPrivilegesInventoryTest.java",
+                "next-platform-starter",
+                "src/test/java/com/lightningpom/platform/infra/jdbc/DeploymentPrivilegesInventoryTest.java",
                 "gate print: the deployment privilege grants row");
         put(
-                "next-infra-jdbc",
-                "src/test/java/com/lightningpom/infra/jdbc/SchemaParityTest.java",
+                "next-platform-starter",
+                "src/test/java/com/lightningpom/platform/infra/jdbc/SchemaParityTest.java",
                 "gate print: the migration parity row");
         put(
-                "next-infra-jdbc",
-                "src/test/java/com/lightningpom/infra/jdbc/TenantInvariantChecksTest.java",
+                "next-identity-access",
+                "src/test/java/com/lightningpom/identity/infra/jdbc/TenantInvariantChecksTest.java",
                 "gate prints: the tenant invariant readings the ledger quotes");
         put(
-                "next-infra-jdbc",
-                "src/test/java/com/lightningpom/infra/jdbc/tx/SnapshotOrderProbeTest.java",
+                "next-platform-starter",
+                "src/test/java/com/lightningpom/platform/infra/jdbc/tx/SnapshotOrderProbeTest.java",
                 "gate prints: the isolation probe readings, including the contention races");
         put(
                 "next-runner",
@@ -206,12 +206,12 @@ class TestPrintInventoryTest {
                         + " the build-process sweep test can witness that the whole tree, not just the"
                         + " direct child, was reaped");
         put(
-                "next-session",
+                "next-common",
                 "src/test/java/com/lightningpom/session/FileTransferFramesTest.java",
                 "gate print: the widest permitted ack row");
         put(
-                "next-core",
-                "src/test/java/com/lightningpom/core/kb/KbEmbeddingBenchmarkTest.java",
+                "next-aigc",
+                "src/test/java/com/lightningpom/ai/core/kb/KbEmbeddingBenchmarkTest.java",
                 "benchmark print: the 1k/10k chunk vector-scan latency the C2 acceptance record quotes");
     }
 

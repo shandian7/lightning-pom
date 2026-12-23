@@ -124,10 +124,8 @@ class ActionCatalogInventoryTest {
     /** Every (action, resource type) pairing a requireRows/requireRow call site passes today. */
     private static Map<String, Set<String>> pairedCallSites() throws IOException {
         Map<String, Set<String>> pairs = new HashMap<>();
-        Path core = repoRoot().resolve("next-core/src/main/java");
-        try (Stream<Path> files = Files.walk(core)) {
-            for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".java"))
-                    .toList()) {
+        for (Path file : MainSources.javaFiles()) {
+            {
                 String source = Files.readString(file);
                 Map<String, String> aliases = new HashMap<>();
                 Matcher alias = ACTION_ALIAS.matcher(source);
@@ -179,7 +177,7 @@ class ActionCatalogInventoryTest {
 
     private static Set<String> createdTables() throws IOException {
         Set<String> tables = new HashSet<>();
-        Path migrations = repoRoot().resolve("next-infra-jdbc/src/main/resources/db/migration/sqlite");
+        Path migrations = repoRoot().resolve("next-platform-starter/src/main/resources/db/migration/sqlite");
         try (Stream<Path> files = Files.walk(migrations)) {
             for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".sql"))
                     .toList()) {

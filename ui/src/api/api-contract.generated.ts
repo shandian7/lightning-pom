@@ -90,6 +90,7 @@ export const API_ROUTES = [
   'GET /api/v1/audit',
   'GET /api/v1/audit/health',
   'GET /api/v1/audit/tail',
+  'GET /api/v1/audit/trail',
   'GET /api/v1/build-configs',
   'GET /api/v1/build-configs/{configId}/releases',
   'GET /api/v1/build-configs/{configId}/runs',
@@ -1246,6 +1247,7 @@ export const API_RECORD_FIELDS = {
   ],
   'AuditEntry': [
     'seq',
+    'service',
     'id',
     'occurredAtEpochMillis',
     'actor',
@@ -1279,6 +1281,9 @@ export const API_RECORD_FIELDS = {
     'intact',
     'brokenAtSeq',
     'hasOlder',
+  ],
+  'AuditTrailPage': [
+    'entries',
   ],
   'BackupView': [
     'id',
@@ -3436,6 +3441,7 @@ export const API_RECORD_TYPES = {
   },
   'AuditEntry': {
     'seq': 'number',
+    'service': 'string',
     'id': 'string',
     'occurredAtEpochMillis': 'number',
     'actor': 'string',
@@ -3469,6 +3475,9 @@ export const API_RECORD_TYPES = {
     'intact': 'boolean',
     'brokenAtSeq': 'number',
     'hasOlder': 'boolean',
+  },
+  'AuditTrailPage': {
+    'entries': 'array',
   },
   'BackupView': {
     'id': 'string',
@@ -5194,7 +5203,7 @@ export const API_RECORD_TYPES = {
     'image': 'string',
     'mode': 'string',
     'replicas': 'number',
-    'spec': 'unknown',
+    'spec': 'object',
     'version': 'number',
   },
   'SessionView': {
@@ -5433,7 +5442,7 @@ export const API_RECORD_TYPES = {
   },
   'UpsertRequest': {
     'version': 'number',
-    'spec': 'unknown',
+    'spec': 'object',
   },
   'VolumeView': {
     'name': 'string',

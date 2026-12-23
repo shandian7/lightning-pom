@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -33,7 +32,8 @@ class AuditDetailWhitelistInventoryTest {
     /** Below this many sites the scanner is reading the wrong tree, not a clean one. */
     private static final int SITES_FLOOR = 30;
 
-    private static final Set<String> EXEMPT = Set.of("JdbcAuditRecorder.java", "AuditEvent.java");
+    private static final Set<String> EXEMPT = Set.of(
+            "JdbcAuditRecorder.java", "JdbcAuditReadModelStore.java", "AuditEvent.java", "AuditRecorderTck.java");
 
     @Test
     void everyAuditDetailIsBuiltThroughTheWhitelist() throws IOException {
@@ -165,22 +165,14 @@ class AuditDetailWhitelistInventoryTest {
     }
 
     private static List<Path> sources(Path root) throws IOException {
-        List<Path> out = new ArrayList<>();
-        // The adapters bundle carries audit-writing code too (the terminal handler's session-close event),
-        // so the scan has to reach it or a free-text detail added there would never be judged.
-        for (String module : List.of("next-core", "next-control-plane", "next-control-plane-adapters")) {
-            Path dir = root.resolve(module + "/src/main/java");
-            try (Stream<Path> walk = Files.walk(dir)) {
-                walk.filter(p -> p.toString().endsWith(".java")).forEach(out::add);
-            }
-        }
-        return out;
+        // Every service and shared module can write audit rows now, so the scan covers the whole main tree.
+        return MainSources.javaFiles();
     }
 
     private static Path repoRoot() {
         Path here = Path.of(System.getProperty("user.dir"));
-        Path root = Files.isDirectory(here.resolve("next-core")) ? here : here.getParent();
-        if (root == null || !Files.isDirectory(root.resolve("next-core"))) {
+        Path root = Files.isDirectory(here.resolve("next-common")) ? here : here.getParent();
+        if (root == null || !Files.isDirectory(root.resolve("next-common"))) {
             throw new IllegalStateException("cannot find the repository root from " + here);
         }
         return root;

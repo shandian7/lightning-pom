@@ -56,152 +56,115 @@ class ConstraintIndexInventoryTest {
         Map<String, String> out = new LinkedHashMap<>();
         out.put(
                 "uq_agent_name",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/agent/"
-                        + "JdbcAgentStoreTest.java#oneNamePerTenantOnly");
+                "next-platform-starter/src/test/java/com/lightningpom/platform/infra/jdbc/agent/JdbcAgentStoreTest.java#oneNamePerTenantOnly");
         out.put(
                 "uq_agent_public_key",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/agent/"
-                        + "JdbcAgentStoreTest.java#onePublicKeyCannotBelongToTwoAgents");
+                "next-platform-starter/src/test/java/com/lightningpom/platform/infra/jdbc/agent/JdbcAgentStoreTest.java#onePublicKeyCannotBelongToTwoAgents");
         out.put(
                 "uq_agent_active_name",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/agent/"
-                        + "JdbcAgentStoreTest.java#oneNamePerTenantOnly");
+                "next-platform-starter/src/test/java/com/lightningpom/platform/infra/jdbc/agent/JdbcAgentStoreTest.java#oneNamePerTenantOnly");
         out.put(
                 "uq_agent_active_public_key",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/agent/"
-                        + "JdbcAgentStoreTest.java#onePublicKeyCannotBelongToTwoAgents");
+                "next-platform-starter/src/test/java/com/lightningpom/platform/infra/jdbc/agent/JdbcAgentStoreTest.java#onePublicKeyCannotBelongToTwoAgents");
         out.put(
                 "uq_app_user_login",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/identity/"
-                        + "JdbcUserStoreTest.java#loginNamesAreGloballyUnique");
+                "next-platform-starter/src/test/java/com/lightningpom/platform/infra/jdbc/identity/JdbcUserStoreTest.java#loginNamesAreGloballyUnique");
         out.put(
                 "uq_tenant_display_name",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/identity/"
-                        + "JdbcTenantStoreTest.java#displayNamesAreUniqueExactAndCaseSensitive");
+                "next-platform-starter/src/test/java/com/lightningpom/platform/infra/jdbc/identity/JdbcTenantStoreTest.java#displayNamesAreUniqueExactAndCaseSensitive");
         out.put(
                 "ux_enrollment_code_digest",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/enroll/"
-                        + "JdbcEnrollmentCodeStoreTest.java#oneDigestBelongsToOneTenantOnly");
+                "next-platform-starter/src/test/java/com/lightningpom/platform/infra/jdbc/enroll/JdbcEnrollmentCodeStoreTest.java#oneDigestBelongsToOneTenantOnly");
         out.put(
                 "uq_asset_name",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/asset/"
-                        + "JdbcAssetStoreTest.java#aSecondNameIsRefusedPerTenantOnly");
+                "next-platform-starter/src/test/java/com/lightningpom/platform/infra/jdbc/asset/JdbcAssetStoreTest.java#aSecondNameIsRefusedPerTenantOnly");
         out.put(
                 "uq_script_name",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/script/"
-                        + "JdbcScriptStoreTest.java#oneNamePerTenantOnly");
+                "next-asset-operations/src/test/java/com/lightningpom/asset/infra/jdbc/script/JdbcScriptStoreTest.java#oneNamePerTenantOnly");
         out.put(
                 "uq_script_trigger_name",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/script/"
-                        + "JdbcScriptTriggerStoreTest.java#oneNamePerScriptOnly");
+                "next-platform-starter/src/test/java/com/lightningpom/platform/infra/jdbc/script/JdbcScriptTriggerStoreTest.java#oneNamePerScriptOnly");
         out.put(
                 "uq_script_trigger_token",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/script/"
-                        + "JdbcScriptTriggerStoreTest.java#oneDigestBelongsToOneTriggerOnlyAcrossTenants");
+                "next-platform-starter/src/test/java/com/lightningpom/platform/infra/jdbc/script/JdbcScriptTriggerStoreTest.java#oneDigestBelongsToOneTriggerOnlyAcrossTenants");
         out.put(
                 "uq_build_trigger_token",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/"
-                        + "JdbcBuildTriggerStoreTest.java#aSecondRowWithTheSameTokenHashIsRefusedAcrossTenants");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/build/JdbcBuildTriggerStoreTest.java#aSecondRowWithTheSameTokenHashIsRefusedAcrossTenants");
         out.put(
                 "uq_build_trigger_name",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/"
-                        + "JdbcBuildTriggerStoreTest.java#aNameIsUniquePerConfig");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/build/JdbcBuildTriggerStoreTest.java#aNameIsUniquePerConfig");
         out.put(
                 "uq_operator_session_digest",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/identity/"
-                        + "JdbcOperatorSessionRegistryTest.java#oneDigestBelongsToOneSessionOnly");
+                "next-identity-access/src/test/java/com/lightningpom/identity/infra/jdbc/identity/JdbcOperatorSessionRegistryTest.java#oneDigestBelongsToOneSessionOnly");
         out.put(
                 "uq_app_user_oidc_user",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/identity/"
-                        + "JdbcOidcIdentityStoreTest.java#oneAccountHasOneSubjectPerIssuer");
+                "next-identity-access/src/test/java/com/lightningpom/identity/infra/jdbc/identity/JdbcOidcIdentityStoreTest.java#oneAccountHasOneSubjectPerIssuer");
         out.put(
                 "uq_account_invitation_digest",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/identity/"
-                        + "JdbcAccountInvitationStoreTest.java#oneDigestBelongsToOneInvitationOnly");
+                "next-identity-access/src/test/java/com/lightningpom/identity/infra/jdbc/identity/JdbcAccountInvitationStoreTest.java#oneDigestBelongsToOneInvitationOnly");
         out.put(
                 "uq_docker_registry_host",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/docker/"
-                        + "JdbcDockerRegistryStoreTest.java#oneHostPerTenantOnly");
+                "next-platform-starter/src/test/java/com/lightningpom/platform/infra/jdbc/docker/JdbcDockerRegistryStoreTest.java#oneHostPerTenantOnly");
         out.put(
                 "uq_git_repository_url",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/"
-                        + "JdbcGitRepositoryStoreTest.java#oneUrlPerTenantOnly");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/build/JdbcGitRepositoryStoreTest.java#oneUrlPerTenantOnly");
         out.put(
                 "uq_git_repository_svn_url",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/"
-                        + "JdbcGitRepositoryStoreTest.java#oneSvnUrlPerTenantOnly");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/build/JdbcGitRepositoryStoreTest.java#oneSvnUrlPerTenantOnly");
         out.put(
                 "uq_build_config_name",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/"
-                        + "JdbcBuildConfigStoreTest.java#oneNamePerTenantOnly");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/build/JdbcBuildConfigStoreTest.java#oneNamePerTenantOnly");
         out.put(
                 "uq_build_run_number",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/"
-                        + "JdbcBuildRunStoreTest.java#theUniqueNumberRefusesADuplicate");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/build/JdbcBuildRunStoreTest.java#theUniqueNumberRefusesADuplicate");
         out.put(
                 "uq_build_release_running",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/"
-                        + "JdbcBuildReleaseStoreTest.java#aSecondRunningReleaseIsRefused");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/build/JdbcBuildReleaseStoreTest.java#aSecondRunningReleaseIsRefused");
         out.put(
                 "uq_build_release_target",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/"
-                        + "JdbcBuildReleaseStoreTest.java#theSamePlaceCannotBeNamedTwiceInOneBatch");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/build/JdbcBuildReleaseStoreTest.java#theSamePlaceCannotBeNamedTwiceInOneBatch");
         out.put(
                 "uq_build_release_file_path",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/"
-                        + "JdbcBuildReleaseFileStoreTest.java#theSamePathCannotBeCapturedTwice");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/build/JdbcBuildReleaseFileStoreTest.java#theSamePathCannotBeCapturedTwice");
         out.put(
                 "uq_build_release_rollback_running",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/build/"
-                        + "JdbcBuildReleaseRollbackStoreTest.java#aSecondRollbackOverTheSameReleaseIsRefused");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/build/JdbcBuildReleaseRollbackStoreTest.java#aSecondRollbackOverTheSameReleaseIsRefused");
         out.put(
                 "uq_agent_metric_sample_time",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/observation/"
-                        + "JdbcMetricHistoryStoreTest.java#aDuplicateSampleAtTheSameInstantIsDropped");
+                "next-observability/src/test/java/com/lightningpom/observability/infra/jdbc/observation/JdbcMetricHistoryStoreTest.java#aDuplicateSampleAtTheSameInstantIsDropped");
         out.put(
                 "uq_alert_rule_name",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/alert/"
-                        + "JdbcAlertRuleStoreTest.java#aDuplicateNameIsRefusedByTheStoreAndAChannelCanBeChecked");
+                "next-observability/src/test/java/com/lightningpom/observability/infra/jdbc/alert/JdbcAlertRuleStoreTest.java#aDuplicateNameIsRefusedByTheStoreAndAChannelCanBeChecked");
         out.put(
                 "uq_alert_channel_name",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/alert/"
-                        + "JdbcAlertChannelStoreTest.java#oneNamePerTenantOnly");
+                "next-platform-starter/src/test/java/com/lightningpom/platform/infra/jdbc/alert/JdbcAlertChannelStoreTest.java#oneNamePerTenantOnly");
         out.put(
                 "uq_pipeline_trigger_id",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
-                        + "JdbcPipelineTriggerStoreTest.java#oneTriggerIdCannotBelongToTwoTenants");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineTriggerStoreTest.java#oneTriggerIdCannotBelongToTwoTenants");
         out.put(
                 "uq_pipeline_run_active",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
-                        + "MysqlPipelineStoreTest.java#concurrentActiveSlotInsertsLeaveExactlyOneRun");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/pipeline/MysqlPipelineStoreTest.java#concurrentActiveSlotInsertsLeaveExactlyOneRun");
         out.put(
                 "uq_pipeline_run_key_active",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
-                        + "JdbcPipelineStoreTest.java#v2QueuedRunsDoNotOccupyTheConcurrencySlotAndOneKeyCanHoldMultipleActiveRuns");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineStoreTest.java#v2QueuedRunsDoNotOccupyTheConcurrencySlotAndOneKeyCanHoldMultipleActiveRuns");
         out.put(
                 "uq_pipeline_stage_attempt",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
-                        + "JdbcPipelineStoreTest.java#v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineStoreTest.java#v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact");
         out.put(
                 "uq_pipeline_stage_aggregate",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
-                        + "JdbcPipelineStoreTest.java#v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineStoreTest.java#v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact");
         out.put(
                 "uq_pipeline_log_seq",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
-                        + "JdbcPipelineStoreTest.java#v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineStoreTest.java#v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact");
         out.put(
                 "uq_pipeline_artifact_root",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
-                        + "JdbcPipelineStoreTest.java#v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact");
+                "next-pipeline-build/src/test/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineStoreTest.java#v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact");
         out.put(
                 "uq_service_definition_name",
-                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/service/"
-                        + "JdbcServiceDefinitionStoreTest.java#oneNamePerAgentOnly");
+                "next-asset-operations/src/test/java/com/lightningpom/asset/infra/jdbc/service/JdbcServiceDefinitionStoreTest.java#oneNamePerAgentOnly");
         out.put(
                 "SPRING_SESSION_IX1",
-                "next-control-plane/src/test/java/com/lightningpom/controlplane/"
-                        + "ClusterSessionStoreTest.java#aSecondRowCannotReuseTheSameSessionId");
+                "next-identity-access/src/test/java/com/lightningpom/identity/controlplane/ClusterSessionStoreTest.java#aSecondRowCannotReuseTheSameSessionId");
         return out;
     }
 

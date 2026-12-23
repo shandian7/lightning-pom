@@ -84,7 +84,7 @@ class ConditionalTestInventoryTest {
     private static List<Row> account() {
         List<Row> out = new ArrayList<>();
         out.add(new Row(
-                "next-infra-jdbc.FileTransferDomainConstraintOnMysqlTest",
+                "next-asset-operations.FileTransferDomainConstraintOnMysqlTest",
                 MYSQL_URL,
                 1,
                 "the two"
@@ -92,7 +92,7 @@ class ConditionalTestInventoryTest {
                         + " this engine parsed those clauses without enforcing them before 8.0.16, so applying the"
                         + " migration is not the evidence; §10"));
         out.add(new Row(
-                "next-infra-jdbc.AuditEventActionDomainConstraintOnMysqlTest",
+                "next-platform-starter.AuditEventActionDomainConstraintOnMysqlTest",
                 MYSQL_URL,
                 1,
                 "the"
@@ -100,7 +100,7 @@ class ConditionalTestInventoryTest {
                         + " from the migration: a server that ran the DDL without registering the key would leave the"
                         + " chain accepting verbs nobody can look up; §10 is where the server is configured"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlPipelineStoreTest",
+                "next-pipeline-build.MysqlPipelineStoreTest",
                 MYSQL_URL,
                 1,
                 "the pipeline store's own promises on InnoDB rather than on SQLite: the row lock that"
@@ -109,121 +109,121 @@ class ConditionalTestInventoryTest {
                         + " owner, and the acknowledgement that closes a stage; §10 is where the server is"
                         + " configured"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlPipelineCrossTenantStoreTest",
+                "next-pipeline-build.MysqlPipelineCrossTenantStoreTest",
                 MYSQL_URL,
                 1,
                 "the cross-tenant link lease, fencing token and immutable artifact reference are proved on InnoDB"
                         + " rather than SQLite; the real-engine gate of §10 supplies the server"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlDialectTest",
+                "next-contract-tests.MysqlDialectTest",
                 MYSQL_URL,
                 1,
                 "the MySQL side of the two-vendor"
                         + " promise (its DDL, the utf8mb4_bin collation choices, how a violated unique index arrives);"
                         + " runs in the real-InnoDB gate of §10"));
         out.add(new Row(
-                "next-infra-jdbc.PostgresDialectTest",
+                "next-contract-tests.PostgresDialectTest",
                 POSTGRESQL_URL,
                 1,
                 "the PostgreSQL side of the three-vendor promise (the single terminal-state baseline, CHECK"
                         + " constraints, identity keys and audit chain on a real server); runs in the real-engine gate"
                         + " of §10"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlPipelineStoreTckTest",
+                "next-pipeline-build.MysqlPipelineStoreTckTest",
                 MYSQL_URL,
                 1,
                 "the pipeline aggregate TCK against InnoDB: run-number allocation under the row lock, the"
                         + " one-active-run index, idempotency replay and fencing; §10 supplies the server"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlPipelineChainStoreTckTest",
+                "next-pipeline-build.MysqlPipelineChainStoreTckTest",
                 MYSQL_URL,
                 1,
                 "the chain TCK against InnoDB, including the FOR UPDATE SKIP LOCKED claim path and the"
                         + " lockDownstream soft-delete filter the SQLite run first caught; §10 supplies the server"));
         out.add(
                 new Row(
-                        "next-infra-jdbc.PostgresPipelineStoreTckTest",
+                        "next-pipeline-build.PostgresPipelineStoreTckTest",
                         POSTGRESQL_URL,
                         1,
                         "the pipeline aggregate TCK against PostgreSQL, so the third dialect is held to the same"
                                 + " sentences as the other two rather than only to its migration gate; §10 supplies the server"));
         out.add(new Row(
-                "next-infra-jdbc.PostgresPipelineChainStoreTckTest",
+                "next-pipeline-build.PostgresPipelineChainStoreTckTest",
                 POSTGRESQL_URL,
                 1,
                 "the chain TCK against PostgreSQL, whose lockDownstream branch had no suite and had drifted"
                         + " from the SQLite statement; §10 now runs it on the push path"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlLoginThrottleTckTest",
+                "next-contract-tests.MysqlLoginThrottleTckTest",
                 MYSQL_URL,
                 1,
                 "the throttle's own SQL on" + " InnoDB rather than on an in-memory stand-in; §10"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlAccountInvitationStoreTest",
+                "next-identity-access.MysqlAccountInvitationStoreTest",
                 MYSQL_URL,
                 1,
                 "the invitation"
                         + " table's digest unique index and conditional-UPDATE redeem on InnoDB, mirroring the SQLite"
                         + " case for case, so a secret cannot be spent twice on the engine the cluster ships on; §10"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlPagedRosterTest",
+                "next-identity-access.MysqlPagedRosterTest",
                 MYSQL_URL,
                 1,
                 "the grouped roster and membership pages on InnoDB, where COUNT(DISTINCT …),"
                         + " GROUP BY … ORDER BY MIN(…) and LIMIT ? OFFSET ? have to agree with SQLite about what"
                         + " one page is; §10"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlPlatformAdminConcurrencyTest",
+                "next-identity-access.MysqlPlatformAdminConcurrencyTest",
                 MYSQL_URL,
                 1,
                 "two real InnoDB connections revoke different administrators concurrently; only the guard-row"
                         + " lock can prove the last administrator survives, so the SQLite witness defers this claim"
                         + " to the real-MySQL gate of §10"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlRunningCommandStoreTckTest",
+                "next-asset-operations.MysqlRunningCommandStoreTckTest",
                 MYSQL_URL,
                 1,
                 "the running-command mirror TCK against a real InnoDB adapter, so the composite key and the"
                         + " set-difference delete are measured on the engine the cluster ships on; §10"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlCommandAbortStoreTckTest",
+                "next-asset-operations.MysqlCommandAbortStoreTckTest",
                 MYSQL_URL,
                 1,
                 "the abort-inbox TCK against a real InnoDB adapter, so a clause only SQLite tolerates cannot"
                         + " pass for both engines; §10"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlTransferLedgerTckTest",
+                "next-asset-operations.MysqlTransferLedgerTckTest",
                 MYSQL_URL,
                 1,
                 "the ledger TCK against a"
                         + " real second adapter, so a clause only SQLite tolerates cannot pass for both engines; §10"));
         out.add(
                 new Row(
-                        "next-infra-jdbc.MysqlAuditRecorderTckTest",
+                        "next-platform-starter.MysqlAuditRecorderTckTest",
                         MYSQL_URL,
                         1,
                         "the audit chain TCK against a real InnoDB adapter, so the per-tenant head upsert (the MySQL"
                                 + " branch of the sequence allocation) and the chain links are proved on the cluster engine; §10"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlTenantVariableStoreTckTest",
+                "next-system-config.MysqlTenantVariableStoreTckTest",
                 MYSQL_URL,
                 1,
                 "the tenant variable TCK against a real InnoDB adapter, so the replace-keeps-createdAt upsert"
                         + " is measured on the engine the cluster ships on; §10"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlBuildReleaseStoreTckTest",
+                "next-pipeline-build.MysqlBuildReleaseStoreTckTest",
                 MYSQL_URL,
                 1,
                 "the release batch TCK against a real InnoDB adapter, so the cancel compare-and-set and the"
                         + " history ordering are proved on the cluster engine; §10"));
         out.add(new Row(
-                "next-control-plane.MysqlCommandBatchDispatcherTest",
+                "next-contract-tests.MysqlCommandBatchDispatcherTest",
                 MYSQL_URL,
                 1,
                 "the batch dispatcher against a real InnoDB schema: two instances race to claim one lease"
                         + " and one target must still be dispatched once; §10"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlLockContentionTest",
+                "next-platform-starter.MysqlLockContentionTest",
                 MYSQL_URL,
                 1,
                 "the two lock shapes only InnoDB has: a writer queued behind another writer's uncommitted row"
@@ -231,26 +231,26 @@ class ConditionalTestInventoryTest {
                         + " repeated to completion by the retry wrapper, plus the eight-writer append whose"
                         + " sequence must have no hole; §10 supplies the server"));
         out.add(new Row(
-                "next-infra-jdbc.MysqlRepositoryReferenceRaceTest",
+                "next-pipeline-build.MysqlRepositoryReferenceRaceTest",
                 MYSQL_URL,
                 1,
                 "the repository-reference race on two real"
                         + " connections - the SQLite witness serializes its writers, so only InnoDB can run the"
                         + " delete and the referring create side by side and prove the key answers; §10"));
         out.add(new Row(
-                "next-infra-jdbc.SnapshotOrderProbeTest",
+                "next-platform-starter.SnapshotOrderProbeTest",
                 MYSQL_URL,
                 1,
                 "one engine's snapshot rule," + " measured rather than asserted; §10"));
         out.add(new Row(
-                "next-infra-jdbc.SnapshotOrderProbeTest",
+                "next-platform-starter.SnapshotOrderProbeTest",
                 ASSUMPTION,
                 1,
                 "the probe additionally stands"
                         + " aside unless the session really reads REPEATABLE-READ, because its finding is about that"
                         + " isolation level and not about the adapter"));
         out.add(new Row(
-                "next-infra-jdbc.TenantInvariantChecksTest",
+                "next-identity-access.TenantInvariantChecksTest",
                 MYSQL_URL,
                 1,
                 "six of its seven cases run"
@@ -259,12 +259,12 @@ class ConditionalTestInventoryTest {
                         + " through SQLite unnoticed (measured this round: CHAR_LENGTH has no SQLite equivalent)"
                         + "; §10 is where the server is configured"));
         out.add(new Row(
-                "next-control-plane.ClusterTransferOnMysqlTest",
+                "next-contract-tests.ClusterTransferOnMysqlTest",
                 MYSQL_URL,
                 1,
                 "transfers through the" + " clustered assembly on InnoDB; §10's cluster reactor"));
         out.add(new Row(
-                "next-control-plane.TenantMembershipOnMysqlTest",
+                "next-identity-access.TenantMembershipOnMysqlTest",
                 MYSQL_URL,
                 1,
                 "the membership writes" + " and their eight-round concurrency probes on InnoDB; §10"));
@@ -274,14 +274,14 @@ class ConditionalTestInventoryTest {
                 1,
                 "the contract book" + " on InnoDB, so the protocol is not only ever proved on SQLite; §10"));
         out.add(new Row(
-                "next-control-plane.ClusterAssemblyTest",
+                "next-contract-tests.ClusterAssemblyTest",
                 ENGINE_SWITCH,
                 1,
                 "starts against real MySQL"
                         + " when the property is set and against SQLite otherwise, and its own javadoc says the SQLite"
                         + " run proves nothing about MySQL; §10's cluster reactor"));
         out.add(new Row(
-                "next-control-plane.ClusterSessionStoreTest",
+                "next-identity-access.ClusterSessionStoreTest",
                 ENGINE_SWITCH,
                 1,
                 "starts against real MySQL when the property is set and against SQLite otherwise; the"
@@ -304,14 +304,14 @@ class ConditionalTestInventoryTest {
                         + " gates keep no Subversion installation, so the checkout, poll and failure-classification"
                         + " claims wait for `tools/real-engines.sh svn`"));
         out.add(new Row(
-                "next-contract-tests.PipelineBuildRetryRealEngineTest",
+                "next-contract-tests.PipelineBuildRetryRealEngineClusterIT",
                 ASSUMPTION,
                 1,
-                "the retry contract starts a real svnserve and drives a real runner against a real control"
-                        + " plane; the default gates have no Subversion installation, so it defers rather"
-                        + " than faking the engine fault"));
+                "the retry contract's split-service replacement starts a real svnserve and drives a real runner"
+                        + " against the packaged cluster; the default gates have no Subversion installation, so"
+                        + " it defers rather than faking the engine fault"));
         out.add(new Row(
-                "next-control-plane.StandaloneAssemblyTest",
+                "next-identity-access.StandaloneAssemblyTest",
                 ASSUMPTION,
                 1,
                 "noAlibabaBeansAreAssembled asserts a property of the standalone delivery's classpath; on the"
@@ -361,20 +361,20 @@ class ConditionalTestInventoryTest {
                         + " symlink privilege cannot build it, while the not-a-symlink pointer case still runs"
                         + " everywhere and the junction branch is covered by the Windows gate"));
         out.add(new Row(
-                "next-core.ScriptTemplateTest",
+                "next-common.ScriptTemplateTest",
                 ASSUMPTION,
                 1,
                 "the injection witness runs the rendered"
                         + " body through a real /bin/sh, which a Windows build machine does not have; the structural"
                         + " quote-shape assertion in the same class runs everywhere, and this row is the shell half"));
         out.add(new Row(
-                "next-session.PartialTransferTest",
+                "next-runtime-io.PartialTransferTest",
                 ASSUMPTION,
                 1,
                 "the cross-volume publish case needs"
                         + " a second filesystem, which no temporary directory guarantees on either build machine"));
         out.add(new Row(
-                "next-control-plane.ClusterConfigOnNacosTest",
+                "next-access-gateway.ClusterConfigOnNacosTest",
                 ENVIRONMENT,
                 1,
                 "the whole class waits"
@@ -382,14 +382,14 @@ class ConditionalTestInventoryTest {
                         + " nothing about how the cluster reads one; the opt-in run in §10 is where this gets"
                         + " checked"));
         out.add(new Row(
-                "next-control-plane.ClusterConfigOnNacosTest",
+                "next-access-gateway.ClusterConfigOnNacosTest",
                 ASSUMPTION,
                 2,
                 "a live Nacos behind"
                         + " LIGHTNINGPOM_NACOS_ADDR, and the admin API's content field; deferred to the opt-in run rather"
                         + " than faked, because the answer is the same on any build machine"));
         out.add(new Row(
-                "next-control-plane.UiE2eGateTest",
+                "next-access-gateway.UiE2eGateTest",
                 ASSUMPTION,
                 1,
                 "the console's browser gate boots"
@@ -425,10 +425,10 @@ class ConditionalTestInventoryTest {
                         + " phase before this module so the ratchet is exercised there, while a test-only"
                         + " invocation without target/spotbugsXml.xml steps aside and prints the command"));
         out.add(new Row(
-                "next-archtests.ControlPlaneArtifactSmokeTest",
+                "next-archtests.AccessGatewayArtifactSmokeTest",
                 ASSUMPTION,
                 4,
-                "the smoke starts the delivered control-plane tar.gz through bin/start.sh, which needs a POSIX"
+                "the smoke starts the delivered gateway tar.gz through bin/start.sh, which needs a POSIX"
                         + " shell and the standalone archive: Windows and the cluster delivery (no SQLite driver in"
                         + " BOOT-INF/lib) step aside rather than pretending the delivered process was started; the"
                         + " default Linux/macOS standalone verify is the run that exercises it"));
@@ -581,8 +581,8 @@ class ConditionalTestInventoryTest {
      * four push gates do not run it; the two tests print the command instead of passing vacuously, and the
      * quality run is the one that exercises the ratchet against the registered baseline.
      *
-     * <p>31 -> 32 and 9 -> 10 on 2026-11-23: {@code ControlPlaneArtifactSmokeTest} starts the delivered
-     * control-plane tar.gz, so it steps aside on Windows (no POSIX shell) and for the cluster archive (no
+     * <p>31 -> 32 and 9 -> 10 on 2026-11-23: {@code AccessGatewayArtifactSmokeTest} starts the delivered
+     * gateway tar.gz, so it steps aside on Windows (no POSIX shell) and for the cluster archive (no
      * SQLite driver, so its start needs MySQL); the standalone Linux/macOS verify is the run that starts the
      * delivered process. The same change taught this scanner to read {@code assumeFalse}, which it had been
      * missing while claiming to count every {@code Assumptions} call.
@@ -619,6 +619,14 @@ class ConditionalTestInventoryTest {
      * runs the shipped runner against a real control plane over a real svnserve, so it steps aside unless the
      * Subversion tools are on PATH; the whole point is a real engine failure, and a machine without one cannot
      * reproduce it honestly.
+     *
+     * <p>51 -> 52 and 20 -> 21: {@code PipelineBuildRetryRealEngineClusterIT} is the split-service replacement
+     * for the same real-engine retry claim; it drives the packaged cluster over the same real svnserve and
+     * keeps the same assumption, so it joins the account rather than hiding behind the old class's row.
+     *
+     * <p>52 -> 51 and 21 -> 20: the old single-context {@code PipelineBuildRetryRealEngineTest} retired once
+     * the cluster replacement carried the claim, taking its assumption-gated row with it; the remaining row
+     * is the one that actually runs in the split gates.
      *
      * <p>41 -> 45 and 14 -> 18 on 2026-12-13: the Windows gate. Four agent suites gained one assumption each,
      * and each is a shape a Windows filesystem may not be able to show - a world-writable directory and three
@@ -702,7 +710,7 @@ class ConditionalTestInventoryTest {
     /** Every test source under each module's {@code src/test/java}, keyed by {@code module.ClassName}. */
     private static Map<String, String> testSources() {
         Path here = Path.of(System.getProperty("user.dir"));
-        Path root = Files.isDirectory(here.resolve("next-core")) ? here : here.getParent();
+        Path root = Files.isDirectory(here.resolve("next-common")) ? here : here.getParent();
         assertTrue(root != null && Files.isDirectory(root), "cannot locate the repository root from " + here);
         Map<String, String> files = new TreeMap<>();
         try (var modules = Files.list(root)) {

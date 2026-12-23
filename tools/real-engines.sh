@@ -16,20 +16,27 @@ POSTGRESQL_USER="${LIGHTNINGPOM_TEST_POSTGRESQL_USER:-pz}"
 POSTGRESQL_PASSWORD="${LIGHTNINGPOM_TEST_POSTGRESQL_PASSWORD:-}"
 RATCHET="$(cd "$ROOT" && bash tools/format-ratchet-base.sh)"
 
+# The dialect suites no longer sit in one adapter module. The JDBC adapter suite moved into
+# next-platform-starter with the migrations, and every store that speaks SQL now lives in the service
+# that owns it - the pipeline stores are in next-pipeline-build, the transfer ledger in
+# next-asset-operations, and so on. A gate that named a single module would keep running and quietly
+# cover a fraction of what it covered before the split, which is worse than a gate that is red.
+DIALECT_MODULES=":next-platform-starter,:next-access-gateway,:next-identity-access,:next-asset-operations,:next-pipeline-build,:next-system-config"
+# The third dialect is narrower on purpose: these are the modules that carry a PostgreSQL-conditional
+# suite, and the ones that do not are not pretending to be covered.
+POSTGRESQL_MODULES=":next-platform-starter,:next-pipeline-build,:next-contract-tests"
+
 mysql_gate() {
   cd "$ROOT"
-  "$MVN" -B -ntp -pl :next-infra-jdbc -am test \
+  "$MVN" -B -ntp -pl "$DIALECT_MODULES" -am test \
     -Dlightningpom.test.mysql.url="$MYSQL_URL" \
     -Dlightningpom.test.mysql.username="$MYSQL_USER" \
     -Dlightningpom.test.mysql.password="$MYSQL_PASSWORD"
-  "$MVN" -B -ntp -Pcluster -pl :next-control-plane -am verify \
-    -Dlightningpom.test.mysql.url="$MYSQL_URL" \
-    -Dlightningpom.test.mysql.username="$MYSQL_USER" \
-    -Dlightningpom.test.mysql.password="$MYSQL_PASSWORD" \
-    -Dspotless.ratchetFrom="$RATCHET"
-  # The profile is load-bearing here, not decoration: the MySQL driver lives in next-control-plane's
-  # cluster-profile test scope, and a contract run that reaches MysqlCommandBatchDispatcherTest without it
-  # fails on "No suitable driver" the moment the URL is set rather than skipping.
+  # The profile is load-bearing here, not decoration: the MySQL driver lives in the test scope of the
+  # modules that hold a MySQL-conditional suite, and a contract run that reaches
+  # MysqlCommandBatchDispatcherTest without it fails on "No suitable driver" the moment the URL is set
+  # rather than skipping. The contract module also carries the cluster-delivery face the deleted
+  # control plane used to hold, and its -am builds every service those tests need.
   "$MVN" -B -ntp -Pcluster -pl :next-contract-tests -am verify \
     -Dlightningpom.test.mysql.url="$MYSQL_URL" \
     -Dlightningpom.test.mysql.username="$MYSQL_USER" \
@@ -39,11 +46,11 @@ mysql_gate() {
 
 # The third dialect's real engine. The cluster-profile suites still name their engine through the
 # MySQL properties - an honest boundary recorded in docs/QUALITY-BASELINE.md, not a silent skip:
-# what this gate exercises on PostgreSQL is the whole next-infra-jdbc surface (the terminal-state
-# baseline, the CHECK and identity-key guarantees, the audit chain, every store's PG branch).
+# what this gate exercises on PostgreSQL is the whole dialect surface (the terminal-state baseline,
+# the CHECK and identity-key guarantees, the audit chain, every store's PG branch).
 postgres_gate() {
   cd "$ROOT"
-  "$MVN" -B -ntp -pl :next-infra-jdbc -am test \
+  "$MVN" -B -ntp -pl "$POSTGRESQL_MODULES" -am test \
     -Dlightningpom.test.postgresql.url="$POSTGRESQL_URL" \
     -Dlightningpom.test.postgresql.username="$POSTGRESQL_USER" \
     -Dlightningpom.test.postgresql.password="$POSTGRESQL_PASSWORD"
@@ -53,7 +60,9 @@ browser_gate() {
   cd "$ROOT/ui"
   pnpm install --frozen-lockfile
   cd "$ROOT"
-  "$MVN" -B -ntp -pl :next-control-plane -am -Pstandalone,ui-tests test
+  # The built console travels inside the access gateway's jar: that is where the SPA slot and the
+  # ui-tests profile live after the split.
+  "$MVN" -B -ntp -pl :next-access-gateway -am -Pstandalone,ui-tests test
 }
 
 nacos_gate() {
@@ -68,7 +77,7 @@ nacos_gate() {
   export LIGHTNINGPOM_NACOS_ADDR
   # The class is tagged cluster-delivery, which the cluster profile excludes by default; without the two
   # overrides this job selected nothing and "passed" having never contacted Nacos.
-  "$MVN" -B -ntp -Pcluster -pl :next-control-plane -am test \
+  "$MVN" -B -ntp -Pcluster -pl :next-access-gateway -am test \
     -Dtest=ClusterConfigOnNacosTest \
     -Dsurefire.failIfNoSpecifiedTests=false \
     -Dgroups=cluster-delivery \

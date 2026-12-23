@@ -225,7 +225,7 @@ class UseCaseAuthorizationInventoryTest {
     private Set<JavaClass> takesACaller() {
         Set<JavaClass> out = new LinkedHashSet<>();
         for (JavaClass clazz : CLASSES) {
-            if (!clazz.getPackageName().equals(USE_CASE_PACKAGE) || clazz.isInterface()) {
+            if (!isUseCasePackage(clazz.getPackageName()) || clazz.isInterface()) {
                 continue;
             }
             for (JavaMethod method : clazz.getMethods()) {
@@ -272,10 +272,14 @@ class UseCaseAuthorizationInventoryTest {
 
     private JavaClass useCase(String simpleName) {
         for (JavaClass clazz : CLASSES) {
-            if (USE_CASE_PACKAGE.equals(clazz.getPackageName()) && simpleName.equals(clazz.getSimpleName())) {
+            if (isUseCasePackage(clazz.getPackageName()) && simpleName.equals(clazz.getSimpleName())) {
                 return clazz;
             }
         }
         return null;
+    }
+
+    private static boolean isUseCasePackage(String pkg) {
+        return pkg.equals(USE_CASE_PACKAGE) || pkg.endsWith(".core.usecase");
     }
 }

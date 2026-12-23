@@ -211,12 +211,12 @@ class TestClassCoverageInventoryTest {
     @Test
     void theFrontendGateRunsTheBrowserTestInsteadOfLettingItSkip() {
         Path root = repositoryRoot();
-        Element project = parse(root.resolve("next-control-plane").resolve("pom.xml"));
+        Element project = parse(root.resolve("next-access-gateway").resolve("pom.xml"));
         Element uiTests = profiles(project).stream()
                 .filter(profile -> "ui-tests".equals(text(firstChild(profile, "id"))))
                 .findFirst()
                 .orElse(null);
-        assertTrue(uiTests != null, "next-control-plane has no ui-tests profile; the browser gate has no switch");
+        assertTrue(uiTests != null, "next-access-gateway has no ui-tests profile; the browser gate has no switch");
         Element build = firstChild(uiTests, "build");
         Element plugin = build == null ? null : surefireIn(firstChild(build, "plugins"));
         assertTrue(
@@ -914,7 +914,7 @@ class TestClassCoverageInventoryTest {
 
     private static Path repositoryRoot() {
         Path here = Path.of(System.getProperty("user.dir"));
-        Path root = Files.isDirectory(here.resolve("next-core")) ? here : here.getParent();
+        Path root = Files.isDirectory(here.resolve("next-common")) ? here : here.getParent();
         assertTrue(root != null && Files.isDirectory(root), "cannot locate the repository root from " + here);
         return root;
     }

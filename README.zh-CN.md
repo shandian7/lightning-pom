@@ -129,6 +129,10 @@ pnpm dev
 
 镜像会从源码编译控制面，并直接提供仓库里已提交的控制台静态资源。
 
+> **适用范围：** 单盒 `compose.yaml`（SQLite 单写者）仅用于试用与单机自用，**不作为生产形态**。
+> 生产请使用 `next-dist` 随包提供的 systemd 单元，或集群编排 `compose-cluster.yaml`（MySQL /
+> PostgreSQL）并置于 TLS 反向代理之后；详见[生产部署手册](docs/runbooks/deployment.md)。
+
 ```bash
 cp .env.example .env     # 默认 admin / admin1234567，首次登录强制改密
 docker compose up -d --build

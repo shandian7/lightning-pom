@@ -142,6 +142,11 @@ deployment policy requires OWNER/OPERATOR enrollment. The first standalone start
 
 The image compiles the control plane from source and serves the committed console assets.
 
+> **Scope:** single-box `compose.yaml` (SQLite, single writer) is for evaluation and single-machine
+> personal use only. For production, deploy the `next-dist` systemd units or the cluster Compose
+> topology (`compose-cluster.yaml`, MySQL/PostgreSQL) behind a TLS reverse proxy; see
+> [deployment.md](docs/runbooks/deployment.md).
+
 ```bash
 cp .env.example .env     # defaults: admin / admin1234567, rotation forced on first sign-in
 docker compose up -d --build

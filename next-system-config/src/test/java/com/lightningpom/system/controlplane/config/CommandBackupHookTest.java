@@ -1,4 +1,4 @@
-package com.lightningpom.controlplane.config;
+package com.lightningpom.system.controlplane.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

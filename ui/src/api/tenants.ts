@@ -283,8 +283,7 @@ export async function listFormerMembers(): Promise<FormerMembers | Failure> {
  * never seen, whose id no read here would show.
  */
 export type MembershipGrant =
-  | { userId: string; loginName?: never }
-  | { loginName: string; userId?: never };
+  { userId: string; loginName?: never } | { loginName: string; userId?: never };
 
 export async function grantMembership(
   target: MembershipGrant,

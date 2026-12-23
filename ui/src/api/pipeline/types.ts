@@ -26,37 +26,18 @@ export type PipelineNotificationStatus = 'PENDING' | 'SENT' | 'DEAD' | 'CANCELLE
 export type PipelineFailurePolicy = 'STOP' | 'CONTINUE' | 'STOP_PIPELINE' | 'STOP_BRANCH';
 export type PipelineRunIf = 'ON_SUCCESS' | 'ON_FAILURE' | 'ALWAYS';
 export type PipelineTriggerSource =
-  | 'MANUAL'
-  | 'CRON'
-  | 'HOOK'
-  | 'RERUN'
-  | 'CHAIN'
-  | 'PIPELINE'
-  | 'API';
+  'MANUAL' | 'CRON' | 'HOOK' | 'RERUN' | 'CHAIN' | 'PIPELINE' | 'API';
 export type PipelineQueueState = 'WAITING' | 'ADMITTED' | 'EXPIRED' | 'CANCELLED';
 export type PipelineExecutionMode = 'EXECUTE' | 'DRY_RUN';
 export type PipelineStageRowRole = 'AGGREGATE' | 'ATTEMPT';
 export type PipelineTriggerKind = 'CRON' | 'HOOK';
 export type PipelineChainOnStatus =
-  | 'SUCCEEDED'
-  | 'FAILED'
-  | 'PARTIAL'
-  | 'ABNORMAL'
-  | 'CANCELLED'
-  | 'ANY';
+  'SUCCEEDED' | 'FAILED' | 'PARTIAL' | 'ABNORMAL' | 'CANCELLED' | 'ANY';
 export type PipelineChainOnBusy = 'SKIP' | 'QUEUE';
 export type PipelineChainEventState =
-  | 'PENDING'
-  | 'CLAIMED'
-  | 'STARTED'
-  | 'SKIPPED'
-  | 'FAILED'
-  | 'EXPIRED';
+  'PENDING' | 'CLAIMED' | 'STARTED' | 'SKIPPED' | 'FAILED' | 'EXPIRED';
 export type PipelineCancelOutcome =
-  | 'ACCEPTED'
-  | 'CANCELLING'
-  | 'ALREADY_TERMINAL'
-  | 'RUN_NOT_CANCELLABLE';
+  'ACCEPTED' | 'CANCELLING' | 'ALREADY_TERMINAL' | 'RUN_NOT_CANCELLABLE';
 
 export interface PipelineReleaseTargetConfig {
   agentId: string;

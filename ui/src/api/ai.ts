@@ -21,13 +21,7 @@ function aiPath(suffix: string): ApiCallPath {
 export type AiModelType = 'CHAT' | 'EMBEDDING';
 export type AiConfigSource = 'PROVIDER' | 'LEGACY' | 'DEPLOYMENT' | 'NONE';
 export type AiCheckCategory =
-  | 'OK'
-  | 'AUTH'
-  | 'MODEL'
-  | 'RATE_LIMIT'
-  | 'TIMEOUT'
-  | 'UNREACHABLE'
-  | 'INVALID_REQUEST';
+  'OK' | 'AUTH' | 'MODEL' | 'RATE_LIMIT' | 'TIMEOUT' | 'UNREACHABLE' | 'INVALID_REQUEST';
 
 export interface AiProviderView {
   id: string;

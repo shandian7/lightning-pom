@@ -5,12 +5,7 @@
  */
 
 export type CommandRunStatus =
-  | 'QUEUED'
-  | 'RUNNING'
-  | 'SUCCEEDED'
-  | 'FAILED'
-  | 'ABORTED'
-  | 'TIMED_OUT';
+  'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'ABORTED' | 'TIMED_OUT';
 
 export interface CommandRunEvent {
   sequence: number;

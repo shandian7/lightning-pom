@@ -33,6 +33,29 @@ window.scrollTo = (() => {}) as typeof window.scrollTo;
 if (typeof Element.prototype.scrollIntoView === 'undefined') {
   Element.prototype.scrollIntoView = () => {};
 }
+// jsdom 31.3 enforces the Pointer Events active-pointer registry on setPointerCapture, but
+// testing-library's synthetic fireEvent.pointerDown never populates it. Track active pointers from
+// the dispatched events so the spec's NotFoundError check stays intact for genuinely unknown ids.
+const activePointers = new Set<number>();
+document.addEventListener('pointerdown', (event) => activePointers.add(event.pointerId), true);
+for (const type of ['pointerup', 'pointercancel'] as const) {
+  document.addEventListener(type, (event) => activePointers.delete(event.pointerId), true);
+}
+function assertActivePointer(pointerId: number): void {
+  if (!activePointers.has(pointerId)) {
+    throw new DOMException(
+      `No active pointer with the given id (${pointerId}) is found.`,
+      'NotFoundError',
+    );
+  }
+}
+Element.prototype.setPointerCapture = ((pointerId: number) => {
+  assertActivePointer(pointerId);
+  // Capture itself is inert in tests: gesture endings are driven through window listeners.
+}) as typeof Element.prototype.setPointerCapture;
+Element.prototype.releasePointerCapture = ((pointerId: number) => {
+  assertActivePointer(pointerId);
+}) as typeof Element.prototype.releasePointerCapture;
 
 // Ant Design's Popconfirm mounts a resize observer when its overlay opens; jsdom has none. The stub is
 // inert for the assertions here - what matters is that opening the overlay does not throw before the

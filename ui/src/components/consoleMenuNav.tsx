@@ -23,8 +23,7 @@ import type { Tab } from '../tabs';
 
 export type NavLeaf = { key: Tab; label: ReactNode; icon: ReactNode; title?: string };
 export type NavEntry =
-  | NavLeaf
-  | { type: 'group'; groupKey: string; label: ReactNode; children: NavLeaf[] };
+  NavLeaf | { type: 'group'; groupKey: string; label: ReactNode; children: NavLeaf[] };
 
 /**
  * The screens cluster by the job they serve: what has to be watched, what gets built and shipped, and what

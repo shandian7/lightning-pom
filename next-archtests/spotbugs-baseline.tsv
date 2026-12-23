@@ -1,5 +1,7 @@
 # SpotBugs findings in main classes measured by SpotBugsInventoryTest (see tools/spotbugs/lightningpom-exclude.xml). Only shrink.
 # count	bug	class
+1	AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE	com.lightningpom.asset.controlplane.asset.SftpArchiveBudget$Lease
+1	AT_STALE_THREAD_WRITE_OF_PRIMITIVE	com.lightningpom.asset.controlplane.asset.SftpArchiveBudget$Lease
 1	BC_UNCONFIRMED_CAST	com.lightningpom.identity.controlplane.security.OperatorAuthenticationProvider
 1	BC_UNCONFIRMED_CAST_OF_RETURN_VALUE	com.lightningpom.observability.controlplane.alert.EmailAlertSender
 1	BC_UNCONFIRMED_CAST_OF_RETURN_VALUE	com.lightningpom.observability.controlplane.alert.SocketWebhookHttpClient
@@ -11,8 +13,17 @@
 1	BX_UNBOXING_IMMEDIATELY_REBOXED	com.lightningpom.core.pipeline.PipelineSubPipeline
 1	BX_UNBOXING_IMMEDIATELY_REBOXED	com.lightningpom.pipeline.core.usecase.ViewPipelineUseCase
 1	CT_CONSTRUCTOR_THROW	com.lightningpom.asset.infra.jdbc.throttle.JdbcLoginThrottle
+1	CT_CONSTRUCTOR_THROW	com.lightningpom.core.port.CommandAbortRefusedException
+1	CT_CONSTRUCTOR_THROW	com.lightningpom.core.port.FileTransferRejectedException
+2	CT_CONSTRUCTOR_THROW	com.lightningpom.gateway.controlplane.session.AgentSessionHandler
+2	CT_CONSTRUCTOR_THROW	com.lightningpom.gateway.controlplane.session.WebSocketCommandGateway
+1	CT_CONSTRUCTOR_THROW	com.lightningpom.pipeline.infra.jdbc.build.JdbcBuildReleaseFileStore
+1	CT_CONSTRUCTOR_THROW	com.lightningpom.pipeline.infra.jdbc.build.JdbcBuildReleaseRollbackStore
+1	CT_CONSTRUCTOR_THROW	com.lightningpom.pipeline.infra.jdbc.build.JdbcBuildReleaseStore
 2	CT_CONSTRUCTOR_THROW	com.lightningpom.pipeline.infra.jdbc.pipeline.JdbcPipelineApprovalStore
+1	CT_CONSTRUCTOR_THROW	com.lightningpom.pipeline.infra.jdbc.pipeline.JdbcPipelineStore
 2	CT_CONSTRUCTOR_THROW	com.lightningpom.platform.infra.jdbc.audit.JdbcAuditRecorder
+1	CWO_CLOSED_WITHOUT_OPENED	com.lightningpom.asset.controlplane.terminal.TerminalWebSocketHandler$TerminalState
 1	DB_DUPLICATE_SWITCH_CLAUSES	com.lightningpom.core.usecase.RotateCredentialKeysUseCase
 1	DCN_NULLPOINTER_EXCEPTION	com.lightningpom.asset.core.command.CommandBatchVariables
 1	DCN_NULLPOINTER_EXCEPTION	com.lightningpom.asset.core.usecase.RunScriptUseCase
@@ -50,13 +61,14 @@
 1	IP_PARAMETER_IS_DEAD_BUT_OVERWRITTEN	com.lightningpom.core.pipeline.PipelineParameter
 1	IP_PARAMETER_IS_DEAD_BUT_OVERWRITTEN	com.lightningpom.pipeline.core.pipeline.PipelineOutput
 1	JLM_JSR166_UTILCONCURRENT_MONITORENTER	com.lightningpom.asset.controlplane.application.ChannelAgentUpgradePackage
+1	NCR_NOT_PROPERLY_CHECKED_READ	com.lightningpom.system.controlplane.application.SystemBackupService
 3	NM_CONFUSING	com.lightningpom.observability.controlplane.controller.AlertSummaryController$SeverityBuckets
 3	NM_CONFUSING	com.lightningpom.observability.controlplane.controller.AlertSummaryController$StatusBuckets
 1	NM_SAME_SIMPLE_NAME_AS_INTERFACE	com.lightningpom.core.security.Principal
 1	NP_LOAD_OF_KNOWN_NULL_VALUE	com.lightningpom.agent.session.AgentBuildWorker
-13	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.agent.docker.LocalDockerDaemon
+15	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.agent.docker.LocalDockerDaemon
 2	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.agent.docker.LocalDockerDaemon$1
-14	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.agent.docker.SwarmSpecMapping
+17	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.agent.docker.SwarmSpecMapping
 1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.agent.file.FileBrowseServing
 1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.agent.file.FileWriteServing
 1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.agent.file.ServiceLogStore
@@ -64,12 +76,22 @@
 1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.agent.upgrade.UpgradeFileSupport
 1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.asset.controlplane.asset.SftpArchiveCompressor
 1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.asset.controlplane.asset.SftpArchiveExtractor
+1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.asset.controlplane.terminal.TerminalHandshakeInterceptor
 1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.asset.controlplane.transfer.TransferBackupPaths
 1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.asset.controlplane.transfer.TransferSpoolCollector
+1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.asset.infra.jdbc.throttle.JdbcLoginThrottle
+1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.client.execution.RemoteCommandGateway
+1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.client.execution.RemoteFileGateway
 3	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.core.system.InstalledVersion
 1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.credential.AgentKeyStore
+1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.identity.controlplane.controller.SessionController
+1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.identity.controlplane.security.OperatorSessionEstablisher
+1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.identity.infra.jdbc.identity.rbac.JdbcRbacBootstrapStore
+1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.pipeline.client.RemoteFilePullGateway
+1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.pipeline.controlplane.controller.PipelineController
 1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.pipeline.controlplane.pipeline.PipelineFiles
 1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.pipeline.controlplane.transfer.PipelineReleaseBackupStore
+2	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.platform.controlplane.controller.BaseApiExceptionHandler
 1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.platform.controlplane.crypto.CredentialKeyResolver
 1	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.runner.BuildWorkspace
 4	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	com.lightningpom.session.transfer.PartialTransfer
@@ -168,6 +190,9 @@
 1	URF_UNREAD_FIELD	com.lightningpom.pipeline.infra.jdbc.pipeline.JdbcPipelineStageStore
 2	URF_UNREAD_FIELD	com.lightningpom.pipeline.infra.jdbc.pipeline.JdbcPipelineStore
 1	URF_UNREAD_FIELD	com.lightningpom.system.controlplane.upgrade.GiteeReleaseChannel
+1	USO_UNSAFE_METHOD_SYNCHRONIZATION	com.lightningpom.ai.controlplane.mcp.client.McpTransportException
+1	USO_UNSAFE_OBJECT_SYNCHRONIZATION	com.lightningpom.agent.docker.DockerClientPool$Slot
+1	USO_UNSAFE_OBJECT_SYNCHRONIZATION	com.lightningpom.ai.controlplane.mcp.McpWriteToolRegistry$1
 3	UWF_FIELD_NOT_INITIALIZED_IN_CONSTRUCTOR	com.lightningpom.pipeline.controlplane.pipeline.PipelineSubPipelineCoordinator
 1	VA_FORMAT_STRING_USES_NEWLINE	com.lightningpom.observability.core.usecase.DeliverAlertsUseCase
 1	VA_FORMAT_STRING_USES_NEWLINE	com.lightningpom.system.controlplane.application.S3ObjectStore

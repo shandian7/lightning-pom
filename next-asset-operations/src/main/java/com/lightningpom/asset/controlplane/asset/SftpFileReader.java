@@ -188,7 +188,7 @@ final class SftpFileReader {
                 // as 0755, and an editor that wrote that value back silently dropped setuid - a privilege change
                 // nobody asked for. chmod still accepts only 0000-0777 and says so; showing the real mode is what
                 // lets the operator see why.
-                ? String.format("%04o", attributes.getPermissions() & 07777)
+                ? "%04o".formatted(attributes.getPermissions() & 07777)
                 : null;
     }
 

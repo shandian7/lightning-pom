@@ -41,11 +41,12 @@ public final class McpHttpTransport implements Closeable {
     }
 
     private static ScheduledExecutorService timeoutScheduler() {
-        return Executors.newScheduledThreadPool(2, runnable -> {
-            Thread thread = new Thread(runnable, "lightningpom-mcp-timeouts");
-            thread.setDaemon(true);
-            return thread;
-        });
+        return Executors.newScheduledThreadPool(
+                2,
+                runnable -> Thread.ofPlatform()
+                        .daemon()
+                        .name("lightningpom-mcp-timeouts")
+                        .unstarted(runnable));
     }
 
     McpHttpTransport(

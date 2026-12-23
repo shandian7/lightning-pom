@@ -105,12 +105,7 @@ export interface BuildConfigWrite {
 }
 
 export type BuildRunStatus =
-  | 'QUEUED'
-  | 'RUNNING'
-  | 'SUCCEEDED'
-  | 'FAILED'
-  | 'CANCELLED'
-  | 'UP_TO_DATE';
+  'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'UP_TO_DATE';
 
 export interface BuildChunk {
   sequence: number;
@@ -193,13 +188,7 @@ export interface BuildReleaseWrite {
 }
 
 export type ReleaseStepKind =
-  | 'PRE_SCRIPT'
-  | 'PULL'
-  | 'CAPTURE'
-  | 'PUSH'
-  | 'DELETE'
-  | 'POST_SCRIPT'
-  | 'FINISH';
+  'PRE_SCRIPT' | 'PULL' | 'CAPTURE' | 'PUSH' | 'DELETE' | 'POST_SCRIPT' | 'FINISH';
 
 export type ReleaseStepStatus = 'SUCCEEDED' | 'FAILED' | 'SKIPPED';
 

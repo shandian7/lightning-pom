@@ -517,8 +517,7 @@ final class JdbcPipelineStageStore {
         args.addAll(sources);
         args.add(runToken);
         boolean written =
-                jdbc.update(String.format(FINISH_STAGE, JdbcPipelineSql.placeholders(sources.size())), args.toArray())
-                        == 1;
+                jdbc.update(FINISH_STAGE.formatted(JdbcPipelineSql.placeholders(sources.size())), args.toArray()) == 1;
         if (written) {
             mirrorAttemptToAggregate(tenantId, stageRunId, endedAt);
         }

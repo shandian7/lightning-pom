@@ -622,8 +622,7 @@ final class JdbcPipelineRunStore {
         args.add(runId.toString());
         args.addAll(sources);
         args.add(token);
-        return jdbc.update(String.format(FINISH_RUN, JdbcPipelineSql.placeholders(sources.size())), args.toArray())
-                == 1;
+        return jdbc.update(FINISH_RUN.formatted(JdbcPipelineSql.placeholders(sources.size())), args.toArray()) == 1;
     }
 
     public boolean requestRunCancel(UUID tenantId, UUID runId, Instant deadline, Instant requestedAt) {

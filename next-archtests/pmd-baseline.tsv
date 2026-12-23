@@ -76,7 +76,6 @@
 1	CognitiveComplexity	next-asset-operations/src/main/java/com/lightningpom/asset/core/command/CommandBatchVariables.java
 1	CognitiveComplexity	next-asset-operations/src/main/java/com/lightningpom/asset/core/command/CommandBatchView.java
 1	CognitiveComplexity	next-asset-operations/src/main/java/com/lightningpom/asset/core/transfer/PullSpoolReconciler.java
-1	CognitiveComplexity	next-common/src/main/java/com/lightningpom/core/build/SvnUrls.java
 1	CognitiveComplexity	next-common/src/main/java/com/lightningpom/core/security/RolePolicy.java
 1	CognitiveComplexity	next-common/src/main/java/com/lightningpom/core/usecase/ReadOpsSummaryUseCase.java
 1	CognitiveComplexity	next-common/src/main/java/com/lightningpom/protocol/EnvironmentPolicy.java
@@ -87,6 +86,7 @@
 1	CognitiveComplexity	next-identity-access/src/main/java/com/lightningpom/identity/core/usecase/ManageRolesUseCase.java
 1	CognitiveComplexity	next-observability/src/main/java/com/lightningpom/observability/controlplane/controller/AlertChannelController.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/core/build/CronSchedule.java
+1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/core/build/SvnUrls.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/controller/PipelineApi.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/controller/PipelineTemplateApi.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/GraphAttemptLauncher.java
@@ -191,7 +191,6 @@
 1	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/core/alert/AlertChannelConfig.java
 1	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/core/build/BuildArtifacts.java
 1	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/core/build/SvnJobChecks.java
-1	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/core/build/SvnUrls.java
 2	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/core/security/ResourceType.java
 1	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/core/security/RoleBasedAuthorizer.java
 1	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/core/security/RolePolicy.java
@@ -209,6 +208,7 @@
 1	CyclomaticComplexity	next-observability/src/main/java/com/lightningpom/observability/controlplane/controller/AlertRuleController.java
 1	CyclomaticComplexity	next-observability/src/main/java/com/lightningpom/observability/core/usecase/ReadMetricHistoryUseCase.java
 1	CyclomaticComplexity	next-observability/src/main/java/com/lightningpom/observability/infra/jdbc/alert/AlertRuleParamsCodec.java
+1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/core/build/SvnUrls.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/application/BuildReleaseRunner.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/controller/PipelineApi.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/GraphInstanceAdvancer.java

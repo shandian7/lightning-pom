@@ -188,6 +188,25 @@
     <build>
         <plugins>
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>analyze-declared-usage</id>
+                        <configuration>
+                            <!-- The anchor tamper test drives the recorder through SpringUnitOfWork, so spring-tx
+                                 reaches this module's test classpath; the main sources touch it only through
+                                 JdbcTemplate signatures, which the bytecode analyzer cannot see as a use. It is
+                                 declared nowhere here on purpose - next-platform-starter provides it - so the
+                                 analyzer is told to stop treating that transitive as an undeclared choice. -->
+                            <ignoredNonTestScopedDependencies>
+                                <ignoredNonTestScopedDependency>org.springframework:spring-tx</ignoredNonTestScopedDependency>
+                            </ignoredNonTestScopedDependencies>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>

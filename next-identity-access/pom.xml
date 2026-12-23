@@ -23,6 +23,14 @@
             <groupId>com.lightningpom</groupId>
             <artifactId>next-common</artifactId>
         </dependency>
+        <!-- Test scope: TenantVariableApiTest drives the tenant-variable use cases, which moved to
+             next-system-config with their module; the identity endpoint test keeps its own fixture and
+             links the usecases it exercises directly. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-system-config</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.lightningpom</groupId>
             <artifactId>next-platform-starter</artifactId>

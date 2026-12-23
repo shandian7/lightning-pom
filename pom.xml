@@ -167,6 +167,11 @@
             </dependency>
             <dependency>
                 <groupId>com.lightningpom</groupId>
+                <artifactId>next-system-config</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.lightningpom</groupId>
                 <artifactId>next-access-gateway</artifactId>
                 <version>${project.version}</version>
             </dependency>

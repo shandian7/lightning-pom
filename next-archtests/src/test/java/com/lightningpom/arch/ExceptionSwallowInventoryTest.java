@@ -57,12 +57,17 @@ class ExceptionSwallowInventoryTest {
      * <p>next-access-gateway 25 -> 29 and next-observability 7 -> 10 on 2026-12-21: the split's later batches
      * added edge/alert client clauses (malformed peer bodies and stream decodes), each translating rather than
      * swallowing; the counts are re-measured rather than estimated.
+     *
+     * <p>next-identity-access 8 -> 9 and next-common 15 -> 14 on 2026-12-23: the kernel migration moved the MFA
+     * enrollment and credential-rotation use cases into this module, and their failure recording is a visible
+     * clause (the cause is written to the audit ledger or wrapped in a named exception); the shared kernel lost
+     * the same clauses as they left, which is why its own ceiling drops with them.
      */
     private static final Map<String, Integer> CEILINGS = Map.ofEntries(
-            Map.entry("next-common", 15),
+            Map.entry("next-common", 14),
             Map.entry("next-platform-starter", 2),
             Map.entry("next-access-gateway", 29),
-            Map.entry("next-identity-access", 8),
+            Map.entry("next-identity-access", 9),
             Map.entry("next-asset-operations", 52),
             Map.entry("next-pipeline-build", 60),
             Map.entry("next-aigc", 10),

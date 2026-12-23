@@ -1,4 +1,4 @@
-package com.lightningpom.platform.infra.jdbc.audit;
+package com.lightningpom.audit.infra.jdbc.audit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -14,6 +14,7 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.platform.infra.jdbc.DatabaseVendor;
 import com.lightningpom.platform.infra.jdbc.FlywayMigrator;
+import com.lightningpom.platform.infra.jdbc.audit.JdbcAuditRecorder;
 import com.lightningpom.platform.infra.jdbc.tx.SpringUnitOfWork;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;

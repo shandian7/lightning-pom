@@ -104,7 +104,7 @@ SERVER_PORT=18082 ./mvnw -B -ntp -pl next-identity-access -am -P standalone spri
 # 或用打好的 jar：
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=admin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的随机口令' \
-  java -jar next-identity-access/target/next-identity-access-1.0.0-exec.jar --server.port=18082
+  java -jar next-identity-access/target/next-identity-access-2.0.0-exec.jar --server.port=18082
 
 # 2. 接入网关与其余六个服务（一模块一进程）
 SERVER_PORT=18081 ./mvnw -B -ntp -pl next-access-gateway -am -P standalone spring-boot:run

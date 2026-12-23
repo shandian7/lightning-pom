@@ -87,19 +87,19 @@ cd ui && pnpm licenses list --json
 | `com.google.guava:listenablefuture` | 9999.0-empty-to-avoid-conflict-with-guava | `Apache-2.0` |
 | `com.google.j2objc:j2objc-annotations` | 3.1 | `Apache-2.0` |
 | `com.googlecode.concurrentlinkedhashmap:concurrentlinkedhashmap-lru` | 1.4.2 | `Apache-2.0` |
-| `com.lightningpom:next-access-gateway` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-agent` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-aigc` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-asset-operations` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-audit-service` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-cloud-alibaba` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-common` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-identity-access` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-observability` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-pipeline-build` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-platform-starter` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-runner` | 1.0.0 | `Apache-2.0` |
-| `com.lightningpom:next-system-config` | 1.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-access-gateway` | 2.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-agent` | 2.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-aigc` | 2.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-asset-operations` | 2.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-audit-service` | 2.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-cloud-alibaba` | 2.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-common` | 2.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-identity-access` | 2.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-observability` | 2.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-pipeline-build` | 2.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-platform-starter` | 2.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-runner` | 2.0.0 | `Apache-2.0` |
+| `com.lightningpom:next-system-config` | 2.0.0 | `Apache-2.0` |
 | `com.mysql:mysql-connector-j` | 26.10.0 | `GPL-2.0-with-classpath-exception` |
 | `com.zaxxer:HikariCP` | 7.1.0|
 | `commons-codec:commons-codec` | 1.22.1|

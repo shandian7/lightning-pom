@@ -6,6 +6,29 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-23
+
+### Changed
+
+- The control plane is no longer one deployable: it is eight Spring Boot services - access-gateway (18081), identity-access (18082), asset-operations (18083), pipeline-build (18084), aigc (18085), observability (18086), system-config (18087) and audit-service (18088) - plus the agent and runner edge packages, ten deliverables in total. The gateway keeps the console shell and the agent WSS session as the only inbound surface and forwards `/api/**` by route table; service-to-service calls go through `/internal/**` behind one shared `LIGHTNINGPOM_INTERNAL_TOKEN`, and the console talks to the gateway alone.
+- Module layout follows the same boundary: `next-common` stays a zero-I/O shared kernel, `next-runtime-io` carries JDK-only file I/O, `next-platform-starter` owns the JDBC adapters, migrations and internal-call helpers, and `next-service-clients` holds the shared cross-service HTTP adapters. Single-service kernel classes moved down into the module that uses them, and duplicated controller/crypto/port helpers converged onto the shared modules.
+- The Spring generation is aligned to Spring Boot 4.2.0 and Spring Cloud 2026.0.0 (Cloud Alibaba remains 2025.1.0.0).
+- A single-machine checkout now starts without Compose: every service's built-in `LIGHTNINGPOM_REMOTE_*_URL` fallback points at `http://127.0.0.1:<its port>`. `compose.yaml` still injects the service-name URLs on the container network, and the deployment runbook states both defaults.
+- Audit chains gain a service dimension: `audit_outbox` is persisted in the same local transaction as the event and read cross-service.
+
+### Added
+
+- `GET /api/v1/audit/trail` reads the audit chain across services, so the console and external readers no longer depend on one service owning every row.
+- Permanent architecture gates: `SharedKernelBoundaryTest` refuses file, channel, network and process-launch I/O in `next-common` and requires every top-level class to be referenced by at least two production modules or exempted with a written reason, and `DuplicateClassNameTest` is a shrink-only ratchet for the remaining deliberate name collisions.
+- `InternalDoorBindingTest` guards that an internal door neither reads caller headers itself nor builds its own permission snapshot.
+- The cluster profile follows Nacos 3.3.0, with the namespace passed through both the placeholder and the relaxed-binding variable the client actually binds.
+
+### Fixed
+
+- The cluster assembly test now builds the real asset-side bean graph instead of expecting a monolithic context, and the asset credential contract test starts two asset-operations instances.
+- `next-agent/target/lib` is wiped before runtime libraries are staged, so an incremental verify can no longer leave jars from an older dependency version beside the repackaged manifest.
+- `THIRD-PARTY-NOTICES.md` is re-synced to the resolved cluster dependency tree after the Spring upgrade.
+
 ## [1.0.0] - 2026-12-14
 
 ### Added

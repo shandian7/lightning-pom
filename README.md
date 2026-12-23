@@ -49,8 +49,10 @@ SVG/PNG/PDF. The static SVG export remains available when the CDN-backed image e
 
 | Module | Responsibility |
 |---|---|
-| `next-common` | Frame and payload codec, use cases, domain model, audit, credential ring (no framework dependency) |
-| `next-platform-starter` | Shared kernel: JDBC adapters, migrations, Flyway, observation helpers |
+| `next-common` | Wire contracts, shared value types and multi-module domain services / use-case orchestration (zero I/O, no framework dependency) |
+| `next-runtime-io` | JDK-only file I/O utilities shared by the edge and services (partial transfer, content digest, installed version) |
+| `next-platform-starter` | Shared runtime kernel: JDBC adapters, migrations, Flyway, observation helpers, internal-call helpers |
+| `next-service-clients` | Shared HTTP client adapters for cross-service calls (no service-module dependencies) |
 | `next-access-gateway` | Access gateway: machine-facing APIs, agent sessions, the execution plane, the console shell |
 | `next-identity-access` | Identity and access: tenants, members, accounts, sessions, sign-in |
 | `next-asset-operations` | Asset operations: Docker and Swarm, commands, files, the transfer ledger |

@@ -41,8 +41,10 @@ CDN 图片导出不可用时，仍可离线导出静态 SVG。
 
 | 模块 | 职责 |
 |---|---|
-| `next-common` | 帧与载荷编解码、用例、域模型、审计、凭据环（无框架依赖） |
-| `next-platform-starter` | 共享内核：JDBC 适配器、迁移脚本、Flyway、可观测辅助 |
+| `next-common` | 线协议契约、共享值类型与多模块共用领域服务/用例编排（零 I/O、无框架依赖） |
+| `next-runtime-io` | 仅依赖 JDK 的共享文件 I/O 工具（断点传输、内容摘要、已安装版本读取） |
+| `next-platform-starter` | 共享运行时内核：JDBC 适配器、迁移脚本、Flyway、可观测辅助、internal 调用鉴权辅助 |
+| `next-service-clients` | 跨服务调用共享 HTTP 客户端适配器（不依赖任何服务模块） |
 | `next-access-gateway` | 接入网关：机器侧 API、agent 会话、执行面、控制台外壳 |
 | `next-identity-access` | 身份与访问：租户、成员、账号、会话、登录 |
 | `next-asset-operations` | 资产运维：Docker 与 Swarm、命令、文件、传输台账 |

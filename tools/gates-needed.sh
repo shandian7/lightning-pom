@@ -31,6 +31,10 @@ for f in $changed; do
       # The protocol frames, the core ports and the session handling all live in this one module now:
       # everything downstream recompiles and every contract re-runs.
       need_standalone=1; need_cluster=1; need_realdb=1 ;;
+    next-runtime-io/*|next-service-clients/*)
+      # Shared libraries used by several services: a change recompiles their consumers and can alter
+      # transfer, internal-call or cross-service wire behaviour, so the full gate set applies.
+      need_standalone=1; need_cluster=1; need_realdb=1; need_archtests=1 ;;
     next-platform-starter/*)
       need_standalone=1; need_cluster=1
       # The SQL lives in the Java adapters, not only in the migration files: they are the primary input to

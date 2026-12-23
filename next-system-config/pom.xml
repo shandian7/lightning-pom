@@ -28,6 +28,12 @@
             <groupId>com.lightningpom</groupId>
             <artifactId>next-common</artifactId>
         </dependency>
+        <!-- The settings, update-check and platform-upgrade paths read the installed version, so they carry the
+             runtime I/O module explicitly instead of borrowing it transitively. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-runtime-io</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.lightningpom</groupId>
             <artifactId>next-platform-starter</artifactId>

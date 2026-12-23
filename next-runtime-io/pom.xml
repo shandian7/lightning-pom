@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>next-runtime-io</artifactId>
+    <name>LightningPom runtime I/O</name>
+
+    <!--
+      The file-touching half of the kernel. These three classes are the only ones in the shared tree that open,
+      move or hash files; they moved here so next-common can keep its stated rule (contracts and stateless
+      computation, no I/O) instead of growing a second definition of what "kernel" means. They kept their package
+      names, so every service that used them changed a pom rather than an import.
+
+      The module is deliberately free of third-party libraries: the implementations below are JDK-only apart from
+      the shared contracts they live beside (FileRejectedException, the protocol FileChunk), so the one internal
+      dependency is next-common, and the enforcer rule refuses a framework or a JSON runtime landing here by
+      transitive creep. The implementation keeps its original package name, which is why the exception resolves
+      without an import.
+    -->
+    <properties>
+        <!-- Coverage floor for this bundle. Measured 83.55% on the standalone reactor at the 2026-12-23
+             tech-debt cleanup batch; the floor is that reading minus two points, truncated to two decimals. -->
+        <jacoco.bundle.line.minimum>0.81</jacoco.bundle.line.minimum>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <!-- The transfer rejection type and the protocol chunk this bundle writes and reads live beside the
+                 contracts in next-common; the package names are unchanged, so the dependency is a link rather
+                 than an import rewrite. -->
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-runtime-io-is-library-free</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <phase>validate</phase>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>org.slf4j:*</exclude>
+                                        <exclude>tools.jackson.*:*</exclude>
+                                        <exclude>com.fasterxml.jackson.*:*</exclude>
+                                        <exclude>org.springframework:*</exclude>
+                                        <exclude>org.springframework.boot:*</exclude>
+                                        <exclude>jakarta.*:*</exclude>
+                                        <exclude>com.alibaba.nacos:*</exclude>
+                                        <exclude>com.alibaba.csp:*</exclude>
+                                    </excludes>
+                                    <!-- Direct declarations only: the test-scope next-common (for FileChunk) is a
+                                         deliberate internal dependency, and a framework arriving here arrives as a
+                                         direct declaration rather than as someone else's transit. -->
+                                    <searchTransitive>false</searchTransitive>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

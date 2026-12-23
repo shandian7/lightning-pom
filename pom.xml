@@ -112,6 +112,7 @@
 
     <modules>
         <module>next-common</module>
+        <module>next-runtime-io</module>
         <module>next-platform-starter</module>
         <module>next-access-gateway</module>
         <module>next-identity-access</module>
@@ -152,6 +153,11 @@
             <dependency>
                 <groupId>com.lightningpom</groupId>
                 <artifactId>next-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.lightningpom</groupId>
+                <artifactId>next-runtime-io</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

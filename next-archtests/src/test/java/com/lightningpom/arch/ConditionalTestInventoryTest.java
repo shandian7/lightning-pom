@@ -368,7 +368,7 @@ class ConditionalTestInventoryTest {
                         + " body through a real /bin/sh, which a Windows build machine does not have; the structural"
                         + " quote-shape assertion in the same class runs everywhere, and this row is the shell half"));
         out.add(new Row(
-                "next-common.PartialTransferTest",
+                "next-runtime-io.PartialTransferTest",
                 ASSUMPTION,
                 1,
                 "the cross-volume publish case needs"

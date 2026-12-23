@@ -22,6 +22,12 @@
             <groupId>com.lightningpom</groupId>
             <artifactId>next-common</artifactId>
         </dependency>
+        <!-- The transfer collector and its spool use the partial-transfer and digest implementations directly,
+             so the runtime I/O module is declared rather than left transitive. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-runtime-io</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.lightningpom</groupId>
             <artifactId>next-platform-starter</artifactId>

@@ -17,11 +17,11 @@
       pagination value types. It depends on nothing but third-party libraries, so every module in the
       reactor can reach it and the edge runtime can carry it onto a customer machine.
 
-      The rule the kernel keeps, stated here because the pom is where it is enforced: no Spring, no
-      JDBC, no file I/O. A class that needs any of those moved to next-platform-starter rather than
-      dragging the framework onto the edge. That is where the file ports, the partial-transfer
-      bookkeeping, the agent key store and the installed-version resolver live now; they kept their
-      original package names so the services that implement them did not have to change an import.
+      The rule the kernel keeps, stated here because the pom is where it is enforced: no Spring, no JDBC,
+      no file I/O. A class that needs a framework moved to next-platform-starter, and the three that need only
+      the JDK moved to next-runtime-io, so neither drags anything onto the edge. That is where the file ports,
+      the partial-transfer bookkeeping, the content digest and the installed-version resolver live now; they
+      kept their original package names so the services that implement them did not have to change an import.
 
       Each artifact below is named because a class in this module's own sources imports it: the
       logging facade, the JSON runtime, and the annotation-only Jackson artifact the grouped records

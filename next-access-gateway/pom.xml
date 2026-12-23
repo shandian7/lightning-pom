@@ -23,6 +23,13 @@
             <groupId>com.lightningpom</groupId>
             <artifactId>next-common</artifactId>
         </dependency>
+        <!-- The partial-transfer bookkeeping this gateway writes and reconciles reads lives in the runtime I/O
+             module, which keeps its package name; the dependency is declared here because the classes are
+             used directly rather than only through a port. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-runtime-io</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.lightningpom</groupId>
             <artifactId>next-platform-starter</artifactId>

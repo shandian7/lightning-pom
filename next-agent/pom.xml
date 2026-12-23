@@ -34,6 +34,13 @@
             <groupId>com.lightningpom</groupId>
             <artifactId>next-common</artifactId>
         </dependency>
+        <!-- The edge runtime carries the transfer spool, content digest and installed-version reader onto the
+             customer machine, so they live in a framework-free module the agent already depends on by design;
+             declaring it here keeps dependency:analyze from seeing a transitive-only compile use. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-runtime-io</artifactId>
+        </dependency>
         <!--
           docker-java is a chatty set of small artifacts: the client facade, the API model it returns,
           the transport interface, and the Apache HttpClient 5 implementation of it. All four are

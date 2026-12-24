@@ -16,7 +16,7 @@ export function DatasetsDrawer(props: {
     <Drawer
       open={props.open}
       title={t('kb.context.manage')}
-      width={720}
+      size={720}
       onClose={props.onClose}
       extra={
         <Button icon={<PlusOutlined />} onClick={props.onCreate}>

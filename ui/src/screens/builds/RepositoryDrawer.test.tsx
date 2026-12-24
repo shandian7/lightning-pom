@@ -1,10 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { App as AntApp, Modal } from 'antd';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RepositoryDrawer } from './RepositoryDrawer';
 
 function renderDrawer(onClose = vi.fn()) {
   const onCreate = vi.fn();
-  const view = render(<RepositoryDrawer open busy={null} onClose={onClose} onCreate={onCreate} />);
+  const view = render(
+    <AntApp>
+      <RepositoryDrawer open busy={null} onClose={onClose} onCreate={onCreate} />
+    </AntApp>,
+  );
   return { ...view, onClose, onCreate };
 }
 
@@ -42,6 +47,7 @@ describe('RepositoryDrawer dirty close', () => {
     expect(onClose).not.toHaveBeenCalled();
 
     fireEvent.click(await screen.findByRole('button', { name: '再想想' }));
+    Modal.destroyAll();
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByDisplayValue('https://git.example.com/acme/widget.git')).toBeTruthy();
     expect(screen.getByDisplayValue('s3cret')).toBeTruthy();

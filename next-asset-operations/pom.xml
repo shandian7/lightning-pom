@@ -118,6 +118,12 @@
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-compress</artifactId>
         </dependency>
+        <!-- ZipFile.builder() reaches commons-compress through commons-io's AbstractOriginSupplier, so the
+             archive reader declares that compile dependency explicitly instead of riding a transitive. -->
+        <dependency>
+            <groupId>commons-io</groupId>
+            <artifactId>commons-io</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.apache.tomcat.embed</groupId>
             <artifactId>tomcat-embed-core</artifactId>

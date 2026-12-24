@@ -459,7 +459,7 @@ public class FileApiTest {
                         .file(new MockMultipartFile("file", "big.bin", null, new byte[8 * 1024]))
                         .param("rootId", "apps")
                         .param("path", "deploy/big.bin"))
-                .andExpect(status().isPayloadTooLarge())
+                .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.error").value(containsString("4096")));
 
         assertThat(pushGateway.requests).isEmpty();
@@ -625,7 +625,7 @@ public class FileApiTest {
                         .file(new MockMultipartFile("file", "big.bin", null, CONTENT))
                         .param("rootId", "apps")
                         .param("path", "deploy/big.bin"))
-                .andExpect(status().isPayloadTooLarge())
+                .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.error").value(containsString("TOO_LARGE")));
 
         List<AuditChainEntry> events = transfers().subList(mark, transfers().size());

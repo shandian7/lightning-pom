@@ -240,7 +240,7 @@ public class IdentityExceptionHandler {
 
     @ExceptionHandler(PipelineLimitExceededException.class)
     ResponseEntity<ErrorView> pipelineLimit(PipelineLimitExceededException e) {
-        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_LIMIT_EXCEEDED"));
+        return ResponseEntity.unprocessableContent().body(new ErrorView(e.getMessage(), "PIPELINE_LIMIT_EXCEEDED"));
     }
 
     @ExceptionHandler(PipelineConflictException.class)

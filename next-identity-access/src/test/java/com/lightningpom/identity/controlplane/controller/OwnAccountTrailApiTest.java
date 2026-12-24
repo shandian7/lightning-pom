@@ -90,10 +90,10 @@ class OwnAccountTrailApiTest {
         JsonNode reset = naming(events, ResetMemberPasswordUseCase.ACTION);
         assertEquals(
                 userIdOf(ADMIN),
-                reset.path("actor").asText(),
+                reset.path("actor").asString(),
                 "the answer to 'who did this' is the actor column, and nobody else's: " + reset);
         assertNotNull(
-                reset.path("actorDisplayName").asText(null),
+                reset.path("actorDisplayName").asString(null),
                 "a name is given where the deployment still knows the account: " + events);
         assertTrue(
                 reset.path("occurredAtEpochMillis").asLong() > 0,
@@ -153,11 +153,11 @@ class OwnAccountTrailApiTest {
 
         assertEquals(
                 ChangePasswordUseCase.ACTION,
-                events.get(0).path("action").asText(),
+                events.get(0).path("action").asString(),
                 "the newest row is the operator's own replacement of the handout: " + events);
         assertEquals(
                 userIdOf(login),
-                events.get(0).path("actor").asText(),
+                events.get(0).path("actor").asString(),
                 "their own change names them, not the provisioner: " + events.get(0));
         naming(events, ResetMemberPasswordUseCase.ACTION);
     }
@@ -182,10 +182,10 @@ class OwnAccountTrailApiTest {
         JsonNode created = naming(events, CreateUserUseCase.ACTION);
         assertEquals(
                 userIdOf(ADMIN),
-                created.path("actor").asText(),
+                created.path("actor").asString(),
                 "the account that handed over the first password is the provisioner: " + created);
         assertNotNull(
-                created.path("actorDisplayName").asText(null),
+                created.path("actorDisplayName").asString(null),
                 "the provisioner is a known account, so its name comes back: " + created);
         assertEquals(
                 1,
@@ -216,11 +216,11 @@ class OwnAccountTrailApiTest {
         JsonNode bootstrapped = naming(events, BootstrapAdminAccount.ACTION);
         assertEquals(
                 "system",
-                bootstrapped.path("actor").asText(),
+                bootstrapped.path("actor").asString(),
                 "the deployment itself brought this account up: " + bootstrapped);
         assertEquals(
                 null,
-                bootstrapped.path("actorDisplayName").asText(null),
+                bootstrapped.path("actorDisplayName").asString(null),
                 "\"system\" is not an account this roster can name, and no name may be invented: " + bootstrapped);
         assertEquals(
                 1,
@@ -297,8 +297,8 @@ class OwnAccountTrailApiTest {
                         .getResponse()
                         .getContentAsString());
         for (JsonNode row : roster.path("records")) {
-            if (loginName.equals(row.path("loginName").asText())) {
-                return row.path("id").asText();
+            if (loginName.equals(row.path("loginName").asString())) {
+                return row.path("id").asString();
             }
         }
         throw new IllegalStateException("no roster row for " + loginName + ": " + roster);
@@ -307,7 +307,7 @@ class OwnAccountTrailApiTest {
     private static int countOf(JsonNode events, String action) {
         int seen = 0;
         for (JsonNode event : events) {
-            if (action.equals(event.path("action").asText())) {
+            if (action.equals(event.path("action").asString())) {
                 seen++;
             }
         }
@@ -316,7 +316,7 @@ class OwnAccountTrailApiTest {
 
     private static JsonNode naming(JsonNode events, String action) {
         for (JsonNode event : events) {
-            if (action.equals(event.path("action").asText())) {
+            if (action.equals(event.path("action").asString())) {
                 return event;
             }
         }

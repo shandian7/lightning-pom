@@ -29,21 +29,29 @@ export function WhoCard(props: { who: Principal; onSignOut: () => void }) {
         </Button>
       }
     >
-      <Descriptions column={1} size="small">
-        <Descriptions.Item label={t('who.operator')}>
-          {props.who.displayName?.trim() || props.who.id}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('who.tenant')}>{props.who.tenant}</Descriptions.Item>
-        <Descriptions.Item label={t('who.roles')}>
-          <Space size={4} wrap>
-            {props.who.roles.map((role) => (
-              <Tag key={role} variant="filled">
-                {role}
-              </Tag>
-            ))}
-          </Space>
-        </Descriptions.Item>
-      </Descriptions>
+      <Descriptions
+        column={1}
+        size="small"
+        items={[
+          {
+            label: t('who.operator'),
+            children: props.who.displayName?.trim() || props.who.id,
+          },
+          { label: t('who.tenant'), children: props.who.tenant },
+          {
+            label: t('who.roles'),
+            children: (
+              <Space size={4} wrap>
+                {props.who.roles.map((role) => (
+                  <Tag key={role} variant="filled">
+                    {role}
+                  </Tag>
+                ))}
+              </Space>
+            ),
+          },
+        ]}
+      />
       <Typography.Paragraph
         type="secondary"
         style={{ marginTop: 'var(--lp-space-3)', marginBottom: 'var(--lp-space-0)' }}

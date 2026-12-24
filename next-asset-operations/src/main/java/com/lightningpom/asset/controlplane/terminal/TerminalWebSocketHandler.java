@@ -165,9 +165,9 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
         }
         try {
             JsonNode frame = mapper.readTree(message.getPayload());
-            String type = frame.path("type").asText("");
+            String type = frame.path("type").asString("");
             if ("input".equals(type)) {
-                String data = frame.path("data").asText("");
+                String data = frame.path("data").asString("");
                 if (!data.isEmpty()) {
                     state.touch();
                     state.write(data);

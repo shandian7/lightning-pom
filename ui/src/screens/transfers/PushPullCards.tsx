@@ -74,17 +74,25 @@ export function PushCard(props: {
         </Form.Item>
       </Form>
       {props.pushed !== null ? (
-        <Descriptions column={1} size="small">
-          <Descriptions.Item label={t('ledger.transferId')}>
-            <IdentifierText id={props.pushed.transferId} copyable />
-          </Descriptions.Item>
-          <Descriptions.Item label={t('common.bytes')}>{props.pushed.sizeBytes}</Descriptions.Item>
-          <Descriptions.Item label={t('common.digest')}>
-            <Typography.Text code copyable>
-              {props.pushed.sha256}
-            </Typography.Text>
-          </Descriptions.Item>
-        </Descriptions>
+        <Descriptions
+          column={1}
+          size="small"
+          items={[
+            {
+              label: t('ledger.transferId'),
+              children: <IdentifierText id={props.pushed.transferId} copyable />,
+            },
+            { label: t('common.bytes'), children: props.pushed.sizeBytes },
+            {
+              label: t('common.digest'),
+              children: (
+                <Typography.Text code copyable>
+                  {props.pushed.sha256}
+                </Typography.Text>
+              ),
+            },
+          ]}
+        />
       ) : null}
     </Card>
   );

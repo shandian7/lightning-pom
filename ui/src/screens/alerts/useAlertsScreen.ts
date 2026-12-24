@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal } from 'antd';
+import { App as AntApp } from 'antd';
 import {
   deleteAlertChannel,
   deleteAlertRule,
@@ -43,14 +43,14 @@ export function useAlertsScreen(
   segments: string[],
   navigate: (next: string, replace?: boolean) => void,
 ) {
+  const { modal } = AntApp.useApp();
   const onReadFailure = useReport('alerts');
   const onWriteFailure = useReport('alerts-write');
   const permissions = usePermissions();
   const canWriteRules = permissions.can('MANAGE_ALERTS');
   const canWriteChannels = permissions.can('MANAGE_ALERT_CHANNELS');
   const [eventRule, setEventRule] = useState<string | null>(null);
-  // Each tab's read keeps its answer next to its own table: rules and channels read with the screen, the
-  // transition log and the delivery queue once their tab is opened, which is what `enabled` preserves.
+  // Each tab's read keeps its answer next to its own table: rules and channels read with the screen, the transition log and the delivery queue once their tab opens, which is what `enabled` preserves.
   const [readFailures, setReadFailures] = useState<Partial<Record<AlertTabKey, Failure>>>({});
   const readFailuresRef = useRef<Partial<Record<AlertTabKey, Failure>>>({});
   const noteRead = useCallback(
@@ -184,7 +184,7 @@ export function useAlertsScreen(
           return;
         }
         onWriteFailure(null);
-        Modal.info({
+        modal.info({
           title: t('alerts.testResult'),
           content: answer.sent ? t('alerts.testSent') : answer.detail,
         });
@@ -192,7 +192,7 @@ export function useAlertsScreen(
         setBusy(false);
       }
     },
-    [onWriteFailure],
+    [onWriteFailure, modal.info],
   );
 
   const resend = useCallback(

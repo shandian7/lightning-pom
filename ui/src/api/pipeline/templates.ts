@@ -33,11 +33,7 @@ export interface PipelineTemplateSummaryView {
 }
 
 export type PipelineTemplateResourceType =
-  | 'BUILD_CONFIG'
-  | 'SCRIPT'
-  | 'AGENT'
-  | 'CHANNEL'
-  | 'SECRET';
+  'BUILD_CONFIG' | 'SCRIPT' | 'AGENT' | 'CHANNEL' | 'SECRET';
 
 export interface PipelineTemplateResourceBinding {
   placeholder: string;

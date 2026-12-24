@@ -15,8 +15,7 @@ export type MessageParams = Record<string, string | number>;
  * a key, not a sentence resolved at the moment the request failed.
  */
 export type Sentence =
-  | { readonly text: string }
-  | { readonly key: MessageKey; readonly params?: MessageParams };
+  { readonly text: string } | { readonly key: MessageKey; readonly params?: MessageParams };
 
 const STORAGE_KEY = 'lightningpom:v1:locale';
 const LEGACY_STORAGE_KEY = 'lightningpom-locale';

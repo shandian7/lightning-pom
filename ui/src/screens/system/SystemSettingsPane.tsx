@@ -24,17 +24,15 @@ export function SystemSettingsPane(props: {
           closable={false}
         />
       ) : null}
-      <Descriptions size="small" column={3}>
-        <Descriptions.Item label={t('system.info.version')}>
-          {props.info?.version ?? '—'}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('system.info.database')}>
-          {props.info?.database ?? '—'}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('system.info.instance')}>
-          {props.info?.instance ?? '—'}
-        </Descriptions.Item>
-      </Descriptions>
+      <Descriptions
+        size="small"
+        column={3}
+        items={[
+          { label: t('system.info.version'), children: props.info?.version ?? '—' },
+          { label: t('system.info.database'), children: props.info?.database ?? '—' },
+          { label: t('system.info.instance'), children: props.info?.instance ?? '—' },
+        ]}
+      />
       <Form form={props.form} layout="vertical" initialValues={props.config}>
         <Form.Item name="site.name" label={t('system.config.siteName')}>
           <Input maxLength={64} />

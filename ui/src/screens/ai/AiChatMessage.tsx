@@ -69,7 +69,7 @@ export function AiChatMessage(props: {
       <div className="lp-ai-message-body">
         {message.role === 'assistant' ? <McpToolTrace tools={message.mcpTools ?? []} /> : null}
         {message.role === 'assistant' && message.kbSources && message.kbSources.length > 0 ? (
-          <Space direction="vertical" size={2} className="lp-ai-kb-sources">
+          <Space orientation="vertical" size={2} className="lp-ai-kb-sources">
             <Typography.Text type="secondary">{t('ai.chat.sources')}</Typography.Text>
             {message.kbSources.map((source) => (
               <Typography.Text key={`${source.documentId}-${source.ordinal}`} type="secondary">

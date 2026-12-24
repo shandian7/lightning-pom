@@ -341,7 +341,7 @@ describe('the dark accent', () => {
           ...themeTokens('dark'),
         }}
       >
-        <Alert type="info" showIcon message="probe" />
+        <Alert type="info" showIcon title="probe" />
       </ConfigProvider>,
     );
     const css = Array.from(document.querySelectorAll('style'))

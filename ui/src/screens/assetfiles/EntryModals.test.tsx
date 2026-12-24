@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NewDirModal, RenameModal } from './EntryModals';
 import type { AssetFileEntry } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { App as AntApp } from 'antd';
 import { FailureReporterProvider } from '../../components/FailureReporter';
 
 const report: Reporter = () => vi.fn();
@@ -31,9 +32,11 @@ describe('asset entry draft protection', () => {
   it('asks before discarding a new directory name', async () => {
     const onClose = vi.fn();
     render(
-      <FailureReporterProvider report={report}>
-        <NewDirModal assetId="a-1" directory="/" open onClose={onClose} onCreated={vi.fn()} />
-      </FailureReporterProvider>,
+      <AntApp>
+        <FailureReporterProvider report={report}>
+          <NewDirModal assetId="a-1" directory="/" open onClose={onClose} onCreated={vi.fn()} />
+        </FailureReporterProvider>
+      </AntApp>,
     );
     fireEvent.change(screen.getByPlaceholderText('目录名'), { target: { value: 'dist' } });
     fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
@@ -47,15 +50,17 @@ describe('asset entry draft protection', () => {
   it('does not confirm a rename whose name is unchanged', async () => {
     const onClose = vi.fn();
     render(
-      <FailureReporterProvider report={report}>
-        <RenameModal
-          assetId="a-1"
-          directory="/"
-          entry={ENTRY}
-          onClose={onClose}
-          onRenamed={vi.fn()}
-        />
-      </FailureReporterProvider>,
+      <AntApp>
+        <FailureReporterProvider report={report}>
+          <RenameModal
+            assetId="a-1"
+            directory="/"
+            entry={ENTRY}
+            onClose={onClose}
+            onRenamed={vi.fn()}
+          />
+        </FailureReporterProvider>
+      </AntApp>,
     );
     await screen.findByDisplayValue('hello.txt');
     fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));

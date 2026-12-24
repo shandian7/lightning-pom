@@ -2,7 +2,6 @@ package com.lightningpom.observability.client;
 
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.build.BuildReleaseBatch;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,7 +39,7 @@ public final class RemoteBuildReleaseStore implements BuildReleaseStore {
         if (answer == null) {
             throw new IllegalStateException(SERVICE + " answered a release read with nothing");
         }
-        return Arrays.asList(answer);
+        return List.of(answer);
     }
 
     public record ConfigRef(String tenant, String configId, int limit) {}

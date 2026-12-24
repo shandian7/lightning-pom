@@ -16,14 +16,7 @@ import type { ApiCallPath, ApiErrorCode, ConcretePath, FilterHandledPath } from 
 import type { MessageKey, Sentence } from '../i18n/i18n';
 
 export type FailureKind =
-  | 'credentials'
-  | 'csrf'
-  | 'forbidden'
-  | 'throttled'
-  | 'agent'
-  | 'mfa'
-  | 'unreachable'
-  | 'unknown';
+  'credentials' | 'csrf' | 'forbidden' | 'throttled' | 'agent' | 'mfa' | 'unreachable' | 'unknown';
 
 export interface Failure {
   kind: FailureKind;

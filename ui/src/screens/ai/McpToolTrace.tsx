@@ -42,7 +42,7 @@ export function McpToolTrace(props: { tools: McpToolTraceEvent[] }) {
               </Space>
             ),
             children: (
-              <Space direction="vertical" size={8} style={{ width: '100%' }}>
+              <Space orientation="vertical" size={8} style={{ width: '100%' }}>
                 {tool.argumentsMasked ? (
                   <div>
                     <Typography.Text type="secondary">{t('ai.mcp.arguments')}</Typography.Text>

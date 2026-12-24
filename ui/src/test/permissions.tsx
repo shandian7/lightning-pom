@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { App as AntApp } from 'antd';
 import type { PermissionView } from '../api/api';
 import { PermissionProvider } from '../permissions/PermissionProvider';
 
@@ -168,7 +169,10 @@ export const PERMISSIVE: PermissionView = {
 export function GrantAll(props: { children: ReactNode }) {
   return (
     <PermissionProvider tenant="t-1" loader={async () => PERMISSIVE}>
-      {props.children}
+      {/* Production mounts screens inside antd's App, which is what supplies the message/notification/modal
+          instances useApp() hands out. Without it a shared hook that calls useApp() sees antd's empty
+          default context and fails only when it actually opens a dialog. */}
+      <AntApp>{props.children}</AntApp>
     </PermissionProvider>
   );
 }

@@ -135,7 +135,7 @@ export function IssuedInvitesCard(props: {
       }
     >
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-        <Alert type="info" showIcon message={t('pipelines.grants.invites.hint')} />
+        <Alert type="info" showIcon title={t('pipelines.grants.invites.hint')} />
         <InlineFailures failures={[failure]} onRetry={load} />
         <ReadableTable
           tableId="issued-invites"

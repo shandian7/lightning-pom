@@ -80,7 +80,7 @@ public final class GiteeReleaseChannel implements ReleaseChannel {
     public Optional<ReleaseInfo> latest(String component) {
         List<JsonNode> tags = getArray("/tags?per_page=" + perPage);
         List<String> versions = tags.stream()
-                .map(tag -> tag.path("name").asText(""))
+                .map(tag -> tag.path("name").asString(""))
                 .map(name -> name.startsWith("v") ? name.substring(1) : name)
                 .filter(AgentVersions::isValid)
                 .sorted((left, right) -> AgentVersions.compare(right, left))
@@ -103,7 +103,7 @@ public final class GiteeReleaseChannel implements ReleaseChannel {
         }
         String tag = tagFor(version);
         for (JsonNode release : getArray("/releases?per_page=" + perPage)) {
-            String releaseTag = release.path("tag_name").asText("");
+            String releaseTag = release.path("tag_name").asString("");
             if (!tag.equals(releaseTag)) {
                 continue;
             }
@@ -117,12 +117,12 @@ public final class GiteeReleaseChannel implements ReleaseChannel {
                     component,
                     version,
                     packageName,
-                    asset.path("sha256").asText(""),
+                    asset.path("sha256").asString(""),
                     asset.path("size").asLong(0),
                     "",
-                    asset.path("browser_download_url").asText(""),
-                    release.path("body").asText(""),
-                    parseInstant(release.path("created_at").asText(""))));
+                    asset.path("browser_download_url").asString(""),
+                    release.path("body").asString(""),
+                    parseInstant(release.path("created_at").asString(""))));
         }
         return Optional.empty();
     }
@@ -159,7 +159,7 @@ public final class GiteeReleaseChannel implements ReleaseChannel {
                 continue;
             }
             for (JsonNode item : list) {
-                if (name.equals(item.path("name").asText(""))) {
+                if (name.equals(item.path("name").asString(""))) {
                     return Optional.of(item);
                 }
             }

@@ -161,7 +161,7 @@ public final class McpClientService {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
             StringBuilder out = new StringBuilder(hash.length * 2);
             for (byte b : hash) {
-                out.append(String.format("%02x", b));
+                out.append("%02x".formatted(b));
             }
             return out.toString();
         } catch (NoSuchAlgorithmException failure) {

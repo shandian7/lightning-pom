@@ -13,6 +13,13 @@
     <name>LightningPom access-gateway</name>
 
     <dependencies>
+        <!-- JSpecify annotations: Spring Framework 7 deprecated its own org.springframework.lang.Nullable
+             in favour of the neutral specification, so the annotation has an explicit owner here. The
+             version comes from spring-boot-dependencies. -->
+        <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+        </dependency>
         <!-- The packaged service needs a logging provider; each service used to inherit it in the monolith. -->
         <dependency>
             <groupId>ch.qos.logback</groupId>
@@ -269,7 +276,7 @@
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>exec-maven-plugin</artifactId>
-                        <version>3.5.0</version>
+                        <version>3.8.0</version>
                         <executions>
                             <execution>
                                 <id>the-console-typechecks</id>

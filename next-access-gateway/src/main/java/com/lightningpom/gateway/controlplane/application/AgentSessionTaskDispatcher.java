@@ -135,11 +135,8 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
         this.permits = new Semaphore(maxWorkers);
         this.workers = Executors.newVirtualThreadPerTaskExecutor();
         this.contextWorkers = BoundedContextExecutor.contextOnly(this.workers);
-        this.heartbeats = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "agent-task-lease-heartbeat");
-            thread.setDaemon(true);
-            return thread;
-        });
+        this.heartbeats = Executors.newSingleThreadScheduledExecutor(runnable ->
+                Thread.ofPlatform().daemon().name("agent-task-lease-heartbeat").unstarted(runnable));
         this.metrics = metrics;
     }
 

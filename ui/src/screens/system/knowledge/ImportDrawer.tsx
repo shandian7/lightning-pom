@@ -30,7 +30,7 @@ export function ImportDrawer(props: {
     <Drawer
       open={props.open}
       title={t('kb.import.title')}
-      width={560}
+      size={560}
       onClose={props.onClose}
       destroyOnHidden
     >

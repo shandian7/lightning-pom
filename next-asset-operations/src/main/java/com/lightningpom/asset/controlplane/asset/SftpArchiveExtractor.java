@@ -166,7 +166,7 @@ final class SftpArchiveExtractor {
             // reader reported every entry as a regular file, so the isUnixSymlink check below was unreachable and a
             // link entry was silently written as a small file holding its target path. The archive is already a
             // local temp file, so random access costs nothing but the read we already paid for.
-            try (ZipFile archiveFile = new ZipFile(archive.toFile())) {
+            try (ZipFile archiveFile = ZipFile.builder().setPath(archive).get()) {
                 Enumeration<ZipArchiveEntry> declared = archiveFile.getEntries();
                 while (declared.hasMoreElements()) {
                     ZipArchiveEntry entry = declared.nextElement();

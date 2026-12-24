@@ -140,9 +140,7 @@ final class RemoteBuildGateway implements BuildGateway {
      * the peer's buffer alone - the run row is the tenant's record either way.
      */
     private void listen(String requestId, BuildListener listener) {
-        Thread follower = new Thread(() -> follow(requestId, listener), "build-follow-" + requestId);
-        follower.setDaemon(true);
-        follower.start();
+        Thread.ofPlatform().daemon().name("build-follow-" + requestId).start(() -> follow(requestId, listener));
     }
 
     private void follow(String requestId, BuildListener listener) {

@@ -86,25 +86,38 @@ export function chainColumns(): TableProps<AuditEntry>['columns'] {
 export function ChainRowDetail(props: { row: AuditEntry }) {
   const row = props.row;
   return (
-    <Descriptions column={1} size="small">
-      <Descriptions.Item label={t('chain.eventId')}>
-        <IdentifierText id={row.id} copyable />
-      </Descriptions.Item>
-      <Descriptions.Item label={t('common.detail')}>
-        <Typography.Paragraph style={{ marginBottom: 'var(--lp-space-0)', whiteSpace: 'pre-wrap' }}>
-          {row.detail.length > 0 ? row.detail : t('common.empty')}
-        </Typography.Paragraph>
-      </Descriptions.Item>
-      <Descriptions.Item label={t('chain.rowHash')}>
-        <Typography.Text code copyable>
-          {row.hash}
-        </Typography.Text>
-      </Descriptions.Item>
-      <Descriptions.Item label={t('chain.prevHash')}>
-        <Typography.Text code copyable>
-          {row.prevHash}
-        </Typography.Text>
-      </Descriptions.Item>
-    </Descriptions>
+    <Descriptions
+      column={1}
+      size="small"
+      items={[
+        { label: t('chain.eventId'), children: <IdentifierText id={row.id} copyable /> },
+        {
+          label: t('common.detail'),
+          children: (
+            <Typography.Paragraph
+              style={{ marginBottom: 'var(--lp-space-0)', whiteSpace: 'pre-wrap' }}
+            >
+              {row.detail.length > 0 ? row.detail : t('common.empty')}
+            </Typography.Paragraph>
+          ),
+        },
+        {
+          label: t('chain.rowHash'),
+          children: (
+            <Typography.Text code copyable>
+              {row.hash}
+            </Typography.Text>
+          ),
+        },
+        {
+          label: t('chain.prevHash'),
+          children: (
+            <Typography.Text code copyable>
+              {row.prevHash}
+            </Typography.Text>
+          ),
+        },
+      ]}
+    />
   );
 }

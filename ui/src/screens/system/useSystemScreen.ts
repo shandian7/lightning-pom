@@ -1,4 +1,4 @@
-import { Form, Modal } from 'antd';
+import { App as AntApp, Form } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import {
   createBackup,
@@ -23,6 +23,7 @@ import { failureOf, type LoadKey } from './systemModel';
 
 /** The system screen's reads, forms and writes; the view arranges the tab panes and the certificate drawer. */
 export function useSystemScreen() {
+  const { modal } = AntApp.useApp();
   const onFailure = useReport('system');
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [config, setConfig] = useState<Record<string, string>>({});
@@ -108,10 +109,10 @@ export function useSystemScreen() {
         return;
       }
       onFailure(null);
-      Modal.info({ title: t('system.restoreStaged'), content: t('system.restartRequired') });
+      modal.info({ title: t('system.restoreStaged'), content: t('system.restartRequired') });
       void load();
     },
-    [load, onFailure],
+    [load, onFailure, modal.info],
   );
 
   const create = useCallback(async () => {

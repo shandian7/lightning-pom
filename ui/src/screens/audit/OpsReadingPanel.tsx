@@ -24,18 +24,20 @@ export function OpsReadingPanel(props: { reading: OpsReading }) {
       ) : null}
       {reading.view === 'summary' ? (
         <>
-          <Descriptions size="small" column={2} title={t('ops.accounts')}>
-            <Descriptions.Item label={t('ops.members')}>{reading.data.members}</Descriptions.Item>
-            <Descriptions.Item label={t('ops.activeOwners')}>
-              {reading.data.activeOwners}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ops.cannotSignIn')}>
-              {reading.data.cannotSignIn}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('account.owingPasswordChange')}>
-              {reading.data.owingPasswordChange}
-            </Descriptions.Item>
-          </Descriptions>
+          <Descriptions
+            size="small"
+            column={2}
+            title={t('ops.accounts')}
+            items={[
+              { label: t('ops.members'), children: reading.data.members },
+              { label: t('ops.activeOwners'), children: reading.data.activeOwners },
+              { label: t('ops.cannotSignIn'), children: reading.data.cannotSignIn },
+              {
+                label: t('account.owingPasswordChange'),
+                children: reading.data.owingPasswordChange,
+              },
+            ]}
+          />
           <Typography.Paragraph type="secondary" style={{ margin: 'var(--lp-space-1) 0 0' }}>
             {t('ops.ownerExplainer', { agents: reading.data.agents })}
           </Typography.Paragraph>
@@ -46,25 +48,32 @@ export function OpsReadingPanel(props: { reading: OpsReading }) {
         size="small"
         column={3}
         title={t('ops.machinesTitle', { minutes: reading.data.staleMinutes })}
-      >
-        <Descriptions.Item label={t('common.active')}>{reading.data.agents}</Descriptions.Item>
-        <Descriptions.Item label={t('common.revoked')}>
-          {reading.data.revokedAgents}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('ops.stale')}>{reading.data.staleAgents}</Descriptions.Item>
-      </Descriptions>
+        items={[
+          { label: t('common.active'), children: reading.data.agents },
+          { label: t('common.revoked'), children: reading.data.revokedAgents },
+          { label: t('ops.stale'), children: reading.data.staleAgents },
+        ]}
+      />
       <Divider style={{ margin: 'var(--lp-space-3) 0' }} />
-      <Descriptions size="small" column={3} title={t('ops.transfers')}>
-        <Descriptions.Item label={t('ops.inFlight')}>
-          {floor(reading.data.complete, reading.data.inFlightTransfers)}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('ops.cancelRequested')}>
-          {floor(reading.data.complete, reading.data.cancelRequestedTransfers)}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('ops.stalledInFlight')}>
-          {floor(reading.data.complete, reading.data.stalledInFlightTransfers)}
-        </Descriptions.Item>
-      </Descriptions>
+      <Descriptions
+        size="small"
+        column={3}
+        title={t('ops.transfers')}
+        items={[
+          {
+            label: t('ops.inFlight'),
+            children: floor(reading.data.complete, reading.data.inFlightTransfers),
+          },
+          {
+            label: t('ops.cancelRequested'),
+            children: floor(reading.data.complete, reading.data.cancelRequestedTransfers),
+          },
+          {
+            label: t('ops.stalledInFlight'),
+            children: floor(reading.data.complete, reading.data.stalledInFlightTransfers),
+          },
+        ]}
+      />
       <Typography.Text
         type="secondary"
         style={{

@@ -94,26 +94,27 @@ export function TransfersLedgerCard(props: {
         toolbarExtra={<PageBar page={rowPage} marginTop={0} onChange={onPageChange} />}
         expandable={{
           expandedRowRender: (row) => (
-            <Descriptions column={1} size="small">
-              <Descriptions.Item label={t('ledger.transferId')}>
-                <IdentifierText id={row.transferId} copyable />
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ledger.pathDigest')}>
-                <Typography.Text code>{row.pathDigest}</Typography.Text>
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ledger.openedAt')}>
-                {when(row.openedAtEpochMillis)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ledger.updatedAt')}>
-                {when(row.updatedAtEpochMillis)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ledger.progressAtFull')}>
-                {when(row.progressAtEpochMillis)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('common.detail')}>
-                {row.detail.length > 0 ? row.detail : t('common.empty')}
-              </Descriptions.Item>
-            </Descriptions>
+            <Descriptions
+              column={1}
+              size="small"
+              items={[
+                {
+                  label: t('ledger.transferId'),
+                  children: <IdentifierText id={row.transferId} copyable />,
+                },
+                {
+                  label: t('ledger.pathDigest'),
+                  children: <Typography.Text code>{row.pathDigest}</Typography.Text>,
+                },
+                { label: t('ledger.openedAt'), children: when(row.openedAtEpochMillis) },
+                { label: t('ledger.updatedAt'), children: when(row.updatedAtEpochMillis) },
+                { label: t('ledger.progressAtFull'), children: when(row.progressAtEpochMillis) },
+                {
+                  label: t('common.detail'),
+                  children: row.detail.length > 0 ? row.detail : t('common.empty'),
+                },
+              ]}
+            />
           ),
         }}
       />

@@ -135,9 +135,7 @@ export function OpsCard() {
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('ops.noReading')} />
         )
       ) : (
-        <>
-          <OpsReadingPanel reading={reading} />
-        </>
+        <OpsReadingPanel reading={reading} />
       )}
     </Card>
   );

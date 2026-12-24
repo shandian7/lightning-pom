@@ -231,9 +231,9 @@ public final class ClusteredCommandGateway implements CommandGateway {
                 JsonNode detail = codec.decodeBody(cipher.open(task.metadata(), task.result()), JsonNode.class);
                 return new CommandRefusedException(
                         waiter.commandId(),
-                        detail.path("code").asText("REMOTE_REFUSED"),
-                        detail.path("field").asText(""),
-                        detail.path("reason").asText("the machine refused the command"));
+                        detail.path("code").asString("REMOTE_REFUSED"),
+                        detail.path("field").asString(""),
+                        detail.path("reason").asString("the machine refused the command"));
             } catch (JacksonException | IllegalStateException | IllegalArgumentException unreadable) {
                 // Fall through to the generic refusal below.
 

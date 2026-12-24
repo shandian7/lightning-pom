@@ -48,7 +48,7 @@ public class ApiExceptionHandler {
      */
     @ExceptionHandler(UploadTooLargeException.class)
     public ResponseEntity<ErrorView> tooLarge(UploadTooLargeException e) {
-        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
                 .body(new ErrorView(e.getMessage(), "UPLOAD_TOO_LARGE"));
     }
 

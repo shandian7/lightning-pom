@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { App as AntApp, Modal } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { RoleEditor, mergedRoleActions } from './RoleEditor';
@@ -100,7 +101,11 @@ afterEach(async () => {
 });
 
 function renderEditor(ui: ReactNode) {
-  return render(<FailureReporterProvider report={report}>{ui}</FailureReporterProvider>);
+  return render(
+    <AntApp>
+      <FailureReporterProvider report={report}>{ui}</FailureReporterProvider>
+    </AntApp>,
+  );
 }
 
 /** The form's comboboxes in render order: menus, actions, template. */
@@ -224,17 +229,19 @@ describe('the role editor action list', () => {
   it('asks before throwing away an unsaved new-role draft', async () => {
     const onClose = vi.fn();
     render(
-      <FailureReporterProvider report={report}>
-        {/* biome-ignore lint/a11y/useValidAriaRole: RoleEditor's own prop, not an ARIA role */}
-        <RoleEditor
-          open
-          role={null}
-          roles={[TEMPLATE]}
-          menus={MENUS}
-          onClose={onClose}
-          onSaved={() => {}}
-        />
-      </FailureReporterProvider>,
+      <AntApp>
+        <FailureReporterProvider report={report}>
+          {/* biome-ignore lint/a11y/useValidAriaRole: RoleEditor's own prop, not an ARIA role */}
+          <RoleEditor
+            open
+            role={null}
+            roles={[TEMPLATE]}
+            menus={MENUS}
+            onClose={onClose}
+            onSaved={() => {}}
+          />
+        </FailureReporterProvider>
+      </AntApp>,
     );
     await settle();
 
@@ -247,6 +254,7 @@ describe('the role editor action list', () => {
 
     // Keep editing leaves the drawer open and has not told the parent to close.
     fireEvent.click(await screen.findByRole('button', { name: '再想想' }));
+    Modal.destroyAll();
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText('新建角色')).toBeTruthy();
 
@@ -272,16 +280,18 @@ describe('the role editor action list', () => {
       }),
     );
     render(
-      <FailureReporterProvider report={report}>
-        <RoleEditor
-          open
-          role={role({ slug: 'delivery' })}
-          roles={[TEMPLATE]}
-          menus={MENUS}
-          onClose={() => {}}
-          onSaved={() => {}}
-        />
-      </FailureReporterProvider>,
+      <AntApp>
+        <FailureReporterProvider report={report}>
+          <RoleEditor
+            open
+            role={role({ slug: 'delivery' })}
+            roles={[TEMPLATE]}
+            menus={MENUS}
+            onClose={() => {}}
+            onSaved={() => {}}
+          />
+        </FailureReporterProvider>
+      </AntApp>,
     );
     await settle();
 

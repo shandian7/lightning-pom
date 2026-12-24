@@ -29,14 +29,7 @@ export type CommandBatchStatus = 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'PARTIAL' 
 
 /** One target's reading: `CANCELLED` means it never left the queue because the batch was cancelled. */
 export type CommandBatchTargetState =
-  | 'QUEUED'
-  | 'RUNNING'
-  | 'SUCCEEDED'
-  | 'FAILED'
-  | 'ABORTED'
-  | 'TIMED_OUT'
-  | 'CANCELLED'
-  | 'LOST';
+  'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'ABORTED' | 'TIMED_OUT' | 'CANCELLED' | 'LOST';
 
 export interface CommandBatchTarget {
   agentId: string;

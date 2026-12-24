@@ -1285,7 +1285,7 @@ class PipelineApiTest {
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"triggerSource\":\"MANUAL\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("PIPELINE_CONDITION_INVALID"));
     }
 
@@ -1460,7 +1460,7 @@ class PipelineApiTest {
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidGraph))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("PIPELINE_GRAPH_INVALID"));
 
         mvc.perform(post("/api/v1/pipelines")
@@ -1559,7 +1559,7 @@ class PipelineApiTest {
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"downstreamDefinitionId\":\"" + first + "\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("PIPELINE_CHAIN_INVALID"));
         mvc.perform(post("/api/v1/pipelines/{id}/chains", first)
                         .session(owner)
@@ -1567,7 +1567,7 @@ class PipelineApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"downstreamDefinitionId\":\"" + second
                                 + "\",\"onStatus\":\"FAILED\",\"parameterMapping\":{\"missing\":\"params.env\"}}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("PIPELINE_CHAIN_INVALID"));
     }
 

@@ -147,38 +147,50 @@ export function RunLogDrawer(props: {
           <InlineFailures failures={[readFailure]} onRetry={() => void read()} />
           {run === null ? null : (
             <>
-              <Descriptions column={2} size="small" bordered>
-                <Descriptions.Item label={t('builds.runs.status')}>
-                  <Tag color={RUN_STATUS_COLOR[run.status]}>
-                    {t(`builds.runStatus.${run.status}` as MessageKey)}
-                  </Tag>
-                </Descriptions.Item>
-                <Descriptions.Item label={t('builds.run.exit')}>
-                  {run.exitCode === null ? '—' : run.exitCode}
-                </Descriptions.Item>
-                <Descriptions.Item label={t('builds.runs.commit')}>
-                  {run.commitSha === null ? (
-                    '—'
-                  ) : (
-                    <Typography.Text code>{run.commitSha}</Typography.Text>
-                  )}
-                </Descriptions.Item>
-                <Descriptions.Item label={t('builds.run.requestedBy')}>
-                  {run.requestedBy}
-                </Descriptions.Item>
-                <Descriptions.Item label={t('builds.runs.requestedAt')}>
-                  {when(run.requestedAtEpochMillis)}
-                </Descriptions.Item>
-                <Descriptions.Item label={t('builds.run.startedAt')}>
-                  {run.startedAtEpochMillis === null ? '—' : when(run.startedAtEpochMillis)}
-                </Descriptions.Item>
-                <Descriptions.Item label={t('builds.run.finishedAt')}>
-                  {run.finishedAtEpochMillis === null ? '—' : when(run.finishedAtEpochMillis)}
-                </Descriptions.Item>
-                <Descriptions.Item label={t('builds.run.failure')}>
-                  {run.failureReason ?? '—'}
-                </Descriptions.Item>
-              </Descriptions>
+              <Descriptions
+                column={2}
+                size="small"
+                bordered
+                items={[
+                  {
+                    label: t('builds.runs.status'),
+                    children: (
+                      <Tag color={RUN_STATUS_COLOR[run.status]}>
+                        {t(`builds.runStatus.${run.status}` as MessageKey)}
+                      </Tag>
+                    ),
+                  },
+                  {
+                    label: t('builds.run.exit'),
+                    children: run.exitCode === null ? '—' : run.exitCode,
+                  },
+                  {
+                    label: t('builds.runs.commit'),
+                    children:
+                      run.commitSha === null ? (
+                        '—'
+                      ) : (
+                        <Typography.Text code>{run.commitSha}</Typography.Text>
+                      ),
+                  },
+                  { label: t('builds.run.requestedBy'), children: run.requestedBy },
+                  {
+                    label: t('builds.runs.requestedAt'),
+                    children: when(run.requestedAtEpochMillis),
+                  },
+                  {
+                    label: t('builds.run.startedAt'),
+                    children:
+                      run.startedAtEpochMillis === null ? '—' : when(run.startedAtEpochMillis),
+                  },
+                  {
+                    label: t('builds.run.finishedAt'),
+                    children:
+                      run.finishedAtEpochMillis === null ? '—' : when(run.finishedAtEpochMillis),
+                  },
+                  { label: t('builds.run.failure'), children: run.failureReason ?? '—' },
+                ]}
+              />
               {run.logTruncated ? (
                 <Alert type="warning" showIcon title={t('builds.run.truncated')} />
               ) : null}

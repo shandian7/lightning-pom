@@ -3,7 +3,7 @@
 435	next-access-gateway/src/main/java/com/lightningpom/gateway/config/AccessGatewayConfiguration.java
 955	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/AgentSession.java
 591	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/WebSocketDockerGateway.java
-860	next-agent/src/main/java/com/lightningpom/agent/docker/LocalDockerDaemon.java
+858	next-agent/src/main/java/com/lightningpom/agent/docker/LocalDockerDaemon.java
 519	next-agent/src/main/java/com/lightningpom/agent/session/AgentBuildWorker.java
 768	next-agent/src/main/java/com/lightningpom/agent/session/AgentDockerWorker.java
 659	next-agent/src/main/java/com/lightningpom/agent/session/AgentFrameDispatcher.java
@@ -24,8 +24,8 @@
 409	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineJson.java
 615	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/usecase/ManagePipelinesUseCase.java
 973	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/usecase/RunPipelineUseCase.java
-704	next-pipeline-build/src/main/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineRunStore.java
-747	next-pipeline-build/src/main/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineStageStore.java
+703	next-pipeline-build/src/main/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineRunStore.java
+746	next-pipeline-build/src/main/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineStageStore.java
 620	next-pipeline-build/src/main/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineStore.java
 648	next-platform-starter/src/main/java/com/lightningpom/platform/infra/jdbc/identity/JdbcUserStore.java
 626	next-platform-starter/src/main/java/com/lightningpom/platform/tck/TransferLedgerTck.java

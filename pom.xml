@@ -36,8 +36,8 @@
         -->
         <project.build.outputTimestamp>1980-02-01T00:00:00Z</project.build.outputTimestamp>
 
-        <spring-boot.version>4.2.0</spring-boot.version>
-        <spring-cloud.version>2026.0.0</spring-cloud.version>
+        <spring-boot.version>4.2.1</spring-boot.version>
+        <spring-cloud.version>2026.0.1</spring-cloud.version>
         <spring-cloud-alibaba.version>2025.1.0.0</spring-cloud-alibaba.version>
 
         <archunit.version>1.5.1</archunit.version>
@@ -52,7 +52,7 @@
           maintained and ships both halves in one coordinate; the old product used a JSch fork. The
           version is pinned here so an offline gate resolves exactly the jars the build machine has.
         -->
-        <sshd.version>2.20.1</sshd.version>
+        <sshd.version>2.21.0</sshd.version>
         <commons-compress.version>1.28.0</commons-compress.version>
         <!--
           The Docker engine client the agent speaks to its own machine with (M6 decision 1B). The four
@@ -67,14 +67,14 @@
         <!--
           Boot's BOM carries sqlite-jdbc 3.53.4.0, whose bundled SQLite (< 3.54.0) is exactly what
           the dependency gate reports (CVE-2026-119xxx: FTS5 heap overflow, session extension). The
-          coordinate is pinned here instead of inherited so the fix has one visible owner; 3.54.1.0
-          is the current release and ships SQLite 3.54.1.
+          coordinate is pinned here instead of inherited so the fix has one visible owner; 3.55.0.0
+          is the current release and ships SQLite 3.55.0.
         -->
-        <sqlite-jdbc.version>3.54.1.0</sqlite-jdbc.version>
+        <sqlite-jdbc.version>3.55.0.0</sqlite-jdbc.version>
 
         <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
-        <maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
-        <maven-failsafe-plugin.version>3.6.1</maven-failsafe-plugin.version>
+        <maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
+        <maven-failsafe-plugin.version>3.7.0</maven-failsafe-plugin.version>
         <maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
         <maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
         <maven-install-plugin.version>3.2.0</maven-install-plugin.version>
@@ -432,7 +432,7 @@
                         <ratchetFrom>${spotless.ratchetFrom}</ratchetFrom>
                         <java>
                             <palantirJavaFormat>
-                                <version>2.102.0</version>
+                                <version>2.103.0</version>
                             </palantirJavaFormat>
                             <lineEndings>UNIX</lineEndings>
                             <trimTrailingWhitespace/>
@@ -477,7 +477,7 @@
             <plugin>
                 <groupId>com.github.spotbugs</groupId>
                 <artifactId>spotbugs-maven-plugin</artifactId>
-                <version>4.9.3.2</version>
+                <version>4.10.5.0</version>
                 <!--
                   SpotBugs runs on main classes in the default verify gate and writes target/spotbugsXml.xml.
                   The build does not fail here: SpotBugsInventoryTest in next-archtests compares the reports with
@@ -709,7 +709,7 @@
                     <plugin>
                         <groupId>org.owasp</groupId>
                         <artifactId>dependency-check-maven</artifactId>
-                        <version>13.0.0</version>
+                        <version>13.1.0</version>
                         <!-- aggregate is an aggregator goal, but Maven only honours that for forked
                              executions: inherited by default, it would run one full NVD scan per reactor
                              module and write each module's report instead of the root one. -->
@@ -807,9 +807,9 @@
             <build>
                 <plugins>
                     <plugin>
-                        <groupId>org.pitest</groupId>
-                        <artifactId>pitest-maven</artifactId>
-                        <version>1.30.2</version>
+                <groupId>org.pitest</groupId>
+                <artifactId>pitest-maven</artifactId>
+                <version>1.31.1</version>
                         <dependencies>
                             <dependency>
                                 <groupId>org.pitest</groupId>

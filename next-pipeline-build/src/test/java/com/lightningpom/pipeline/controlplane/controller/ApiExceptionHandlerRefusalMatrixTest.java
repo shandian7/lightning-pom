@@ -70,7 +70,7 @@ class ApiExceptionHandlerRefusalMatrixTest {
         EXPECTED.put(ErrorCode.NOT_SUPPORTED, HttpStatus.BAD_REQUEST);
         EXPECTED.put(ErrorCode.TIMEOUT, HttpStatus.GATEWAY_TIMEOUT);
         EXPECTED.put(ErrorCode.CANCELLED, HttpStatus.CONFLICT);
-        EXPECTED.put(ErrorCode.TOO_LARGE, HttpStatus.PAYLOAD_TOO_LARGE);
+        EXPECTED.put(ErrorCode.TOO_LARGE, HttpStatus.CONTENT_TOO_LARGE);
         EXPECTED.put(ErrorCode.INTERNAL, HttpStatus.BAD_GATEWAY);
     }
 

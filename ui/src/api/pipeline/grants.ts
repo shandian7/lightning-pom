@@ -4,12 +4,7 @@ import { readOrFail } from './codec';
 
 export type PipelineGrantDirection = 'INBOUND' | 'OUTBOUND';
 export type PipelineGrantScope =
-  | 'TRIGGER'
-  | 'CALL'
-  | 'READ_STATUS'
-  | 'READ_OUTPUT'
-  | 'READ_ARTIFACT'
-  | 'READ_LOG';
+  'TRIGGER' | 'CALL' | 'READ_STATUS' | 'READ_OUTPUT' | 'READ_ARTIFACT' | 'READ_LOG';
 
 export interface PipelineGrantView {
   id: string;

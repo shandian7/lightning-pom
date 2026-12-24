@@ -42,7 +42,7 @@ public final class McpTestServer implements AutoCloseable {
 
     public record Received(JsonNode body, String sessionId, String protocol, String authorization) {
         String method() {
-            return body.path("method").asText();
+            return body.path("method").asString();
         }
     }
 
@@ -64,7 +64,7 @@ public final class McpTestServer implements AutoCloseable {
                         exchange.getRequestHeaders().getFirst("Mcp-Session-Id"),
                         exchange.getRequestHeaders().getFirst("MCP-Protocol-Version"),
                         exchange.getRequestHeaders().getFirst("Authorization")));
-                String method = request.path("method").asText();
+                String method = request.path("method").asString();
                 if ("initialize".equals(method)) {
                     Reply reply = Reply.json(
                             request,

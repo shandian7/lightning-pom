@@ -200,9 +200,9 @@ final class LocalExecSession implements DockerDaemon.ExecSession {
         while (true) {
             try {
                 var inspected = clients.listing().inspectExecCmd(execId).exec();
-                Integer code = inspected.getExitCode();
+                Long code = inspected.getExitCodeLong();
                 if (code != null) {
-                    return code;
+                    return code.intValue();
                 }
                 if (fallback != null && Boolean.FALSE.equals(inspected.isRunning())) {
                     return fallback;

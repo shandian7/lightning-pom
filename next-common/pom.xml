@@ -55,10 +55,12 @@
         </dependency>
     </dependencies>
     <properties>
-        <!-- Coverage floor for this bundle. Measured 59.92% on the standalone reactor at
-             the 2026-12-20 real-engines batch; the floor is that reading minus two points,
-             truncated to two decimals, so ordinary drift does not red the gate but a hole does. -->
-        <jacoco.bundle.line.minimum>0.57</jacoco.bundle.line.minimum>
+        <!-- Coverage floor for this bundle. Measured 55.42% on the standalone reactor at
+             the 2026-12-23 real-engines batch; the floor is that reading minus two points,
+             truncated to two decimals, so ordinary drift does not red the gate but a hole does.
+             The kernel split moved the owning tests with their code into the service modules,
+             lowering this bundle's reading from 59.92% to 55.42%. -->
+        <jacoco.bundle.line.minimum>0.53</jacoco.bundle.line.minimum>
     </properties>
 
     <build>

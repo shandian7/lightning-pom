@@ -88,7 +88,9 @@ class LocalDockerDaemonBuildTest {
     @Test
     void anEngineThatAnswersWithAnErrorIsTheUnavailableAnswer(@TempDir Path dir) throws Exception {
         Files.writeString(dir.resolve("Dockerfile"), "FROM alpine\n");
-        try (Engine engine = Engine.answeringBuild("{\"error\":\"no space left on device\"}\n")) {
+        // A real daemon sends both: the structured errorDetail and the legacy error string.
+        try (Engine engine = Engine.answeringBuild(
+                "{\"errorDetail\":{\"message\":\"no space left on device\"},\"error\":\"no space left on device\"}\n")) {
             try (LocalDockerDaemon daemon = engine.daemon()) {
                 DockerUnavailableException e = assertThrows(
                         DockerUnavailableException.class,

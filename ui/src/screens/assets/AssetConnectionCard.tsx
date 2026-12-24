@@ -66,33 +66,45 @@ export function AssetConnectionCard(props: {
         </Space>
       }
     >
-      <Descriptions column={{ xs: 1, sm: 2 }} size="small">
-        <Descriptions.Item label={t('assets.name')}>{asset.name}</Descriptions.Item>
-        <Descriptions.Item label={t('assets.address')}>
-          <Typography.Text code>
-            {asset.host}:{asset.port}
-          </Typography.Text>
-        </Descriptions.Item>
-        <Descriptions.Item label={t('assets.username')}>{asset.username}</Descriptions.Item>
-        <Descriptions.Item label={t('assets.authType')}>
-          <Tag variant="filled">
-            {t(asset.authType === 'PASSWORD' ? 'assets.auth.password' : 'assets.auth.key')}
-          </Tag>
-        </Descriptions.Item>
-        <Descriptions.Item label={t('assets.fingerprint')}>
-          {asset.hostKeyFingerprint === null ? (
-            <Tag>{t('assets.fingerprint.unpinned')}</Tag>
-          ) : (
-            <Space size={4} wrap>
-              <Tag color="green">{t('assets.fingerprint.pinned')}</Tag>
-              <Typography.Text code copyable={{ text: asset.hostKeyFingerprint }}>
-                {asset.hostKeyFingerprint}
+      <Descriptions
+        column={{ xs: 1, sm: 2 }}
+        size="small"
+        items={[
+          { label: t('assets.name'), children: asset.name },
+          {
+            label: t('assets.address'),
+            children: (
+              <Typography.Text code>
+                {asset.host}:{asset.port}
               </Typography.Text>
-            </Space>
-          )}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('assets.remark')}>{asset.remark ?? '—'}</Descriptions.Item>
-      </Descriptions>
+            ),
+          },
+          { label: t('assets.username'), children: asset.username },
+          {
+            label: t('assets.authType'),
+            children: (
+              <Tag variant="filled">
+                {t(asset.authType === 'PASSWORD' ? 'assets.auth.password' : 'assets.auth.key')}
+              </Tag>
+            ),
+          },
+          {
+            label: t('assets.fingerprint'),
+            children:
+              asset.hostKeyFingerprint === null ? (
+                <Tag>{t('assets.fingerprint.unpinned')}</Tag>
+              ) : (
+                <Space size={4} wrap>
+                  <Tag color="green">{t('assets.fingerprint.pinned')}</Tag>
+                  <Typography.Text code copyable={{ text: asset.hostKeyFingerprint }}>
+                    {asset.hostKeyFingerprint}
+                  </Typography.Text>
+                </Space>
+              ),
+          },
+          { label: t('assets.remark'), children: asset.remark ?? '—' },
+        ]}
+      />
     </Card>
   );
 }

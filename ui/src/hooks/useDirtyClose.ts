@@ -1,4 +1,4 @@
-import { Modal } from 'antd';
+import { App as AntApp } from 'antd';
 import { useCallback, useEffect, useRef } from 'react';
 import { t } from '../i18n/i18n';
 
@@ -13,19 +13,27 @@ import { t } from '../i18n/i18n';
  * keep editing clears it and leaves the operator on the restored URL. Full-page unload still gets the
  * browser's own beforeunload prompt.
  */
-export function confirmDiscard(onConfirm: () => void, onCancel?: () => void): void {
-  Modal.confirm({
+type AntdModal = ReturnType<typeof AntApp.useApp>['modal'];
+
+function confirmDiscard(modal: AntdModal, onConfirm: () => void, onCancel?: () => void): void {
+  modal.confirm({
     title: t('common.discardTitle'),
     content: t('common.discardBody'),
     okText: t('common.discardOk'),
     cancelText: t('common.rethink'),
     okButtonProps: { danger: true },
-    onOk: onConfirm,
-    onCancel,
+    /*
+     * antd's ActionButton closes the instance modal only when the action returns a promise (or takes the
+     * close function as its argument); a bare synchronous callback is treated as "the caller owns closing",
+     * which under jsdom leaves the dialog up and stacks the next confirmation on top of it.
+     */
+    onOk: async () => onConfirm(),
+    onCancel: async () => onCancel?.(),
   });
 }
 
 export function useDirtyClose(dirty: boolean, onClose: () => void) {
+  const { modal } = AntApp.useApp();
   const pendingHash = useRef<string | null>(null);
   const routePromptOpen = useRef(false);
   const replayingRoute = useRef(false);
@@ -35,6 +43,7 @@ export function useDirtyClose(dirty: boolean, onClose: () => void) {
       return;
     }
     confirmDiscard(
+      modal,
       () => {
         const destination = pendingHash.current;
         pendingHash.current = null;
@@ -56,7 +65,7 @@ export function useDirtyClose(dirty: boolean, onClose: () => void) {
         routePromptOpen.current = false;
       },
     );
-  }, [dirty, onClose]);
+  }, [dirty, modal, onClose]);
 
   useEffect(() => {
     if (!dirty) {

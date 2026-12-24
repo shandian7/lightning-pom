@@ -17,50 +17,71 @@ export function ScriptRunResultCard(props: { result: CommandRun }) {
         </Tag>
       }
     >
-      <Descriptions column={1} size="small">
-        <Descriptions.Item label={t('scripts.result.runId')}>
-          <IdentifierText id={result.runId} copyable />
-        </Descriptions.Item>
-        <Descriptions.Item label={t('common.commandId')}>
-          <IdentifierText id={result.commandId} copyable />
-        </Descriptions.Item>
-        <Descriptions.Item label={t('result.exitCode')}>
-          {result.exitCode === null ? t('result.exitNull') : result.exitCode}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('result.flags')}>
-          <Space size={4} wrap>
-            {result.status === 'TIMED_OUT' ? (
-              <Tag color="warning">{t('result.timedOut')}</Tag>
-            ) : null}
-            {result.truncated ? <Tag color="warning">{t('result.truncated')}</Tag> : null}
-            {result.outputIncomplete ? (
-              <Tag color="warning">{t('result.outputIncomplete')}</Tag>
-            ) : null}
-            {result.status !== 'TIMED_OUT' && !result.truncated && !result.outputIncomplete ? (
-              <Tag color="green">{t('result.complete')}</Tag>
-            ) : null}
-          </Space>
-        </Descriptions.Item>
-        <Descriptions.Item label={t('result.stdout')}>
-          <Typography.Text code copyable={{ text: result.stdoutSha256 ?? '' }}>
-            {result.stdoutSha256 ?? '—'}
-          </Typography.Text>{' '}
-          <Typography.Text type="secondary">
-            {t('common.bytes')} {result.stdoutBytes}
-          </Typography.Text>
-        </Descriptions.Item>
-        <Descriptions.Item label={t('result.stderr')}>
-          <Typography.Text code copyable={{ text: result.stderrSha256 ?? '' }}>
-            {result.stderrSha256 ?? '—'}
-          </Typography.Text>{' '}
-          <Typography.Text type="secondary">
-            {t('common.bytes')} {result.stderrBytes}
-          </Typography.Text>
-        </Descriptions.Item>
-        <Descriptions.Item label={t('scripts.history.startedAt')}>
-          {when(result.createdAtEpochMillis)}
-        </Descriptions.Item>
-      </Descriptions>
+      <Descriptions
+        column={1}
+        size="small"
+        items={[
+          {
+            label: t('scripts.result.runId'),
+            children: <IdentifierText id={result.runId} copyable />,
+          },
+          {
+            label: t('common.commandId'),
+            children: <IdentifierText id={result.commandId} copyable />,
+          },
+          {
+            label: t('result.exitCode'),
+            children: result.exitCode === null ? t('result.exitNull') : result.exitCode,
+          },
+          {
+            label: t('result.flags'),
+            children: (
+              <Space size={4} wrap>
+                {result.status === 'TIMED_OUT' ? (
+                  <Tag color="warning">{t('result.timedOut')}</Tag>
+                ) : null}
+                {result.truncated ? <Tag color="warning">{t('result.truncated')}</Tag> : null}
+                {result.outputIncomplete ? (
+                  <Tag color="warning">{t('result.outputIncomplete')}</Tag>
+                ) : null}
+                {result.status !== 'TIMED_OUT' && !result.truncated && !result.outputIncomplete ? (
+                  <Tag color="green">{t('result.complete')}</Tag>
+                ) : null}
+              </Space>
+            ),
+          },
+          {
+            label: t('result.stdout'),
+            children: (
+              <>
+                <Typography.Text code copyable={{ text: result.stdoutSha256 ?? '' }}>
+                  {result.stdoutSha256 ?? '—'}
+                </Typography.Text>{' '}
+                <Typography.Text type="secondary">
+                  {t('common.bytes')} {result.stdoutBytes}
+                </Typography.Text>
+              </>
+            ),
+          },
+          {
+            label: t('result.stderr'),
+            children: (
+              <>
+                <Typography.Text code copyable={{ text: result.stderrSha256 ?? '' }}>
+                  {result.stderrSha256 ?? '—'}
+                </Typography.Text>{' '}
+                <Typography.Text type="secondary">
+                  {t('common.bytes')} {result.stderrBytes}
+                </Typography.Text>
+              </>
+            ),
+          },
+          {
+            label: t('scripts.history.startedAt'),
+            children: when(result.createdAtEpochMillis),
+          },
+        ]}
+      />
       <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
         {t('result.explainer')}
       </Typography.Paragraph>

@@ -83,33 +83,44 @@ export function ReleaseProgress(props: {
         <Typography.Text type="secondary">{t('builds.release.running')}</Typography.Text>
       ) : (
         <>
-          <Descriptions column={2} size="small" bordered>
-            <Descriptions.Item label={t('builds.release.status')}>
-              <Tag color={RELEASE_STATUS_COLOR[release.status]}>
-                {t(`builds.releaseStatus.${release.status}` as MessageKey)}
-              </Tag>
-            </Descriptions.Item>
-            <Descriptions.Item
-              label={t('builds.release.counts', {
-                succeeded: release.succeededCount,
-                failed: release.failedCount,
-              })}
-            >
-              {release.succeededCount + release.failedCount} / {release.targetCount}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('builds.release.count')}>
-              {release.artifactCount}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('builds.release.bytes')}>
-              {release.artifactBytes}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('builds.release.failure')} span={2}>
-              {release.failureReason ?? '—'}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('builds.release.detail')} span={2}>
-              {release.failureDetail ?? '—'}
-            </Descriptions.Item>
-          </Descriptions>
+          <Descriptions
+            column={2}
+            size="small"
+            bordered
+            items={[
+              {
+                label: t('builds.release.status'),
+                children: (
+                  <Tag color={RELEASE_STATUS_COLOR[release.status]}>
+                    {t(`builds.releaseStatus.${release.status}` as MessageKey)}
+                  </Tag>
+                ),
+              },
+              {
+                label: t('builds.release.counts', {
+                  succeeded: release.succeededCount,
+                  failed: release.failedCount,
+                }),
+                children: (
+                  <>
+                    {release.succeededCount + release.failedCount} / {release.targetCount}
+                  </>
+                ),
+              },
+              { label: t('builds.release.count'), children: release.artifactCount },
+              { label: t('builds.release.bytes'), children: release.artifactBytes },
+              {
+                label: t('builds.release.failure'),
+                span: 2,
+                children: release.failureReason ?? '—',
+              },
+              {
+                label: t('builds.release.detail'),
+                span: 2,
+                children: release.failureDetail ?? '—',
+              },
+            ]}
+          />
           <ReadableTable
             tableUi={false}
             size="small"

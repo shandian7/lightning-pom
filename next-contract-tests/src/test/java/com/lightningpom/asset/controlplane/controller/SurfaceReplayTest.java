@@ -443,7 +443,7 @@ class SurfaceReplayTest {
         for (Path path : files) {
             JsonNode steps = mapper.readTree(Files.readString(path, UTF_8)).get("steps");
             boolean read = steps.size() == 1
-                    && steps.get(0).get("method").asText().equals("GET")
+                    && steps.get(0).get("method").asString().equals("GET")
                     && !steps.get(0).has("capture");
             (read ? fixtures : writeFlows).add(path);
         }
@@ -452,14 +452,14 @@ class SurfaceReplayTest {
         Map<Path, ObjectNode> recorded = new LinkedHashMap<>();
         for (Path fixture : fixtures) {
             ObjectNode flow = (ObjectNode) mapper.readTree(Files.readString(fixture, UTF_8));
-            String flowName = flow.get("flow").asText();
+            String flowName = flow.get("flow").asString();
             ConsoleClient client = signIn();
             Map<String, String> captured = new LinkedHashMap<>();
             boolean flowRecorded = false;
             for (JsonNode stepNode : flow.get("steps")) {
                 ObjectNode step = (ObjectNode) stepNode;
-                String method = step.get("method").asText();
-                String path = substitute(step.get("path").asText(), captured);
+                String method = step.get("method").asString();
+                String path = substitute(step.get("path").asString(), captured);
                 String label = flowName + " " + method + " " + path;
                 if (path.contains("{{")) {
                     differences.add(label + ": unresolved capture in path");
@@ -491,7 +491,7 @@ class SurfaceReplayTest {
                     if (step.has("shape")) {
                         Set<String> expected = new TreeSet<>();
                         for (JsonNode node : step.get("shape")) {
-                            expected.add(node.asText());
+                            expected.add(node.asString());
                         }
                         if (!answeredShape.equals(expected)) {
                             Set<String> added = new TreeSet<>(answeredShape);
@@ -509,7 +509,7 @@ class SurfaceReplayTest {
                 if (step.has("capture") && jsonBody && !body.isBlank()) {
                     ObjectNode capture = (ObjectNode) step.get("capture");
                     for (var entry : capture.properties()) {
-                        Object value = JsonPath.read(body, entry.getValue().asText());
+                        Object value = JsonPath.read(body, entry.getValue().asString());
                         captured.put(entry.getKey(), String.valueOf(value));
                     }
                 }

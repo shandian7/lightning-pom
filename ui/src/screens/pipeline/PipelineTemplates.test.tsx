@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { App as AntApp } from 'antd';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PermissionView } from '../../api/api';
@@ -160,11 +161,13 @@ afterEach(() => {
 function renderTemplates(onOpenDefinition = vi.fn()) {
   const permissions: PermissionView = { ...PERMISSIVE, actions: PERMISSIVE.actions };
   render(
-    <PermissionProvider tenant="t-1" loader={async () => permissions}>
-      <FailureReporterProvider report={report}>
-        <PipelineTemplates onBack={vi.fn()} onOpenDefinition={onOpenDefinition} />
-      </FailureReporterProvider>
-    </PermissionProvider>,
+    <AntApp>
+      <PermissionProvider tenant="t-1" loader={async () => permissions}>
+        <FailureReporterProvider report={report}>
+          <PipelineTemplates onBack={vi.fn()} onOpenDefinition={onOpenDefinition} />
+        </FailureReporterProvider>
+      </PermissionProvider>
+    </AntApp>,
   );
   return onOpenDefinition;
 }

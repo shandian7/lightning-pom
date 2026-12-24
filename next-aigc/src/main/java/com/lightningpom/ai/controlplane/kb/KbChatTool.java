@@ -96,7 +96,7 @@ public final class KbChatTool implements ChatTool {
             if (arguments == null || !arguments.isObject()) {
                 return error("arguments must be a valid JSON object", started);
             }
-            String query = arguments.path("query").asText(null);
+            String query = arguments.path("query").asString(null);
             if (query == null || query.isBlank() || query.length() > 2000) {
                 return error("query must be 1-2000 characters", started);
             }
@@ -106,11 +106,11 @@ public final class KbChatTool implements ChatTool {
             }
             KbService.Mode mode = KbService.Mode.HYBRID;
             if (arguments.has("mode")) {
-                mode = KbService.Mode.valueOf(arguments.path("mode").asText());
+                mode = KbService.Mode.valueOf(arguments.path("mode").asString());
             }
             List<UUID> datasetIds = new ArrayList<>(scope);
             if (arguments.has("datasetId") && !arguments.path("datasetId").isNull()) {
-                UUID requested = UUID.fromString(arguments.path("datasetId").asText());
+                UUID requested = UUID.fromString(arguments.path("datasetId").asString());
                 if (!scope.isEmpty() && !scope.contains(requested)) {
                     return error("datasetId is outside the chat's dataset scope", started);
                 }

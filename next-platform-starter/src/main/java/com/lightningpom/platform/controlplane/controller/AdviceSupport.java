@@ -61,7 +61,7 @@ public final class AdviceSupport {
             case NOT_FOUND, NO_SUCH_FILE -> HttpStatus.NOT_FOUND;
             case CONFLICT, CANCELLED -> HttpStatus.CONFLICT;
             case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
-            case TOO_LARGE -> HttpStatus.PAYLOAD_TOO_LARGE;
+            case TOO_LARGE -> HttpStatus.CONTENT_TOO_LARGE;
             case INTERNAL -> HttpStatus.BAD_GATEWAY;
             default -> HttpStatus.BAD_REQUEST;
         };

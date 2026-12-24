@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { App as AntApp } from 'antd';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServiceFormDrawer } from './ServiceFormDrawer';
@@ -12,7 +13,11 @@ afterEach(() => {
 });
 
 function renderDrawer(onSave = vi.fn(async () => false), onClose = vi.fn()) {
-  const view = render(<ServiceFormDrawer open service={null} onClose={onClose} onSave={onSave} />);
+  const view = render(
+    <AntApp>
+      <ServiceFormDrawer open service={null} onClose={onClose} onSave={onSave} />
+    </AntApp>,
+  );
   return { ...view, onSave, onClose };
 }
 

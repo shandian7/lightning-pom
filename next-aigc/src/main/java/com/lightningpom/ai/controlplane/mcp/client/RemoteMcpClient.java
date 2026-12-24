@@ -100,7 +100,7 @@ public final class RemoteMcpClient implements AutoCloseable {
         params.put("capabilities", Map.of());
         params.put("clientInfo", Map.of("name", "lightningpom", "version", CLIENT_VERSION));
         JsonNode result = request(id, "initialize", params, null, properties.initializeTimeout(), true);
-        String negotiated = result.path("protocolVersion").asText("");
+        String negotiated = result.path("protocolVersion").asString("");
         if (!SUPPORTED.contains(negotiated)) {
             throw new McpTransportException(McpTransportException.Category.PROTOCOL_UNSUPPORTED);
         }
@@ -161,13 +161,13 @@ public final class RemoteMcpClient implements AutoCloseable {
             JsonNode next = result.get("nextCursor");
             if (next == null || next.isNull()) {
                 cursor = null;
-            } else if (!next.isTextual()
-                    || next.asText().isBlank()
-                    || next.asText().length() > 4_096
-                    || !seenCursors.add(next.asText())) {
+            } else if (!next.isString()
+                    || next.asString().isBlank()
+                    || next.asString().length() > 4_096
+                    || !seenCursors.add(next.asString())) {
                 throw new McpTransportException(McpTransportException.Category.PROTOCOL);
             } else {
-                cursor = next.asText();
+                cursor = next.asString();
             }
         } while (cursor != null);
         return List.copyOf(tools);

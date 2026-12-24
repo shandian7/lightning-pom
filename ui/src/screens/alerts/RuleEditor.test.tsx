@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { App as AntApp, Modal } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
@@ -52,16 +53,18 @@ function renderEditor(
   const onClose = props.onClose ?? vi.fn();
   const onSaved = props.onSaved ?? vi.fn();
   const view = render(
-    <FailureReporterProvider report={report}>
-      <RuleEditor
-        open
-        editing={RULE}
-        channels={[{ id: 'channel-1', name: 'ops' } as never]}
-        onClose={onClose}
-        onSaved={onSaved}
-        {...props}
-      />
-    </FailureReporterProvider>,
+    <AntApp>
+      <FailureReporterProvider report={report}>
+        <RuleEditor
+          open
+          editing={RULE}
+          channels={[{ id: 'channel-1', name: 'ops' } as never]}
+          onClose={onClose}
+          onSaved={onSaved}
+          {...props}
+        />
+      </FailureReporterProvider>
+    </AntApp>,
   );
   return { ...view, onClose, onSaved };
 }
@@ -185,6 +188,7 @@ describe('RuleEditor dirty close', () => {
     expect(onClose).not.toHaveBeenCalled();
 
     fireEvent.click(await screen.findByRole('button', { name: '再想想' }));
+    Modal.destroyAll();
     expect(onClose).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));

@@ -17,7 +17,7 @@ export function ChunksDrawer(props: {
       title={
         props.document ? `${t('kb.chunks.title')}: ${props.document.title}` : t('kb.chunks.title')
       }
-      width={720}
+      size={720}
       onClose={props.onClose}
       destroyOnHidden
     >

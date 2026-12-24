@@ -43,7 +43,7 @@ class McpToolCatalogServiceTest {
     void aSyncStoresTheDiscoveredToolsAsPendingAndUnreviewed() throws Exception {
         try (McpTestServer fixture = new McpTestServer()) {
             fixture.fallback = (exchange, request) -> {
-                if ("tools/list".equals(request.path("method").asText())) {
+                if ("tools/list".equals(request.path("method").asString())) {
                     fixture.send(
                             exchange,
                             McpTestServer.Reply.json(
@@ -98,7 +98,7 @@ class McpToolCatalogServiceTest {
     void aServerThatCannotBeReachedIsReportedRatherThanThrown() throws Exception {
         try (McpTestServer fixture = new McpTestServer()) {
             fixture.fallback = (exchange, request) -> {
-                if ("tools/list".equals(request.path("method").asText())) {
+                if ("tools/list".equals(request.path("method").asString())) {
                     fixture.send(
                             exchange,
                             McpTestServer.Reply.json(

@@ -3,7 +3,7 @@
 435	next-access-gateway/src/main/java/com/lightningpom/gateway/config/AccessGatewayConfiguration.java
 955	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/AgentSession.java
 591	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/WebSocketDockerGateway.java
-860	next-agent/src/main/java/com/lightningpom/agent/docker/LocalDockerDaemon.java
+858	next-agent/src/main/java/com/lightningpom/agent/docker/LocalDockerDaemon.java
 519	next-agent/src/main/java/com/lightningpom/agent/session/AgentBuildWorker.java
 768	next-agent/src/main/java/com/lightningpom/agent/session/AgentDockerWorker.java
 659	next-agent/src/main/java/com/lightningpom/agent/session/AgentFrameDispatcher.java

@@ -133,15 +133,18 @@ export function ScriptContent(props: {
           {t(script.kind === 'ARGV' ? 'scripts.argv' : 'scripts.body')}
         </Typography.Text>
         <pre style={BODY_STYLE}>{script.body}</pre>
-        <Descriptions column={1} size="small">
-          <Descriptions.Item label={t('scripts.defaultArgs')}>
-            {script.defaultArgs.length > 0 ? script.defaultArgs : t('common.empty')}
-          </Descriptions.Item>
-          <Descriptions.Item label={t('scripts.createdAt')}>
-            {when(script.createdAtEpochMillis)}
-          </Descriptions.Item>
-          <Descriptions.Item label={t('scripts.createdBy')}>{script.createdBy}</Descriptions.Item>
-        </Descriptions>
+        <Descriptions
+          column={1}
+          size="small"
+          items={[
+            {
+              label: t('scripts.defaultArgs'),
+              children: script.defaultArgs.length > 0 ? script.defaultArgs : t('common.empty'),
+            },
+            { label: t('scripts.createdAt'), children: when(script.createdAtEpochMillis) },
+            { label: t('scripts.createdBy'), children: script.createdBy },
+          ]}
+        />
       </Flex>
     </Card>
   );

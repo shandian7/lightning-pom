@@ -54,30 +54,38 @@ export function McpToolDetailDrawer(props: {
           {selectedWrite ? (
             <Alert type="warning" showIcon title={t('mcp.tools.writeUnavailable')} />
           ) : null}
-          <Descriptions column={1} size="small" bordered>
-            <Descriptions.Item label={t('mcp.tools.column.review')}>
-              <Space size={6} wrap>
-                <Tag color={statusColor(selected.reviewStatus)}>
-                  {t(REVIEW_KEYS[selected.reviewStatus])}
-                </Tag>
-                {selected.riskClass ? t(RISK_KEYS[selected.riskClass]) : null}
-              </Space>
-            </Descriptions.Item>
-            <Descriptions.Item label={t('mcp.tools.definitionSha')}>
-              <span className="lp-mcp-hash">{selected.definitionSha256}</span>
-            </Descriptions.Item>
-            <Descriptions.Item label={t('mcp.tools.approvedSha')}>
-              <span className="lp-mcp-hash">
-                {selected.approvedDefinitionSha256 ?? t('common.empty')}
-              </span>
-            </Descriptions.Item>
-            <Descriptions.Item label={t('mcp.tools.lastSeen')}>
-              {when(selected.lastSeenAtEpochMillis)}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('mcp.tools.approvedAt')}>
-              {when(selected.approvedAtEpochMillis)}
-            </Descriptions.Item>
-          </Descriptions>
+          <Descriptions
+            column={1}
+            size="small"
+            bordered
+            items={[
+              {
+                label: t('mcp.tools.column.review'),
+                children: (
+                  <Space size={6} wrap>
+                    <Tag color={statusColor(selected.reviewStatus)}>
+                      {t(REVIEW_KEYS[selected.reviewStatus])}
+                    </Tag>
+                    {selected.riskClass ? t(RISK_KEYS[selected.riskClass]) : null}
+                  </Space>
+                ),
+              },
+              {
+                label: t('mcp.tools.definitionSha'),
+                children: <span className="lp-mcp-hash">{selected.definitionSha256}</span>,
+              },
+              {
+                label: t('mcp.tools.approvedSha'),
+                children: (
+                  <span className="lp-mcp-hash">
+                    {selected.approvedDefinitionSha256 ?? t('common.empty')}
+                  </span>
+                ),
+              },
+              { label: t('mcp.tools.lastSeen'), children: when(selected.lastSeenAtEpochMillis) },
+              { label: t('mcp.tools.approvedAt'), children: when(selected.approvedAtEpochMillis) },
+            ]}
+          />
 
           <section className="lp-mcp-tool-section">
             <Typography.Text strong>{t('mcp.tools.description')}</Typography.Text>

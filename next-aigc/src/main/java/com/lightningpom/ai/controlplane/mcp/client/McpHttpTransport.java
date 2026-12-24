@@ -64,6 +64,7 @@ public final class McpHttpTransport implements Closeable {
         return requestIds.incrementAndGet();
     }
 
+    @SuppressWarnings("deprecation")
     Exchange open(
             long requestId,
             RemoteMcpCall owner,
@@ -79,7 +80,6 @@ public final class McpHttpTransport implements Closeable {
         }
         HttpPost request = new HttpPost(endpoint.url());
         RequestConfig config = RequestConfig.custom()
-                .setConnectTimeout(Timeout.of(properties.connectTimeout()))
                 .setResponseTimeout(Timeout.of(timeout))
                 .setConnectionRequestTimeout(Timeout.of(properties.connectTimeout()))
                 .setRedirectsEnabled(false)
@@ -110,6 +110,13 @@ public final class McpHttpTransport implements Closeable {
         }
         ScheduledFuture<?> watchdog = scheduleCancellation(active::timeoutAndClose, timeout);
         try {
+            /*
+             * HttpClient 5.6 deprecated this no-handler overload in favour of the response-handler form, but
+             * that form hands the response to the framework as soon as the handler returns: the transport
+             * keeps the stream open for a later bounded/SSE read, which the handler lifecycle would close
+             * first. Until the library offers a non-handling execute that still yields an owned response,
+             * this call stays and the warning is suppressed deliberately.
+             */
             active.response = http.execute(request);
             return new Exchange(active, notification, watchdog);
         } catch (IllegalStateException | IllegalArgumentException failure) {

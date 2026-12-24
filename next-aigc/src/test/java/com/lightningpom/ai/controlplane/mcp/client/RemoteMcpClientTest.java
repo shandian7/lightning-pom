@@ -23,8 +23,8 @@ class RemoteMcpClientTest {
     void initializeJsonAndSseCarrySessionAndProtocolHeaders() throws Exception {
         try (McpTestServer server = new McpTestServer()) {
             server.fallback = (exchange, request) -> {
-                if ("tools/list".equals(request.path("method").asText())) {
-                    String id = request.get("id").asText();
+                if ("tools/list".equals(request.path("method").asString())) {
+                    String id = request.get("id").asString();
                     String event = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":" + id
                             + ",\"result\":{\"tools\":[{\"name\":\"echo\","
                             + "\"inputSchema\":{\"type\":\"object\"}}]}}\n\n";
@@ -56,7 +56,7 @@ class RemoteMcpClientTest {
     void followsCursorPagesAndEnforcesToolBudget() throws Exception {
         try (McpTestServer server = new McpTestServer()) {
             server.fallback = (exchange, request) -> {
-                String cursor = request.path("params").path("cursor").asText("");
+                String cursor = request.path("params").path("cursor").asString("");
                 if ("".equals(cursor)) {
                     server.send(
                             exchange,
@@ -92,7 +92,7 @@ class RemoteMcpClientTest {
         AtomicInteger callAttempts = new AtomicInteger();
         try (McpTestServer server = new McpTestServer()) {
             server.fallback = (exchange, request) -> {
-                String method = request.path("method").asText();
+                String method = request.path("method").asString();
                 if ("tools/list".equals(method)) {
                     if (listAttempts.incrementAndGet() == 1) {
                         server.send(exchange, new McpTestServer.Reply(404, "text/plain", new byte[0], Map.of()));
@@ -154,7 +154,7 @@ class RemoteMcpClientTest {
         CountDownLatch cancelledNotification = new CountDownLatch(1);
         try (McpTestServer server = new McpTestServer()) {
             server.fallback = (exchange, request) -> {
-                if ("tools/call".equals(request.path("method").asText())) {
+                if ("tools/call".equals(request.path("method").asString())) {
                     callStarted.countDown();
                     try {
                         exchange.sendResponseHeaders(200, 0);

@@ -36,7 +36,7 @@ export function BenchDrawer(props: {
     <Drawer
       open={props.open}
       title={t('kb.context.bench')}
-      width={980}
+      size={980}
       onClose={props.onClose}
       destroyOnHidden
     >
@@ -61,7 +61,7 @@ export function BenchDrawer(props: {
               max={50}
               value={props.topK}
               onChange={(value) => props.onTopKChange(value ?? 5)}
-              addonBefore="topK"
+              prefix="topK"
               aria-label={t('kb.bench.topK')}
             />
           </Tooltip>

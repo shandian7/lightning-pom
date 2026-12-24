@@ -1,5 +1,6 @@
 package com.lightningpom.agent.docker;
 
+import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.command.PullImageResultCallback;
 import com.github.dockerjava.api.exception.BadRequestException;
 import com.github.dockerjava.api.exception.ConflictException;
@@ -14,8 +15,6 @@ import com.github.dockerjava.api.model.SwarmNodeRole;
 import com.github.dockerjava.api.model.SwarmNodeSpec;
 import com.github.dockerjava.api.model.SwarmSpec;
 import com.github.dockerjava.core.DockerClientConfig;
-import com.github.dockerjava.core.command.BuildImageResultCallback;
-import com.github.dockerjava.core.command.PushImageResultCallback;
 import com.github.dockerjava.transport.DockerHttpClient;
 import com.lightningpom.core.docker.DockerRegistryCredentials;
 import com.lightningpom.core.port.DockerBuildDaemon;
@@ -549,7 +548,8 @@ public final class LocalDockerDaemon implements DockerDaemon, DockerBuildDaemon,
                     .withTags(Set.of(imageTag))
                     .withRemove(true);
             var failure = new AtomicReference<String>();
-            var callback = new BuildImageResultCallback() {
+            var imageIdRef = new AtomicReference<String>();
+            var callback = new ResultCallback.Adapter<BuildResponseItem>() {
                 @Override
                 public void onNext(BuildResponseItem item) {
                     if (cancelled.getAsBoolean()) {
@@ -558,15 +558,14 @@ public final class LocalDockerDaemon implements DockerDaemon, DockerBuildDaemon,
                         BestEffort.close(this::close, "image build callback");
                         return;
                     }
-                    if (item.getError() != null) {
-                        failure.set(item.getError());
-                    }
+                    var error = item.getErrorDetail();
+                    if (error != null) failure.set(error.getMessage());
+                    if (item.isBuildSuccessIndicated()) imageIdRef.set(item.getImageId());
                     String line = item.getStream();
                     if (line != null && !line.isBlank()) {
                         // Engine lines already carry their own newlines; the frame adds one per chunk.
                         progress.accept(new DockerDaemon.Progress(line.stripTrailing(), 0L, 0L));
                     }
-                    super.onNext(item);
                 }
             };
             try {
@@ -582,13 +581,11 @@ public final class LocalDockerDaemon implements DockerDaemon, DockerBuildDaemon,
             } catch (IOException e) {
                 throw new DockerUnavailableException("the image build could not be stopped", e);
             }
-            if (failure.get() != null) {
-                throw new DockerUnavailableException(failure.get(), null);
-            }
+            if (failure.get() != null) throw new DockerUnavailableException(failure.get(), null);
             if (cancelled.getAsBoolean()) {
                 throw new DockerUnavailableException("the image build was cancelled by the control plane", null);
             }
-            String imageId = callback.awaitImageId();
+            String imageId = imageIdRef.get();
             if (imageId == null || imageId.isBlank()) {
                 throw new DockerUnavailableException("the engine finished the build without an image id", null);
             }
@@ -613,21 +610,25 @@ public final class LocalDockerDaemon implements DockerDaemon, DockerBuildDaemon,
                     .withUsername(credentials.username())
                     .withPassword(credentials.secret())
                     .withRegistryAddress(registryHost));
-            var callback = new PushImageResultCallback() {
+            var failure = new AtomicReference<Throwable>();
+            var callback = new ResultCallback.Adapter<PushResponseItem>() {
                 @Override
                 public void onNext(PushResponseItem item) {
                     if (cancelled.getAsBoolean()) {
                         BestEffort.close(this::close, "image push callback");
                         return;
                     }
-                    if (item.getError() != null) {
-                        throw new DockerUnavailableException(item.getError(), null);
-                    }
+                    var error = item.getErrorDetail();
+                    if (error != null) throw new DockerUnavailableException(error.getMessage(), null);
                     String status = item.getStatus();
                     if (status != null && !status.isBlank()) {
                         progress.accept(new DockerDaemon.Progress(status.stripTrailing(), 0L, 0L));
                     }
-                    super.onNext(item);
+                }
+
+                @Override
+                public void onError(Throwable throwable) {
+                    failure.compareAndSet(null, throwable);
                 }
             };
             try {
@@ -637,11 +638,8 @@ public final class LocalDockerDaemon implements DockerDaemon, DockerBuildDaemon,
                     throw new DockerUnavailableException(
                             "the image push ran past " + ceiling + "ms and was stopped", null);
                 }
-                if (!cancelled.getAsBoolean()) {
-                    // Translates the engine's own error item into the failure this port promises; a push the
-                    // engine refused must not look like one that finished.
-                    callback.awaitSuccess();
-                }
+                if (!cancelled.getAsBoolean() && failure.get() != null)
+                    throw new DockerUnavailableException(failure.get().getMessage(), failure.get());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new DockerUnavailableException("the image push was interrupted", e);

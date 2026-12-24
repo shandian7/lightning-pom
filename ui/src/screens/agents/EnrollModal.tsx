@@ -129,11 +129,11 @@ export function EnrollModal(props: { open: boolean; onClose: () => void }) {
               {minted.code}
             </Typography.Text>
           </Typography.Paragraph>
-          <Descriptions column={1} size="small">
-            <Descriptions.Item label={t('enroll.expiresAt')}>
-              {when(minted.expiresAtEpochMillis)}
-            </Descriptions.Item>
-          </Descriptions>
+          <Descriptions
+            column={1}
+            size="small"
+            items={[{ label: t('enroll.expiresAt'), children: when(minted.expiresAtEpochMillis) }]}
+          />
         </Card>
       ) : (
         <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>

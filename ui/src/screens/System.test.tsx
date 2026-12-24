@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SystemScreen } from './System';
 import type { Reporter } from '../components/FailureAlert';
+import { App as AntApp } from 'antd';
 import { FailureReporterProvider } from '../components/FailureReporter';
 
 const BACKUP = {
@@ -100,9 +101,11 @@ afterEach(() => {
 describe('the system screen', () => {
   it('shows the installation identity and the backup/certificate inventories', async () => {
     render(
-      <FailureReporterProvider report={report}>
-        <SystemScreen />
-      </FailureReporterProvider>,
+      <AntApp>
+        <FailureReporterProvider report={report}>
+          <SystemScreen />
+        </FailureReporterProvider>
+      </AntApp>,
     );
 
     await screen.findByText('1234 B');
@@ -139,9 +142,11 @@ describe('the system screen', () => {
     });
 
     render(
-      <FailureReporterProvider report={report}>
-        <SystemScreen />
-      </FailureReporterProvider>,
+      <AntApp>
+        <FailureReporterProvider report={report}>
+          <SystemScreen />
+        </FailureReporterProvider>
+      </AntApp>,
     );
 
     // The backup read succeeded, so its row stays on screen even though the certificate read did not.
@@ -157,9 +162,11 @@ describe('the system screen', () => {
 
   it('saves the typed settings', async () => {
     render(
-      <FailureReporterProvider report={report}>
-        <SystemScreen />
-      </FailureReporterProvider>,
+      <AntApp>
+        <FailureReporterProvider report={report}>
+          <SystemScreen />
+        </FailureReporterProvider>
+      </AntApp>,
     );
     await screen.findByText('1234 B');
     fireEvent.click(screen.getByRole('tab', { name: '信息与配置' }));
@@ -200,9 +207,11 @@ describe('the dangerous system writes', () => {
   it('restores a backup only after the confirm is clicked', async () => {
     const user = userEvent.setup();
     render(
-      <FailureReporterProvider report={report}>
-        <SystemScreen />
-      </FailureReporterProvider>,
+      <AntApp>
+        <FailureReporterProvider report={report}>
+          <SystemScreen />
+        </FailureReporterProvider>
+      </AntApp>,
     );
     await screen.findByText('1234 B');
 
@@ -229,9 +238,11 @@ describe('the dangerous system writes', () => {
   it('deletes a backup only after the confirm is clicked', async () => {
     const user = userEvent.setup();
     render(
-      <FailureReporterProvider report={report}>
-        <SystemScreen />
-      </FailureReporterProvider>,
+      <AntApp>
+        <FailureReporterProvider report={report}>
+          <SystemScreen />
+        </FailureReporterProvider>
+      </AntApp>,
     );
     await screen.findByText('1234 B');
 
@@ -250,9 +261,11 @@ describe('the dangerous system writes', () => {
   it('deletes a certificate only after the confirm is clicked', async () => {
     const user = userEvent.setup();
     render(
-      <FailureReporterProvider report={report}>
-        <SystemScreen />
-      </FailureReporterProvider>,
+      <AntApp>
+        <FailureReporterProvider report={report}>
+          <SystemScreen />
+        </FailureReporterProvider>
+      </AntApp>,
     );
     await screen.findByText('1234 B');
     fireEvent.click(screen.getByRole('tab', { name: '证书' }));

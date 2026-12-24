@@ -80,15 +80,18 @@ export function UsageCard() {
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('usage.empty')} />
       ) : (
         <>
-          <Descriptions size="small" column={5} style={{ marginBottom: 'var(--lp-space-3)' }}>
-            <Descriptions.Item label={t('usage.agents')}>{view.current.agents}</Descriptions.Item>
-            <Descriptions.Item label={t('usage.scripts')}>{view.current.scripts}</Descriptions.Item>
-            <Descriptions.Item label={t('usage.builds')}>{view.current.builds}</Descriptions.Item>
-            <Descriptions.Item label={t('usage.transfers')}>
-              {view.current.transfers}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('usage.alerts')}>{view.current.alerts}</Descriptions.Item>
-          </Descriptions>
+          <Descriptions
+            size="small"
+            column={5}
+            style={{ marginBottom: 'var(--lp-space-3)' }}
+            items={[
+              { label: t('usage.agents'), children: view.current.agents },
+              { label: t('usage.scripts'), children: view.current.scripts },
+              { label: t('usage.builds'), children: view.current.builds },
+              { label: t('usage.transfers'), children: view.current.transfers },
+              { label: t('usage.alerts'), children: view.current.alerts },
+            ]}
+          />
           <TrendChart timeline={view.timeline} days={days} height={260} />
           <ReadableTable
             tableId="audit-usage"

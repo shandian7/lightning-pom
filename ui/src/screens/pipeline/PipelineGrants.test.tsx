@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { App as AntApp } from 'antd';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -146,9 +147,11 @@ function renderWithPermissions(
 ) {
   const permissions: PermissionView = { ...PERMISSIVE, actions, platformAdmin };
   return render(
-    <PermissionProvider tenant="t-1" loader={async () => permissions}>
-      <FailureReporterProvider report={report}>{node}</FailureReporterProvider>
-    </PermissionProvider>,
+    <AntApp>
+      <PermissionProvider tenant="t-1" loader={async () => permissions}>
+        <FailureReporterProvider report={report}>{node}</FailureReporterProvider>
+      </PermissionProvider>
+    </AntApp>,
   );
 }
 

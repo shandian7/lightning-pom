@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { App as AntApp, Modal } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildConfigView, Failure } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
@@ -61,15 +62,17 @@ function renderDrawer(
   const onClose = props.onClose ?? vi.fn();
   const onSaved = props.onSaved ?? vi.fn();
   const view = render(
-    <FailureReporterProvider report={report}>
-      <ConfigDrawer
-        config={CONFIG}
-        repositories={[REPOSITORY]}
-        onClose={onClose}
-        onSaved={onSaved}
-        {...props}
-      />
-    </FailureReporterProvider>,
+    <AntApp>
+      <FailureReporterProvider report={report}>
+        <ConfigDrawer
+          config={CONFIG}
+          repositories={[REPOSITORY]}
+          onClose={onClose}
+          onSaved={onSaved}
+          {...props}
+        />
+      </FailureReporterProvider>
+    </AntApp>,
   );
   return { ...view, onClose, onSaved };
 }
@@ -146,6 +149,7 @@ describe('ConfigDrawer dirty close', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '再想想' }));
     expect(onClose).not.toHaveBeenCalled();
+    Modal.destroyAll();
 
     fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
     fireEvent.click(await screen.findByRole('button', { name: '丢弃修改' }));

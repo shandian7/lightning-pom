@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { App as AntApp, Modal } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import type { AlertRuleView, Failure } from '../../api/api';
@@ -69,9 +70,11 @@ function renderDialog(props: DialogProps = {}, report: Reporter = () => () => {}
   const onClose = props.onClose ?? vi.fn();
   const onSaved = props.onSaved ?? vi.fn();
   const view = render(
-    <FailureReporterProvider report={report}>
-      <Harness initialProps={props} onClose={onClose} onSaved={onSaved} />
-    </FailureReporterProvider>,
+    <AntApp>
+      <FailureReporterProvider report={report}>
+        <Harness initialProps={props} onClose={onClose} onSaved={onSaved} />
+      </FailureReporterProvider>
+    </AntApp>,
   );
   return { ...view, onClose, onSaved };
 }
@@ -138,6 +141,7 @@ describe('SilenceDialog dirty close', () => {
     expect((await screen.findAllByText('这份编辑还没有保存')).length).toBeGreaterThan(0);
     expect(onClose).not.toHaveBeenCalled();
     const keepEditing = await screen.findAllByRole('button', { name: '再想想' });
+    Modal.destroyAll();
     fireEvent.click(keepEditing.at(-1) as HTMLButtonElement);
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByDisplayValue('2026-12-05T08:00:00Z')).toBeTruthy();

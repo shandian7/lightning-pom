@@ -112,18 +112,28 @@ export function MfaEnrollmentPanel(props: {
   return (
     <>
       <Typography.Paragraph type="secondary">{t('mfa.enrollExplainer')}</Typography.Paragraph>
-      <Descriptions column={1} size="small">
-        <Descriptions.Item label={t('mfa.secret')}>
-          <Typography.Text code copyable={{ text: enrollment.secret }}>
-            {enrollment.secret}
-          </Typography.Text>
-        </Descriptions.Item>
-        <Descriptions.Item label={t('mfa.uri')}>
-          <Typography.Text code copyable={{ text: enrollment.otpauthUri }} ellipsis>
-            {enrollment.otpauthUri}
-          </Typography.Text>
-        </Descriptions.Item>
-      </Descriptions>
+      <Descriptions
+        column={1}
+        size="small"
+        items={[
+          {
+            label: t('mfa.secret'),
+            children: (
+              <Typography.Text code copyable={{ text: enrollment.secret }}>
+                {enrollment.secret}
+              </Typography.Text>
+            ),
+          },
+          {
+            label: t('mfa.uri'),
+            children: (
+              <Typography.Text code copyable={{ text: enrollment.otpauthUri }} ellipsis>
+                {enrollment.otpauthUri}
+              </Typography.Text>
+            ),
+          },
+        ]}
+      />
       {notice !== null ? (
         <Alert
           type="success"

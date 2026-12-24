@@ -46,16 +46,16 @@ public final class McpToolResultMapper {
                 if (!item.isObject()) {
                     throw new McpTransportException(McpTransportException.Category.PROTOCOL);
                 }
-                String type = item.path("type").asText("");
+                String type = item.path("type").asString("");
                 if ("text".equals(type)) {
                     JsonNode value = item.get("text");
-                    if (value == null || !value.isTextual()) {
+                    if (value == null || !value.isString()) {
                         throw new McpTransportException(McpTransportException.Category.PROTOCOL);
                     }
                     if (!text.isEmpty()) {
                         text.append('\n');
                     }
-                    text.append(value.asText());
+                    text.append(value.asString());
                 } else {
                     if (!text.isEmpty()) {
                         text.append('\n');

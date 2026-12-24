@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { App as AntApp } from 'antd';
+import { App as AntApp, Modal } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Failure, PermissionView } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
@@ -862,6 +862,7 @@ describe('pipeline screens', () => {
 
     fireEvent.click(cancel());
     fireEvent.click(await screen.findByRole('button', { name: '再想想' }));
+    Modal.destroyAll();
     expect(modalOpen()).toBe(true);
 
     fireEvent.click(cancel());
@@ -1080,11 +1081,13 @@ describe('pipeline screens', () => {
     setHash('#/pipelines');
     const reporter = vi.fn();
     render(
-      <PermissionProvider tenant="t-1" loader={async () => PERMISSIVE}>
-        <FailureReporterProvider report={reporter}>
-          <PipelinesScreen />
-        </FailureReporterProvider>
-      </PermissionProvider>,
+      <AntApp>
+        <PermissionProvider tenant="t-1" loader={async () => PERMISSIVE}>
+          <FailureReporterProvider report={reporter}>
+            <PipelinesScreen />
+          </FailureReporterProvider>
+        </PermissionProvider>
+      </AntApp>,
     );
     expect(await screen.findByText('release')).toBeTruthy();
     answer = async (url) =>

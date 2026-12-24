@@ -67,7 +67,7 @@ public class ExecutionInternalExceptionHandler {
     /** The agent never advertised the capability the frame needs. */
     @ExceptionHandler(AgentPolicyUnsupportedException.class)
     ResponseEntity<ErrorView> policyUnsupported(AgentPolicyUnsupportedException refused) {
-        return answer(HttpStatus.UNPROCESSABLE_ENTITY, "AGENT_POLICY_UNSUPPORTED", refused.getMessage());
+        return answer(HttpStatus.UNPROCESSABLE_CONTENT, "AGENT_POLICY_UNSUPPORTED", refused.getMessage());
     }
 
     /** An abort instruction the agent refused, carrying the protocol error code. */

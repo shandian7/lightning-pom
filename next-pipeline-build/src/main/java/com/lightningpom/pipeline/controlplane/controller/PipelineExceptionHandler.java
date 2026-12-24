@@ -87,17 +87,17 @@ public class PipelineExceptionHandler {
 
     @ExceptionHandler(PipelineGraphInvalidException.class)
     ResponseEntity<ErrorView> invalidGraph(PipelineGraphInvalidException e) {
-        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_GRAPH_INVALID"));
+        return ResponseEntity.unprocessableContent().body(new ErrorView(e.getMessage(), "PIPELINE_GRAPH_INVALID"));
     }
 
     @ExceptionHandler(PipelineConditionInvalidException.class)
     ResponseEntity<ErrorView> invalidCondition(PipelineConditionInvalidException e) {
-        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_CONDITION_INVALID"));
+        return ResponseEntity.unprocessableContent().body(new ErrorView(e.getMessage(), "PIPELINE_CONDITION_INVALID"));
     }
 
     @ExceptionHandler(PipelineLimitExceededException.class)
     ResponseEntity<ErrorView> limitExceeded(PipelineLimitExceededException e) {
-        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_LIMIT_EXCEEDED"));
+        return ResponseEntity.unprocessableContent().body(new ErrorView(e.getMessage(), "PIPELINE_LIMIT_EXCEEDED"));
     }
 
     @ExceptionHandler(PipelineFormatUnsupportedException.class)
@@ -159,7 +159,7 @@ public class PipelineExceptionHandler {
 
     @ExceptionHandler(PipelineChainInvalidException.class)
     ResponseEntity<ErrorView> invalidChain(PipelineChainInvalidException e) {
-        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_CHAIN_INVALID"));
+        return ResponseEntity.unprocessableContent().body(new ErrorView(e.getMessage(), "PIPELINE_CHAIN_INVALID"));
     }
 
     @ExceptionHandler(PipelineChainLimitExceededException.class)
@@ -175,7 +175,7 @@ public class PipelineExceptionHandler {
 
     @ExceptionHandler(PipelineGrantInvalidException.class)
     ResponseEntity<ErrorView> invalidGrant(PipelineGrantInvalidException e) {
-        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_GRANT_INVALID"));
+        return ResponseEntity.unprocessableContent().body(new ErrorView(e.getMessage(), "PIPELINE_GRANT_INVALID"));
     }
 
     @ExceptionHandler(PipelineGrantRequiredException.class)
@@ -192,7 +192,7 @@ public class PipelineExceptionHandler {
 
     @ExceptionHandler(PipelineTemplateBindingInvalidException.class)
     ResponseEntity<ErrorView> invalidTemplateBinding(PipelineTemplateBindingInvalidException e) {
-        return ResponseEntity.unprocessableEntity()
+        return ResponseEntity.unprocessableContent()
                 .body(new ErrorView(e.getMessage(), "PIPELINE_TEMPLATE_BINDING_INVALID"));
     }
 

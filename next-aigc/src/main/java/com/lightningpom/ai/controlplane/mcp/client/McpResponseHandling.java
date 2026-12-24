@@ -28,7 +28,7 @@ final class McpResponseHandling {
         if (!node.isObject()) {
             throw new McpTransportException(McpTransportException.Category.PROTOCOL);
         }
-        String name = node.path("name").asText("");
+        String name = node.path("name").asString("");
         if (name.isEmpty() || name.length() > 200 || !name.matches("[A-Za-z0-9_.:-]+")) {
             throw new McpTransportException(McpTransportException.Category.PROTOCOL);
         }
@@ -44,7 +44,7 @@ final class McpResponseHandling {
         JsonNode annotations = node.get("annotations");
         Map<String, Object> annotationMap =
                 annotations != null && annotations.isObject() ? McpClientJson.map(annotations) : Map.of();
-        return new RemoteMcpTool(name, node.path("description").asText(""), input, annotationMap, definition);
+        return new RemoteMcpTool(name, node.path("description").asString(""), input, annotationMap, definition);
     }
 
     boolean isTooLarge(Throwable failure) {
@@ -121,7 +121,7 @@ final class McpResponseHandling {
     JsonNode validateResponse(JsonNode response, long expectedId) {
         if (response == null
                 || !response.isObject()
-                || !"2.0".equals(response.path("jsonrpc").asText(null))
+                || !"2.0".equals(response.path("jsonrpc").asString(null))
                 || !response.has("id")
                 || !response.get("id").isNumber()
                 || response.get("id").asLong() != expectedId

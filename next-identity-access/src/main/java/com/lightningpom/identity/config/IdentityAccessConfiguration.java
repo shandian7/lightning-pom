@@ -676,12 +676,10 @@ public class IdentityAccessConfiguration {
     }
 
     /**
-     * CSRF stays on Spring Security's default (the token lives in the session, presented as the
-     * {@code X-CSRF-TOKEN} header or {@code _csrf} parameter), and {@code GET /api/v1/csrf} is what
-     * materializes it for a client. The cookie-based SPA recipe was tried here and rejected: with
-     * {@code CookieCsrfTokenRepository.withHttpOnlyFalse()} the chain still produced a session token and
-     * no {@code Set-Cookie}, so shipping it would have meant a configuration I could not explain.
-     * Revisit when the UI decides whether it is same-origin or served from another host.
+     * CSRF stays on Spring Security's default (session token via {@code X-CSRF-TOKEN} or {@code _csrf});
+     * {@code GET /api/v1/csrf} materializes it. The cookie-based SPA recipe was rejected:
+     * {@code CookieCsrfTokenRepository.withHttpOnlyFalse()} still produced a session token and no
+     * {@code Set-Cookie}; revisit when the UI decides whether it is same-origin or served from another host.
      */
     @Bean
     SecurityFilterChain operatorApiFilterChain(
@@ -694,13 +692,13 @@ public class IdentityAccessConfiguration {
             TenantStore tenants,
             @Value("${lightningpom.metrics.token:}") String metricsToken,
             Clock clock,
-            @Value("${lightningpom.internal.token:}") String internalToken)
+            @Value("${lightningpom.internal.token:}") String internalToken,
+            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken)
             throws Exception {
         RequestMatcher agentSession = PathPatternRequestMatcher.pathPattern(SessionPaths.AGENT_SESSION);
         // A never-enrolled machine has no session for a CSRF token and nothing to forge: its code is spent once.
         RequestMatcher agentEnrollment =
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, SessionPaths.AGENT_ENROLLMENT);
-
         // The runner's door is the same shape: nothing to forge, its one-time code spent exactly once (roadmap M7-2).
         RequestMatcher runnerEnrollment =
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, SessionPaths.RUNNER_ENROLLMENT);
@@ -716,7 +714,9 @@ public class IdentityAccessConfiguration {
         OperatorSessionLogoutHandler logoutHandler = new OperatorSessionLogoutHandler(sessions);
         PermissionContextFilter permissionContextFilter = new PermissionContextFilter(permissions, tenants);
 
-        http.addFilterBefore(new InternalServiceTokenFilter(internalToken, errorContract), AuthorizationFilter.class)
+        http.addFilterBefore(
+                        new InternalServiceTokenFilter(internalToken, previousInternalToken, errorContract),
+                        AuthorizationFilter.class)
                 .addFilterBefore(new RequestIdFilter(), SecurityContextHolderFilter.class)
                 .addFilterBefore(new MetricsScrapeTokenFilter(metricsToken), AuthorizationFilter.class)
                 .addFilterBefore(sessionFilter, AuthorizationFilter.class)

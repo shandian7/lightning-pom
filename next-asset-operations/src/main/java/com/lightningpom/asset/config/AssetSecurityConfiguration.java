@@ -41,9 +41,12 @@ public class AssetSecurityConfiguration {
             ErrorContractHandlers errorContract,
             PermissionResolver permissions,
             TenantStore tenants,
-            @Value("${lightningpom.internal.token:}") String internalToken)
+            @Value("${lightningpom.internal.token:}") String internalToken,
+            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken)
             throws Exception {
-        http.addFilterBefore(new InternalServiceTokenFilter(internalToken, errorContract), AuthorizationFilter.class)
+        http.addFilterBefore(
+                        new InternalServiceTokenFilter(internalToken, previousInternalToken, errorContract),
+                        AuthorizationFilter.class)
                 .securityContext(context -> context.securityContextRepository(contextRepository))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .authorizeHttpRequests(registry -> registry.requestMatchers(HttpMethod.GET, "/actuator/health")

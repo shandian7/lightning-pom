@@ -183,6 +183,7 @@ class ClusterAssetCredentialContractTest {
                         "--lightningpom.security.bootstrap-admin-login=cluster_admin",
                         "--lightningpom.security.bootstrap-admin-password=cluster-operator-secret",
                         "--lightningpom.audit.anchoring=explicitly-disabled",
+                        "--lightningpom.internal.token=cluster-test-token",
                         "--logging.level.root=WARN");
     }
 }

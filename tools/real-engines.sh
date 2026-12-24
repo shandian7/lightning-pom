@@ -60,6 +60,24 @@ browser_gate() {
   cd "$ROOT/ui"
   pnpm install --frozen-lockfile
   cd "$ROOT"
+  if [ -z "${LIGHTNINGPOM_E2E_BASE:-}" ]; then
+    # The split delivery's login, transfer and terminal routes belong to the services behind the
+    # gateway, not to the edge process alone. Drive the browser against the real composed delivery.
+    export LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE=false
+    export LIGHTNINGPOM_ADMIN_LOGIN=ui_e2e_admin
+    export LIGHTNINGPOM_ADMIN_PASSWORD=ui-e2e-secret-long
+    export LIGHTNINGPOM_PIPELINE_GRAPH_EDITOR_ENABLED=true
+    export LIGHTNINGPOM_E2E_BASE="http://127.0.0.1:${LIGHTNINGPOM_PORT:-18081}"
+    docker build -t lightningpom:local .
+    docker compose -f compose.yaml up -d
+    trap 'docker compose -f compose.yaml down -v' EXIT
+    for attempt in $(seq 1 90); do
+      if curl -fsS "${LIGHTNINGPOM_E2E_BASE}/actuator/health" >/dev/null 2>&1; then
+        break
+      fi
+      sleep 1
+    done
+  fi
   # The built console travels inside the access gateway's jar: that is where the SPA slot and the
   # ui-tests profile live after the split.
   "$MVN" -B -ntp -pl :next-access-gateway -am -Pstandalone,ui-tests test

@@ -5,8 +5,40 @@
 #
 # One image serves all ten processes: LIGHTNINGPOM_SERVICE names the jar the entrypoint runs.
 # The healthcheck comes from the image and reads the service's own SERVER_PORT.
+#
+# The JVM services run with a read-only root filesystem: /data is the only mutable path and /tmp is
+# a tmpfs. The agent and runner keep a writable root because they stage build workspaces there; they
+# still drop capabilities and disallow privilege escalation.
+x-jvm-hardening: &jvm-hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  read_only: true
+  tmpfs:
+    # sqlite-jdbc extracts libsqlitejdbc.so into java.io.tmpdir and loads it from there; Docker's
+    # default tmpfs options include noexec, which makes that load fail with NativeLibraryNotFoundException.
+    - /tmp:exec
+  mem_limit: 1g
+  cpus: 1.0
+
+x-edge-hardening: &edge-hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  mem_limit: 512m
+  cpus: 1.0
+
+x-db-hardening: &db-hardening
+  security_opt:
+    - no-new-privileges:true
+  mem_limit: 1g
+  cpus: 1.0
+
 services:
   access-gateway:
+    <<: *jvm-hardening
     build: .
     image: lightningpom:local
     restart: unless-stopped
@@ -22,6 +54,10 @@ services:
       # The service-to-service door. Every process must carry the same value; blank leaves
       # the door open, which is acceptable only on a trusted single box.
       LIGHTNINGPOM_INTERNAL_TOKEN: ${LIGHTNINGPOM_INTERNAL_TOKEN:-}
+      # Rotation window: servers accept the previous token while peers roll to the new one.
+      LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS: ${LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS:-}
+      # The graph editor workbench is opt-in; the browser gate turns it on for its edit chain.
+      LIGHTNINGPOM_PIPELINE_GRAPH_EDITOR_ENABLED: ${LIGHTNINGPOM_PIPELINE_GRAPH_EDITOR_ENABLED:-false}
       # Peer addresses. Inject the Compose service names on this network; the jar's own defaults
       # point at 127.0.0.1:<service port> for a single-box checkout without Compose.
       LIGHTNINGPOM_REMOTE_ACCESS_GATEWAY_URL: ${LIGHTNINGPOM_REMOTE_ACCESS_GATEWAY_URL:-http://access-gateway:18081}
@@ -49,6 +85,7 @@ services:
       - "${LIGHTNINGPOM_PORT:-18081}:18081"
 
   identity-access:
+    <<: *jvm-hardening
     image: lightningpom:local
     restart: unless-stopped
     init: true
@@ -61,6 +98,7 @@ services:
       - lightningpom-data:/data
 
   asset-operations:
+    <<: *jvm-hardening
     image: lightningpom:local
     restart: unless-stopped
     init: true
@@ -73,6 +111,7 @@ services:
       - lightningpom-data:/data
 
   pipeline-build:
+    <<: *jvm-hardening
     image: lightningpom:local
     restart: unless-stopped
     init: true
@@ -85,6 +124,7 @@ services:
       - lightningpom-data:/data
 
   aigc:
+    <<: *jvm-hardening
     image: lightningpom:local
     restart: unless-stopped
     init: true
@@ -97,6 +137,7 @@ services:
       - lightningpom-data:/data
 
   observability:
+    <<: *jvm-hardening
     image: lightningpom:local
     restart: unless-stopped
     init: true
@@ -109,6 +150,7 @@ services:
       - lightningpom-data:/data
 
   system-config:
+    <<: *jvm-hardening
     image: lightningpom:local
     restart: unless-stopped
     init: true
@@ -121,6 +163,7 @@ services:
       - lightningpom-data:/data
 
   audit-service:
+    <<: *jvm-hardening
     image: lightningpom:local
     restart: unless-stopped
     init: true
@@ -135,6 +178,7 @@ services:
   # The edge processes are optional here: a runner builds on this box, an agent is installed
   # on each managed host. Both dial out to the gateway, so no port is published.
   runner:
+    <<: *edge-hardening
     image: lightningpom:local
     restart: unless-stopped
     init: true
@@ -152,6 +196,7 @@ services:
       - lightningpom-data:/data
 
   agent:
+    <<: *edge-hardening
     image: lightningpom:local
     profiles: ["agent"]
     restart: unless-stopped
@@ -175,6 +220,7 @@ services:
   # The image is the pgvector one: the knowledge-base slice needs the vector extension, and a
   # plain postgres image would refuse CREATE EXTENSION vector later.
   postgres:
+    <<: *db-hardening
     profiles: ["pg"]
     image: pgvector/pgvector:pg17
     restart: unless-stopped

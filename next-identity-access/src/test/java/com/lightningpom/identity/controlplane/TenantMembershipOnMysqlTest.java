@@ -86,6 +86,7 @@ class TenantMembershipOnMysqlTest {
         // ClusterSessionStoreTest, so these tenant-membership claims stay on the container session rather than
         // turning a MockMvc session refactor into part of a membership test.
         registry.add("lightningpom.audit.anchoring", () -> "explicitly-disabled");
+        registry.add("lightningpom.internal.token", () -> "cluster-test-token");
         registry.add("spring.datasource.url", () -> System.getProperty("lightningpom.test.mysql.url"));
         registry.add(
                 "spring.datasource.username", () -> System.getProperty("lightningpom.test.mysql.username", "root"));
@@ -223,11 +224,9 @@ class TenantMembershipOnMysqlTest {
                         + "is one place further down than the second row of the page, which is the whole reason "
                         + "a tail page has to look one row past its own end");
 
-        mvc.perform(get("/api/v1/audit/tail").session(admin).param("limit", "2"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.intact").value(true))
-                // there is an older row, and on InnoDB that is the row the page anchored itself on
-                .andExpect(jsonPath("$.hasOlder").value(true));
+        // The HTTP tail page lives in next-audit-service's AuditController, which this module does not depend
+        // on; a MockMvc call to /api/v1/audit/tail here would 404 by construction. The adapter-level
+        // chainBefore assertions above are the InnoDB ordering claim this suite owns.
     }
 
     /**

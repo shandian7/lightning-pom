@@ -100,6 +100,7 @@ class ClusterSessionStoreTest {
         // This scenario is about the shared session store, not about audit anchoring; the cluster profile
         // requires a deployment to state its anchoring decision out loud, so say it here.
         registry.add("lightningpom.audit.anchoring", () -> "explicitly-disabled");
+        registry.add("lightningpom.internal.token", () -> "cluster-test-token");
 
         String mysql = System.getProperty("lightningpom.test.mysql.url");
         if (mysql == null || mysql.isBlank()) {

@@ -18,8 +18,10 @@ import org.springframework.core.io.ClassPathResource;
  *
  * <p>These are deployment defaults that only exist as YAML: deleting a key does not fail to compile, it silently
  * changes what a fresh install does. WAL is what a single-writer SQLite deployment wants (a commit appends
- * instead of rewriting the rollback journal, and a reader does not block the writer), and the busy handler is a
- * bounded wait so a lock held by another process is not an instant request failure.
+ * instead of rewriting the rollback journal, and a reader does not block the writer), {@code synchronous=NORMAL}
+ * is its documented companion (only checkpoints fsync, and a power loss can drop the latest commit but not
+ * corrupt the database), and the busy handler is a bounded wait so a lock held by another process is not an
+ * instant request failure.
  *
  * <p>Both keys are SQLite-only, and the base document is loaded by the cluster delivery too, so they live in a
  * second document activated by {@code on-profile: "!cluster"}. The profile expression is evaluated with Spring's
@@ -48,6 +50,10 @@ class SqliteConnectionTuningTest {
                 "${LIGHTNINGPOM_DB_BUSY_TIMEOUT_MILLIS:5000}",
                 activeValue(documents, standalone, "spring.datasource.hikari.data-source-properties.busy_timeout"),
                 "the busy handler is back to the driver default, or lost its environment override");
+        assertEquals(
+                "NORMAL",
+                activeValue(documents, standalone, "spring.datasource.hikari.data-source-properties.synchronous"),
+                "WAL lost its synchronous=NORMAL companion and is paying an fsync per commit under FULL");
     }
 
     @Test
@@ -61,6 +67,9 @@ class SqliteConnectionTuningTest {
         assertNull(
                 activeValue(documents, cluster, "spring.datasource.hikari.data-source-properties.busy_timeout"),
                 "the SQLite driver property has no meaning to Connector/J and must not be inherited");
+        assertNull(
+                activeValue(documents, cluster, "spring.datasource.hikari.data-source-properties.synchronous"),
+                "the SQLite driver property has no meaning to Connector/J and must not be inherited");
         assertEquals(
                 "1",
                 activeValue(documents, cluster, "spring.datasource.hikari.maximum-pool-size"),
@@ -69,6 +78,7 @@ class SqliteConnectionTuningTest {
         for (PropertySource<?> document : documents("application-cluster.yml")) {
             assertNull(document.getProperty("spring.datasource.hikari.connection-init-sql"));
             assertNull(document.getProperty("spring.datasource.hikari.data-source-properties.busy_timeout"));
+            assertNull(document.getProperty("spring.datasource.hikari.data-source-properties.synchronous"));
         }
     }
 

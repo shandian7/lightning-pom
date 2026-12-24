@@ -10,7 +10,7 @@
 # Central; drop `-s tools/maven-settings.xml` if your network reaches Central
 # directly and the proxy is slower for you.
 # ---------------------------------------------------------------------------
-FROM maven:3.9-eclipse-temurin-25 AS build
+FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS build
 
 # standalone is the single-box delivery; pass --build-arg MAVEN_PROFILES=cluster for the
 # cluster image, which puts the Nacos config client on every service classpath.
@@ -26,11 +26,14 @@ RUN --mount=type=cache,target=/root/.m2 \
 # ---------------------------------------------------------------------------
 # Runtime stage
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:25-jre
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
 
 # curl backs the HEALTHCHECK below; the fixed uid/gid makes bind mounts
-# predictable (chown the host directory to 10001:10001 if you use one).
+# predictable (chown the host directory to 10001:10001 if you use one). The base tag's Ubuntu
+# packages lag the archive's security updates (libc6, passwd), so take the upgraded set of
+# packages already installed in the image; the base digest itself stays pinned.
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends curl \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 10001 lightningpom \

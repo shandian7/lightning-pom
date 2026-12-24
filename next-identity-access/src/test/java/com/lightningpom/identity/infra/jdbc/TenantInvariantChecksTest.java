@@ -321,7 +321,10 @@ class TenantInvariantChecksTest {
         // go first - InnoDB refuses the account delete while one is left from another class on the same server.
         jdbc.update("DELETE FROM app_user_mfa");
         jdbc.update("DELETE FROM app_user_oidc");
-        for (String table : List.of("app_membership", "audit_event", "chain_head", "app_user", "tenant")) {
+        // audit_outbox shares the (service, tenant_id, seq) key with the chain: clearing audit_event and
+        // chain_head without it leaves seq=1 behind, so the next append on a fresh chain collides on insert.
+        for (String table :
+                List.of("audit_outbox", "app_membership", "audit_event", "chain_head", "app_user", "tenant")) {
             jdbc.update("DELETE FROM " + table);
         }
     }

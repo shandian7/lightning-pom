@@ -66,8 +66,8 @@ CDN 图片导出不可用时，仍可离线导出静态 SVG。
 - **JDK 25**：根 `pom.xml` 的 enforcer 把 JDK 钉在 `[25,26)`，编译器用 `release=25`。
 - **Maven 3.9+**：用仓库自带 wrapper（`./mvnw`，Maven 3.9.16）。wrapper 不选 JDK，
   `JAVA_HOME` 仍需指向 JDK 25。
-- **Node 22** 与 **pnpm 12.21.0**：控制台构建（`ui/package.json` 的 `engines.node` 为
-  `>=20.19`，两份 CI 钉 pnpm 12.21.0）。
+- **Node 22 LTS** 与 **pnpm 12.21.0**：控制台构建（`ui/package.json` 的 `engines.node` 为
+  `>=20.19`；CI 钉 Node 22 与 pnpm 12.21.0；本机 Node 26.15.0 亦已验证）。
 
 ## 快速开始（standalone，本地）
 
@@ -199,7 +199,7 @@ standalone 门覆盖单测/集成、架构与清点门、wire 契约、迁移 pa
 
 ## 安全
 
-漏洞请按 [SECURITY.md](SECURITY.md) 私下报告，不要开公开 issue。
+漏洞请按 [SECURITY.md](SECURITY.md) 私下报告：Gitee 主仓使用邮件入口，GitHub 镜像使用私有漏洞报告入口。不要开公开 issue。
 
 ## 许可证
 

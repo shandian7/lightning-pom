@@ -1,6 +1,7 @@
 package com.lightningpom.platform.controlplane.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
@@ -15,8 +16,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * The internal door: a peer with the shared token passes, a caller without it is refused, and an unset token
- * leaves the route open (the standalone posture) so an upgrade cannot silently publish a door nobody configured.
+ * The internal door: a peer with the shared token passes, a caller without it is refused, a rotation accepts
+ * the previous token as well, and an unset token leaves the route open (the standalone posture) so an upgrade
+ * cannot silently publish a door nobody configured.
  */
 class InternalServiceTokenFilterTest {
 
@@ -82,6 +84,31 @@ class InternalServiceTokenFilterTest {
                 chainTo(reached));
 
         assertTrue(reached.get());
+    }
+
+    @Test
+    void aRotationAcceptsThePreviousTokenAsWellAsTheCurrentOne() throws Exception {
+        InternalServiceTokenFilter filter = new InternalServiceTokenFilter("new-secret", "old-secret", errors);
+        assertTrue(reaches(filter, "new-secret"));
+        assertTrue(reaches(filter, "old-secret"));
+        assertFalse(reaches(filter, "other-secret"));
+    }
+
+    @Test
+    void aPreviousTokenAloneStillGatesTheDoor() throws Exception {
+        InternalServiceTokenFilter filter = new InternalServiceTokenFilter("", "old-secret", errors);
+        assertFalse(reaches(filter, ""));
+        assertTrue(reaches(filter, "old-secret"));
+    }
+
+    private boolean reaches(InternalServiceTokenFilter filter, String header) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/internal/anything");
+        if (!header.isEmpty()) {
+            request.addHeader(InternalServiceTokenFilter.HEADER, header);
+        }
+        AtomicBoolean reached = new AtomicBoolean();
+        filter.doFilter(request, new MockHttpServletResponse(), chainTo(reached));
+        return reached.get();
     }
 
     private static FilterChain chainTo(AtomicBoolean reached) {

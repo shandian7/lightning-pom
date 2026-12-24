@@ -3,6 +3,7 @@ package com.lightningpom.asset.controlplane.config;
 import com.lightningpom.asset.controlplane.terminal.TerminalHandshakeInterceptor;
 import com.lightningpom.asset.controlplane.terminal.TerminalWebSocketHandler;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.socket.config.annotation.EnableWebSocket;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
 
@@ -12,6 +13,7 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
  * because the origin header is the one thing a browser cannot lie about on a handshake it initiates.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableWebSocket
 public class TerminalWebSocketConfiguration implements WebSocketConfigurer {
 
     private final TerminalWebSocketHandler handler;

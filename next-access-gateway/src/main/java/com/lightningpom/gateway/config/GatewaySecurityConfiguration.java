@@ -55,7 +55,8 @@ public class GatewaySecurityConfiguration {
             OperatorSessionFilter operatorSessions,
             GatewayProxyFilter proxy,
             @Value("${lightningpom.metrics.token:}") String metricsToken,
-            @Value("${lightningpom.internal.token:}") String internalToken)
+            @Value("${lightningpom.internal.token:}") String internalToken,
+            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken)
             throws Exception {
         RequestMatcher agentSession = PathPatternRequestMatcher.pathPattern(SessionPaths.AGENT_SESSION);
         RequestMatcher agentEnrollment =
@@ -63,7 +64,9 @@ public class GatewaySecurityConfiguration {
         RequestMatcher runnerEnrollment =
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, SessionPaths.RUNNER_ENROLLMENT);
 
-        http.addFilterBefore(new InternalServiceTokenFilter(internalToken, errorContract), AuthorizationFilter.class)
+        http.addFilterBefore(
+                        new InternalServiceTokenFilter(internalToken, previousInternalToken, errorContract),
+                        AuthorizationFilter.class)
                 .addFilterBefore(new MetricsScrapeTokenFilter(metricsToken), AuthorizationFilter.class)
                 // Before AuthorizationFilter on purpose, as in identity: a revoked session may still carry a CSRF
                 // token and a login form, and refusing at the entry point would make signing in again impossible

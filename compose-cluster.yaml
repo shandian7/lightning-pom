@@ -9,8 +9,34 @@
 #   docker compose -f compose-cluster.yaml up -d
 #   docker compose -f compose-cluster.yaml down -v
 
+# The JVM services run with a read-only root filesystem: /data is the only mutable path and /tmp is
+# a tmpfs. MySQL and Nacos keep a writable root because their entrypoints prepare their own directories;
+# all services still drop privilege-escalation and declare Compose-level resource ceilings.
+x-jvm-hardening: &jvm-hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  read_only: true
+  tmpfs:
+    # sqlite-jdbc extracts libsqlitejdbc.so into java.io.tmpdir and loads it from there; Docker's
+    # default tmpfs options include noexec, which makes that load fail with NativeLibraryNotFoundException.
+    - /tmp:exec
+  volumes:
+    # With read_only: true the log file, backups and transfer spool need a writable volume.
+    - lightningpom-cluster-data:/data
+  mem_limit: 1g
+  cpus: 1.0
+
+x-db-hardening: &db-hardening
+  security_opt:
+    - no-new-privileges:true
+  mem_limit: 1g
+  cpus: 1.0
+
 services:
   mysql:
+    <<: *db-hardening
     # Follows the developer's local MySQL (currently 26.x) and the CI gate (mysql:26); never pin an older line here.
     image: mysql:26
     # The schema keeps a BEFORE DELETE trigger (V122) because a composite tenant-scoped foreign key
@@ -35,6 +61,7 @@ services:
       - lightningpom-cluster-db:/var/lib/mysql
 
   nacos:
+    <<: *db-hardening
     # Nacos 3.x is required by the shipped client (spring-cloud-alibaba pins nacos.client 3.1.1)
     # and by the CI baseline (docs/QUALITY-BASELINE.md records 3.3.0); v2.x serves an incompatible
     # v1 admin surface. 8848 is the HTTP port and 9848 the client gRPC port (derived as 8848+1000).
@@ -51,6 +78,10 @@ services:
       NACOS_AUTH_TOKEN: ${LIGHTNINGPOM_NACOS_AUTH_TOKEN:-bGlnaHRuaW5ncG9tLW5hY29zLWNsdXN0ZXItZGV2LXRva2VuLTAxMjM0NTY3ODk=}
       NACOS_AUTH_IDENTITY_KEY: ${LIGHTNINGPOM_NACOS_AUTH_IDENTITY_KEY:-lightningpom}
       NACOS_AUTH_IDENTITY_VALUE: ${LIGHTNINGPOM_NACOS_AUTH_IDENTITY_VALUE:-cluster-dev-only}
+      # The 1g container ceiling leaves no room for the image's default JVM heap; bound it explicitly.
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+      JVM_XMN: 256m
     ports:
       - "${LIGHTNINGPOM_NACOS_PORT:-8848}:8848"
       - "${LIGHTNINGPOM_NACOS_GRPC_PORT:-9848}:9848"
@@ -64,6 +95,7 @@ services:
       retries: 12
 
   access-gateway:
+    <<: *jvm-hardening
     image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
     depends_on:
       mysql:
@@ -89,6 +121,8 @@ services:
       # passed explicitly rather than relying on the YAML placeholder alone.
       SPRING_CLOUD_NACOS_CONFIG_SERVERADDR: "nacos:8848"
       LIGHTNINGPOM_INTERNAL_TOKEN: ${LIGHTNINGPOM_INTERNAL_TOKEN:-cluster-dev-token}
+      # Rotation window: servers accept the previous token while peers roll to the new one.
+      LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS: ${LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS:-}
       LIGHTNINGPOM_REMOTE_ACCESS_GATEWAY_URL: http://access-gateway:18081
       LIGHTNINGPOM_REMOTE_IDENTITY_ACCESS_URL: http://identity-access:18082
       LIGHTNINGPOM_REMOTE_ASSET_OPERATIONS_URL: http://asset-operations:18083
@@ -110,6 +144,7 @@ services:
       - "${LIGHTNINGPOM_CLUSTER_PORT:-18091}:18081"
 
   identity-access:
+    <<: *jvm-hardening
     image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
     depends_on:
       mysql:
@@ -124,6 +159,7 @@ services:
       LIGHTNINGPOM_SERVICE: identity-access
 
   asset-operations:
+    <<: *jvm-hardening
     image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
     depends_on:
       identity-access:
@@ -136,6 +172,7 @@ services:
       LIGHTNINGPOM_SERVICE: asset-operations
 
   pipeline-build:
+    <<: *jvm-hardening
     image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
     depends_on:
       asset-operations:
@@ -148,6 +185,7 @@ services:
       LIGHTNINGPOM_SERVICE: pipeline-build
 
   aigc:
+    <<: *jvm-hardening
     image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
     depends_on:
       pipeline-build:
@@ -160,6 +198,7 @@ services:
       LIGHTNINGPOM_SERVICE: aigc
 
   observability:
+    <<: *jvm-hardening
     image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
     depends_on:
       aigc:
@@ -172,6 +211,7 @@ services:
       LIGHTNINGPOM_SERVICE: observability
 
   system-config:
+    <<: *jvm-hardening
     image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
     depends_on:
       observability:
@@ -184,6 +224,7 @@ services:
       LIGHTNINGPOM_SERVICE: system-config
 
   audit-service:
+    <<: *jvm-hardening
     image: ${LIGHTNINGPOM_CLUSTER_IMAGE:-lightningpom:cluster}
     depends_on:
       system-config:
@@ -197,3 +238,4 @@ services:
 
 volumes:
   lightningpom-cluster-db:
+  lightningpom-cluster-data:

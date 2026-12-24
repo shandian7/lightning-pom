@@ -61,6 +61,23 @@ class SqliteWriteLockContentionTest {
     private static final int BUSY_TIMEOUT_MILLIS = 40;
 
     @Test
+    void theStandalonePragmaDefaultsReachARealConnection(@TempDir Path dir) throws Exception {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl("jdbc:sqlite:" + dir.resolve("pragma-defaults.db"));
+        config.setMaximumPoolSize(1);
+        config.setConnectionInitSql("PRAGMA journal_mode = WAL");
+        config.addDataSourceProperty("busy_timeout", "4321");
+        config.addDataSourceProperty("synchronous", "NORMAL");
+        try (HikariDataSource dataSource = new HikariDataSource(config);
+                Connection connection = dataSource.getConnection();
+                Statement statement = connection.createStatement()) {
+            assertEquals("wal", pragma(statement, "PRAGMA journal_mode"));
+            assertEquals("1", pragma(statement, "PRAGMA synchronous"), "NORMAL is SQLite's synchronous level 1");
+            assertEquals("4321", pragma(statement, "PRAGMA busy_timeout"));
+        }
+    }
+
+    @Test
     void anAppendThatLosesTheWriteLockLandsOnceTheOtherWriterCommits(@TempDir Path dir) throws Exception {
         try (HikariDataSource dataSource = sqlite(dir.resolve("lock-waits.db"))) {
             JdbcTemplate jdbc = migrate(dataSource);
@@ -180,6 +197,13 @@ class SqliteWriteLockContentionTest {
         // One for the holder, one for the retried transaction; a larger pool would only add idle connections.
         config.setMaximumPoolSize(2);
         return new HikariDataSource(config);
+    }
+
+    private static String pragma(Statement statement, String query) throws Exception {
+        try (var row = statement.executeQuery(query)) {
+            assertTrue(row.next(), query + " returned no row");
+            return row.getString(1);
+        }
     }
 
     private static JdbcTemplate migrate(HikariDataSource dataSource) {

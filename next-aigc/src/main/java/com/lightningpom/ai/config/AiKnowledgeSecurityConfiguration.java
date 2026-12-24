@@ -54,9 +54,12 @@ public class AiKnowledgeSecurityConfiguration {
             McpClientService mcpClients,
             CredentialKeyring keyring,
             Clock clock,
-            @Value("${lightningpom.internal.token:}") String internalToken)
+            @Value("${lightningpom.internal.token:}") String internalToken,
+            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken)
             throws Exception {
-        http.addFilterBefore(new InternalServiceTokenFilter(internalToken, errorContract), AuthorizationFilter.class)
+        http.addFilterBefore(
+                        new InternalServiceTokenFilter(internalToken, previousInternalToken, errorContract),
+                        AuthorizationFilter.class)
                 .addFilterBefore(new McpTokenFilter(mcpClients, keyring, clock, permissions), AuthorizationFilter.class)
                 .securityContext(context -> context.securityContextRepository(contextRepository))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))

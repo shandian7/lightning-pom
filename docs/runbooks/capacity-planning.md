@@ -59,13 +59,18 @@ cluster 任务面（多实例共享）：扫描间隔 100ms、单次认领 32、
 
 | | SQLite（standalone） | MySQL（cluster） | PostgreSQL（cluster） |
 | --- | --- | --- | --- |
-| 写模型 | 单连接、单写者（WAL + busy_timeout 5s） | 连接池 10，审计链并发追加走冲突重试 | 连接池 10，与 MySQL 相同的审计并发模型 |
+| 写模型 | 单连接、单写者（WAL + `synchronous=NORMAL` + busy_timeout 5s） | 连接池 10，审计链并发追加走冲突重试 | 连接池 10，与 MySQL 相同的审计并发模型 |
 | 水平扩展 | 不支持 | 多实例共享同一库 | 多实例共享同一库 |
 | 会话存储 | 进程内 | Spring Session JDBC（同一库） | Spring Session JDBC（同一库） |
 | 典型瓶颈 | 单个大事务、WAL 峰值 | 连接数、行锁/死锁重试 | 连接数、行锁/死锁重试；知识库 HNSW 构建与写入 |
 
 SQLite 的读写比越高越合适（控制台读多写少）；一旦出现频繁 `SQLITE_BUSY` 或审计重试激增，就是该切
 MySQL 或 PostgreSQL 的信号，而不是去调大连接池——单写者是设计约束。
+
+standalone 形态下 8 个 JVM 各自持 1 条连接，但共享同一个 SQLite 文件的写锁，写吞吐仍由单写者串行化；
+WAL 配合 `synchronous=NORMAL`（只有 checkpoint 落盘 fsync，异常掉电可能丢最后一次提交但不损坏库）和默认
+`busy_timeout=5000`（可用 `LIGHTNINGPOM_DB_BUSY_TIMEOUT_MILLIS` 收紧/放宽）只降低锁竞争失败与提交延迟，
+不会把 SQLite 变成多写者。需要写扩展或多实例高可用时切换 MySQL / PostgreSQL。
 
 ## 5. 建议监控的指标
 

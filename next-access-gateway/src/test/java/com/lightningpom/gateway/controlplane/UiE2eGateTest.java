@@ -11,29 +11,24 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.context.ConfigurableApplicationContext;
 
 /**
  * The console's browser claims, run by the frontend gate rather than by a script outside the build.
  *
- * <p>This is the one Java test that needs a browser and Node, so it is skipped by the two full
- * delivery gates and switched on by the {@code ui-tests} profile's surefire properties. There is no
- * {@code @SpringBootTest} here: a JUnit extension would boot the context before the assumption could
- * step aside, and the cluster gate's classpath carries Nacos configuration that a default-profile
- * context refuses to start with. Booting the application inside the test method keeps the skip
- * before any context exists.
+ * <p>Since the split into eight services, the edge process no longer owns {@code /api/v1/login}, the
+ * transfer routes or the terminal socket: they belong to identity-access, asset-operations and the other
+ * services behind the gateway's proxy. A single in-process {@code ControlPlaneApplication} therefore cannot
+ * host this suite - it answered 404/500 to every API call and left the console on its sign-in card. The gate
+ * drives a real composed delivery instead, handed to it through {@code LIGHTNINGPOM_E2E_BASE}; {@code
+ * tools/real-engines.sh} starts {@code compose.yaml} when the variable is not already set.
  *
- * <p>The control plane is a real one on a random port, with a real SQLite database in a temporary
- * directory and the committed static slot on its classpath; the browser is the headless Chrome the
- * e2e support module starts. The four {@code ui/e2e} suites are the gate: console, accessibility, role
- * editor and - when an SSH endpoint is supplied, as CI does - the terminal. {@code
- * LIGHTNINGPOM_E2E_REQUIRED=1} turns a missing browser or missing credentials into a failure, because
- * a skip would let this gate go green without asking anything.
+ * <p>The four {@code ui/e2e} suites are the gate: console, accessibility, role editor and - when an SSH
+ * endpoint is supplied, as CI does - the terminal. {@code LIGHTNINGPOM_E2E_REQUIRED=1} turns a missing
+ * browser or missing credentials into a failure, because a skip would let this gate go green without asking
+ * anything.
  */
 class UiE2eGateTest {
 
@@ -47,67 +42,54 @@ class UiE2eGateTest {
                 Boolean.getBoolean("lightningpom.ui.e2e"),
                 "the console gate runs under `-P standalone,ui-tests`; the four default gates have no browser");
 
+        String base = System.getenv("LIGHTNINGPOM_E2E_BASE");
+        assertNotNull(
+                base,
+                "the browser gate needs a running composed delivery: set LIGHTNINGPOM_E2E_BASE to a"
+                        + " compose.yaml gateway (tools/real-engines.sh browser does this for you)");
         Path ui = repositoryRoot().resolve("ui");
-        Path work = Files.createTempDirectory("lightningpom-ui-e2e-");
-        Path database = work.resolve("ui-e2e.db");
-        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(ControlPlaneApplication.class)
-                .run(
-                        "--spring.datasource.url=jdbc:sqlite:" + database,
-                        "--lightningpom.security.bootstrap-admin-login=" + LOGIN,
-                        "--lightningpom.security.bootstrap-admin-password=" + PASSWORD,
-                        // The edit chain drives the graph editor workbench; the feature bit is off unless
-                        // asked for, and without it the edit modal hides the canvas the gate asserts on.
-                        "--lightningpom.pipeline.graph-editor.enabled=true",
-                        "--server.port=0",
-                        "--logging.level.root=WARN")) {
-            Integer port = context.getEnvironment().getProperty("local.server.port", Integer.class);
-            assertNotNull(port, "the control plane did not publish the port it listened on");
-            String output = runBrowserGate(ui, port);
-            assertTrue(
-                    output.contains("# skipped 0"),
-                    () -> "the browser gate skipped a case instead of asking it; output:\n" + tail(output));
-            assertTrue(
-                    output.contains("# pass 6"),
-                    () -> "the core browser gate did not report six passing cases; output:\n" + tail(output));
-            assertTrue(
-                    output.contains("# fail 0"),
-                    () -> "the core browser gate did not report a clean run; output:\n" + tail(output));
 
-            String a11y = runNodeSuite(ui, port, "e2e/a11y.e2e.mjs", "# pass 9");
-            assertTrue(a11y.contains("# fail 0"), () -> "the axe gate reported a violation; output:\n" + tail(a11y));
-            String roles = runNodeSuite(ui, port, "e2e/role-editor.e2e.mjs", "# pass 2");
-            assertTrue(
-                    roles.contains("# fail 0"), () -> "the role editor browser chain failed; output:\n" + tail(roles));
+        String output = runBrowserGate(ui, base);
+        assertTrue(
+                output.contains("# skipped 0"),
+                () -> "the browser gate skipped a case instead of asking it; output:\n" + tail(output));
+        assertTrue(
+                output.contains("# pass 6"),
+                () -> "the core browser gate did not report six passing cases; output:\n" + tail(output));
+        assertTrue(
+                output.contains("# fail 0"),
+                () -> "the core browser gate did not report a clean run; output:\n" + tail(output));
 
-            // The terminal case is the fourth browser suite. It needs an SSH endpoint, which CI supplies
-            // as a service container; a local browser gate without one runs the other three and says so
-            // rather than reporting a skip inside a required suite.
-            if (System.getenv("LIGHTNINGPOM_E2E_SSH_HOST") != null) {
-                String terminal = runNodeSuite(ui, port, "e2e/terminal.e2e.mjs", "# pass 1");
-                assertTrue(
-                        terminal.contains("# fail 0"),
-                        () -> "the terminal browser chain failed; output:\n" + tail(terminal));
-            }
-        } finally {
-            deleteRecursively(work);
+        String a11y = runNodeSuite(ui, base, "e2e/a11y.e2e.mjs", "# pass 9");
+        assertTrue(a11y.contains("# fail 0"), () -> "the axe gate reported a violation; output:\n" + tail(a11y));
+        String roles = runNodeSuite(ui, base, "e2e/role-editor.e2e.mjs", "# pass 2");
+        assertTrue(roles.contains("# fail 0"), () -> "the role editor browser chain failed; output:\n" + tail(roles));
+
+        // The terminal case is the fourth browser suite. It needs an SSH endpoint reachable from inside the
+        // compose network (host.docker.internal on a local daemon), which CI supplies as a service container.
+        if (System.getenv("LIGHTNINGPOM_E2E_SSH_HOST") != null) {
+            String terminal = runNodeSuite(ui, base, "e2e/terminal.e2e.mjs", "# pass 1");
+            assertTrue(
+                    terminal.contains("# fail 0"),
+                    () -> "the terminal browser chain failed; output:\n" + tail(terminal));
         }
     }
 
     /**
      * The gate is the Node test runner, not a second implementation: the same file a developer runs by
-     * hand executes here, with the control plane handed to it and its own headless Chrome launched.
+     * hand executes here, against the composed delivery the caller supplied.
      */
-    private static String runBrowserGate(Path ui, int port) throws IOException, InterruptedException {
-        return runNodeSuite(ui, port, "e2e/console.e2e.mjs", "# pass 6");
+    private static String runBrowserGate(Path ui, String base) throws IOException, InterruptedException {
+        return runNodeSuite(ui, base, "e2e/console.e2e.mjs", "# pass 6");
     }
 
-    private static String runNodeSuite(Path ui, int port, String file, String expectedPass)
+    private static String runNodeSuite(Path ui, String base, String file, String expectedPass)
             throws IOException, InterruptedException {
         ProcessBuilder builder = new ProcessBuilder("node", "--test", "--test-reporter=tap", file);
         builder.directory(ui.toFile());
         builder.redirectErrorStream(true);
         Map<String, String> environment = builder.environment();
-        environment.put("LIGHTNINGPOM_E2E_BASE", "http://127.0.0.1:" + port);
+        environment.put("LIGHTNINGPOM_E2E_BASE", base);
         environment.put("LIGHTNINGPOM_E2E_LOGIN", LOGIN);
         environment.put("LIGHTNINGPOM_E2E_PASSWORD", PASSWORD);
         environment.put("LIGHTNINGPOM_E2E_REQUIRED", "1");
@@ -147,29 +129,15 @@ class UiE2eGateTest {
 
     private static Path repositoryRoot() {
         Path here = Path.of(System.getProperty("user.dir"));
-        Path root = Files.isDirectory(here.resolve("next-core")) ? here : here.getParent();
-        assertTrue(root != null && Files.isDirectory(root), "cannot locate the repository root from " + here);
+        Path root = here.getParent();
+        assertTrue(
+                root != null && Files.isDirectory(root.resolve("ui")),
+                "cannot locate the repository root from " + here);
         return root;
     }
 
     private static String tail(String output) {
         int keep = 8_000;
         return output.length() <= keep ? output : output.substring(output.length() - keep);
-    }
-
-    private static void deleteRecursively(Path root) throws IOException {
-        if (!Files.exists(root)) {
-            return;
-        }
-        try (var walk = Files.walk(root)) {
-            walk.sorted(Comparator.reverseOrder()).forEach(path -> {
-                try {
-                    Files.deleteIfExists(path);
-                } catch (IOException _) {
-                    // A leftover temporary file is not a test failure; the directory is under java.io.tmpdir,
-                    // so `mvn clean` does not reach it and this walk is the only cleanup there is.
-                }
-            });
-        }
     }
 }

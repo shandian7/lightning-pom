@@ -7,6 +7,7 @@ com.lightningpom.platform.controlplane.config.DeploymentWarningsConfiguration
 com.lightningpom.platform.controlplane.config.ErrorContractHandlers
 com.lightningpom.platform.controlplane.config.SpaShellConfiguration
 com.lightningpom.platform.controlplane.config.TimeConfiguration
+com.lightningpom.platform.controlplane.security.ClusterInternalTokenGuard
 com.lightningpom.platform.controlplane.controller.BaseApiExceptionHandler
 com.lightningpom.platform.controlplane.controller.CommandExceptionHandler
 com.lightningpom.platform.controlplane.controller.SecurityExceptionHandler

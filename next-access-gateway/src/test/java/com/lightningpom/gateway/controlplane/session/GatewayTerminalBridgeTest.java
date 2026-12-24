@@ -1,5 +1,6 @@
 package com.lightningpom.gateway.controlplane.session;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import java.net.URI;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.WebSocketSession;
@@ -63,6 +65,24 @@ class GatewayTerminalBridgeTest {
                         any(org.springframework.web.socket.WebSocketHandler.class),
                         any(WebSocketHttpHeaders.class),
                         any(URI.class));
+    }
+
+    /** The service URL is HTTP; the downstream upgrade must use the ws scheme rather than inherit http. */
+    @Test
+    void anHttpDownstreamBaseIsUpgradedToTheWebSocketScheme() throws Exception {
+        WebSocketSession browser = browser("http://console.example.com", "console.example.com");
+
+        bridge.afterConnectionEstablished(browser);
+
+        ArgumentCaptor<URI> target = ArgumentCaptor.forClass(URI.class);
+        verify(downstream)
+                .execute(
+                        any(org.springframework.web.socket.WebSocketHandler.class),
+                        any(WebSocketHttpHeaders.class),
+                        target.capture());
+        assertEquals("ws", target.getValue().getScheme());
+        assertEquals("asset-operations", target.getValue().getHost());
+        assertEquals(8080, target.getValue().getPort());
     }
 
     private static WebSocketSession browser(String origin, String host) {

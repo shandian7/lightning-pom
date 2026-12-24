@@ -40,7 +40,21 @@ public final class GatewayTerminalBridge extends TextWebSocketHandler {
             WebSocketClient downstream,
             @Value("${lightningpom.remote.asset-operations.url:http://127.0.0.1:18083}") String assetBaseUrl) {
         this.downstream = downstream;
-        this.assetBaseUrl = assetBaseUrl;
+        this.assetBaseUrl = webSocketBase(assetBaseUrl);
+    }
+
+    /**
+     * The configured downstream address is the asset service's HTTP base URL; Spring's WebSocketClient
+     * requires an explicit ws/wss scheme for the upgrade, and rejects {@code http} with "Invalid scheme".
+     */
+    private static String webSocketBase(String base) {
+        if (base.startsWith("http://")) {
+            return "ws://" + base.substring("http://".length());
+        }
+        if (base.startsWith("https://")) {
+            return "wss://" + base.substring("https://".length());
+        }
+        return base;
     }
 
     @Override

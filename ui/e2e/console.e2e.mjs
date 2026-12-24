@@ -368,7 +368,9 @@ test('the pipeline page lists a definition created through the API', async (t) =
     await row.getByRole('button', { name: /详\s*情|Detail/ }).click();
     await page.waitForURL(new RegExp(`#/pipelines/(?:list/1/10/_/)?${pipelineId}$`));
     await content.getByText('自动触发').waitFor({ timeout: 15_000 });
-    assert.match(await content.textContent(), /0 0 \* \* \*/);
+    // The trigger list is fetched after the card mounts: waiting for the heading alone can read the
+    // initial "not configured" state before the cron row has arrived.
+    await content.getByText(/0 0 \* \* \*/).waitFor({ timeout: 15_000 });
     await content.getByText('定义版本').waitFor({ timeout: 15_000 });
 
     // Export moved behind the definition header's More menu when the action hierarchy was flattened.

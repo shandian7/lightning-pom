@@ -129,6 +129,14 @@
             <artifactId>tomcat-embed-core</artifactId>
         </dependency>
         <dependency>
+            <!-- @EnableWebSocket's handler mapping needs jakarta.websocket.Endpoint, which the embedded
+                 Tomcat WebSocket jar supplies; spring-websocket alone compiles without it and fails at boot.
+                 Runtime scope: nothing in this module's sources names a Tomcat WebSocket type directly. -->
+            <groupId>org.apache.tomcat.embed</groupId>
+            <artifactId>tomcat-embed-websocket</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
             <!-- The shared TCKs that lived in this module's main tree moved to the platform starter with
                  the adapters they check, so nothing here compiles against JUnit any more: the suite does,
                  and the suite's scope is test. -->

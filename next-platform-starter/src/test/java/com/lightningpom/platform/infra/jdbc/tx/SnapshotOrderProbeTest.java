@@ -3,6 +3,7 @@ package com.lightningpom.platform.infra.jdbc.tx;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lightningpom.platform.infra.jdbc.FlywayMigrator;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
@@ -73,6 +74,10 @@ class SnapshotOrderProbeTest {
         // a connection being handed out.
         config.setMaximumPoolSize(4);
         pool = new HikariDataSource(config);
+        // The probe shares the MySQL schema with the Flyway-migrated suites, and Surefire does not promise
+        // their order: creating probe tables first would leave a non-empty schema with no history table and
+        // make the next migration fail. Establish the baseline here as the other MySQL suites do.
+        new FlywayMigrator(pool);
         try (Connection connection = pool.getConnection();
                 Statement statement = connection.createStatement()) {
             statement.execute("CREATE TABLE IF NOT EXISTS probe_head (k VARCHAR(64) PRIMARY KEY,"

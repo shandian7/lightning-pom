@@ -74,8 +74,9 @@ SVG/PNG/PDF. The static SVG export remains available when the CDN-backed image e
 - **JDK 25** — the root POM's enforcer pins `[25,26)`; the compiler uses `release=25`.
 - **Maven 3.9+** — use the bundled wrapper (`./mvnw`, Maven 3.9.16). The wrapper does not
   select a JDK, so `JAVA_HOME` must point at JDK 25.
-- **Node 22** and **pnpm 12.21.0** for the console (`ui/package.json` declares
-  `engines.node >= 20.19`; the CI pipelines pin pnpm 12.21.0).
+- **Node 22 LTS** and **pnpm 12.21.0** for the console (`ui/package.json` declares
+  `engines.node >= 20.19`; CI pins Node 22 and pnpm 12.21.0; current local verification
+  also passed on Node 26.15.0).
 
 ## Quick start (standalone, local)
 
@@ -222,8 +223,9 @@ you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Security
 
-To report a vulnerability, follow [SECURITY.md](SECURITY.md). Do not open a public issue
-for security reports.
+To report a vulnerability, follow [SECURITY.md](SECURITY.md): use the Gitee (email) entry
+from the primary repository or GitHub private vulnerability reporting from the mirror. Do
+not open a public issue for security reports.
 
 ## License
 

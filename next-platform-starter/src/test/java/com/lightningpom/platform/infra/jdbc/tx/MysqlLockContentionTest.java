@@ -64,6 +64,14 @@ class MysqlLockContentionTest {
 
     private static final TenantId RIGHT = TenantId.parse("00000000-0000-0000-0000-0000000000a2");
 
+    /**
+     * V163 made {@code (service, tenant_id)} the primary key of {@code chain_head}. Every probe statement below
+     * names the service too: a bare {@code WHERE tenant_id = ?} scans the whole primary index and locks every
+     * tenant's head row under InnoDB's REPEATABLE READ, which turns two independent writers into a queue on
+     * whichever row the scan meets first instead of the row lock this suite exists to measure.
+     */
+    private static final String SERVICE = "control-plane";
+
     @BeforeAll
     static void migrate() {
         try (HikariDataSource dataSource = pool()) {
@@ -74,10 +82,12 @@ class MysqlLockContentionTest {
     /** A chain at zero for both probe tenants: every case counts from the same place, whatever ran before it. */
     private static void reseat(JdbcTemplate jdbc) {
         for (TenantId tenant : List.of(LEFT, RIGHT)) {
+            jdbc.update("DELETE FROM audit_outbox WHERE service = ? AND tenant_id = ?", SERVICE, tenant.toString());
             jdbc.update("DELETE FROM audit_event WHERE tenant_id = ?", tenant.toString());
-            jdbc.update("DELETE FROM chain_head WHERE tenant_id = ?", tenant.toString());
+            jdbc.update("DELETE FROM chain_head WHERE service = ? AND tenant_id = ?", SERVICE, tenant.toString());
             jdbc.update(
-                    "INSERT INTO chain_head (tenant_id, seq, last_hash) VALUES (?, 0, ?)",
+                    "INSERT INTO chain_head (service, tenant_id, seq, last_hash) VALUES (?, ?, 0, ?)",
+                    SERVICE,
                     tenant.toString(),
                     AuditChain.GENESIS);
         }
@@ -103,8 +113,8 @@ class MysqlLockContentionTest {
                 try (Connection connection = dataSource.getConnection()) {
                     connection.setAutoCommit(false);
                     try (Statement statement = connection.createStatement();
-                            ResultSet rows = statement.executeQuery(
-                                    "SELECT seq FROM chain_head WHERE tenant_id = '" + LEFT + "' FOR UPDATE")) {
+                            ResultSet rows = statement.executeQuery("SELECT seq FROM chain_head WHERE service = '"
+                                    + SERVICE + "' AND tenant_id = '" + LEFT + "' FOR UPDATE")) {
                         if (!rows.next()) {
                             throw new IllegalStateException("the probe tenant has no head row to lock");
                         }
@@ -122,7 +132,9 @@ class MysqlLockContentionTest {
             retrying.run(() -> {
                 attempts.incrementAndGet();
                 jdbc.execute("SET SESSION innodb_lock_wait_timeout = 1");
-                return jdbc.update("UPDATE chain_head SET seq = seq + 1 WHERE tenant_id = ?", LEFT.toString());
+                return jdbc.update(
+                        "UPDATE chain_head SET seq = seq + 1 WHERE service = '" + SERVICE + "' AND tenant_id = ?",
+                        LEFT.toString());
             });
             holder.join(TimeUnit.SECONDS.toMillis(5));
 
@@ -133,7 +145,10 @@ class MysqlLockContentionTest {
             assertEquals(2, attempts.get(), "one timeout, then the commit let the second attempt through");
             assertEquals(
                     1L,
-                    jdbc.queryForObject("SELECT seq FROM chain_head WHERE tenant_id = ?", Long.class, LEFT.toString()),
+                    jdbc.queryForObject(
+                            "SELECT seq FROM chain_head WHERE service = '" + SERVICE + "' AND tenant_id = ?",
+                            Long.class,
+                            LEFT.toString()),
                     "the increment has to land exactly once, not once per attempt");
         }
     }
@@ -159,21 +174,29 @@ class MysqlLockContentionTest {
             try {
                 Future<?> first = pool.submit(() -> left.run(() -> {
                     jdbc.execute("SET SESSION innodb_lock_wait_timeout = 5");
-                    jdbc.update("UPDATE chain_head SET seq = seq + 1 WHERE tenant_id = ?", LEFT.toString());
+                    jdbc.update(
+                            "UPDATE chain_head SET seq = seq + 1 WHERE service = '" + SERVICE + "' AND tenant_id = ?",
+                            LEFT.toString());
                     // The gate is a one-shot meeting, not a property of the work: the retry after a deadlock
                     // arrives alone, and waiting again would turn the loser's retry into a second timeout.
                     if (leftAttempts.incrementAndGet() == 1) {
                         arrive(gate);
                     }
-                    return jdbc.update("UPDATE chain_head SET seq = seq + 1 WHERE tenant_id = ?", RIGHT.toString());
+                    return jdbc.update(
+                            "UPDATE chain_head SET seq = seq + 1 WHERE service = '" + SERVICE + "' AND tenant_id = ?",
+                            RIGHT.toString());
                 }));
                 Future<?> second = pool.submit(() -> right.run(() -> {
                     jdbc.execute("SET SESSION innodb_lock_wait_timeout = 5");
-                    jdbc.update("UPDATE chain_head SET seq = seq + 1 WHERE tenant_id = ?", RIGHT.toString());
+                    jdbc.update(
+                            "UPDATE chain_head SET seq = seq + 1 WHERE service = '" + SERVICE + "' AND tenant_id = ?",
+                            RIGHT.toString());
                     if (rightAttempts.incrementAndGet() == 1) {
                         arrive(gate);
                     }
-                    return jdbc.update("UPDATE chain_head SET seq = seq + 1 WHERE tenant_id = ?", LEFT.toString());
+                    return jdbc.update(
+                            "UPDATE chain_head SET seq = seq + 1 WHERE service = '" + SERVICE + "' AND tenant_id = ?",
+                            LEFT.toString());
                 }));
                 List<String> outcomes = new ArrayList<>();
                 for (Future<?> future : List.of(first, second)) {
@@ -197,11 +220,17 @@ class MysqlLockContentionTest {
             // of one is the failure worth naming: it means the "completed" side of the deadlock dropped a write.
             assertEquals(
                     2L,
-                    jdbc.queryForObject("SELECT seq FROM chain_head WHERE tenant_id = ?", Long.class, LEFT.toString()),
+                    jdbc.queryForObject(
+                            "SELECT seq FROM chain_head WHERE service = '" + SERVICE + "' AND tenant_id = ?",
+                            Long.class,
+                            LEFT.toString()),
                     "the left row lost an increment across the deadlock: " + seen);
             assertEquals(
                     2L,
-                    jdbc.queryForObject("SELECT seq FROM chain_head WHERE tenant_id = ?", Long.class, RIGHT.toString()),
+                    jdbc.queryForObject(
+                            "SELECT seq FROM chain_head WHERE service = '" + SERVICE + "' AND tenant_id = ?",
+                            Long.class,
+                            RIGHT.toString()),
                     "the right row lost an increment across the deadlock: " + seen);
         }
     }

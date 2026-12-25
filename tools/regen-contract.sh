@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 #
 # Regenerates the frontend API contract and the committed console bundle in one step, then
 # refreshes the contract baseline. Run this after changing a controller route, a request/response

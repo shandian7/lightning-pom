@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.config;
 
 import com.lightningpom.asset.client.AgentSessionBroker;
@@ -156,7 +172,7 @@ public class AssetOperationsConfiguration {
     }
 
     /**
-     * The public doors into stored scripts (M15-4). Shared in both deliveries for the same reason as the
+     * The public doors into stored scripts. Shared in both deliveries for the same reason as the
      * library itself: a token minted on one instance has to be redeemable on the next request, whichever
      * instance serves it.
      */
@@ -190,7 +206,7 @@ public class AssetOperationsConfiguration {
         return new JdbcTerminalTicketStore(jdbc);
     }
 
-    /** The constant-service definitions (M14): the control plane's truth, and what the reconcile re-delivers. */
+    /** The constant-service definitions: the control plane's truth, and what the reconcile re-delivers. */
     @Bean
     ServiceDefinitionStore serviceDefinitionStore(JdbcTemplate jdbc) {
         return new JdbcServiceDefinitionStore(jdbc);
@@ -354,7 +370,7 @@ public class AssetOperationsConfiguration {
     }
 
     /**
-     * The pull half of the orphan question (T162): the spool knows a published file and an expired partial,
+     * The pull half of the orphan question: the spool knows a published file and an expired partial,
      * the ledger knows whose chain the row belongs to, and a pull entry is the only moment this project is
      * willing to look.
      */

@@ -1,5 +1,10 @@
 <?xml version="1.0"?>
 <!--
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
+<!--
   Code-health rules for the default verify gate. The tree carries legacy findings for every rule
   here, so the report is compared against next-archtests/pmd-baseline.tsv by PmdInventoryTest: a
   new (rule, file) pair or a higher count fails the build, and the baseline may only shrink after

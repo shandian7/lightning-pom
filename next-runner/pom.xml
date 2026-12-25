@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -60,7 +65,7 @@
                   Coverage is a claim each module makes about itself: declaring the plugin turns on the
                   inherited check execution, which reads the floor named in this pom's properties. The
                   module skipped it while its only behavior was a composition of covered parts; the build
-                  session (M7-4) is real behavior, so the claim is made here.
+                  session is real behavior, so the claim is made here.
                 -->
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>

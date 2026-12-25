@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { PipelineGraphEdge, PipelineGraphNode, PipelineGraphView } from '../../api/api';
 import type { MessageKey } from '../../i18n/i18n';
 import { t } from '../../i18n/i18n';

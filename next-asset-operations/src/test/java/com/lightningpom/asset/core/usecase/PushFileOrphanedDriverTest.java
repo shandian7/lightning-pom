@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.usecase;
 
 import static com.lightningpom.core.identity.UserAccount.Status;
@@ -156,10 +172,10 @@ class PushFileOrphanedDriverTest {
 
     /**
      * The other half of the boundary, and the half that was only ever written down: an abandoned row is
-     * retired by the next transfer's start — the collector had no caller at all until {@code T10e}, which made
-     * every "that row will age out" sentence in {@code V6}, the port's javadoc and this file's own design notes
-     * a promise nothing kept. The chain is untouched by it, because the chain is where the start that never got
-     * its finish lives forever: the table stops claiming, the record keeps saying.
+     * retired by the next transfer's start — the collector had no caller at all, so
+     * every "that row will age out" sentence in {@code V6}, the port's javadoc and this file's own design
+     * notes promised more than anything kept. The chain is untouched by it, because the chain is where the
+     * start that never got its finish lives forever: the table stops claiming, the record keeps saying.
      */
     @Test
     void theOrphanIsRetiredByTheNextStartAndTheChainStillHoldsWhatItNeverClosed() {

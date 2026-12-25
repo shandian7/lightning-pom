@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { InboxOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import { Button, Drawer, Form, Input, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import type { DragEvent, RefObject } from 'react';

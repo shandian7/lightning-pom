@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,7 +34,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * The control plane giving up on an upgrade that never finished (M15-10).
+ * The control plane giving up on an upgrade that never finished.
  *
  * <p>An attempt that stays applying forever reads as "in progress" to an operator whose machine is stuck,
  * so the control plane has to be the one that says the attempt failed. It does not roll the machine back:

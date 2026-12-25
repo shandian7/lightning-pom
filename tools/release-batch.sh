@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # The one command a release runs: build the delivered packages, describe what is inside them, bind them to
 # the commit, sign, and verify the directory that will be uploaded.
 #

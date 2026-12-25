@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.core.usecase;
 
 import com.lightningpom.core.audit.AuditDetails;
@@ -19,7 +35,7 @@ import java.util.UUID;
 /**
  * Lets a person replace the secret somebody else chose for them.
  *
- * <p>{@code T8d} made it possible for an administrator to set a colleague's initial password. Without this
+ * <p>An administrator can set a colleague's initial password. Without this
  * use case that is permanent: the account would keep an admin-known secret for life, and "the admin gave me
  * this" is exactly the shared-credential state the rest of the design refuses to live with. It is also the
  * only credential route that is <em>not</em> tenant-bounded, because a password is not a tenant resource —
@@ -31,10 +47,10 @@ import java.util.UUID;
  * open browser. The CSRF filter is not the answer: it stops another site, not another request from the same
  * browser.
  *
- * <p><b>Other sessions end; this one does not.</b> Since {@code T209} the same transaction deletes every other
+ * <p><b>Other sessions end; this one does not.</b> The same transaction deletes every other
  * session row this account holds, in every tenant, so a credential that was changed because it leaked stops
  * working everywhere the old secret was used. The browser that proved the current password keeps working,
- * which is the same rule {@code T207} applies when a factor is enrolled or removed: the person making the
+ * which is the same rule applied when a factor is enrolled or removed: the person making the
  * change does not have to sign in again on the machine they are already holding, and everybody else does at
  * their next request.
  *

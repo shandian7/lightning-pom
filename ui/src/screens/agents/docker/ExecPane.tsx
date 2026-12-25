@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Input, Space, Tag, Typography } from 'antd';
 import { useRef } from 'react';
 import type { Agent } from '../../../api/api';

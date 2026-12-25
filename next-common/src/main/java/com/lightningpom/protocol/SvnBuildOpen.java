@@ -1,9 +1,25 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.protocol;
 
 import java.util.List;
 
 /**
- * Asks one runner to check out an SVN repository and run one build command (M13b-2).
+ * Asks one runner to check out an SVN repository and run one build command.
  *
  * <p>It is a sibling of {@link BuildOpen}, not a field on it: the clone step is different enough that the
  * revision and the svn URL are the payload, while the output stream and the single end frame stay the same.
@@ -11,7 +27,7 @@ import java.util.List;
  * that capability before sending this frame.
  *
  * <p>{@code revision} is null or {@code HEAD} for the repository head, or a decimal revision to pin the
- * checkout. M13b-3 adds the stored {@code source_revision} and the sub-path/depth rules; this frame already
+ * checkout. Later revisions added the stored {@code source_revision} and the sub-path/depth rules; this frame already
  * carries the revision so the CLI adapter can be exercised without a second protocol change.
  *
  * <p>The credential is the repository row's opened envelope, exactly as {@link BuildOpen#auth()} carries a
@@ -59,7 +75,7 @@ public record SvnBuildOpen(
         retentionDays = retention(retentionDays);
     }
 
-    /** The pre-M13b-4 shape: the same build without a certificate trust anchor. */
+    /** The older shape: the same build without a certificate trust anchor. */
     public SvnBuildOpen(
             String requestId,
             String configId,
@@ -114,7 +130,7 @@ public record SvnBuildOpen(
                 null);
     }
 
-    /** The pre-M13b-3 shape: no expected revision. */
+    /** The older shape: no expected revision. */
     public SvnBuildOpen(
             String requestId,
             String configId,
@@ -141,7 +157,7 @@ public record SvnBuildOpen(
                 null);
     }
 
-    /** The M13b-3 shape with an expected revision but no depth override. */
+    /** The shape with an expected revision but no depth override. */
     public SvnBuildOpen(
             String requestId,
             String configId,

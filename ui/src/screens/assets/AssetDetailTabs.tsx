@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Spin, Tabs } from 'antd';
 import { lazy, Suspense } from 'react';
 import type { AssetView } from '../../api/api';

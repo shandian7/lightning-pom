@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.controlplane.controller;
 
 import com.lightningpom.core.identity.UserAccount;
@@ -84,7 +100,7 @@ public class UserController {
 
     /**
      * Puts a new password on somebody else's account — the route an operator needs when a person forgets the
-     * secret they chose after being created, which {@code T8g} leaves no other way out of.
+     * secret they chose after being created.
      *
      * <p>204 and nothing back: the only fact the caller could not already get from the roster is that the write
      * happened, and echoing the new password into a response body would make this the one credential route
@@ -144,7 +160,7 @@ public class UserController {
      * it, which is the same state {@code /tenants/members/revoke} protects against by other means. The caller
      * does hold the permission; it is the resulting state that is not allowed, and only 400 says so honestly.
      *
-     * <p><b>What this does not do is end a session immediately.</b> Since {@code T205} the operator session
+     * <p><b>What this does not do is end a session immediately.</b> The operator session
      * registry exists and {@code SetAccountStatusUseCase} ends every session the person holds in every tenant;
      * the next request carrying one is refused. An already-open terminal WebSocket is still closed only when it
      * next handshakes.

@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.controlplane.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,7 +51,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * The observer's three jobs (M15-10): put the attempt in both chains, record the terminal state, and
+ * The observer's three jobs: put the attempt in both chains, record the terminal state, and
  * leave a terminal attempt alone.
  *
  * <p>This class had no test at all, which is why the three things it gets wrong - the platform chain's
@@ -182,7 +198,7 @@ class AgentUpgradeObserverTest {
     }
 
     /**
-     * T311: the platform's chain names the attempt, not the machine. The attempt's id was only in the
+     * The platform's chain names the attempt, not the machine. The attempt's id was only in the
      * audit detail, so the platform's trail could not be read by target and could not be reconciled with
      * the tenant's trail.
      */
@@ -204,7 +220,7 @@ class AgentUpgradeObserverTest {
     }
 
     /**
-     * T311: the success is a fact of its own. The attempt line says someone tried; the line that says
+     * The success is a fact of its own. The attempt line says someone tried; the line that says
      * the machine came back on the new version is what an operator asks for separately.
      */
     @Test
@@ -223,7 +239,7 @@ class AgentUpgradeObserverTest {
     }
 
     /**
-     * T311: a terminal attempt is not moved again. A machine that was still talking while it was being
+     * A terminal attempt is not moved again. A machine that was still talking while it was being
      * rolled back could send a late report, and that report used to turn a success into a failure.
      */
     @Test

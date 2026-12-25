@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.contract;
 
 import static com.lightningpom.core.port.FilePullGateway.FilePull;
@@ -15,6 +31,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lightningpom.agent.file.AgentFileRoles;
 import com.lightningpom.agent.file.FileRoots;
 import com.lightningpom.agent.session.AgentSessionClient;
+import com.lightningpom.asset.controlplane.config.TransferConfiguration;
+import com.lightningpom.asset.controlplane.transfer.TransferSpool;
+import com.lightningpom.asset.core.transfer.PullSpoolReconciler;
 import com.lightningpom.asset.core.usecase.CancelTransferUseCase;
 import com.lightningpom.asset.core.usecase.PullFileUseCase;
 import com.lightningpom.core.AgentId;
@@ -27,8 +46,12 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.enroll.EnrollmentCodeStore;
 import com.lightningpom.core.enroll.EnrollmentRecord;
 import com.lightningpom.core.enroll.RegisterAgentUseCase;
+import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.port.FilePullGateway;
+import com.lightningpom.core.port.FileTransferControl;
 import com.lightningpom.core.port.FileTransferRejectedException;
 import com.lightningpom.core.port.TransferLedger;
+import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
@@ -63,8 +86,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -87,8 +114,9 @@ import org.springframework.test.context.DynamicPropertySource;
 @ActiveProfiles("cluster")
 @Tag("cluster-delivery")
 @EnabledIfSystemProperty(named = "lightningpom.test.mysql.url", matches = ".+")
+@Import(FileTransferContractOnMysqlTest.AssetTransferUseCases.class)
 @SpringBootTest(
-        classes = ControlPlaneApplication.class,
+        classes = {ControlPlaneApplication.class, TransferConfiguration.class},
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "lightningpom.transfer.chunk-bytes=4096",
@@ -97,7 +125,8 @@ import org.springframework.test.context.DynamicPropertySource;
             // the same stored asset credentials. The other cluster MySQL tests use stand-in gateways and never
             // reach that bean, which is why only this one needs the key. A test-only all-zero 32-byte key,
             // the same value ClusterAgentSessionContractTest passes to its agent process.
-            "lightningpom.asset.credential-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+            "lightningpom.asset.credential-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "lightningpom.internal.token=cluster-test-token"
         })
 class FileTransferContractOnMysqlTest {
 
@@ -124,6 +153,53 @@ class FileTransferContractOnMysqlTest {
                 "spring.datasource.username", () -> System.getProperty("lightningpom.test.mysql.username", "root"));
         registry.add("spring.datasource.password", () -> System.getProperty("lightningpom.test.mysql.password", ""));
         registry.add("lightningpom.transfer.spool-directory", SPOOL::toString);
+    }
+
+    /**
+     * The gateway assembly owns the live agent socket; the transfer use cases belong to asset-operations.
+     * Importing AssetOperationsConfiguration wholesale would collide with the gateway's own transferSpool and
+     * dockerGateway beans, so this contract wires only the three use cases it drives.
+     */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class AssetTransferUseCases {
+
+        /** Same spool directory as the gateway's own TransferSpool; the asset type is a separate class. */
+        @Bean
+        TransferSpool spool(@Value("${lightningpom.transfer.spool-directory:}") String spool) {
+            Path directory = spool.isBlank()
+                    ? Path.of(System.getProperty("java.io.tmpdir"), "lightningpom-file-spool")
+                    : Path.of(spool);
+            return new TransferSpool(directory, 268_435_456L);
+        }
+
+        @Bean
+        PullSpoolReconciler pullSpoolReconciler(TransferLedger ledger, AuditRecorder audit, UnitOfWork unitOfWork) {
+            return new PullSpoolReconciler(ledger, audit, unitOfWork);
+        }
+
+        @Bean
+        PullFileUseCase pullFileUseCase(
+                AgentStore agents,
+                FilePullGateway transfers,
+                AuditRecorder audit,
+                TransferLedger ledger,
+                UnitOfWork unitOfWork,
+                TransferSpool spool,
+                PullSpoolReconciler reconciler,
+                AuditGapCounter auditGaps) {
+            return new PullFileUseCase(
+                    agents, transfers, audit, ledger, unitOfWork, spool, reconciler, Duration.ofHours(4), auditGaps);
+        }
+
+        @Bean
+        CancelTransferUseCase cancelTransferUseCase(
+                AgentStore agents,
+                TransferLedger ledger,
+                FileTransferControl control,
+                AuditRecorder audit,
+                UnitOfWork unitOfWork) {
+            return new CancelTransferUseCase(agents, ledger, control, audit, unitOfWork);
+        }
     }
 
     @LocalServerPort
@@ -246,7 +322,7 @@ class FileTransferContractOnMysqlTest {
 
     /**
      * The cancel goes through the use case, so the instruction is written by one MySQL connection and honoured
-     * by the driver reading it through another — which is exactly the handoff {@code T7.7} was built for, and
+     * by the driver reading it through another — exactly the cross-connection handoff under test, and
      * here it is exercised with bytes actually in flight rather than with an instruction planted beforehand.
      */
     @Test

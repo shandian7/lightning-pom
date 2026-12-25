@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Alert, Button, InputNumber, Space, Switch, Typography } from 'antd';
 import { useCallback, useRef, useState } from 'react';
 import { openLogStream, type Agent } from '../../../api/api';

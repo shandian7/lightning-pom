@@ -1,10 +1,26 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.agent.session;
 
 import java.util.Objects;
 
 /**
- * The supervisor's restart timing (M14-2). The production ladder and window are the values ROADMAP §6 / M14
- * decision 3 and 4 pinned: back off 1s/5s/30s/2m/10m between failure restarts, and a sliding 10-minute window in
+ * The supervisor's restart timing. The production ladder and window are fixed: back off 1s/5s/30s/2m/10m
+ * between failure restarts, and a sliding 10-minute window in
  * which 5 crashes stop the service in {@code FAILED}. They live in one record so a test can witness the mechanism
  * with scaled constants while a separate assertion pins these production numbers.
  */

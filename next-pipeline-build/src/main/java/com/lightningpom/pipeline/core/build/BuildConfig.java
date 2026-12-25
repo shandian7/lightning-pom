@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.pipeline.core.build;
 
 import com.lightningpom.core.TenantId;
@@ -18,7 +34,7 @@ import java.util.UUID;
  *
  * <p>The command is stored as written - variable expansion happens at run time and reuses the script
  * library's layer (the build contract): what is stored is what an operator reviewed,
- * not a half-rendered template. Artifact paths are declared, not discovered: the packaging step (M7-8)
+ * not a half-rendered template. Artifact paths are declared, not discovered: the packaging step
  * collects exactly these, so a build that writes elsewhere answers "nothing to ship" instead of guessing.
  *
  * <p>Refs are plain names ("main", "v1.2.0", "release/1.x") - the clone pins a branch or tag by name and

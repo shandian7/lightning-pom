@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.build;
 
 import com.lightningpom.core.AgentId;
@@ -38,13 +54,13 @@ public interface BuildRunStore {
     List<BuildRun> recent(TenantId tenant, UUID configId, int limit);
 
     /**
-     * The fallback window an adapter without a database answers a page from (D2). It is not a product
+     * The fallback window an adapter without a database answers a page from. It is not a product
      * cap: the JDBC adapter counts and pages in the database and never reads this many rows.
      */
     int PAGE_FALLBACK_LIMIT = 1000;
 
     /**
-     * One page of a configuration's run history (D2). The parent configuration's row scope is checked by
+     * One page of a configuration's run history. The parent configuration's row scope is checked by
      * the use case, so the page itself is keyed by tenant and configuration; the default slices
      * {@link #recent} within {@link #PAGE_FALLBACK_LIMIT}.
      */
@@ -78,7 +94,7 @@ public interface BuildRunStore {
         return List.of();
     }
 
-    /** The SVN revision the last successful run of this configuration checked out, if any (M13b-3). */
+    /** The SVN revision the last successful run of this configuration checked out, if any. */
     default Optional<String> findLastSucceededRevision(TenantId tenant, UUID configId) {
         return Optional.empty();
     }
@@ -105,7 +121,7 @@ public interface BuildRunStore {
         return finish(tenant, id, status, exitCode, failureReason, commitSha, null, logTruncated, finishedAt);
     }
 
-    /** The M13b-3 shape: a run may name the SVN revision instead of (or as well as) a git commit. */
+    /** The source-revision shape: a run may name the SVN revision instead of (or as well as) a git commit. */
     boolean finish(
             TenantId tenant,
             UUID id,

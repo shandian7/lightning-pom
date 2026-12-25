@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The two operation summaries: the screen's, with its account counts, and the machine-facing watch, which has
  * none of them by construction. Both are polling surfaces, not push feeds.

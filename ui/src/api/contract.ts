@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { Agent } from './agents';
 import type { AssetView } from './assets';
 import type { ScriptView } from './scripts';
@@ -22,7 +25,7 @@ import { API_RECORD_FIELDS, API_RECORD_TYPES } from './api-contract.generated';
 import type { ApiRequestField, ApiRequestRecord } from './routes';
 
 /**
- * M6 (2026-11-12), extended by the 2026-11-20 audit-remediation batch: the generated module names every
+ * Extended by the audit-remediation batch of 2026-11-20, the generated module names every
  * controller record's fields; this file is where the two directions meet.
  *
  * <p>Compile time: each {@code Equal} line fails when a hand-written interface and the control plane's

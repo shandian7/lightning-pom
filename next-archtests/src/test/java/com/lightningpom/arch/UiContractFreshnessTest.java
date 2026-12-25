@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -311,7 +327,7 @@ class UiContractFreshnessTest {
 
     /**
      * Every record a controller declares, with its component names in declaration order. This is the
-     * response half of the contract (M6): the generated module names the fields, and the frontend both
+     * response half of the contract: the generated module names the fields, and the frontend both
      * checks them at runtime and asserts its own hand-written types against them at compile time.
      */
     private record FieldDef(boolean unwrapped, String name, String type) {}
@@ -403,7 +419,7 @@ class UiContractFreshnessTest {
     }
 
     /**
-     * Every controller record's components mapped to a runtime type tag (M6): the field names alone
+     * Every controller record's components mapped to a runtime type tag: the field names alone
      * catch a rename, the tags also catch a type drift (a String become a number). Nullability stays
      * hand-written on the frontend - Java records do not express it - so a null value passes any tag.
      */

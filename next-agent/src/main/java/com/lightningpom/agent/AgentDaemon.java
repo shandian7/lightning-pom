@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.agent;
 
 import com.lightningpom.agent.docker.LocalDockerDaemon;
@@ -154,9 +170,9 @@ public final class AgentDaemon {
      * logged without the cause because {@code DOCKER_HOST} can carry credentials.
      *
      * <p>Known edge, recorded in {@code the public API contract}: the answer is fixed for the life of the
-     * process, so an engine started after the agent needs an agent restart before it is advertised. The move to a
-     * per-session probe did not ship with M6-1..M6-3 and has no slice of its own today; until it does, this
-     * sentence is the accurate one and the document says the same.
+     * process, so an engine started after the agent needs an agent restart before it is advertised. A
+     * per-session probe does not exist yet; until it does, this sentence is the accurate one and the document
+     * says the same.
      */
     static boolean dockerAvailable(DockerDaemon docker) {
         try {
@@ -212,7 +228,7 @@ public final class AgentDaemon {
     }
 
     /**
-     * The self-upgrade config (M15-10), or null when no local anchor is configured — then the agent never
+     * The self-upgrade config, or null when no local anchor is configured — then the agent never
      * advertises {@code agent.upgrade}. The exit hook is a clean exit 0: the helper is already detached, and a
      * non-zero exit would make a supervisor restart the old version into the middle of the swap.
      */

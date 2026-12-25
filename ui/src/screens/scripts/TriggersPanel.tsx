@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { CopyOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Space, Typography } from 'antd';
 import type { ScriptView } from '../../api/api';
@@ -10,7 +13,7 @@ import { triggerColumns } from './triggerColumns';
 import { useTriggersPanel } from './useTriggersPanel';
 
 /**
- * The public doors a script owns, as the script page's 触发器 tab (M15-4).
+ * The public doors a script owns, as the script page's 触发器 tab.
  *
  * <p>Two facts drive the whole panel. The token is shown exactly once - creation is the only answer that ever
  * carries it - so the newly minted value stays in a dismissible alert with a copy button and is never part of

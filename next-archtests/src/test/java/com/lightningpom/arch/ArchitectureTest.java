@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static com.tngtech.archunit.core.domain.JavaCall.Predicates.target;
@@ -80,7 +96,7 @@ class ArchitectureTest {
             .haveFullyQualifiedName("java.nio.channels.FileChannel")
             .because("the old LightningPom owned a path check that its file manager never called; here a peer-"
                     + "supplied path may only reach the disk behind an admission point — FileRoots for the tenant"
-                    + " file face, the upgrade staging root for self-upgrade (M15-10) — and forgetting is a build"
+                    + " file face, the upgrade staging root for self-upgrade — and forgetting is a build"
                     + " failure");
 
     /**
@@ -101,7 +117,7 @@ class ArchitectureTest {
                     + " was only asked to look at");
 
     /**
-     * D2's containment is only a boundary if no other class can build a process around it. The command channel
+     * The exec package's containment is only a boundary if no other class can build a process around it. The command channel
      * and the service channel both end in a child process, and a caller that constructed its own
      * {@code ProcessBuilder} could set a directory the policy never resolved - the service channel did exactly
      * that before this rule existed. The self-upgrade helper is the one documented exemption: it launches a
@@ -343,12 +359,12 @@ class ArchitectureTest {
             // would invent a second answer to "who asked".
             "FinishBuildReleaseUseCase.finishTarget",
             "FinishBuildReleaseUseCase.finishBatch",
-            // The service domain's two session-driven entries (T288): an authenticated agent's session is the
+            // The service domain's two session-driven entries: an authenticated agent's session is the
             // caller, proved by its handshake, and there is no operator request behind a reconcile or a report.
             // The reconcile re-delivers rows this tenant already owns; the report is evidence about one of them.
             "ReconcileServicesUseCase.reconcile",
             "RecordServiceRuntimeUseCase.record",
-            // The public script-trigger door (T299) proves itself with a bearer token the boundary resolves
+            // The public script-trigger door proves itself with a bearer token the boundary resolves
             // to a row, and that row names the account whose current permissions are then reloaded. There is
             // no session behind the call, so naming a Principal parameter would claim one that never existed.
             "RunScriptTriggerUseCase.run",

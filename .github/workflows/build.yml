@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Runnable GitHub Actions mirror of the delivery pipeline in .workflow/build.yml (Gitee Go).
 # Both files declare the same gate commands and CiCommandListInventoryTest fails when they drift;
 # Gitee remains the delivery system, but this is an executable surface, not a dead copy.
@@ -20,10 +23,10 @@ jobs:
       # pre-push tip (github.event.before), so a multi-commit push checks every pushed commit's files,
       # not just the last as HEAD~1 would. Checking the whole tree would reformat legacy files, which
       # the project deliberately does not do. Full history is kept so the ref resolves.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: "25"
@@ -33,6 +36,10 @@ jobs:
       - run: ./mvnw -version
       # Version-bump gate (upgrade centre P1); the Gitee twin runs the same command.
       - run: bash tools/version-bump-gate.sh
+      # License gate (ADR 0012 P0-1): tracked text files must carry an Apache-2.0 header or be
+      # covered by REUSE.toml. Identical command to the Gitee twin, compared by
+      # CiCommandListInventoryTest.
+      - run: node tools/license-lint.mjs
       # Clone detection (CPD) over every module's main and test sources. The report lands in
       # target/cpd.xml, which CloneBaselineInventoryTest compares with clone-baseline.tsv during the
       # verify run below; without this step that test skips rather than checking the ratchet.
@@ -49,7 +56,7 @@ jobs:
       # Push-side evidence: bind this green run to its commit and archive it. The release side has
       # tools/release-attest.sh; this is the counterpart for every push, so a reading is traceable to a SHA.
       - run: bash tools/push-evidence.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: lightningpom-push-evidence
           path: work/gate-logs/
@@ -59,14 +66,14 @@ jobs:
     name: verify (frontend lint, coverage, typecheck and slot build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # The secret scan reads history, not only the checked-out tree.
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           # The version the developer machine measures (`pnpm -v` = 12.21.0), not the floating `10`
           # this replaced: the two surfaces must run the same package manager, or a green reading on
@@ -85,7 +92,7 @@ jobs:
       # failure here rather than a stamp that stops matching.
       - run: pnpm install --frozen-lockfile
         working-directory: ui
-      # Biome lint + format check. T166 wired this into the Maven `-P standalone,ui-tests` gate as
+      # Biome lint + format check, wired into the Maven `-P standalone,ui-tests` gate as
       # the-console-is-checked, but this job only ran `pnpm test` and `pnpm build`, so a lint failure
       # was invisible on CI. Placed before the tests for the same reason the Maven gate puts it there:
       # a format or lint problem is cheaper to report than a test run.

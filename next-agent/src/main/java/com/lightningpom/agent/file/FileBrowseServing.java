@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.agent.file;
 
 import com.lightningpom.protocol.ErrorCode;
@@ -24,7 +40,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * The agent's read-only file face (M15-6): name the roots, list a directory, read a bounded text preview.
+ * The agent's read-only file face: name the roots, list a directory, read a bounded text preview.
  *
  * <p>Every path goes through {@link FileRoots}; this class never resolves one itself. A listing is a snapshot,
  * not a stream: the operator gets at most {@link FileManageRequest#MAX_LIST_ENTRIES} names and a text preview
@@ -34,7 +50,7 @@ import java.util.List;
  * <p>A directory longer than the window is answered with {@code truncated=true}, so a listing that stopped
  * early says so instead of reading as the whole directory.
  *
- * <p>There is no write path here. The frame family is read-only by construction; M15-9 is the separate write
+ * <p>There is no write path here. The frame family is read-only by construction; the separate write
  * slice and must not reuse this class by adding an action it does not have.
  */
 public final class FileBrowseServing {

@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.controlplane.session;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,30 +43,30 @@ import org.junit.jupiter.api.Test;
 class ProgressWatchTest {
 
     private static final TenantId TENANT = TenantId.STANDALONE;
-    private static final Instant T0 = Instant.parse("2026-11-04T00:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-11-04T00:00:00Z");
 
     @Test
     void theFirstReportOfATransferAlwaysGoesOut() {
         Calls ledger = new Calls();
         ProgressWatch watch = new ProgressWatch(ledger);
 
-        assertTrue(watch.reported(TENANT, "one", 1L, T0));
-        assertEquals(List.of("one=1@" + T0), ledger.writes);
+        assertTrue(watch.reported(TENANT, "one", 1L, BASE_INSTANT));
+        assertEquals(List.of("one=1@" + BASE_INSTANT), ledger.writes);
     }
 
     @Test
     void aReportSmallerThanTheByteFloorIsHeldBackUntilEnoughHasMoved() {
         Calls ledger = new Calls();
         ProgressWatch watch = new ProgressWatch(ledger);
-        watch.reported(TENANT, "fast", 1L, T0);
+        watch.reported(TENANT, "fast", 1L, BASE_INSTANT);
 
         // Half a second later, one kilobyte more: neither floor is met, so nothing reaches the table. A push
         // at 128 KiB blocks acks thousands of times inside this window, and each of those is this same call.
-        assertFalse(watch.reported(TENANT, "fast", 1L + 1_024, T0.plusMillis(500)));
+        assertFalse(watch.reported(TENANT, "fast", 1L + 1_024, BASE_INSTANT.plusMillis(500)));
         assertEquals(1, ledger.writes.size(), "the row is written on the floor, not on every acknowledgement");
 
         assertTrue(
-                watch.reported(TENANT, "fast", ProgressWatch.MIN_BYTES + 1L, T0.plusMillis(600)),
+                watch.reported(TENANT, "fast", ProgressWatch.MIN_BYTES + 1L, BASE_INSTANT.plusMillis(600)),
                 "the byte floor trips inside the interval, because a megabyte moved");
         assertEquals(2, ledger.writes.size());
     }
@@ -59,11 +75,11 @@ class ProgressWatchTest {
     void aSlowTrickleStillSaysSomethingOnceTheIntervalHasPassed() {
         Calls ledger = new Calls();
         ProgressWatch watch = new ProgressWatch(ledger);
-        watch.reported(TENANT, "slow", 1L, T0);
+        watch.reported(TENANT, "slow", 1L, BASE_INSTANT);
 
-        assertFalse(watch.reported(TENANT, "slow", 2L, T0.plusMillis(900)));
+        assertFalse(watch.reported(TENANT, "slow", 2L, BASE_INSTANT.plusMillis(900)));
         assertTrue(
-                watch.reported(TENANT, "slow", 3L, T0.plusMillis(1_000)),
+                watch.reported(TENANT, "slow", 3L, BASE_INSTANT.plusMillis(1_000)),
                 "a transfer that moves one byte a second is not a stalled one, and the interval is what says so");
     }
 
@@ -71,10 +87,10 @@ class ProgressWatchTest {
     void bytesGoingBackwardsAreNotAReport() {
         Calls ledger = new Calls();
         ProgressWatch watch = new ProgressWatch(ledger);
-        watch.reported(TENANT, "odd", 5L << 20, T0);
+        watch.reported(TENANT, "odd", 5L << 20, BASE_INSTANT);
 
         assertFalse(
-                watch.reported(TENANT, "odd", 1L << 20, T0.plusSeconds(30)),
+                watch.reported(TENANT, "odd", 1L << 20, BASE_INSTANT.plusSeconds(30)),
                 "a smaller number is not progress, and the row must not be walked backwards");
         assertEquals(1, ledger.writes.size());
     }
@@ -90,11 +106,11 @@ class ProgressWatchTest {
         ledger.refuse = true;
         ProgressWatch watch = new ProgressWatch(ledger);
 
-        assertFalse(watch.reported(TENANT, "gone", 1L, T0));
+        assertFalse(watch.reported(TENANT, "gone", 1L, BASE_INSTANT));
 
         ledger.refuse = false;
-        assertTrue(watch.reported(TENANT, "gone", 1L, T0.plusSeconds(2)));
-        assertEquals(List.of("gone=1@" + T0.plusSeconds(2)), ledger.writes);
+        assertTrue(watch.reported(TENANT, "gone", 1L, BASE_INSTANT.plusSeconds(2)));
+        assertEquals(List.of("gone=1@" + BASE_INSTANT.plusSeconds(2)), ledger.writes);
     }
 
     /**
@@ -107,15 +123,15 @@ class ProgressWatchTest {
     void aLateOfferAfterTheDriverFinishedIsAnsweredByTheRowNotByStaleBookkeeping() {
         Calls ledger = new Calls();
         ProgressWatch watch = new ProgressWatch(ledger);
-        watch.reported(TENANT, "first", ProgressWatch.MIN_BYTES, T0);
+        watch.reported(TENANT, "first", ProgressWatch.MIN_BYTES, BASE_INSTANT);
         watch.finished("first");
         ledger.refuse = true;
 
         assertFalse(
-                watch.reported(TENANT, "first", ProgressWatch.MIN_BYTES + 1L, T0.plusMillis(100)),
+                watch.reported(TENANT, "first", ProgressWatch.MIN_BYTES + 1L, BASE_INSTANT.plusMillis(100)),
                 "the watch forgot the transfer, so the offer reached the ledger and the ledger refused it");
         assertFalse(
-                watch.reported(TENANT, "first", ProgressWatch.MIN_BYTES + 2L, T0.plusMillis(200)),
+                watch.reported(TENANT, "first", ProgressWatch.MIN_BYTES + 2L, BASE_INSTANT.plusMillis(200)),
                 "and it keeps reaching the ledger rather than being swallowed by a floor left behind");
     }
 

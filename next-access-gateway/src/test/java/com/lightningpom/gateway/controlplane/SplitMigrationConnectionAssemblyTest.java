@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.gateway.controlplane;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,6 +62,7 @@ class SplitMigrationConnectionAssemblyTest {
         // The cluster profile requires a deployment to state its anchoring decision out loud; this scenario is
         // about which connection Flyway talked to, so the decision is made explicit rather than left open.
         registry.add("lightningpom.audit.anchoring", () -> "explicitly-disabled");
+        registry.add("lightningpom.internal.token", () -> "cluster-test-token");
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + MAIN);
         registry.add("spring.datasource.driver-class-name", () -> "org.sqlite.JDBC");
         registry.add("lightningpom.db.migration.url", () -> "jdbc:sqlite:" + OWNER);

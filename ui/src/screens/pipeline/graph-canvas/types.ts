@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { GraphPoint } from '../graphModel';
 
 export type CanvasNode = GraphPoint & {

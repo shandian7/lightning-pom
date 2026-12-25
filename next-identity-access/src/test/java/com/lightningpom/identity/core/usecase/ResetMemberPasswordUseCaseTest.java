@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.core.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,7 +51,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>One assertion carries the whole slice and the rest guard its edges: after a reset the account holds the
  * new hash <em>and</em> is once again required to change it. A reset that cleared the requirement would be a
- * silent downgrade of {@code T8g} — it would produce an account using a secret a third party knows and mark it
+ * silent downgrade of that rule — it would produce an account using a secret a third party knows and mark it
  * as settled, which is precisely the state the gate exists to prevent. The store test in
  * {@code JdbcUserStoreTest} pins the same fact against a real engine; this file pins the decisions made before
  * the write.
@@ -59,7 +75,7 @@ class ResetMemberPasswordUseCaseTest {
         assertEquals("argon2-mock:" + RESCUE, users.hashOf(person), "the account gets the new secret");
         assertTrue(
                 users.requiresRotation(person),
-                "and is required to replace it again — a reset that settled the credential would undo T8g");
+                "and is required to replace it again — a reset that settled the credential would undo that rule");
         assertFalse(users.requiresRotation(admin), "the administrator's own account is untouched");
         assertEquals(Set.of(Role.OPERATOR), users.rolesOf(person, HOME), "and the reset moves no roles");
         assertEquals(UserAccount.Status.ACTIVE, users.statusOf(person), "nor the status");

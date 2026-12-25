@@ -1,4 +1,9 @@
 /*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
   The one stylesheet the shell loads by absolute path (/assets/shell.css), so the control plane serves it as
   itself instead of falling back to the SPA page - which is exactly the precedence claim in
   next-control-plane's SpaShellTest checks. It lives in ui/public/ on purpose: files there are copied verbatim

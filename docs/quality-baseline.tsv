@@ -1,0 +1,42 @@
+# LightningPom quality baseline. Machine-readable snapshot of docs/QUALITY-BASELINE.md.
+# Dated rows are external readings; tree-derived rows are re-measured by the owning inventory test.
+category	key	value	unit	measured_on	detail
+contract	routes	348	count	2026-12-20	Controller /api/v1 and machine routes in contract-baseline.tsv
+contract	frames	88	count	2026-12-20	MsgType wire frames
+contract	actions.tenant	62	count	2026-12-20	Action.tenantOnly()
+contract	actions.platform	5	count	2026-12-20	Action.platformOnly()
+contract	menu.rows	49	count	2026-12-20	MenuCatalog.all()
+contract	menu.buttons	36	count	2026-12-20	Menu items of kind BUTTON
+contract	migrations	165	count	2026-12-20	Flyway versions in MySQL migrations
+contract	tables	118	count	2026-12-20	Live tables after MySQL migrations
+contract	audit_verbs	204	count	2026-12-20	Audit vocabulary source
+console	test_files	131	files	2026-12-24	Counted under ui/src
+console	test_cases	764	cases	2026-12-17	Vitest run reading
+console	coverage.lines	74.81	percent	2026-12-24	pnpm test:coverage
+console	coverage.functions	70.62	percent	2026-12-24	pnpm test:coverage
+console	coverage.branches	65.58	percent	2026-12-24	pnpm test:coverage
+console	coverage.statements	74.06	percent	2026-12-24	pnpm test:coverage
+console	coverage.floor	65	percent	2026-12-24	Threshold for all four metrics in ui/vitest.config.ts
+bundle	js_total	3372339	bytes	2026-12-24	Committed static slot
+bundle	js_chunks	61	chunks	2026-12-24	Committed static slot
+bundle	js_largest_chunk	412369	bytes	2026-12-24	Committed static slot
+bundle	js_ceiling	3410000	bytes	2026-12-24	BundleSizeInventoryTest
+bundle	css_ceiling	58000	bytes	2026-12-24	BundleSizeInventoryTest
+bundle	chunk_ceiling	614400	bytes	2026-12-24	600 KiB per-chunk ceiling
+tests	mysql_conditional_classes	25	classes	2026-12-24	Classes gated on lightningpom.test.mysql.url
+release	sbom_components	119	components	2026-12-02	CycloneDX 1.6 reactor SBOM
+release	sbom_with_hashes	105	components	2026-12-02	CycloneDX 1.6 reactor SBOM
+code_health	pmd_findings	576	findings	2026-12-24	next-archtests/pmd-baseline.tsv
+code_health	pmd_keys	389	keys	2026-12-24	next-archtests/pmd-baseline.tsv
+code_health	spotbugs_findings	302	findings	2026-12-24	next-archtests/spotbugs-baseline.tsv
+code_health	spotbugs_keys	198	keys	2026-12-24	next-archtests/spotbugs-baseline.tsv
+code_health	clone_duplications	281	duplications	2026-12-24	next-archtests/clone-baseline.tsv
+code_health	clone_keys	215	keys	2026-12-24	next-archtests/clone-baseline.tsv
+code_health	source_size_files	33	files	2026-12-24	next-archtests/source-size-baseline.tsv
+code_health	controller_size_files	0	files	2026-12-24	next-archtests/controller-size-baseline.tsv
+code_health	empty_catch_files	8	files	2026-12-24	next-archtests/empty-catch-baseline.tsv
+code_health	pipeline_store_facade_files	23	files	2026-12-24	next-archtests/pipeline-store-facade-baseline.tsv
+platform	nacos_tested_version	3.3.0	version	2026-12-05	ClusterConfigOnNacosTest baseline
+platform	postgres_tested_version	19	version	2026-12-05	pgvector 0.8.7
+boundary	postgresql_mode	fresh-deploy	text	2026-12-24	No in-place history equivalent to SQLite/MySQL
+boundary	gitee_release_stage	none	text	2026-12-24	Release is run by GitHub workflow or operator command

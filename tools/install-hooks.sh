@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Installs the repository's git hooks (upgrade centre P1, §11.5).
 #
 # `.git/hooks/` is per-clone and not versioned, so a fresh clone has none of them. This copies the hooks

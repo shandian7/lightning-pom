@@ -1,5 +1,8 @@
 @echo off
-rem Windows launcher for serviceManager=none (T308). Resolves current, starts java detached, writes run\audit-service.pid.
+rem Copyright 2026 LightningPom contributors
+rem SPDX-License-Identifier: Apache-2.0
+
+rem Windows launcher for serviceManager=none. Resolves current, starts java detached, writes run\audit-service.pid.
 setlocal EnableDelayedExpansion
 set "ROOT=%~dp0.."
 set "RUN=%ROOT%\run"

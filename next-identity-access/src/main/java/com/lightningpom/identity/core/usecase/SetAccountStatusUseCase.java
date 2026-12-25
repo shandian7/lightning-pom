@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.core.usecase;
 
 import com.lightningpom.core.TenantId;
@@ -24,13 +40,13 @@ import java.util.UUID;
  * Stops and restarts a person's ability to sign in — the last thing an operator could decide but not do.
  *
  * <p>{@code UserAccount.Status.DISABLED} has been enforced since this delivery's first login endpoint:
- * {@code LocalAuthentication} refuses a non-active account, and since {@code T8f} the person cannot even rotate
+ * {@code LocalAuthentication} refuses a non-active account, and the person cannot even rotate
  * their own password back. What never existed was a route that could put that value on an account, so the state
  * was a rule with no tool: the only way to stop somebody was to delete rows by hand, which is the shape of an
  * incident report rather than an operation.
  *
- * <p><b>One invariant carries the slice, and it is {@code T8c}'s, restated for a different verb.</b> A tenant
- * must never end up with nobody active who can manage membership. {@code T8c} refused to remove the last
+ * <p><b>One invariant carries this slice, restated for a different verb.</b> A tenant
+ * must never end up with nobody active who can manage membership. Removing the last
  * OWNER's role for exactly this reason; suspending that same person reaches the same state through a different
  * door — the rows stay, the roles stay, and nobody can log in to undo it. So this refuses to suspend an account
  * that is the last <em>active</em> owner of <em>any</em> tenant it belongs to. Any tenant, not just the
@@ -53,7 +69,7 @@ import java.util.UUID;
  * no guess, because the message and the mechanism would disagree about what is safe.
  *
  * <p>Because the write is the guard, the audit event is appended <em>after</em> it rather than before, which is
- * the reverse of {@code T8c} and of every other use case that appends first to acquire the tenant's chain head.
+ * the reverse of every other use case that appends first to acquire the tenant's chain head.
  * Here the append has no serialising work left to do, and putting it second means a refusal writes nothing at
  * any layer — no event, no sequence number — instead of relying on the transaction to take back what was
  * already appended.
@@ -61,21 +77,21 @@ import java.util.UUID;
  * <p>The refusal does not name the tenant it is protecting. The caller is allowed to know that their request
  * would strand a tenant; they are not, by this route, handed a list of which tenants the target belongs to —
  * {@code membershipsOf} is documented as the one tenant list nobody but the person themselves is ever shown,
- * and a safety check is not a reason to widen that. {@code T8i} established the same discipline for the reach
+ * and a safety check is not a reason to widen that. The same discipline covers the reach
  * refusal, and the condition written into the SQL keeps that promise by reporting no tenant either.
  *
  * <p><b>What a status write does not touch.</b> Not the credential, not the rotation flag, not the roles.
  * Reinstating a person who never replaced an administrator-chosen password finds the gate exactly where they
  * left it — lifting it here would turn "come back" into "come back using the password your administrator
- * typed", which is the state {@code T8g} exists to prevent.
+ * typed", which is the state this guard exists to prevent.
  *
- * <p><b>Suspension now ends the sessions it affects.</b> Since {@code T205} the same transaction deletes every
+ * <p><b>Suspension now ends the sessions it affects.</b> The same transaction deletes every
  * session row the account holds, in every tenant, and the next request carrying one of them is refused. The
  * guarantee is "from the next request": a request that already passed the session check keeps the identity it
  * started with. Reinstatement ends nothing, because it only adds a way back in.
  *
  * <p><b>A status that already says what you are asking is refused rather than reported as success.</b> Same
- * reasoning as {@code T8c} refusing to revoke a role the person does not hold: a silent no-op tells the operator
+ * reasoning as refusing to revoke a role the person does not hold: a silent no-op tells the operator
  * the account is now suspended when it was already suspended by somebody else, and the one fact worth knowing —
  * who did this, when — is then nowhere. This one is checked by reading the account, and that is a legitimate
  * read rather than a guard: being wrong about it in a race costs an extra refusal message, not a stranded
@@ -84,12 +100,12 @@ import java.util.UUID;
  * <p><b>Disabling yourself is allowed, and is not a hole.</b> A person with peers left in every tenant they own
  * can retire their own account, and the invariant above is exactly what makes that survivable: it cannot be the
  * last active owner anywhere. Refusing the act itself would be friction with no adversary behind it — the same
- * reasoning {@code T8g} used to skip forcing the bootstrap operator to rotate a password they had just typed.
+ * reasoning used to skip forcing the bootstrap operator to rotate a password they had just typed.
  *
  * <p>Two audit action names rather than one with a detail field, because the question an auditor types into a
  * search is "who did I suspend", and a chain where that answer needs to be parsed out of free text is a chain
  * nobody reads. The record lands in the caller's tenant's chain — the same global-state-on-a-per-tenant-chain
- * limitation {@code T8f} named for passwords, and it applies here too: accounts are global, chains are not.
+ * limitation named for passwords, and it applies here too: accounts are global, chains are not.
  */
 public final class SetAccountStatusUseCase {
 

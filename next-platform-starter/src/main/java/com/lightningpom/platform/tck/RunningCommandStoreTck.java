@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.platform.tck;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,7 +37,7 @@ import org.junit.jupiter.api.Test;
  */
 public abstract class RunningCommandStoreTck {
 
-    protected static final Instant T0 = Instant.parse("2026-11-07T00:00:00Z");
+    protected static final Instant BASE_INSTANT = Instant.parse("2026-11-07T00:00:00Z");
     protected static final Duration KEEP = RunningCommandStore.REPORT_KEEP;
 
     protected static final TenantId TENANT = TenantId.STANDALONE;
@@ -33,14 +49,14 @@ public abstract class RunningCommandStoreTck {
     void aReportIsReadableAsGiven() {
         RunningCommandStore store = freshStore();
 
-        store.report(TENANT, AGENT, List.of("c-1", "c-2"), T0);
+        store.report(TENANT, AGENT, List.of("c-1", "c-2"), BASE_INSTANT);
 
         List<Running> listed = store.list(TENANT, AGENT, 10);
         assertEquals(
                 List.of("c-1", "c-2"), listed.stream().map(Running::commandId).toList());
         assertEquals(AGENT, listed.getFirst().agent());
-        assertEquals(T0, listed.getFirst().firstReportedAt());
-        assertEquals(T0, listed.getFirst().reportedAt());
+        assertEquals(BASE_INSTANT, listed.getFirst().firstReportedAt());
+        assertEquals(BASE_INSTANT, listed.getFirst().reportedAt());
     }
 
     /**
@@ -51,10 +67,10 @@ public abstract class RunningCommandStoreTck {
     void anEmptyReportClearsThatAgentWithoutTouchingAnother() {
         RunningCommandStore store = freshStore();
         AgentId other = AgentId.random();
-        store.report(TENANT, AGENT, List.of("c-mine"), T0);
-        store.report(TENANT, other, List.of("c-theirs"), T0);
+        store.report(TENANT, AGENT, List.of("c-mine"), BASE_INSTANT);
+        store.report(TENANT, other, List.of("c-theirs"), BASE_INSTANT);
 
-        store.report(TENANT, AGENT, List.of(), T0.plusSeconds(15));
+        store.report(TENANT, AGENT, List.of(), BASE_INSTANT.plusSeconds(15));
 
         assertEquals(
                 List.of(), store.list(TENANT, AGENT, 10), "the idle report left a row claiming a command is running");
@@ -67,9 +83,9 @@ public abstract class RunningCommandStoreTck {
     @Test
     void anIdTheMachineStoppedNamingStopsBeingReported() {
         RunningCommandStore store = freshStore();
-        store.report(TENANT, AGENT, List.of("c-long", "c-short"), T0);
+        store.report(TENANT, AGENT, List.of("c-long", "c-short"), BASE_INSTANT);
 
-        store.report(TENANT, AGENT, List.of("c-long"), T0.plusSeconds(15));
+        store.report(TENANT, AGENT, List.of("c-long"), BASE_INSTANT.plusSeconds(15));
 
         assertEquals(
                 List.of("c-long"),
@@ -77,20 +93,20 @@ public abstract class RunningCommandStoreTck {
     }
 
     /**
-     * The two timestamps answer two questions. Collapsing them into one is the mistake {@code T10e} recorded for
-     * the transfer row: the beat interval would otherwise reset "how long has this been going" every fifteen
-     * seconds, and an operator reading a stuck command would be told it just started.
+     * The two timestamps answer two questions. Collapsing them into one lets the beat interval reset "how long
+     * has this been going" every fifteen seconds, and an operator reading a stuck command would be told it just
+     * started.
      */
     @Test
     void aRefreshKeepsTheFirstReportAndMovesTheLast() {
         RunningCommandStore store = freshStore();
-        store.report(TENANT, AGENT, List.of("c-1"), T0);
+        store.report(TENANT, AGENT, List.of("c-1"), BASE_INSTANT);
 
-        store.report(TENANT, AGENT, List.of("c-1"), T0.plusSeconds(300));
+        store.report(TENANT, AGENT, List.of("c-1"), BASE_INSTANT.plusSeconds(300));
 
         Running row = store.list(TENANT, AGENT, 10).getFirst();
-        assertEquals(T0, row.firstReportedAt(), "the beat reset how long this command has been running");
-        assertEquals(T0.plusSeconds(300), row.reportedAt());
+        assertEquals(BASE_INSTANT, row.firstReportedAt(), "the beat reset how long this command has been running");
+        assertEquals(BASE_INSTANT.plusSeconds(300), row.reportedAt());
     }
 
     /**
@@ -103,17 +119,17 @@ public abstract class RunningCommandStoreTck {
         TenantId other = new TenantId(UUID.randomUUID());
         AgentId otherAgent = AgentId.random();
 
-        store.report(TENANT, AGENT, List.of("c-shared"), T0);
-        store.report(other, otherAgent, List.of("c-shared"), T0.plusSeconds(30));
+        store.report(TENANT, AGENT, List.of("c-shared"), BASE_INSTANT);
+        store.report(other, otherAgent, List.of("c-shared"), BASE_INSTANT.plusSeconds(30));
 
-        assertEquals(T0, store.list(TENANT, AGENT, 10).getFirst().firstReportedAt());
+        assertEquals(BASE_INSTANT, store.list(TENANT, AGENT, 10).getFirst().firstReportedAt());
         assertEquals(otherAgent, store.list(other, otherAgent, 10).getFirst().agent());
         assertEquals(
                 2,
                 store.list(TENANT, AGENT, 10).size()
                         + store.list(other, otherAgent, 10).size());
 
-        store.report(TENANT, AGENT, List.of(), T0.plusSeconds(60));
+        store.report(TENANT, AGENT, List.of(), BASE_INSTANT.plusSeconds(60));
         assertEquals(List.of(), store.list(TENANT, AGENT, 10), "one tenant's idle report cleared the other's row");
         assertEquals(1, store.list(other, otherAgent, 10).size());
     }
@@ -121,7 +137,7 @@ public abstract class RunningCommandStoreTck {
     @Test
     void thePageIsBoundedAndTheCallerIsToldNothingMore() {
         RunningCommandStore store = freshStore();
-        store.report(TENANT, AGENT, List.of("c-1", "c-2", "c-3"), T0);
+        store.report(TENANT, AGENT, List.of("c-1", "c-2", "c-3"), BASE_INSTANT);
 
         assertEquals(
                 2,
@@ -141,11 +157,11 @@ public abstract class RunningCommandStoreTck {
     @Test
     void theCollectorDropsOnlyMachinesThatStoppedReportingInsideTheWindow() {
         RunningCommandStore store = freshStore();
-        Instant now = T0.plusSeconds(KEEP.toSeconds() + 1);
+        Instant now = BASE_INSTANT.plusSeconds(KEEP.toSeconds() + 1);
         AgentId gone = AgentId.random();
         AgentId onTheCut = AgentId.random();
-        store.report(TENANT, gone, List.of("c-stale"), T0);
-        store.report(TENANT, AGENT, List.of("c-live"), T0);
+        store.report(TENANT, gone, List.of("c-stale"), BASE_INSTANT);
+        store.report(TENANT, AGENT, List.of("c-live"), BASE_INSTANT);
         store.report(TENANT, onTheCut, List.of("c-on-the-cut"), now.minus(KEEP));
 
         // The live machine beats again inside the window; the one that went silent does not.

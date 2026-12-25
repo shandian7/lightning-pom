@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { CopyOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Divider, Form, Input, Popconfirm, Space, Typography } from 'antd';
 import { useCallback, useState } from 'react';
@@ -16,7 +19,7 @@ function randomSecret(): string {
 }
 
 /**
- * One configuration's webhook door, as the config page's hook tab (T230): the trigger URL to paste into the
+ * One configuration's webhook door, as the config page's hook tab: the trigger URL to paste into the
  * git service, the protocol the sender must speak, and the two operator acts - set (or rotate) the secret,
  * and clear the door.
  *

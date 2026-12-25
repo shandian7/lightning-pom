@@ -1,5 +1,8 @@
 #!/bin/sh
-# Stable outer entry point (T308): follow the current release pointer, never a version-specific path.
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# Stable outer entry point: follow the current release pointer, never a version-specific path.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 if [ -x "$ROOT/current/bin/start.sh" ]; then

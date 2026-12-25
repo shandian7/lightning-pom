@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * UX anti-pattern gate: the console must not ask an operator to type an internal id, and must not print
  * a raw id or an internal enum key where a readable name belongs. The rules below are deliberately

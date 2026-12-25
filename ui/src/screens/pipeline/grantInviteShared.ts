@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { isFailure, listPipelines } from '../../api/api';
 import type { CrossTenantOfferedSide } from '../../api/crossTenantInvites';
 import type { EntityFetcher } from '../../components/selectors/EntitySelect';

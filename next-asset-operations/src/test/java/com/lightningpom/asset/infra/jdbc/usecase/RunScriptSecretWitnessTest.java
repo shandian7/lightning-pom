@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.infra.jdbc.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -53,7 +69,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
  */
 class RunScriptSecretWitnessTest {
 
-    private static final Instant T0 = Instant.parse("2026-11-11T11:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-11-11T11:00:00Z");
     private static final TenantId TENANT = TenantId.STANDALONE;
     private static final AgentId AGENT = AgentId.random();
     private static final String SECRET = "s3cr3t!with spaces";
@@ -70,7 +86,7 @@ class RunScriptSecretWitnessTest {
 
             Principal owner = new Principal("owner-1", TENANT, Set.of(Role.OWNER));
             Script script = new CreateScriptUseCase(scripts, audit, unitOfWork)
-                    .create(owner, "deploy", "", "printf '%s\\n' ${dbPass}", ScriptKind.SHELL, "", T0);
+                    .create(owner, "deploy", "", "printf '%s\\n' ${dbPass}", ScriptKind.SHELL, "", BASE_INSTANT);
             Asset asset = seed(assets, "edge-1");
 
             new RunScriptUseCase(
@@ -88,7 +104,7 @@ class RunScriptSecretWitnessTest {
                             Map.of(),
                             Map.of("dbPass", asset.id().toString()),
                             10_000L,
-                            T0);
+                            BASE_INSTANT);
 
             assertEquals(
                     "printf '%s\\n' 's3cr3t!with spaces'",
@@ -147,9 +163,9 @@ class RunScriptSecretWitnessTest {
                 new SealedSecret("sealed-1", 1),
                 null,
                 "",
-                T0,
+                BASE_INSTANT,
                 "owner-1",
-                T0,
+                BASE_INSTANT,
                 "owner-1");
         assets.create(asset);
         return asset;
@@ -198,7 +214,8 @@ class RunScriptSecretWitnessTest {
 
     private static final class FixedAgentStore implements AgentStore {
 
-        private final AgentRecord agent = new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", T0, T0, null);
+        private final AgentRecord agent =
+                new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", BASE_INSTANT, BASE_INSTANT, null);
 
         @Override
         public void save(AgentRecord ignored) {

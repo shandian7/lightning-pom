@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.platform.infra.jdbc.abort;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -46,13 +62,13 @@ class JdbcCommandAbortStoreTckTest extends CommandAbortStoreTck {
         CommandAbortStore driving = new JdbcCommandAbortStore(fixture.jdbc());
         String id = command();
 
-        assertTrue(filing.request(TENANT, AGENT, id, "asked elsewhere", T0));
+        assertTrue(filing.request(TENANT, AGENT, id, "asked elsewhere", BASE_INSTANT));
         assertEquals(
                 "asked elsewhere",
                 driving.find(TENANT, id).orElseThrow().reason(),
                 "the driver reads what the other instance wrote without the two sharing anything");
 
-        assertTrue(driving.markDelivered(TENANT, id, T0.plusSeconds(10)));
+        assertTrue(driving.markDelivered(TENANT, id, BASE_INSTANT.plusSeconds(10)));
         assertEquals(
                 CommandAbortStore.InstructionState.DELIVERED,
                 filing.find(TENANT, id).orElseThrow().state(),

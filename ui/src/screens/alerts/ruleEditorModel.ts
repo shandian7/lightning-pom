@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { AlertRuleView } from '../../api/api';
 export const RULE_TYPES = [
   'AGENT_STALE',

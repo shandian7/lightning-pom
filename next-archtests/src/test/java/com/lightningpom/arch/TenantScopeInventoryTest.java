@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,8 +42,8 @@ import org.junit.jupiter.api.Test;
  *
  * <p>Tenant scoping in this project lives in the {@code WHERE} clause rather than in a read before the write -
  * the handoff records that choice as the thing the suspend, revoke, cancel and progress guards all share. A
- * write whose predicate omits the tenant is therefore not a missing nicety, it is the missing check. {@code T41}
- * found one such statement by accident: {@code JdbcTransferLedger} reopened a transfer keyed on the id alone,
+ * write whose predicate omits the tenant is therefore not a missing nicety, it is the missing check. The
+ * row-scope rule found one such statement by accident: {@code JdbcTransferLedger} reopened a transfer keyed on the id alone,
  * which would let a second tenant presenting that id retarget the first tenant's row.
  *
  * <p>The statements are read off the loaded classes - {@code javac} folds the literals, so what the scan sees
@@ -280,8 +296,8 @@ class TenantScopeInventoryTest {
                 "JdbcTransferLedger.COLLECT",
                 "the expired-row collector is deliberately fleet-wide: a row"
                         + " nobody has reported on inside the window has stopped being evidence for its own tenant too,"
-                        + " and pruning per tenant would need somebody per tenant to be alive to do it (T10e is what"
-                        + " wired this statement to a caller)");
+                        + " and pruning per tenant would need somebody per tenant to be alive to do it (a companion rule"
+                        + " is what wired this statement to a caller)");
         out.put(
                 "JdbcEnrollmentCodeStore.REDEEM",
                 "the digest is the capability, so whoever presents it is"
@@ -319,7 +335,7 @@ class TenantScopeInventoryTest {
                         + " itself: it deliberately spans EVERY tenant this person is an OWNER of, because suspending"
                         + " them would strand each of those too. That is why no tenant is bound with an equals - the"
                         + " guard is allowed to refuse for a tenant the caller is not standing in, never to write for"
-                        + " one (T8m, and SnapshotOrderProbeTest measured what a preceding count would have cost)");
+                        + " one (a companion rule, and SnapshotOrderProbeTest measured what a preceding count would have cost)");
         out.put(
                 "JdbcLoginThrottle.DELETE_EXPIRED",
                 "the throttle key is a digest of address, login name and"
@@ -871,7 +887,7 @@ class TenantScopeInventoryTest {
                 unscoped,
                 "the set of tenant-unscoped writes moved. A new one"
                         + " is either a statement that can retarget another tenant's row - which is what the ledger's"
-                        + " reopen did until T41 - or a decision that belongs here with its reason; a disappeared one"
+                        + " reopen did until that rule - or a decision that belongs here with its reason; a disappeared one"
                         + " means this account is defending a statement that no longer exists. scan=" + unscoped
                         + " account=" + UNSCOPED_WRITES.keySet());
     }
@@ -896,7 +912,7 @@ class TenantScopeInventoryTest {
 
     /**
      * The other half of the same rule: a tenant-owned row cannot be created without saying whose it is. This is
-     * also what makes the reopen refusal in {@code T41} answerable at all - there is an owner on the row to
+     * also what makes the reopen refusal in that rule answerable at all - there is an owner on the row to
      * disagree with.
      */
     @Test
@@ -915,7 +931,7 @@ class TenantScopeInventoryTest {
                 missing.add(name + " -> " + sql);
             }
         });
-        System.out.println("[T41-scope] writes=" + UNSCOPED_WRITES.size() + " reads=" + UNSCOPED_READS.size()
+        System.out.println("[scope] writes=" + UNSCOPED_WRITES.size() + " reads=" + UNSCOPED_READS.size()
                 + " tenantBearingInserts=" + checked);
         assertTrue(
                 missing.isEmpty(),
@@ -996,8 +1012,8 @@ class TenantScopeInventoryTest {
         List<String> statementless = new ArrayList<>(walkedAdapters);
         statementless.removeAll(classes);
         statementless.removeAll(NO_STATEMENT_ADAPTERS.keySet());
-        System.out.println("[T41-scope] adapters=" + classes + " statements=" + statements.size() + " statementless="
-                + statementless);
+        System.out.println(
+                "[scope] adapters=" + classes + " statements=" + statements.size() + " statementless=" + statementless);
         assertTrue(
                 classes.size() >= 6,
                 "the scan read SQL from " + classes + "; the module has more adapters"

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { CommandRunStatus, ScriptRunStatus } from '../../api/api';
 
 export const STATUS_COLOR: Record<ScriptRunStatus, string> = {

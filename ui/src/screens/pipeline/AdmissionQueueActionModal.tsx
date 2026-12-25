@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Input, Modal, Space, Typography } from 'antd';
 import { useState } from 'react';
 import {

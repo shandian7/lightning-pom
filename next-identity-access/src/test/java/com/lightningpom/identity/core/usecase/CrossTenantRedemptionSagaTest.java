@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.core.usecase;
 
 import static com.lightningpom.core.invite.CrossTenantInvite.InviteType;
@@ -52,7 +68,7 @@ import org.junit.jupiter.api.Test;
  */
 class CrossTenantRedemptionSagaTest {
 
-    private static final Instant T0 = Instant.parse("2026-12-22T10:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-12-22T10:00:00Z");
     private static final TenantId HOME = TenantId.STANDALONE;
     private static final TenantId RECEIVER = new TenantId(UUID.randomUUID());
     private static final UUID DEFINITION = UUID.randomUUID();
@@ -70,7 +86,7 @@ class CrossTenantRedemptionSagaTest {
             new PipelineFeatures(false, false, false, false, false, false, false, false, true, true, false),
             audit,
             UnitOfWork.direct(),
-            new SagaCoordinator(sagaRows, Clock.fixed(T0, ZoneOffset.UTC)));
+            new SagaCoordinator(sagaRows, Clock.fixed(BASE_INSTANT, ZoneOffset.UTC)));
 
     private static Principal owner(TenantId tenant) {
         return new Principal(UUID.randomUUID().toString(), tenant, Set.of(Role.OWNER));
@@ -81,7 +97,7 @@ class CrossTenantRedemptionSagaTest {
         invites.put("pgi-ok", invite("pgi-ok", InviteType.GRANT, DEFINITION, OfferedSide.UPSTREAM));
 
         ManageCrossTenantInvitesUseCase.RedeemedInvite redeemed =
-                useCase.redeem(owner(RECEIVER), RECEIVER, "pgi-ok", UUID.randomUUID(), T0);
+                useCase.redeem(owner(RECEIVER), RECEIVER, "pgi-ok", UUID.randomUUID(), BASE_INSTANT);
 
         assertEquals(InviteType.GRANT, redeemed.kind());
         assertNotNull(redeemed.grantId());
@@ -99,7 +115,7 @@ class CrossTenantRedemptionSagaTest {
 
         assertThrows(
                 PipelineConflictException.class,
-                () -> useCase.redeem(owner(RECEIVER), RECEIVER, "pgi-race", UUID.randomUUID(), T0));
+                () -> useCase.redeem(owner(RECEIVER), RECEIVER, "pgi-race", UUID.randomUUID(), BASE_INSTANT));
 
         assertEquals(1, pipelines.created.size());
         assertEquals(pipelines.created, pipelines.revoked, "the grant filed for an unconsumed code is revoked");
@@ -113,7 +129,7 @@ class CrossTenantRedemptionSagaTest {
         pipelines.templates.put(TEMPLATE, new PipelineTemplateSummary(TEMPLATE, "release template"));
 
         ManageCrossTenantInvitesUseCase.RedeemedInvite redeemed =
-                useCase.redeem(owner(RECEIVER), RECEIVER, "tsi-ok", null, T0);
+                useCase.redeem(owner(RECEIVER), RECEIVER, "tsi-ok", null, BASE_INSTANT);
 
         assertEquals(InviteType.TEMPLATE_SHARE, redeemed.kind());
         assertEquals(1, shares.rows.size());
@@ -127,7 +143,8 @@ class CrossTenantRedemptionSagaTest {
         invites.put("tsi-gone", invite("tsi-gone", InviteType.TEMPLATE_SHARE, TEMPLATE, null));
 
         assertThrows(
-                PipelineNotFoundException.class, () -> useCase.redeem(owner(RECEIVER), RECEIVER, "tsi-gone", null, T0));
+                PipelineNotFoundException.class,
+                () -> useCase.redeem(owner(RECEIVER), RECEIVER, "tsi-gone", null, BASE_INSTANT));
         assertTrue(shares.rows.isEmpty());
     }
 
@@ -136,18 +153,19 @@ class CrossTenantRedemptionSagaTest {
         invites.put("tsi-dup", invite("tsi-dup", InviteType.TEMPLATE_SHARE, TEMPLATE, null));
         invites.put("tsi-dup-2", invite("tsi-dup-2", InviteType.TEMPLATE_SHARE, TEMPLATE, null));
         pipelines.templates.put(TEMPLATE, new PipelineTemplateSummary(TEMPLATE, "release template"));
-        useCase.redeem(owner(RECEIVER), RECEIVER, "tsi-dup", null, T0);
+        useCase.redeem(owner(RECEIVER), RECEIVER, "tsi-dup", null, BASE_INSTANT);
 
         assertThrows(
                 PipelineConflictException.class,
-                () -> useCase.redeem(owner(RECEIVER), RECEIVER, "tsi-dup-2", null, T0));
+                () -> useCase.redeem(owner(RECEIVER), RECEIVER, "tsi-dup-2", null, BASE_INSTANT));
         assertEquals(1, shares.rows.size());
     }
 
     @Test
     void anUnknownCodeIsRefusedBeforeAnythingIsConsulted() {
         IllegalArgumentException failure = assertThrows(
-                IllegalArgumentException.class, () -> useCase.redeem(owner(RECEIVER), RECEIVER, "pgi-nope", null, T0));
+                IllegalArgumentException.class,
+                () -> useCase.redeem(owner(RECEIVER), RECEIVER, "pgi-nope", null, BASE_INSTANT));
 
         assertTrue(failure.getMessage().contains("unknown"), failure.getMessage());
         assertEquals(0, invites.redeemed);
@@ -164,9 +182,9 @@ class CrossTenantRedemptionSagaTest {
                 side,
                 1,
                 0,
-                T0.plusSeconds(60),
+                BASE_INSTANT.plusSeconds(60),
                 null,
-                T0);
+                BASE_INSTANT);
     }
 
     private static String sha256Hex(String text) {

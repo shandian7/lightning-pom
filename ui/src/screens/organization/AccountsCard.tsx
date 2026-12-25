@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Alert, Button, Card, Form, Input, Select, Typography } from 'antd';
 import { useCallback, useState } from 'react';
 import { TENANT_ROLES, createUser, isFailure, type CreatedUser } from '../../api/api';

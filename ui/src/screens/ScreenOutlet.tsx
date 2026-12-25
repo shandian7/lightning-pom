@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Flex, Result, Spin } from 'antd';
 import { lazy, memo, Suspense, type ComponentType } from 'react';
 import type { Principal } from '../api/api';
@@ -10,7 +13,7 @@ import { MfaCard } from './me/MfaCard';
 import { OidcBindCard } from './me/OidcBindCard';
 import { WhoCard } from './me/WhoCard';
 
-// M1 (2026-11-12): the screens are code-split. The terminal's xterm dependency used to sit in the main
+// The screens are code-split. The terminal's xterm dependency used to sit in the main
 // bundle because Assets imported it statically; with this split it travels in the assets chunk instead.
 const HomeScreen = lazy(() => import('./Home').then((module) => ({ default: module.HomeScreen })));
 const AiScreen = lazy(() =>

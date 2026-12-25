@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,12 +37,12 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The handoff reconciles two build machines by arithmetic: the standalone gate reports forty skips on this
  * Mac, thirty-eight on a Windows box, and §10 names the classes those numbers are made of. That arithmetic has
- * been re-derived by hand every round since {@code T12b} and each re-count found the previous sentence stale —
+ * been re-derived by hand every round since the first count and each re-count found the previous sentence stale —
  * because nothing in the build knows the set. Here the set is an input: the test tree is walked and the only
  * hand-written part is the account of why each class steps aside.
  *
  * <p>The reason matters more than the name. A skip is a promise that some claim is being checked elsewhere,
- * later, on a machine that can check it; {@code T12c} found a label that decided nothing, and a stray
+ * later, on a machine that can check it; an earlier cleanup found a label that decided nothing, and a stray
  * {@code assumeTrue} nobody re-reads is the same kind of decoration. The per-class site count is part of the
  * claim for the same reason: a second assumption added to a class already on the list is exactly what moves one
  * machine's total relative to another's.
@@ -460,7 +476,7 @@ class ConditionalTestInventoryTest {
     /**
      * Family and site count per class, not just the class name: an extra assumption inside a listed class is
      * the shape that moves one machine's total against another's, and a row whose family drifted (the label
-     * {@code T12c} removed, an annotation replaced by an assumption) says something no longer true about the
+     * an earlier cleanup removed, an annotation replaced by an assumption) says something no longer true about the
      * run.
      */
     @Test
@@ -511,8 +527,8 @@ class ConditionalTestInventoryTest {
                 ACCOUNT.stream().filter(row -> row.family().equals(MYSQL_URL)).count();
         long assumptions =
                 ACCOUNT.stream().filter(row -> row.family().equals(ASSUMPTION)).count();
-        System.out.println("[T40-conditional] classes=" + found.size() + " modules=" + modules + " rows="
-                + ACCOUNT.size() + " mysqlUrl=" + mysql + " assumption=" + assumptions);
+        System.out.println("[conditional] classes=" + found.size() + " modules=" + modules + " rows=" + ACCOUNT.size()
+                + " mysqlUrl=" + mysql + " assumption=" + assumptions);
 
         assertTrue(
                 found.size() >= 11,
@@ -566,17 +582,17 @@ class ConditionalTestInventoryTest {
      * for one batch lease on a real InnoDB schema; the SQLite case cannot show whether the conditional claim
      * is atomic under MySQL.
      *
-     * <p>25 -> 26 and 6 -> 7 on 2026-11-18: {@code AgentServiceWorkerTest} (M14-2) steps aside twice — the JAR
+     * <p>25 -> 26 and 6 -> 7 on 2026-11-18: {@code AgentServiceWorkerTest} steps aside twice — the JAR
      * launcher witness needs the JDK compiler to build a real main class, and the root-refusal witness is
      * POSIX-only because the non-root guard skips Windows. The restart/backoff/crash-window mechanism is proved
      * by the scaled-constant cases that run everywhere, so these two assumptions defer environment-specific
      * witnesses, not the supervision claim itself.
      *
-     * <p>27 -> 28 and 8 -> 9 on 2026-11-19: {@code PerfRunTest} (T318) steps aside unless
+     * <p>27 -> 28 and 8 -> 9 on 2026-11-19: {@code PerfRunTest} steps aside unless
      * {@code -Dlightningpom.perf.run=true}; the forked JMH run belongs to {@code tools/perf-gate.sh}, and the default
      * gates must not pay a JVM per benchmark.
      *
-     * <p>26 -> 27 and 7 -> 8 on 2026-11-19: {@code CloneBaselineInventoryTest} (T315) steps aside twice when
+     * <p>26 -> 27 and 7 -> 8 on 2026-11-19: {@code CloneBaselineInventoryTest} steps aside twice when
      * {@code target/cpd.xml} is absent. The report is written by the opt-in {@code quality} profile, and the
      * four push gates do not run it; the two tests print the command instead of passing vacuously, and the
      * quality run is the one that exercises the ratchet against the registered baseline.

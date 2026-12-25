@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { SaveOutlined } from '@ant-design/icons';
 import { Alert, Button, Drawer, Input, Space, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
@@ -16,7 +19,7 @@ import { t } from '../../i18n/i18n';
 import { useReadFailure } from '../../hooks/useReadFailure';
 
 /**
- * The text editor drawer (M2, 2026-11-12): owns the read, the draft and the save, following the same
+ * The text editor drawer: owns the read, the draft and the save, following the same
  * self-contained shape as the script run drawer. The save carries the digest it read, so a body somebody
  * else changed is refused (CONFLICT) rather than overwritten; the screen is told only when a save lands.
  */

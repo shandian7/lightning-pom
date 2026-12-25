@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.usecase;
 
 import com.lightningpom.asset.core.service.ServiceDefinition;
@@ -16,11 +32,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Re-delivers an agent's definitions when its session authenticates (M14-3). The control plane is the truth and
+ * Re-delivers an agent's definitions when its session authenticates. The control plane is the truth and
  * the agent caches the last frame it accepted, so a connect is the moment edits made while the agent was offline
  * catch up. Re-delivery is idempotent on the agent: an identical version is acknowledged without disturbing the
  * running process. A delete made while the agent was offline is not tombstoned here — full snapshot reconciliation
- * (the agent naming what it still holds) is M14-7's closeout.
+ * (the agent naming what it still holds) is the snapshot-reconciliation closeout.
  */
 public final class ReconcileServicesUseCase {
 

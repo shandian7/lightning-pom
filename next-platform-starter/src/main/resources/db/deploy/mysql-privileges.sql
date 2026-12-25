@@ -1,3 +1,6 @@
+-- Copyright 2026 LightningPom contributors
+-- SPDX-License-Identifier: Apache-2.0
+
 -- Deployment step, NOT a Flyway migration. Run once, as an administrative account, per environment.
 --
 -- MySQL has no row-level security, so tenant isolation rests on the repository layer always passing
@@ -178,11 +181,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.git_repository TO 'lightningpom_app'@'%';
 -- A build configuration is created, edited and deleted through the repository; the command is an
 -- ordinary column, so the grant is row DML like the script's. Running a build does not write here -
--- it writes the history rows M7-5 adds.
+-- it writes the run history rows.
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.build_config TO 'lightningpom_app'@'%';
 -- A run is inserted queued, moved to running, ended once and read back: the four verbs the state machine
--- uses. There is no delete path in T226 - the history is evidence, and retention is a later slice's job.
+-- uses. There is no delete path - the history is evidence, and retention is a later slice's job.
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.build_run TO 'lightningpom_app'@'%';
 -- A release is inserted running, read by the operator who asked, ended once (clearing the running claim)
@@ -295,13 +298,13 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.agent_metric_cleanup TO 'lightningpom_app'@'%';
 
--- Constant services (V93): definitions and runtime mirrors are ordinary tenant rows for M14-3.
+-- Constant services (V93): definitions and runtime mirrors are ordinary tenant rows.
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.service_definition TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.service_runtime TO 'lightningpom_app'@'%';
 
--- Script triggers (V99): ordinary tenant rows for M15-4. The runtime mints, revokes and claims them, so it
+-- Script triggers (V99): ordinary tenant rows. The runtime mints, revokes and claims them, so it
 -- needs the full row DML; the token is a digest in the row, never a separate credential table.
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.script_trigger TO 'lightningpom_app'@'%';

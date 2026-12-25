@@ -1,6 +1,22 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.pipeline.tck;
 
-import static com.lightningpom.pipeline.tck.support.PipelineTckFixtures.T0;
+import static com.lightningpom.pipeline.tck.support.PipelineTckFixtures.BASE_INSTANT;
 import static com.lightningpom.pipeline.tck.support.PipelineTckFixtures.definition;
 import static com.lightningpom.pipeline.tck.support.PipelineTckFixtures.queuedRun;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -55,7 +71,7 @@ public abstract class PipelineStoreTck {
         PipelineDefinition definition = definition(tenant, "soft-delete");
         store.createDefinition(definition);
 
-        assertTrue(store.softDeleteDefinition(tenant, definition.id(), T0.plusSeconds(1)));
+        assertTrue(store.softDeleteDefinition(tenant, definition.id(), BASE_INSTANT.plusSeconds(1)));
 
         assertTrue(store.findDefinition(tenant, definition.id()).isEmpty());
         assertTrue(store.findDefinitionIncludingDeleted(tenant, definition.id()).isPresent());
@@ -63,7 +79,7 @@ public abstract class PipelineStoreTck {
                 definition.id(),
                 store.findDefinitionByName(tenant, "soft-delete").orElseThrow().id(),
                 "a soft-deleted name stays reserved");
-        assertFalse(store.setDefinitionEnabled(tenant, definition.id(), false, T0.plusSeconds(2)));
+        assertFalse(store.setDefinitionEnabled(tenant, definition.id(), false, BASE_INSTANT.plusSeconds(2)));
     }
 
     @Test
@@ -81,9 +97,10 @@ public abstract class PipelineStoreTck {
         assertTrue(replay.replayed());
         assertEquals(first.run().id(), replay.run().id());
 
-        assertTrue(store.claimRun(tenant, first.run().id(), 0, "instance-a", T0.plusSeconds(90), T0));
+        assertTrue(
+                store.claimRun(tenant, first.run().id(), 0, "instance-a", BASE_INSTANT.plusSeconds(90), BASE_INSTANT));
         assertTrue(store.finishRun(
-                tenant, first.run().id(), 1, PipelineRunStatus.SUCCEEDED, null, null, T0.plusSeconds(1)));
+                tenant, first.run().id(), 1, PipelineRunStatus.SUCCEEDED, null, null, BASE_INSTANT.plusSeconds(1)));
 
         PipelineRunCreation second = store.createRun(definition, queuedRun(definition, "idem-2"));
         assertFalse(second.replayed());
@@ -106,16 +123,18 @@ public abstract class PipelineStoreTck {
         PipelineRun run =
                 store.createRun(definition, queuedRun(definition, null)).run();
 
-        assertTrue(store.claimRun(tenant, run.id(), 0, "instance-a", T0.plusSeconds(90), T0));
-        assertFalse(store.claimRun(tenant, run.id(), 0, "instance-b", T0.plusSeconds(90), T0));
+        assertTrue(store.claimRun(tenant, run.id(), 0, "instance-a", BASE_INSTANT.plusSeconds(90), BASE_INSTANT));
+        assertFalse(store.claimRun(tenant, run.id(), 0, "instance-b", BASE_INSTANT.plusSeconds(90), BASE_INSTANT));
         PipelineRun claimed = store.findRun(tenant, run.id()).orElseThrow();
         assertEquals(1, claimed.fencingToken());
         assertEquals("instance-a", claimed.leaseOwnerInstanceId());
         assertEquals(1, store.countActiveRuns(tenant));
         assertTrue(store.findRun(UUID.randomUUID(), run.id()).isEmpty());
 
-        assertFalse(store.finishRun(tenant, run.id(), 0, PipelineRunStatus.SUCCEEDED, null, null, T0.plusSeconds(5)));
-        assertTrue(store.finishRun(tenant, run.id(), 1, PipelineRunStatus.SUCCEEDED, null, null, T0.plusSeconds(5)));
+        assertFalse(store.finishRun(
+                tenant, run.id(), 0, PipelineRunStatus.SUCCEEDED, null, null, BASE_INSTANT.plusSeconds(5)));
+        assertTrue(store.finishRun(
+                tenant, run.id(), 1, PipelineRunStatus.SUCCEEDED, null, null, BASE_INSTANT.plusSeconds(5)));
         assertEquals(
                 PipelineRunStatus.SUCCEEDED,
                 store.findRun(tenant, run.id()).orElseThrow().status());
@@ -131,13 +150,13 @@ public abstract class PipelineStoreTck {
         store.createDefinition(definition);
         PipelineRun first =
                 store.createRun(definition, queuedRun(definition, null)).run();
-        claimAndFinish(store, tenant, first, T0.plusSeconds(1));
+        claimAndFinish(store, tenant, first, BASE_INSTANT.plusSeconds(1));
         PipelineRun second =
                 store.createRun(definition, queuedRun(definition, null)).run();
-        claimAndFinish(store, tenant, second, T0.plusSeconds(2));
+        claimAndFinish(store, tenant, second, BASE_INSTANT.plusSeconds(2));
         PipelineRun third =
                 store.createRun(definition, queuedRun(definition, null)).run();
-        claimAndFinish(store, tenant, third, T0.plusSeconds(3));
+        claimAndFinish(store, tenant, third, BASE_INSTANT.plusSeconds(3));
 
         assertEquals(
                 3, store.runHistory(tenant, definition.id(), null, 10).records().size());

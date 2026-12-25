@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.gateway.controlplane;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -260,7 +276,7 @@ class OpsApiTest {
      *
      * <p>One row carries both facts here — in flight, stale by an hour, and cancelled — because the two shapes
      * the page reports must not collapse: filing a cancel touches the row without moving its bytes, which is the
-     * exact distinction {@code T10d} bought with a second stamp. The interesting assertion is not the token, it
+     * exact distinction bought with a second stamp. The interesting assertion is not the token, it
      * is that the ceiling which was <em>not</em> passed produces no verdict about the other number: a page that
      * answered unasked questions would decide "what is abnormal" for the tenant through a parameter nobody sent.
      */
@@ -367,7 +383,7 @@ class OpsApiTest {
     }
 
     /**
-     * The 401 half of a decision {@code T78} recorded as "deliberately silent", reversed in {@code T111} on the
+     * The 401 half of a decision recorded as "deliberately silent", later reversed on the
      * user's call: the contract in {@code docs/API.md} names one field, and an anonymous request is the FIRST
      * request an operator interface makes, so a body of nothing was the case a client would most reliably
      * render as an empty box.

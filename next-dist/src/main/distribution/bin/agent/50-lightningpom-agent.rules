@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 // LightningPom agent: let the agent's own account stop and start its own unit, and nothing else.
 //
 // Why this file exists. The agent restarts itself to apply an upgrade. The default route is a sudoers

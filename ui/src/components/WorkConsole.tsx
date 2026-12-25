@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Alert, Drawer, Grid, Layout } from 'antd';
 import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import type { Failure, Principal } from '../api/api';

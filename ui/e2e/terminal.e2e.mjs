@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { test } from 'node:test';
 import { BASE, freshContext, openBrowser, requireEnv } from './support.mjs';
 
@@ -54,10 +57,12 @@ test('a terminal opens on a real SSH server and echoes what is typed', async (t)
 
     const row = page.locator('tr', { hasText: name });
     await row.waitFor();
-    await row.getByRole('button', { name: /探\s*测/ }).click();
+    // The row opens the detail view; host-key probing and the terminal live on its tabs now.
+    await row.getByRole('button', { name: /详\s*情/ }).click();
+    await page.getByRole('button', { name: /探\s*测/ }).click();
     await page.getByText('已钉住主机指纹', { exact: false }).waitFor();
 
-    await row.getByRole('button', { name: /终\s*端/ }).click();
+    await page.getByRole('tab', { name: '终端' }).click();
     await page.getByText('已连接', { exact: true }).waitFor();
     await page.locator('.xterm-rows').waitFor();
     await page.locator('.xterm').click();
@@ -67,18 +72,22 @@ test('a terminal opens on a real SSH server and echoes what is typed', async (t)
       (document.querySelector('.xterm-rows')?.textContent ?? '').includes('e2e-terminal-hello'),
     );
 
-    await page.locator('.ant-drawer-close:visible').first().click();
-
-    // Leave the server as the test found it: the asset this run created is deleted again.
-    await row.getByRole('button', { name: /删\s*除/ }).click();
+    // Leave the server as the test found it: the delete action lives on the connection card now.
+    await page.getByRole('tab', { name: '连接与主机键' }).click();
+    await page.getByRole('button', { name: /删\s*除/ }).click();
     await page
       .getByRole('button', { name: /删\s*除/ })
       .last()
       .click();
+    // Deleting the asset returns the detail view to the list on its own.
+    await page.waitForURL(/#\/assets$/);
     await row.waitFor({ state: 'detached' });
 
-    await page.locator('li.ant-menu-item').filter({ hasText: '我的账号' }).first().click();
-    await page.getByRole('button', { name: /退\s*出/ }).click();
+    await page.locator('.lp-me-trigger').first().click();
+    await page
+      .getByRole('menuitem')
+      .filter({ hasText: /退\s*出/ })
+      .click();
     await page.locator('input[autocomplete="username"]').waitFor({ state: 'visible' });
   } finally {
     await context.close();

@@ -1,8 +1,11 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Pagination } from 'antd';
 import type { Page } from '../api/api';
 
 /**
- * The page control every paged list shares (D2). It renders nothing for an empty list - "0 rows" needs no
+ * The page control every paged list shares. It renders nothing for an empty list - "0 rows" needs no
  * pager and an empty control reads as a broken one - and it keeps the size changer, because a roster of
  * five audit-heavy screens is not read at one page length.
  *

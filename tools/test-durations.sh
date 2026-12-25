@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 #
 # Test durations, newest surefire reports first. Each report txt carries one line
 # per class with its "Time elapsed"; this totals them per module and lists the

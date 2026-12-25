@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -69,8 +85,8 @@ class MsgTypeReaderInventoryTest {
 
     /**
      * Floors for the measuring instrument, so a broken scan cannot pass as a clean contract. Measured against
-     * this tree after {@code T101}: all 18 discriminators are read by both ends, over 60 field accesses. The
-     * floors stay where they were - they name a broken ruler, not today's count.
+     * this tree when the reader inventory landed: all 18 discriminators are read by both ends, over 60 field
+     * accesses. The floors stay where they were - they name a broken ruler, not today's count.
      */
     private static final int DISCRIMINATORS_READ_FLOOR = 16;
 
@@ -117,7 +133,7 @@ class MsgTypeReaderInventoryTest {
         int accesses = discriminatorReads().size();
         Set<String> sidesSeen = new TreeSet<>();
         readers.values().forEach(sidesSeen::addAll);
-        System.out.println("[T13-msgtype] members=" + MsgType.values().length + " discriminatorsRead="
+        System.out.println("[msgtype] members=" + MsgType.values().length + " discriminatorsRead="
                 + readers.size() + " accesses=" + accesses + " reserved=" + RESERVED.size()
                 + " sides=" + sidesSeen);
         assertTrue(

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useSyncExternalStore, type PointerEvent, type RefObject } from 'react';
 import { boxFaces, groundDisc, iso, place, polyline } from './gate/iso';
 

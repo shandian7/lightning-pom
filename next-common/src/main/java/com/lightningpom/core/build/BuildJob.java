@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.build;
 
 import java.util.List;
@@ -19,7 +35,7 @@ import java.util.Objects;
  * always builds. The daemon compares it with the HEAD it just cloned and skips the work when they are equal.
  *
  * <p>{@code artifactPaths} is what a later release may collect from the workspace, and {@code retentionDays}
- * is how long the runner keeps this configuration's workspaces and artifacts. Empty and zero are the pre-M7-8
+ * is how long the runner keeps this configuration's workspaces and artifacts. Empty and zero are the older
  * shape: collect nothing, prune nothing.
  */
 public record BuildJob(
@@ -47,7 +63,7 @@ public record BuildJob(
 
         private static final String PATH_CHARS = "[A-Za-z0-9][A-Za-z0-9._/-]*";
 
-        /** A build with no push, the shape M7-6a used. */
+        /** A build with no push. */
         public DockerBuild(String dockerfile, String imageTag) {
             this(dockerfile, imageTag, null, null, null);
         }
@@ -79,7 +95,7 @@ public record BuildJob(
         }
     }
 
-    /** A shell build: the shape M7-4 shipped, kept so its callers and witnesses read unchanged. */
+    /** A shell build, kept so its callers and witnesses read unchanged. */
     public BuildJob(
             String configId,
             long buildNo,
@@ -149,7 +165,7 @@ public record BuildJob(
                 retentionDays);
     }
 
-    /** The container shape with the engine half and no skip rule, the shape M7-6 shipped. */
+    /** The container shape with the engine half and no skip rule. */
     public BuildJob(
             String configId,
             long buildNo,
@@ -175,7 +191,7 @@ public record BuildJob(
                 null);
     }
 
-    /** The pre-M7-8 shape: a skip rule but no artifact collection and no pruning. */
+    /** The older shape: a skip rule but no artifact collection and no pruning. */
     public BuildJob(
             String configId,
             long buildNo,

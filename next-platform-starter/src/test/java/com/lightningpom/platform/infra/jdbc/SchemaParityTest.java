@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.platform.infra.jdbc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,7 +53,7 @@ class SchemaParityTest {
 
     /**
      * The third dialect. Its file set is deliberately not compared against the other two: PostgreSQL
-     * ships one terminal-state baseline (see plan D, D2.2) instead of the 146-step history, so only the
+     * ships one terminal-state baseline instead of the 146-step history, so only the
      * schema each engine ends up owning is held equal.
      */
     private static final String POSTGRESQL = "postgresql";
@@ -386,8 +402,8 @@ class SchemaParityTest {
     @Test
     void theScanSeesTheWholeMigrationSet() throws IOException {
         List<String> found = migrations(SQLITE);
-        System.out.println(
-                "[T13-schema] migrations=" + found.size() + " first=" + found.getFirst() + " last=" + found.getLast());
+        System.out.println("[schema-parity] migrations=" + found.size() + " first=" + found.getFirst() + " last="
+                + found.getLast());
         assertTrue(
                 found.size() >= MIGRATIONS_FLOOR,
                 "the listing found " + found.size()

@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.controlplane.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,9 +46,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The read added in {@code T126}, answered over HTTP by the account it belongs to.
+ * The account-scoped read, answered over HTTP by the account it belongs to.
  *
- * <p>{@code T125} measured the loop this closes: an administrator's reset is recorded with its actor and its
+ * <p>An earlier measurement exposed the loop this closes: an administrator's reset is recorded with its actor and its
  * instant, while the reset account - refused every work route by the password-change guard - could not read that
  * chain, and could not read the roster that turns the actor into a name either. The console was moving the
  * operator because of one answer, and the explanation of that answer sat behind the same refusal. So these tests
@@ -118,8 +134,8 @@ class OwnAccountTrailApiTest {
                 body.contains(ResetMemberPasswordUseCase.ACTION),
                 "the reset that put this account into its current state belongs in its own trail: " + body);
         // Counted rather than searched: the response does not echo a target column at all, so a widened scope
-        // leaks a colleague's row without ever printing the colleague's id. M1 of this slice found exactly that
-        // hole, and an assertion on the number of rows is what closes it.
+        // leaks a colleague's row without ever printing the colleague's id. The first pass over this slice
+        // found exactly that hole, and an assertion on the number of rows is what closes it.
         assertEquals(
                 1,
                 countOf(events, ResetMemberPasswordUseCase.ACTION),
@@ -163,7 +179,7 @@ class OwnAccountTrailApiTest {
     }
 
     /**
-     * {@code T137}: the handout itself is on the chain, written with the login name in the target column - the
+     * The handout itself is on the chain, written with the login name in the target column - the
      * read matches both id spaces, so the person who owes a change can also read who handed them the first
      * password, which is the question the rotate card's explainer raises and could not answer.
      */
@@ -263,7 +279,7 @@ class OwnAccountTrailApiTest {
 
     /**
      * The act the read exists to explain. Creating a person with a handout already puts them under the guard, but
-     * it is not a reset - {@code T126} found that while writing this, and the distinction is the reason the
+     * it is not a reset - that was found while writing this, and the distinction is the reason the
      * helper is explicit rather than a reused creation.
      */
     private String resetByAdmin(String loginName) throws Exception {

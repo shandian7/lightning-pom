@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.gateway.config;
 
 import com.lightningpom.core.identity.TenantStore;
@@ -55,7 +71,8 @@ public class GatewaySecurityConfiguration {
             OperatorSessionFilter operatorSessions,
             GatewayProxyFilter proxy,
             @Value("${lightningpom.metrics.token:}") String metricsToken,
-            @Value("${lightningpom.internal.token:}") String internalToken)
+            @Value("${lightningpom.internal.token:}") String internalToken,
+            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken)
             throws Exception {
         RequestMatcher agentSession = PathPatternRequestMatcher.pathPattern(SessionPaths.AGENT_SESSION);
         RequestMatcher agentEnrollment =
@@ -63,7 +80,9 @@ public class GatewaySecurityConfiguration {
         RequestMatcher runnerEnrollment =
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, SessionPaths.RUNNER_ENROLLMENT);
 
-        http.addFilterBefore(new InternalServiceTokenFilter(internalToken, errorContract), AuthorizationFilter.class)
+        http.addFilterBefore(
+                        new InternalServiceTokenFilter(internalToken, previousInternalToken, errorContract),
+                        AuthorizationFilter.class)
                 .addFilterBefore(new MetricsScrapeTokenFilter(metricsToken), AuthorizationFilter.class)
                 // Before AuthorizationFilter on purpose, as in identity: a revoked session may still carry a CSRF
                 // token and a login form, and refusing at the entry point would make signing in again impossible

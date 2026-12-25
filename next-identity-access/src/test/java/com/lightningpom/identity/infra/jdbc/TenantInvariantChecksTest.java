@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.infra.jdbc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -65,7 +81,7 @@ class TenantInvariantChecksTest {
         List<String> statements = load();
         List<String> names =
                 statements.stream().map(TenantInvariantChecksTest::checkName).toList();
-        System.out.println("[T42-checks] statements=" + statements.size() + " names=" + names);
+        System.out.println("[invariant-checks] statements=" + statements.size() + " names=" + names);
         assertEquals(
                 List.of(
                         "tenants_with_owner_rows",
@@ -85,7 +101,7 @@ class TenantInvariantChecksTest {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("lawful.db"))) {
             lawfully(fixture.jdbc(), fixture.dataSource(), DatabaseVendor.SQLITE);
             Map<String, Integer> read = run(fixture.jdbc());
-            System.out.println("[T42-checks] sqlite-lawful=" + read);
+            System.out.println("[invariant-checks] sqlite-lawful=" + read);
             assertEquals(1, read.get("tenants_with_owner_rows"), "the fixture opened one tenant with an OWNER");
             assertEquals(0, read.get("stranded_tenants"), "while that OWNER is ACTIVE nobody is stranded");
             assertEquals(
@@ -113,7 +129,7 @@ class TenantInvariantChecksTest {
             fixture.jdbc().update("UPDATE app_user SET status = 'DISABLED' WHERE id = ?", person.toString());
 
             Integer stranded = fixture.jdbc().queryForObject(load().get(1), Integer.class);
-            System.out.println("[T42-checks] sqlite-stranded=" + stranded);
+            System.out.println("[invariant-checks] sqlite-stranded=" + stranded);
             assertEquals(
                     1,
                     stranded,
@@ -134,7 +150,7 @@ class TenantInvariantChecksTest {
 
             jdbc.update("DELETE FROM audit_event WHERE seq = 2");
             Integer gaps = jdbc.queryForObject(load().get(2), Integer.class);
-            System.out.println("[T42-checks] sqlite-gaps=" + gaps);
+            System.out.println("[invariant-checks] sqlite-gaps=" + gaps);
             assertEquals(
                     1,
                     gaps,
@@ -146,7 +162,7 @@ class TenantInvariantChecksTest {
                     "f".repeat(64),
                     TenantId.STANDALONE.toString());
             Integer heads = jdbc.queryForObject(load().get(3), Integer.class);
-            System.out.println("[T42-checks] sqlite-heads=" + heads);
+            System.out.println("[invariant-checks] sqlite-heads=" + heads);
             assertEquals(
                     1,
                     heads,
@@ -175,7 +191,7 @@ class TenantInvariantChecksTest {
                     .update("UPDATE chain_head SET seq = seq + 10 WHERE tenant_id = ?", TenantId.STANDALONE.toString());
 
             Integer gaps = fixture.jdbc().queryForObject(load().get(2), Integer.class);
-            System.out.println("[T42-checks] sqlite-shifted=" + gaps);
+            System.out.println("[invariant-checks] sqlite-shifted=" + gaps);
             assertEquals(
                     1,
                     gaps,
@@ -239,7 +255,7 @@ class TenantInvariantChecksTest {
                     at);
 
             Map<String, Integer> read = run(jdbc);
-            System.out.println("[T42-checks] sqlite-orphans=" + read);
+            System.out.println("[invariant-checks] sqlite-orphans=" + read);
             assertEquals(
                     1,
                     read.get("orphan_memberships"),
@@ -276,7 +292,7 @@ class TenantInvariantChecksTest {
 
             UUID person = lawfully(jdbc, dataSource, DatabaseVendor.MYSQL);
             Map<String, Integer> lawful = run(jdbc);
-            System.out.println("[T42-checks] mysql-lawful=" + lawful);
+            System.out.println("[invariant-checks] mysql-lawful=" + lawful);
             assertEquals(
                     Map.of(
                             "tenants_with_owner_rows",
@@ -321,7 +337,10 @@ class TenantInvariantChecksTest {
         // go first - InnoDB refuses the account delete while one is left from another class on the same server.
         jdbc.update("DELETE FROM app_user_mfa");
         jdbc.update("DELETE FROM app_user_oidc");
-        for (String table : List.of("app_membership", "audit_event", "chain_head", "app_user", "tenant")) {
+        // audit_outbox shares the (service, tenant_id, seq) key with the chain: clearing audit_event and
+        // chain_head without it leaves seq=1 behind, so the next append on a fresh chain collides on insert.
+        for (String table :
+                List.of("audit_outbox", "app_membership", "audit_event", "chain_head", "app_user", "tenant")) {
             jdbc.update("DELETE FROM " + table);
         }
     }

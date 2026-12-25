@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.controlplane.controller;
 
 import com.lightningpom.asset.controlplane.controller.CommandApi.*;
@@ -151,7 +167,7 @@ public class CommandController {
 
     /**
      * Asks that one command be stopped. 202 rather than 200 for the same reason a transfer cancel is 202: the
-     * answer is about an instruction, not about a process that has already gone. Since {@code T104} the body says
+     * answer is about an instruction, not about a process that has already gone; the body says
      * which of the two it is - {@code aborting} when this instance holds the session and sent the frame,
      * {@code recorded} when the instruction is filed and a future heartbeat of that machine is what will deliver
      * it. An id this instance is not driving stopped being a 409 for exactly that reason: there is now a row to

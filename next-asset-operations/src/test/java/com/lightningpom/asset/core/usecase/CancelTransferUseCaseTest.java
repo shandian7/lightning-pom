@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.usecase;
 
 import static com.lightningpom.core.port.TransferLedger.State;
@@ -34,7 +50,7 @@ import org.junit.jupiter.api.Test;
  */
 class CancelTransferUseCaseTest {
 
-    private static final Instant T0 = Instant.parse("2026-11-02T09:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-11-02T09:00:00Z");
     private static final String TRANSFER_ID = "0b9a0d3f-1c2e-4a5b-8d7c-6e5f4a3b2c1d";
 
     private final TenantId tenant = TenantId.STANDALONE;
@@ -51,7 +67,7 @@ class CancelTransferUseCaseTest {
         agents.add(agent, "web-01", null);
         ledger.rows.add(row(State.IN_FLIGHT, agent));
 
-        useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "wrong host", T0);
+        useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "wrong host", BASE_INSTANT);
 
         assertEquals(1, control.cancelled.size());
         assertEquals(TRANSFER_ID, control.cancelled.getFirst());
@@ -81,7 +97,7 @@ class CancelTransferUseCaseTest {
         ledger.rows.add(row(State.IN_FLIGHT, agent));
         control.notified = false;
 
-        useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "the deploy is wrong", T0);
+        useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "the deploy is wrong", BASE_INSTANT);
 
         assertEquals(
                 List.of(TRANSFER_ID + "=the deploy is wrong"),
@@ -99,7 +115,7 @@ class CancelTransferUseCaseTest {
         agents.add(agent, "web-unreasoned", null);
         ledger.rows.add(row(State.IN_FLIGHT, agent));
 
-        useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "", T0);
+        useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "", BASE_INSTANT);
 
         assertEquals(List.of(TRANSFER_ID + "=no reason given"), ledger.instructions);
     }
@@ -118,7 +134,7 @@ class CancelTransferUseCaseTest {
 
         FileTransferRejectedException failure = assertThrows(
                 FileTransferRejectedException.class,
-                () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "too late", T0));
+                () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "too late", BASE_INSTANT));
 
         assertEquals(ErrorCode.CONFLICT, failure.code());
         assertTrue(ledger.instructions.isEmpty(), "nothing was asked of anybody");
@@ -136,7 +152,8 @@ class CancelTransferUseCaseTest {
         Principal observer = new Principal("viewer", tenant, Set.of(Role.OBSERVER));
 
         assertThrows(
-                AuthorizationException.class, () -> useCase.cancel(observer, tenant, agent, TRANSFER_ID, "no", T0));
+                AuthorizationException.class,
+                () -> useCase.cancel(observer, tenant, agent, TRANSFER_ID, "no", BASE_INSTANT));
 
         assertTrue(control.cancelled.isEmpty());
         assertTrue(audit.events.isEmpty());
@@ -146,7 +163,7 @@ class CancelTransferUseCaseTest {
     void aTransferThisTenantDoesNotHaveIsNotFound() {
         assertThrows(
                 FileTransferRejectedException.class,
-                () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "x", T0));
+                () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "x", BASE_INSTANT));
 
         assertTrue(control.cancelled.isEmpty());
         assertTrue(audit.events.isEmpty(), "an id that is not ours is not even worth a record of trying");
@@ -163,7 +180,7 @@ class CancelTransferUseCaseTest {
 
         FileTransferRejectedException failure = assertThrows(
                 FileTransferRejectedException.class,
-                () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "x", T0));
+                () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "x", BASE_INSTANT));
 
         assertEquals(ErrorCode.NOT_FOUND, failure.code());
         assertTrue(control.cancelled.isEmpty());
@@ -184,7 +201,7 @@ class CancelTransferUseCaseTest {
         // cancel through. The agent it belongs to is part of the ownership answer.
         FileTransferRejectedException failure = assertThrows(
                 FileTransferRejectedException.class,
-                () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "x", T0));
+                () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "x", BASE_INSTANT));
 
         assertEquals(ErrorCode.NOT_FOUND, failure.code());
         assertTrue(control.cancelled.isEmpty(), "the other machine must not be told to stop");
@@ -198,7 +215,7 @@ class CancelTransferUseCaseTest {
 
         FileTransferRejectedException failure = assertThrows(
                 FileTransferRejectedException.class,
-                () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "too late", T0));
+                () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "too late", BASE_INSTANT));
 
         assertEquals(ErrorCode.CONFLICT, failure.code());
         assertTrue(failure.getMessage().contains("COMPLETED"), failure.getMessage());
@@ -213,11 +230,12 @@ class CancelTransferUseCaseTest {
      */
     @Test
     void aRevokedAgentIsUnreachableRatherThanCancellable() {
-        agents.add(agent, "web-05", T0);
+        agents.add(agent, "web-05", BASE_INSTANT);
         ledger.rows.add(row(State.IN_FLIGHT, agent));
 
         assertThrows(
-                AgentUnreachableException.class, () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "x", T0));
+                AgentUnreachableException.class,
+                () -> useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "x", BASE_INSTANT));
 
         assertTrue(control.cancelled.isEmpty());
         assertTrue(audit.events.isEmpty(), "the instruction is refused before it is recorded as given");
@@ -229,7 +247,19 @@ class CancelTransferUseCaseTest {
 
     private Transfer row(State state, AgentId owner, TenantId of) {
         return new Transfer(
-                TRANSFER_ID, of, owner, FileDirection.PUSH, "digest", 4_096, "ab", state, 0, "", T0, T0, T0);
+                TRANSFER_ID,
+                of,
+                owner,
+                FileDirection.PUSH,
+                "digest",
+                4_096,
+                "ab",
+                state,
+                0,
+                "",
+                BASE_INSTANT,
+                BASE_INSTANT,
+                BASE_INSTANT);
     }
 
     private Principal owner() {
@@ -328,7 +358,7 @@ class CancelTransferUseCaseTest {
 
     private static final class RecordingAgents extends StubAgentStore {
         void add(AgentId id, String name, Instant revokedAt) {
-            add(new AgentRecord(id, TenantId.STANDALONE, name, "key", "1.0.0", T0, T0, revokedAt));
+            add(new AgentRecord(id, TenantId.STANDALONE, name, "key", "1.0.0", BASE_INSTANT, BASE_INSTANT, revokedAt));
         }
 
         @Override

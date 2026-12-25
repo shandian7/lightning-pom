@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.usecase;
 
 import com.lightningpom.asset.core.service.ServiceDefinitionStore;
@@ -15,9 +31,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Starts one service's process (M14-3). Unlike a definition write, a state change needs a live machine: an
+ * Starts one service's process. Unlike a definition write, a state change needs a live machine: an
  * unreachable agent is a 503, not a recorded intent. A manual start also clears the agent's crash window, which
- * is how a FAILED service is brought back (the agent owns that rule, M14-2).
+ * is how a FAILED service is brought back (the agent owns that rule).
  */
 public final class StartServiceUseCase {
 

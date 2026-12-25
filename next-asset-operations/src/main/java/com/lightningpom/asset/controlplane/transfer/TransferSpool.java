@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.controlplane.transfer;
 
 import com.lightningpom.asset.core.transfer.SpoolLeftoverSource;
@@ -44,7 +60,7 @@ public final class TransferSpool implements SpoolLeftoverSource {
      * The whole ground's ceiling, which is a different question from {@link #maxBytes}.
      *
      * <p>{@code maxBytes} is how large one file may be; this is how much the ground may hold altogether. The
-     * two are separate because the second exists for the rollback backups (M12-4): a release may keep a
+     * two are separate because the second exists for the rollback backups: a release may keep a
      * hundred backups of modest size, and a ceiling that only looked at one file would never notice that
      * the hundred together do not fit.
      */
@@ -202,7 +218,7 @@ public final class TransferSpool implements SpoolLeftoverSource {
     }
 
     /**
-     * Where one release's backup of one file is kept (M12-4).
+     * Where one release's backup of one file is kept.
      *
      * <p>Backups live under their own directory rather than in the transfer spool's working area, and the
      * collector never touches them: a backup is not a leftover, it is the only copy of a file that is

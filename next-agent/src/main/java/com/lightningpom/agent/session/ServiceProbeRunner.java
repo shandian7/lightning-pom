@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.agent.session;
 
 import com.lightningpom.protocol.ServiceProbe;
@@ -15,7 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * One probe, one answer (M15-1). TCP opens and closes a socket on the loopback address; HTTP sends one GET and
+ * One probe, one answer. TCP opens and closes a socket on the loopback address; HTTP sends one GET and
  * accepts 2xx/3xx. Both are bounded by {@link ServiceProbe#TIMEOUT_MILLIS}; nothing here runs a command, reads a
  * body or follows a redirect, so a probe cannot become a second scripting or egress surface.
  *

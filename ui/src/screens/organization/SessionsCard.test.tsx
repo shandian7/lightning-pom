@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +10,7 @@ import type { Reporter } from '../../components/FailureAlert';
 import { FailureReporterProvider } from '../../components/FailureReporter';
 
 /**
- * The sessions card is the console's first reader of the two routes T205 delivered. What it can get wrong on
+ * The sessions card is the console's first reader of the two session routes. What it can get wrong on
  * its own is the same shape the other lists guard: an unreadable list must not be shown as an empty one, and
  * the eviction is a write - it takes a CSRF key first and treats 204 as the whole answer.
  */

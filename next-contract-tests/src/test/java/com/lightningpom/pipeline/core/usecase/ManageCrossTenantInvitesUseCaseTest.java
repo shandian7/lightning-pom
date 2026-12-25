@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.pipeline.core.usecase;
 
 import static com.lightningpom.core.invite.CrossTenantInvite.InviteType;
@@ -59,7 +75,7 @@ import org.junit.jupiter.api.Test;
  */
 class ManageCrossTenantInvitesUseCaseTest {
 
-    private static final Instant T0 = Instant.parse("2026-12-06T10:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-12-06T10:00:00Z");
     private static final TenantId HOME = TenantId.STANDALONE;
     private static final UUID DEFINITION = UUID.randomUUID();
 
@@ -78,7 +94,7 @@ class ManageCrossTenantInvitesUseCaseTest {
             crossTenantOn(),
             audit,
             UnitOfWork.direct(),
-            new SagaCoordinator(sagaSteps, Clock.fixed(T0, ZoneOffset.UTC)));
+            new SagaCoordinator(sagaSteps, Clock.fixed(BASE_INSTANT, ZoneOffset.UTC)));
 
     private static PipelineFeatures crossTenantOn() {
         return new PipelineFeatures(false, false, false, false, false, false, false, false, true, true, false);
@@ -91,7 +107,8 @@ class ManageCrossTenantInvitesUseCaseTest {
     @Test
     void anUnknownCodeIsRefusedBeforeAnythingElseIsConsulted() {
         IllegalArgumentException failure = assertThrows(
-                IllegalArgumentException.class, () -> useCase.redeem(owner(HOME), HOME, "pgi_nope", null, T0));
+                IllegalArgumentException.class,
+                () -> useCase.redeem(owner(HOME), HOME, "pgi_nope", null, BASE_INSTANT));
 
         assertTrue(failure.getMessage().contains("unknown"), failure.getMessage());
         assertEquals(0, invites.redeems);
@@ -106,23 +123,25 @@ class ManageCrossTenantInvitesUseCaseTest {
         CrossTenantInvite base = inviteUsed();
         invites.put(base.tokenHash(), base);
         assertTrue(assertThrows(
-                        IllegalArgumentException.class, () -> useCase.redeem(owner(HOME), HOME, "code-used", null, T0))
+                        IllegalArgumentException.class,
+                        () -> useCase.redeem(owner(HOME), HOME, "code-used", null, BASE_INSTANT))
                 .getMessage()
                 .contains("no uses left"));
 
-        CrossTenantInvite revoked = inviteWithCode("code-revoked", 1, 0, T0.plusSeconds(60), T0.plusSeconds(1));
+        CrossTenantInvite revoked =
+                inviteWithCode("code-revoked", 1, 0, BASE_INSTANT.plusSeconds(60), BASE_INSTANT.plusSeconds(1));
         invites.put(revoked.tokenHash(), revoked);
         assertTrue(assertThrows(
                         IllegalArgumentException.class,
-                        () -> useCase.redeem(owner(HOME), HOME, "code-revoked", null, T0))
+                        () -> useCase.redeem(owner(HOME), HOME, "code-revoked", null, BASE_INSTANT))
                 .getMessage()
                 .contains("revoked"));
 
-        CrossTenantInvite expired = inviteWithCode("code-expired", 1, 0, T0.minusSeconds(1), null);
+        CrossTenantInvite expired = inviteWithCode("code-expired", 1, 0, BASE_INSTANT.minusSeconds(1), null);
         invites.put(expired.tokenHash(), expired);
         assertTrue(assertThrows(
                         IllegalArgumentException.class,
-                        () -> useCase.redeem(owner(HOME), HOME, "code-expired", null, T0))
+                        () -> useCase.redeem(owner(HOME), HOME, "code-expired", null, BASE_INSTANT))
                 .getMessage()
                 .contains("expired"));
     }
@@ -130,11 +149,12 @@ class ManageCrossTenantInvitesUseCaseTest {
     /** A code is a capability for another tenant; redeeming your own would mint a within-tenant pair. */
     @Test
     void theIssuingTenantCannotRedeemItsOwnCode() {
-        CrossTenantInvite invite = inviteWithCode("code-self", 1, 0, T0.plusSeconds(60), null);
+        CrossTenantInvite invite = inviteWithCode("code-self", 1, 0, BASE_INSTANT.plusSeconds(60), null);
         invites.put(invite.tokenHash(), invite);
 
         IllegalArgumentException failure = assertThrows(
-                IllegalArgumentException.class, () -> useCase.redeem(owner(HOME), HOME, "code-self", null, T0));
+                IllegalArgumentException.class,
+                () -> useCase.redeem(owner(HOME), HOME, "code-self", null, BASE_INSTANT));
 
         assertTrue(failure.getMessage().contains("inside the issuing tenant"), failure.getMessage());
         assertEquals(0, invites.redeems);
@@ -149,13 +169,13 @@ class ManageCrossTenantInvitesUseCaseTest {
         Principal caller = owner(HOME);
         for (int attempt = 0; attempt < 10; attempt += 1) {
             String code = "pgi_missing-" + attempt;
-            assertThrows(IllegalArgumentException.class, () -> useCase.redeem(caller, HOME, code, null, T0));
+            assertThrows(IllegalArgumentException.class, () -> useCase.redeem(caller, HOME, code, null, BASE_INSTANT));
         }
 
         // The eleventh attempt from the same account stops at the door, before the code is even looked up.
         assertThrows(
                 PipelineHookRateLimitException.class,
-                () -> useCase.redeem(caller, HOME, "pgi_missing-again", null, T0));
+                () -> useCase.redeem(caller, HOME, "pgi_missing-again", null, BASE_INSTANT));
     }
 
     @Test
@@ -167,25 +187,26 @@ class ManageCrossTenantInvitesUseCaseTest {
                 HOME,
                 new ManageCrossTenantInvitesUseCase.CreateRequest(
                         InviteType.GRANT, DEFINITION, OfferedSide.UPSTREAM, 2, null),
-                T0);
+                BASE_INSTANT);
 
         assertTrue(created.token().startsWith("pgi_"));
-        assertEquals(T0.plus(ManageCrossTenantInvitesUseCase.DEFAULT_TTL), created.expiresAt());
+        assertEquals(BASE_INSTANT.plus(ManageCrossTenantInvitesUseCase.DEFAULT_TTL), created.expiresAt());
         CrossTenantInvite stored =
                 invites.findByTokenHash(sha256Hex(created.token())).orElseThrow();
         assertEquals(2, stored.maxUses());
 
-        ManageCrossTenantInvitesUseCase.InvitePreview preview = useCase.preview(owner(RECEIVER), created.token(), T0);
+        ManageCrossTenantInvitesUseCase.InvitePreview preview =
+                useCase.preview(owner(RECEIVER), created.token(), BASE_INSTANT);
         assertEquals(InviteType.GRANT, preview.inviteType());
         assertEquals("release", preview.remoteResourceName());
         assertEquals(OfferedSide.UPSTREAM, preview.remoteSide());
 
         invites.listRows.add(stored);
-        var mine = useCase.mine(owner, HOME, new PageRequest(1, 20), T0);
+        var mine = useCase.mine(owner, HOME, new PageRequest(1, 20), BASE_INSTANT);
         assertEquals(1, mine.total());
         assertEquals("PENDING", mine.records().getFirst().state());
         assertEquals(2, mine.records().getFirst().maxUses());
-        useCase.revoke(owner, HOME, stored.id(), T0);
+        useCase.revoke(owner, HOME, stored.id(), BASE_INSTANT);
         assertEquals(stored.id(), invites.revokedId);
     }
 
@@ -203,13 +224,13 @@ class ManageCrossTenantInvitesUseCaseTest {
                 null,
                 1,
                 0,
-                T0.plusSeconds(3600),
+                BASE_INSTANT.plusSeconds(3600),
                 null,
-                T0);
+                BASE_INSTANT);
         invites.put(invite.tokenHash(), invite);
         Principal receiver = owner(RECEIVER);
 
-        var redeemed = useCase.redeem(receiver, RECEIVER, "tsi-code", null, T0);
+        var redeemed = useCase.redeem(receiver, RECEIVER, "tsi-code", null, BASE_INSTANT);
 
         assertEquals(InviteType.TEMPLATE_SHARE, redeemed.kind());
         assertEquals(1, shares.rows.size());
@@ -223,25 +244,25 @@ class ManageCrossTenantInvitesUseCaseTest {
 
     @Test
     void aLostConditionalRedemptionIsAConflictBeforeAnyShareIsWritten() {
-        CrossTenantInvite invite = inviteWithCode("race-code", 1, 0, T0.plusSeconds(60), null);
+        CrossTenantInvite invite = inviteWithCode("race-code", 1, 0, BASE_INSTANT.plusSeconds(60), null);
         invites.put(invite.tokenHash(), invite);
         invites.redeemResult = 0;
 
         assertThrows(
                 PipelineConflictException.class,
-                () -> useCase.redeem(owner(RECEIVER), RECEIVER, "race-code", DEFINITION, T0));
+                () -> useCase.redeem(owner(RECEIVER), RECEIVER, "race-code", DEFINITION, BASE_INSTANT));
         assertEquals(0, shares.rows.size());
     }
 
     @Test
     void aClaimThatLosesTheRaceRevokesTheGrantFiledForIt() {
-        CrossTenantInvite invite = inviteWithCode("race-grant", 1, 0, T0.plusSeconds(60), null);
+        CrossTenantInvite invite = inviteWithCode("race-grant", 1, 0, BASE_INSTANT.plusSeconds(60), null);
         invites.put(invite.tokenHash(), invite);
         invites.redeemResult = 0;
 
         assertThrows(
                 PipelineConflictException.class,
-                () -> useCase.redeem(owner(RECEIVER), RECEIVER, "race-grant", UUID.randomUUID(), T0));
+                () -> useCase.redeem(owner(RECEIVER), RECEIVER, "race-grant", UUID.randomUUID(), BASE_INSTANT));
 
         assertEquals(1, pipelines.created.size(), "the grant was filed before the conditional claim");
         assertEquals(
@@ -264,12 +285,34 @@ class ManageCrossTenantInvitesUseCaseTest {
 
     private PipelineDefinition definition() {
         return new PipelineDefinition(
-                DEFINITION, HOME.value(), "release", "", true, 1, 1, "owner-1", T0, "owner-1", T0, null, List.of());
+                DEFINITION,
+                HOME.value(),
+                "release",
+                "",
+                true,
+                1,
+                1,
+                "owner-1",
+                BASE_INSTANT,
+                "owner-1",
+                BASE_INSTANT,
+                null,
+                List.of());
     }
 
     private static PipelineTemplate template(UUID id, UUID tenantId) {
         return new PipelineTemplate(
-                id, tenantId, "release template", "", 1, List.of(), "owner-1", "owner-1", T0, T0, null);
+                id,
+                tenantId,
+                "release template",
+                "",
+                1,
+                List.of(),
+                "owner-1",
+                "owner-1",
+                BASE_INSTANT,
+                BASE_INSTANT,
+                null);
     }
 
     @SuppressWarnings("unchecked")
@@ -300,12 +343,12 @@ class ManageCrossTenantInvitesUseCaseTest {
                 usedCount,
                 expiresAt,
                 revokedAt,
-                T0);
+                BASE_INSTANT);
     }
 
     /** One use already spent of a single-use code: the conditional update would match nothing. */
     private static CrossTenantInvite inviteUsed() {
-        return inviteWithCode("code-used", 1, 1, T0.plusSeconds(60), null);
+        return inviteWithCode("code-used", 1, 1, BASE_INSTANT.plusSeconds(60), null);
     }
 
     private static String sha256Hex(String text) {

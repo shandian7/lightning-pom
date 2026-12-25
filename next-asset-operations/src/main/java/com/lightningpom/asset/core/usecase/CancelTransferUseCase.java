@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.usecase;
 
 import com.lightningpom.core.AgentId;
@@ -112,8 +128,8 @@ public final class CancelTransferUseCase {
         unitOfWork.run(() -> {
             audit.append(
                     AuditEvent.of(tenant, caller.id(), ACTION, AuditTargets.FILE + transferId, truncate(detail), now));
-            // The instruction goes in the same transaction as the event, for the same reason the T8c guard
-            // does: between the three questions above and this write the transfer may have ended, and a
+            // The instruction goes in the same transaction as the event: between the three questions above and
+            // this write the transfer may have ended, and a
             // recorded decision nobody can act on is a claim the chain cannot support. Throwing here rolls
             // the event back with it, and the sequence number with both.
             if (!ledger.requestCancel(tenant, transferId, truncate(instruction), now)) {

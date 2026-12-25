@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.platform.infra.jdbc.transfer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -53,7 +69,7 @@ class JdbcTransferLedgerTckTest extends TransferLedgerTck {
         String id = open(asked, "apps", "deploy/sibling.jar", 4_096);
         TransferLedger driving = new JdbcTransferLedger(fixture.jdbc());
 
-        assertTrue(asked.requestCancel(TENANT, id, "asked elsewhere", T0.plusSeconds(1)));
+        assertTrue(asked.requestCancel(TENANT, id, "asked elsewhere", BASE.plusSeconds(1)));
         assertEquals(
                 "asked elsewhere",
                 driving.cancelRequested(TENANT, id).orElseThrow(),
@@ -61,8 +77,8 @@ class JdbcTransferLedgerTckTest extends TransferLedgerTck {
 
         // The close is written by the driver and taken back by whoever asked: an instruction on a terminal
         // row would keep telling readers to stop something that already stopped.
-        assertTrue(
-                driving.finished(TENANT, id, TransferLedger.State.CANCELLED, 0, null, "cancelled", T0.plusSeconds(2)));
+        assertTrue(driving.finished(
+                TENANT, id, TransferLedger.State.CANCELLED, 0, null, "cancelled", BASE.plusSeconds(2)));
         assertTrue(asked.cancelRequested(TENANT, id).isEmpty());
     }
 }

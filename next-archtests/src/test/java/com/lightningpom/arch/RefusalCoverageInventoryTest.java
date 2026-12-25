@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,7 +41,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
  * Every refusal the production code constructs either has a handler at the HTTP boundary or is listed here with
  * the reason it never gets there.
  *
- * <p>{@code T16} found two types that were constructed, named and documented - and answered with Spring's
+ * <p>An earlier audit found two types that were constructed, named and documented - and answered with Spring's
  * default 500, because nothing registered a handler and no registered type was a supertype. Nobody had asked
  * the question at all: the advice had grown one handler per refusal as each slice needed one, which is fine as
  * a way to write code and a poor way to notice the two you did not write.
@@ -85,7 +101,7 @@ class RefusalCoverageInventoryTest {
                     "the agent's answer to 'no local engine' (LocalDockerDaemon). It is "
                             + "caught by AgentDaemon's startup probe and becomes the absence of the docker capability, "
                             + "not a request failure: the control plane cannot send a docker request to an agent that did "
-                            + "not advertise one. When M6-1 gives the control plane a docker read face, the failure of a "
+                            + "not advertise one. When the control plane gains a docker read face, the failure of a "
                             + "request that was sent will need its own platform-side type and status - that is a new "
                             + "decision, not a handler for this agent-local one.",
             "DockerSwarmException",
@@ -209,7 +225,7 @@ class RefusalCoverageInventoryTest {
     void theScanSeesBothSidesOfTheBoundary() {
         Set<String> types = constructedExceptions();
         Set<String> handlers = handledTypes();
-        System.out.println("[T17-refusals] exceptionTypes=" + types.size() + " handlers=" + handlers.size()
+        System.out.println("[refusals] exceptionTypes=" + types.size() + " handlers=" + handlers.size()
                 + " nonHttp=" + NEVER_HTTP.size() + " types="
                 + new TreeSet<>(types.stream()
                         .map(RefusalCoverageInventoryTest::shortName)

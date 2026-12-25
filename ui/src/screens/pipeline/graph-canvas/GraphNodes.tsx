@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { memo, type PointerEvent as ReactPointerEvent } from 'react';
 import { t, type MessageKey } from '../../../i18n/i18n';
 import { GRAPH_NODE_HEIGHT, GRAPH_NODE_WIDTH } from '../graphModel';

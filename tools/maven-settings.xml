@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
+<!--
   The Maven settings the two build pipelines pass with -s.
 
   Why it exists: Gitee Go starts a fresh container for every stage with an empty ~/.m2, and this

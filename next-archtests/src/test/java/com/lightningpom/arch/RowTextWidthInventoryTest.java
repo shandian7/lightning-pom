@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,7 +37,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The bound a writer clamps to, compared with the width each dialect's migration actually declares.
  *
- * <p>{@code T32} caught one word spelled in several languages; this is the same question asked of lengths.
+ * <p>A companion rule caught one word spelled in several languages; this is the same question asked of lengths.
  * It exists because of a measured defect: four use cases each carried their own copy of {@code 2_000} - the
  * audit column's width - and clipped text with it before writing <em>the chain</em>, while the same text went
  * unclipped into {@code file_transfer}, whose text columns MySQL declares as {@code VARCHAR(512)}. SQLite
@@ -30,7 +46,7 @@ import org.junit.jupiter.api.Test;
  * succeeded on the standalone one (measured 2026-11-04: {@code Data truncation: Data too long for column
  * 'cancel_requested'} and the same for {@code detail}).
  *
- * <p>Why the claim lives here rather than only in the suite: {@code T35}'s new TCK case is what reproduces
+ * <p>Why the claim lives here rather than only in the suite: the TCK case is what reproduces
  * the failure, and on a machine with no server it skips visibly. Comparing numbers needs no engine, so this
  * runs in every build and on either delivery.
  */
@@ -91,7 +107,7 @@ class RowTextWidthInventoryTest {
                 }
             }
         }
-        System.out.println("[T35-ledger-widths] declared=" + declared + " unbounded=" + unbounded);
+        System.out.println("[ledger-widths] declared=" + declared + " unbounded=" + unbounded);
         long distinct = declared.stream()
                 .map(part -> part.substring(part.indexOf('=') + 1))
                 .distinct()
@@ -235,7 +251,7 @@ class RowTextWidthInventoryTest {
             seen.add(dialect + ".tenant.display_name=" + describe(dialect, "V1__baseline.sql", "display_name"));
             seen.add(dialect + ".app_user.display_name=" + describe(dialect, "V3__identity.sql", "display_name"));
         }
-        System.out.println("[T35-widths] " + seen + " bounds{chain=" + AuditEvent.MAX_DETAIL_CHARS + ",row="
+        System.out.println("[widths] " + seen + " bounds{chain=" + AuditEvent.MAX_DETAIL_CHARS + ",row="
                 + TransferLedger.MAX_ROW_TEXT_CHARS + ",name=" + AgentRecord.MAX_NAME_CHARS
                 + ",version=" + AgentRecord.MAX_VERSION_CHARS + ",display="
                 + AccountPolicy.MAX_DISPLAY_NAME_CHARS + "}");

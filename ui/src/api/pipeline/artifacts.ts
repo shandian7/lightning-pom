@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { call, type Failure } from '../core';
 import { readOrFail, runPath } from './codec';
 

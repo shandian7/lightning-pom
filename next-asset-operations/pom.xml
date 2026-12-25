@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -127,6 +132,14 @@
         <dependency>
             <groupId>org.apache.tomcat.embed</groupId>
             <artifactId>tomcat-embed-core</artifactId>
+        </dependency>
+        <dependency>
+            <!-- @EnableWebSocket's handler mapping needs jakarta.websocket.Endpoint, which the embedded
+                 Tomcat WebSocket jar supplies; spring-websocket alone compiles without it and fails at boot.
+                 Runtime scope: nothing in this module's sources names a Tomcat WebSocket type directly. -->
+            <groupId>org.apache.tomcat.embed</groupId>
+            <artifactId>tomcat-embed-websocket</artifactId>
+            <scope>runtime</scope>
         </dependency>
         <dependency>
             <!-- The shared TCKs that lived in this module's main tree moved to the platform starter with

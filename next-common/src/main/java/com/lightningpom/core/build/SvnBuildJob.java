@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.build;
 
 import java.util.List;
@@ -5,7 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * One SVN build as the runner daemon receives it (M13b-2): the URL, an optional pinned revision, the opened
+ * One SVN build as the runner daemon receives it: the URL, an optional pinned revision, the opened
  * credential and the same command/artifact contract a git build uses.
  *
  * <p>The frame already validated these values; this record validates them again before they become a process
@@ -81,7 +97,7 @@ public record SvnBuildJob(
         artifactPaths = List.copyOf(artifactPaths);
     }
 
-    /** The pre-M13b-4 shape: the same job without a certificate trust anchor. */
+    /** The older shape: the same job without a certificate trust anchor. */
     public SvnBuildJob(
             String configId,
             long buildNo,

@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.core.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,7 +65,7 @@ class CreateUserUseCaseTest {
     private static final Instant NOW = Instant.ofEpochMilli(1_700_000_000_000L);
     private static final String SECRET = "long-enough-secret";
 
-    /** {@code T139}: a login name whose shape is a canonical account id would live in both id spaces on the chain. */
+    /** A login name whose shape is a canonical account id would live in both id spaces on the chain. */
     @Test
     void aLoginNameShapedLikeACanonicalAccountIdIsRefusedAtTheDoor() {
         Users users = new Users();
@@ -177,7 +193,7 @@ class CreateUserUseCaseTest {
     /**
      * The column is VARCHAR(128) in both dialects. Measured on a real MySQL 26.10 (2026-11-05): a 200-character
      * name is refused by the engine and the account row and its chain event both roll back, so the operator's
-     * 500 is the same shape as the T35 ledger truncation — while SQLite stores all 200 and the account appears.
+     * 500 is the same shape as the ledger truncation — while SQLite stores all 200 and the account appears.
      * The door therefore has to answer before the write.
      */
     @Test

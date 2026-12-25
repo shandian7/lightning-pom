@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.protocol;
 
 /**
@@ -25,7 +41,7 @@ public enum MsgType {
     FILE_PULL_AVAILABLE(17),
     FILE_CANCEL(18),
     /*
-     * Docker reads (M6-1). One request frame names which list is wanted; four result frames keep the
+     * Docker reads. One request frame names which list is wanted; four result frames keep the
      * payloads typed, and one failure frame carries the answer an ERROR frame cannot: the control plane
      * refuses ERROR on the agent endpoint, and a listing that failed is not a protocol violation.
      */
@@ -35,11 +51,11 @@ public enum MsgType {
     DOCKER_NETWORKS_RESULT(22),
     DOCKER_VOLUMES_RESULT(23),
     DOCKER_FAILED(24),
-    /* Container actions (M6-2): one request names the action, one result says it was carried out. */
+    /* Container actions: one request names the action, one result says it was carried out. */
     DOCKER_ACTION_REQUEST(25),
     DOCKER_ACTION_RESULT(26),
     /*
-     * Images (M6-3). A pull is the one long Docker action, so its answer is three frames: the request, any
+     * Images. A pull is the one long Docker action, so its answer is three frames: the request, any
      * number of advisory progress frames, and one result. Image removal reuses the failure frame and needs
      * only its own request/result pair because there is nothing to watch.
      */
@@ -49,14 +65,14 @@ public enum MsgType {
     DOCKER_IMAGE_REMOVE_REQUEST(30),
     DOCKER_IMAGE_REMOVE_RESULT(31),
     /**
-     * Stops a pull the control plane no longer waits for (M6-4). An older agent does not know the code, fails to
+     * Stops a pull the control plane no longer waits for. An older agent does not know the code, fails to
      * decode it, and ignores the frame - the pull keeps running there, which is the behaviour that existed before
      * this frame and the reason the cancellation is an optimisation of the engine's work rather than a safety
      * property of the control plane.
      */
     DOCKER_PULL_CANCEL(32),
     /*
-     * Container logs (M6-4). One request opens a stream, any number of chunks follow it, and one close ends it;
+     * Container logs. One request opens a stream, any number of chunks follow it, and one close ends it;
      * a cancel stops a follow stream the control plane no longer reads. A snapshot is the same conversation: it
      * sends its tail as chunks and closes, so the control plane has one shape to consume. An engine failure keeps
      * using DOCKER_FAILED, correlated by the same request id, because "the stream ended" and "the engine broke"
@@ -67,7 +83,7 @@ public enum MsgType {
     DOCKER_LOG_CLOSE(35),
     DOCKER_LOG_CANCEL(36),
     /*
-     * Interactive exec (M6-5). One OPEN starts a process with argv, any number of INPUT frames feed its stdin,
+     * Interactive exec. One OPEN starts a process with argv, any number of INPUT frames feed its stdin,
      * OUTPUT frames carry its two pipes back, CLOSE ends stdin without ending the process, and EXIT ends the
      * conversation with the code the engine reported. CANCEL is the control plane giving up early; it still
      * ends with EXIT, because a terminated process is an outcome rather than a protocol failure. An engine
@@ -80,7 +96,7 @@ public enum MsgType {
     DOCKER_EXEC_EXIT(41),
     DOCKER_EXEC_CANCEL(42),
     /*
-     * Build sessions (M7-4). One OPEN asks a runner to clone and execute one configuration, any number of
+     * Build sessions. One OPEN asks a runner to clone and execute one configuration, any number of
      * LOG_CHUNK frames carry the command's two pipes back in write order, and one END closes the session
      * with the exit code or the platform's own reason. CANCEL stops a build early and still ends with END,
      * because a stopped build is an outcome. The runner answers a second OPEN while one is running with
@@ -92,7 +108,7 @@ public enum MsgType {
     BUILD_CANCEL(46),
 
     /*
-     * Container builds (M7-6). A sibling of BUILD_OPEN rather than a field on it: the context is the same
+     * Container builds. A sibling of BUILD_OPEN rather than a field on it: the context is the same
      * cloned workspace, but the payload is a Dockerfile path and a tag, not a command. The answer is the
      * same LOG_CHUNK stream and the same one END, and CANCEL stops it the same way - one build per machine
      * whichever kind it is, so the slot and the terminal frames are shared.
@@ -100,7 +116,7 @@ public enum MsgType {
     DOCKER_BUILD_OPEN(47),
 
     /*
-     * Swarm reads (M6b-1). One request frame names which list is wanted and three result frames keep the
+     * Swarm reads. One request frame names which list is wanted and three result frames keep the
      * payloads typed, the same shape the Docker lists use. The failure frame is the one Docker already has:
      * the engine was asked and did not answer, and a machine that is not a Swarm manager is not a protocol
      * violation either - it is an answer, with a reason that says which one.
@@ -110,7 +126,7 @@ public enum MsgType {
     SWARM_SERVICES_RESULT(50),
     SWARM_TASKS_RESULT(51),
     /*
-     * Service lifecycle (M6b-2). One request names the action and carries its own bounded arguments, one result
+     * Service lifecycle. One request names the action and carries its own bounded arguments, one result
      * says the engine accepted it. A service that stopped is an outcome the caller reads back on the service
      * list, so there is no state in the answer - the same shape the container action frame has. The confirmation
      * a destructive action needs travels in the request and is checked on the agent before the engine is asked.
@@ -118,29 +134,29 @@ public enum MsgType {
     SWARM_SERVICE_ACTION_REQUEST(52),
     SWARM_SERVICE_ACTION_RESULT(53),
     /*
-     * Full service specification (M6b-2). One request carries the whole spec to create or rewrite a service;
+     * Full service specification. One request carries the whole spec to create or rewrite a service;
      * one result says the engine accepted it and carries the id it assigned on create. The spec is one typed
      * record, never a JSON string, so every field group is validated at the edge before it reaches the engine.
      */
     SWARM_SERVICE_UPSERT_REQUEST(54),
     SWARM_SERVICE_UPSERT_RESULT(55),
     /*
-     * Service and task logs (M6b-4). The container log shape is reused - one OPEN, any number of CHUNK frames and
+     * Service and task logs. The container log shape is reused - one OPEN, any number of CHUNK frames and
      * exactly one CLOSE, with CANCEL stopping it - because the operator's actions are the same; only the target
      * changes from a container id to a (service|task, id) pair. The bodies of CHUNK/CLOSE/CANCEL are the log
-     * records M6a already defined, so the sequence and close-reason vocabularies do not fork.
+     * records already defined for container logs, so the sequence and close-reason vocabularies do not fork.
      */
     SWARM_LOG_OPEN(56),
     SWARM_LOG_CHUNK(57),
     SWARM_LOG_CLOSE(58),
     SWARM_LOG_CANCEL(59),
     /*
-     * Host resource samples (M10-2). Unsolicited after the handshake, one frame per interval, no request/answer
+     * Host resource samples. Unsolicited after the handshake, one frame per interval, no request/answer
      * pair: a sample is a fact about the machine, and a control plane that misses one simply waits for the next.
      */
     NODE_METRICS(60),
     /*
-     * File deletion (M12-4). One request names the root and the relative path of one file, one result says
+     * File deletion. One request names the root and the relative path of one file, one result says
      * whether it is gone. The pair is separate from the transfer frames because no bytes move: a rollback
      * that removes a file the release created has to reach the machine by some door, and the command channel
      * would be a shell in the middle of a data path.
@@ -148,13 +164,13 @@ public enum MsgType {
     FILE_DELETE_REQUEST(61),
     FILE_DELETE_RESULT(62),
     /*
-     * SVN builds (M13b-2). A sibling of BUILD_OPEN, like the container frame: the same workspace, command and
+     * SVN builds. A sibling of BUILD_OPEN, like the container frame: the same workspace, command and
      * one-end session, but the source is checked out by the system svn client at an optional revision. The
-     * reserved M13b range starts here; the control plane only sends it to a runner advertising build.svn.
+     * reserved SVN range starts here; the control plane only sends it to a runner advertising build.svn.
      */
     SVN_BUILD_OPEN(63),
     /*
-     * The SVN revision poll (M13b-4). One request asks what a URL currently resolves to, one result answers
+     * The SVN revision poll. One request asks what a URL currently resolves to, one result answers
      * with the revision or the platform reason the client failed. It is a pair of its own rather than a field
      * on the build frame: a poll has no workspace, command, run row or transcript, and an old runner that
      * ignored an unknown field on SVN_BUILD_OPEN would silently turn a poll into a build.
@@ -162,10 +178,10 @@ public enum MsgType {
     SVN_INFO_REQUEST(64),
     SVN_INFO_RESULT(65),
     /*
-     * Constant services (M14-1). One definition frame carries the full definition/version (or a delete), the
+     * Constant services. One definition frame carries the full definition/version (or a delete), the
      * ack says whether the agent cached it, desired-state asks for start/stop/restart, and the action/result
      * plus runtime report are the supervisor's answer. 75-76 carry logs; 77 is the post-reconcile snapshot
-     * (M15-2); 78-79 stay reserved for a later runAs dimension.
+     * 78-79 stay reserved for a later runAs dimension.
      */
     SERVICE_DEFINITION(70),
     SERVICE_DEFINITION_ACK(71),
@@ -173,31 +189,31 @@ public enum MsgType {
     SERVICE_ACTION_RESULT(73),
     SERVICE_RUNTIME(74),
     /*
-     * Logs (M14-4). One request asks for a bounded tail or for the service's files to be cleared; one result
+     * Logs. One request asks for a bounded tail or for the service's files to be cleared; one result
      * carries the text (or the clear count) and whether older lines were left behind. 77-79 stay reserved for
      * a later health/runAs dimension.
      */
     SERVICE_LOG_REQUEST(75),
     SERVICE_LOG_RESULT(76),
     /*
-     * The reconcile boundary (M15-2). After an agent authenticates, the control plane re-delivers every
+     * The reconcile boundary. After an agent authenticates, the control plane re-delivers every
      * definition it still owns, then names the complete set. Anything the agent cached that is not named is a
      * definition deleted while the machine was offline; the agent stops it and keeps a tombstone so a stale
      * frame cannot bring it back.
      */
     SERVICE_SNAPSHOT(77),
     /*
-     * Read-only file management (M15-6). One request names ROOTS, LIST or READ_TEXT for a path relative to
+     * Read-only file management. One request names ROOTS, LIST or READ_TEXT for a path relative to
      * a root the agent configured; one result carries the listing or a bounded text preview. No frame here
-     * can write: the write half is M15-9, and the separation is what lets the read face be promised safely.
+     * can write: the write half is a separate family, and the separation is what lets the read face be promised safely.
      */
     FILE_MANAGE_REQUEST(78),
     FILE_MANAGE_RESULT(79),
-    /* The write half (M15-9): one explicit action, one bounded answer. No shell and no archive plumbing here. */
+    /* The write half: one explicit action, one bounded answer. No shell and no archive plumbing here. */
     FILE_WRITE_REQUEST(80),
     FILE_WRITE_RESULT(81),
     /*
-     * Agent signed self-upgrade (M15-10). The package bytes ride the existing FILE_OPEN/FILE_CHUNK/FILE_CLOSE
+     * Agent signed self-upgrade. The package bytes ride the existing FILE_OPEN/FILE_CHUNK/FILE_CLOSE
      * frames under a reserved upgrade root, so no new frame carries bytes; these five carry the conversation
      * around them. OFFER names the package, digest, signature and a public-key copy the agent compares against
      * its LOCAL anchor; OFFER_ACK accepts or refuses before a byte moves. The agent stages and verifies, reports

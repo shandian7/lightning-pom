@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -244,8 +249,8 @@
                 `mvn -pl next-access-gateway -am -P standalone,ui-tests test` in the closing
                 choreography, after `pnpm install` with the frozen lockfile under ui/ (the profile
                 runs neither install nor build - a missing node_modules fails the exec with pnpm's
-                own message, which is the honest shape of that breakage). The -am is load-bearing
-                since T145: sibling snapshots are not installed in this repo, so without it the
+                own message, which is the honest shape of that breakage). The -am is load-bearing:
+                sibling snapshots are not installed in this repo, so without it the
                 control plane compiles against whatever next-core snapshot sits in the local
                 repository - measured BUILD FAILURE on the constructor line in the slice that
                 changed core's signature, while the four default paths (which build core in the
@@ -316,7 +321,7 @@
                                     <executable>pnpm</executable>
                                     <workingDirectory>${project.basedir}/../ui</workingDirectory>
                                     <arguments>
-                                        <!-- M5 (2026-11-12): the gate runs the coverage floor, not just the tests. -->
+                                        <!-- The gate runs the coverage floor, not just the tests. -->
                                         <argument>test:coverage</argument>
                                     </arguments>
                                 </configuration>

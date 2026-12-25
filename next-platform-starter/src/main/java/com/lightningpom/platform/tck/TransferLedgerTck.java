@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.platform.tck;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,18 +53,13 @@ import org.junit.jupiter.api.Test;
  */
 public abstract class TransferLedgerTck {
 
-    protected static final Instant T0 = Instant.parse("2026-11-02T00:00:00Z");
+    protected static final Instant BASE = Instant.parse("2026-11-02T00:00:00Z");
     protected static final Duration KEEP = Duration.ofHours(4);
 
     protected static final TenantId TENANT = TenantId.STANDALONE;
     protected static final AgentId AGENT = AgentId.random();
     protected static final String SHA = "a".repeat(64);
 
-    /**
-     * Both engines hold the same width rule at the storage boundary, so the cluster delivery cannot fail on a
-     * value the standalone one accepts. The text that arrives here is not ours: a cancel reason is typed by an
-     * operator, and a refusal detail is written by a customer machine.
-     */
     /**
      * {@code transfer_id} is the table's primary key on its own, so one id names one row for the whole fleet,
      * and the resume path only ever reaches {@code opened} behind a tenant-scoped lookup - which is why no
@@ -62,13 +73,14 @@ public abstract class TransferLedgerTck {
     void oneTransferIdBelongsToTheTenantThatOpenedIt() {
         TransferLedger ledger = freshLedger();
         String id = UUID.randomUUID().toString();
-        ledger.opened(Transfer.beginning(id, TENANT, AGENT, FileDirection.PUSH, "apps", "theirs.jar", 1_024L, SHA, T0));
+        ledger.opened(
+                Transfer.beginning(id, TENANT, AGENT, FileDirection.PUSH, "apps", "theirs.jar", 1_024L, SHA, BASE));
 
         TenantId stranger = new TenantId(UUID.randomUUID());
         FileTransferRejectedException refused = assertThrows(
                 FileTransferRejectedException.class,
                 () -> ledger.opened(Transfer.beginning(
-                        id, stranger, AGENT, FileDirection.PULL, "apps", "mine.jar", 2_048L, "b".repeat(64), T0)),
+                        id, stranger, AGENT, FileDirection.PULL, "apps", "mine.jar", 2_048L, "b".repeat(64), BASE)),
                 "an id that already names another tenant's transfer is a collision, not a resume: writing it"
                         + " would let one tenant retarget a row it does not own");
         assertEquals(
@@ -89,9 +101,9 @@ public abstract class TransferLedgerTck {
         TransferLedger ledger = freshLedger();
         String longText = "x".repeat(TransferLedger.MAX_ROW_TEXT_CHARS + 96);
         String id = UUID.randomUUID().toString();
-        ledger.opened(Transfer.beginning(id, TENANT, AGENT, FileDirection.PUSH, "apps", "big.jar", 1_024L, SHA, T0));
+        ledger.opened(Transfer.beginning(id, TENANT, AGENT, FileDirection.PUSH, "apps", "big.jar", 1_024L, SHA, BASE));
         assertTrue(
-                ledger.requestCancel(TENANT, id, longText, T0),
+                ledger.requestCancel(TENANT, id, longText, BASE),
                 "the instruction was addressed to a row"
                         + " that is in flight, so the width of the text must not be the reason it is refused");
         assertEquals(
@@ -102,8 +114,8 @@ public abstract class TransferLedgerTck {
 
         String second = UUID.randomUUID().toString();
         ledger.opened(
-                Transfer.beginning(second, TENANT, AGENT, FileDirection.PUSH, "apps", "other.jar", 1_024L, SHA, T0));
-        assertTrue(ledger.finished(TENANT, second, State.FAILED, 0L, null, longText, T0));
+                Transfer.beginning(second, TENANT, AGENT, FileDirection.PUSH, "apps", "other.jar", 1_024L, SHA, BASE));
+        assertTrue(ledger.finished(TENANT, second, State.FAILED, 0L, null, longText, BASE));
         assertEquals(
                 TransferLedger.MAX_ROW_TEXT_CHARS,
                 ledger.find(TENANT, second).orElseThrow().detail().length(),
@@ -139,14 +151,14 @@ public abstract class TransferLedgerTck {
         String id = open(ledger, "apps", "deploy/app.jar", 4_096);
 
         assertTrue(ledger.finished(
-                TENANT, id, State.COMPLETED, 4_096, new Verified(4_096, SHA), "ok", T0.plusSeconds(30)));
+                TENANT, id, State.COMPLETED, 4_096, new Verified(4_096, SHA), "ok", BASE.plusSeconds(30)));
 
         Transfer row = ledger.find(TENANT, id).orElseThrow();
         assertEquals(State.COMPLETED, row.state());
         assertEquals(4_096, row.bytesTransferred());
         assertEquals("ok", row.detail());
-        assertEquals(T0.plusSeconds(30), row.updatedAt());
-        assertEquals(T0, row.openedAt(), "closing a transfer does not move when it began");
+        assertEquals(BASE.plusSeconds(30), row.updatedAt());
+        assertEquals(BASE, row.openedAt(), "closing a transfer does not move when it began");
     }
 
     /**
@@ -162,10 +174,10 @@ public abstract class TransferLedgerTck {
         TransferLedger ledger = freshLedger();
         String pulled = UUID.randomUUID().toString();
         ledger.opened(
-                Transfer.beginning(pulled, TENANT, AGENT, FileDirection.PULL, "apps", "logs/app.log", 0L, "", T0));
+                Transfer.beginning(pulled, TENANT, AGENT, FileDirection.PULL, "apps", "logs/app.log", 0L, "", BASE));
 
         assertTrue(ledger.finished(
-                TENANT, pulled, State.COMPLETED, 4_096, new Verified(4_096, SHA), "ok", T0.plusSeconds(30)));
+                TENANT, pulled, State.COMPLETED, 4_096, new Verified(4_096, SHA), "ok", BASE.plusSeconds(30)));
 
         Transfer row = ledger.find(TENANT, pulled).orElseThrow();
         assertEquals(4_096, row.sizeBytes(), "the size the receiver held, not the zero it began with");
@@ -173,7 +185,7 @@ public abstract class TransferLedgerTck {
         assertEquals(State.COMPLETED, row.state());
 
         String refused = open(ledger, "apps", "deploy/app.jar", 4_096);
-        ledger.finished(TENANT, refused, State.FAILED, 0, null, "the agent said no", T0.plusSeconds(40));
+        ledger.finished(TENANT, refused, State.FAILED, 0, null, "the agent said no", BASE.plusSeconds(40));
 
         Transfer kept = ledger.find(TENANT, refused).orElseThrow();
         assertEquals(4_096, kept.sizeBytes(), "a close that learned nothing keeps what was declared");
@@ -188,7 +200,7 @@ public abstract class TransferLedgerTck {
     void aTerminalForATransferNobodyOpenedChangesNothing() {
         TransferLedger ledger = freshLedger();
 
-        assertFalse(ledger.finished(TENANT, "never-opened", State.FAILED, 0, null, "refused", T0));
+        assertFalse(ledger.finished(TENANT, "never-opened", State.FAILED, 0, null, "refused", BASE));
         assertFalse(ledger.find(TENANT, "never-opened").isPresent());
     }
 
@@ -217,13 +229,14 @@ public abstract class TransferLedgerTck {
         String id = open(ledger, "apps", "deploy/app.jar", 4_096);
 
         assertTrue(ledger.finished(
-                TENANT, id, State.COMPLETED, 4_096, new Verified(4_096, SHA), "the driver", T0.plusSeconds(30)));
-        assertFalse(ledger.finished(TENANT, id, State.FAILED, 0, null, "the reconciler, too late", T0.plusSeconds(31)));
+                TENANT, id, State.COMPLETED, 4_096, new Verified(4_096, SHA), "the driver", BASE.plusSeconds(30)));
+        assertFalse(
+                ledger.finished(TENANT, id, State.FAILED, 0, null, "the reconciler, too late", BASE.plusSeconds(31)));
 
         Transfer row = ledger.find(TENANT, id).orElseThrow();
         assertEquals(State.COMPLETED, row.state());
         assertEquals("the driver", row.detail(), "the late close changed nothing");
-        assertEquals(T0.plusSeconds(30), row.updatedAt());
+        assertEquals(BASE.plusSeconds(30), row.updatedAt());
     }
 
     /**
@@ -258,7 +271,7 @@ public abstract class TransferLedgerTck {
                                     4_096,
                                     new Verified(4_096, SHA),
                                     "winner",
-                                    T0.plusSeconds(30))) {
+                                    BASE.plusSeconds(30))) {
                                 winners.incrementAndGet();
                             }
                         } catch (Throwable thrown) {
@@ -288,7 +301,7 @@ public abstract class TransferLedgerTck {
         TransferLedger ledger = freshLedger();
         String id = open(ledger, "apps", "deploy/app.jar", 4_096);
         ledger.opened(Transfer.beginning(
-                id, TENANT, AGENT, FileDirection.PUSH, "apps", "deploy/app.jar", 8_192, SHA, T0.plusSeconds(60)));
+                id, TENANT, AGENT, FileDirection.PUSH, "apps", "deploy/app.jar", 8_192, SHA, BASE.plusSeconds(60)));
 
         List<Transfer> rows = ledger.recent(TENANT, AGENT, 10);
         assertEquals(1, rows.size(), "a resume is the same transfer, not a second one");
@@ -304,7 +317,7 @@ public abstract class TransferLedgerTck {
 
         assertFalse(ledger.find(elsewhere, id).isPresent(), "the row belongs to the tenant that began it");
         assertFalse(
-                ledger.finished(elsewhere, id, State.CANCELLED, 0, null, "nope", T0),
+                ledger.finished(elsewhere, id, State.CANCELLED, 0, null, "nope", BASE),
                 "a terminal from another tenant must not close it");
         assertEquals(State.IN_FLIGHT, ledger.find(TENANT, id).orElseThrow().state());
     }
@@ -312,9 +325,9 @@ public abstract class TransferLedgerTck {
     @Test
     void recentAnswersNewestFirstAndOnlyAsManyAsWereAskedFor() {
         TransferLedger ledger = freshLedger();
-        String first = openAt(ledger, T0, "deploy/a.jar");
-        String second = openAt(ledger, T0.plusSeconds(10), "deploy/b.jar");
-        String third = openAt(ledger, T0.plusSeconds(20), "deploy/c.jar");
+        String first = openAt(ledger, BASE, "deploy/a.jar");
+        String second = openAt(ledger, BASE.plusSeconds(10), "deploy/b.jar");
+        String third = openAt(ledger, BASE.plusSeconds(20), "deploy/c.jar");
 
         List<Transfer> rows = ledger.recent(TENANT, AGENT, 2);
 
@@ -337,7 +350,7 @@ public abstract class TransferLedgerTck {
                 "logs/app.log",
                 1,
                 SHA,
-                T0));
+                BASE));
 
         List<Transfer> rows = ledger.recent(TENANT, AGENT, 10);
 
@@ -353,13 +366,13 @@ public abstract class TransferLedgerTck {
     @Test
     void aFleetWindowIsAnsweredPerMachineAndCappedPerMachine() {
         TransferLedger ledger = freshLedger();
-        String first = openAt(ledger, T0, "deploy/first.jar");
-        String second = openAt(ledger, T0.plusSeconds(10), "deploy/second.jar");
-        String third = openAt(ledger, T0.plusSeconds(20), "deploy/third.jar");
+        String first = openAt(ledger, BASE, "deploy/first.jar");
+        String second = openAt(ledger, BASE.plusSeconds(10), "deploy/second.jar");
+        String third = openAt(ledger, BASE.plusSeconds(20), "deploy/third.jar");
         AgentId other = AgentId.random();
         String theirs = UUID.randomUUID().toString();
-        ledger.opened(
-                Transfer.beginning(theirs, TENANT, other, FileDirection.PULL, "apps", "logs/theirs.log", 1L, SHA, T0));
+        ledger.opened(Transfer.beginning(
+                theirs, TENANT, other, FileDirection.PULL, "apps", "logs/theirs.log", 1L, SHA, BASE));
 
         List<TransferLedger.AgentWindow> windows =
                 ledger.recentForAgents(TENANT, List.of(AGENT, other, AgentId.random()), 2);
@@ -389,13 +402,21 @@ public abstract class TransferLedgerTck {
         String asked = open(ledger, "apps", "deploy/asked.jar", 4_096);
         String quiet = open(ledger, "apps", "deploy/quiet.jar", 4_096);
         String ended = open(ledger, "apps", "deploy/ended.jar", 4_096);
-        assertTrue(ledger.requestCancel(TENANT, asked, "stop", T0.plusSeconds(5)));
-        assertTrue(ledger.requestCancel(TENANT, ended, "too late", T0.plusSeconds(5)));
-        assertTrue(ledger.finished(TENANT, ended, State.CANCELLED, 0, null, "cancelled", T0.plusSeconds(6)));
+        assertTrue(ledger.requestCancel(TENANT, asked, "stop", BASE.plusSeconds(5)));
+        assertTrue(ledger.requestCancel(TENANT, ended, "too late", BASE.plusSeconds(5)));
+        assertTrue(ledger.finished(TENANT, ended, State.CANCELLED, 0, null, "cancelled", BASE.plusSeconds(6)));
 
         TenantId stranger = new TenantId(UUID.randomUUID());
         ledger.opened(Transfer.beginning(
-                UUID.randomUUID().toString(), stranger, AGENT, FileDirection.PUSH, "apps", "theirs.jar", 1L, SHA, T0));
+                UUID.randomUUID().toString(),
+                stranger,
+                AGENT,
+                FileDirection.PUSH,
+                "apps",
+                "theirs.jar",
+                1L,
+                SHA,
+                BASE));
 
         List<TransferLedger.AgentWindow> windows = ledger.recentForAgents(TENANT, List.of(AGENT), 10);
 
@@ -440,9 +461,9 @@ public abstract class TransferLedgerTck {
     @Test
     void collectionDropsWhatIsOldAndLeavesWhatIsNot() {
         TransferLedger ledger = freshLedger();
-        Instant now = T0.plus(KEEP).plusSeconds(1);
+        Instant now = BASE.plus(KEEP).plusSeconds(1);
         String staleFinished = open(ledger, "apps", "deploy/old.jar", 1);
-        ledger.finished(TENANT, staleFinished, State.COMPLETED, 1, new Verified(1, SHA), "done", T0);
+        ledger.finished(TENANT, staleFinished, State.COMPLETED, 1, new Verified(1, SHA), "done", BASE);
         String staleInFlight = open(ledger, "apps", "deploy/abandoned.jar", 2);
         String fresh = openAt(ledger, now.minusSeconds(60), "deploy/now.jar");
 
@@ -473,7 +494,7 @@ public abstract class TransferLedgerTck {
         String id = open(ledger, "apps", "deploy/app.jar", 4_096);
 
         assertFalse(ledger.cancelRequested(TENANT, id).isPresent(), "an untouched transfer is not being asked to stop");
-        assertTrue(ledger.requestCancel(TENANT, id, "the operator changed their mind", T0.plusSeconds(30)));
+        assertTrue(ledger.requestCancel(TENANT, id, "the operator changed their mind", BASE.plusSeconds(30)));
         assertEquals(
                 "the operator changed their mind",
                 ledger.cancelRequested(TENANT, id).orElseThrow(),
@@ -484,17 +505,17 @@ public abstract class TransferLedgerTck {
     void anInstructionOnATransferThatAlreadyEndedIsRefusedAndLeavesNoClaimBehind() {
         TransferLedger ledger = freshLedger();
         String id = open(ledger, "apps", "deploy/app.jar", 4_096);
-        ledger.finished(TENANT, id, State.COMPLETED, 4_096, new Verified(4_096, SHA), "done", T0.plusSeconds(5));
+        ledger.finished(TENANT, id, State.COMPLETED, 4_096, new Verified(4_096, SHA), "done", BASE.plusSeconds(5));
 
         assertFalse(
-                ledger.requestCancel(TENANT, id, "too late", T0.plusSeconds(10)),
+                ledger.requestCancel(TENANT, id, "too late", BASE.plusSeconds(10)),
                 "a terminal row is a record of what happened, not something still being asked to stop");
         assertFalse(ledger.cancelRequested(TENANT, id).isPresent());
 
         // The other direction is the one a driver races: closing must clear the instruction it acted on.
         String second = open(ledger, "apps", "deploy/twice.jar", 1);
-        ledger.requestCancel(TENANT, second, "stop", T0.plusSeconds(20));
-        ledger.finished(TENANT, second, State.CANCELLED, 0, null, "cancelled", T0.plusSeconds(21));
+        ledger.requestCancel(TENANT, second, "stop", BASE.plusSeconds(20));
+        ledger.finished(TENANT, second, State.CANCELLED, 0, null, "cancelled", BASE.plusSeconds(21));
         assertFalse(
                 ledger.cancelRequested(TENANT, second).isPresent(),
                 "an instruction nobody can act on any more must not stay readable on a finished row");
@@ -507,7 +528,7 @@ public abstract class TransferLedgerTck {
         TenantId other = TenantId.parse("00000000-0000-0000-0000-000000000007");
 
         assertFalse(
-                ledger.requestCancel(other, id, "not mine to stop", T0.plusSeconds(5)),
+                ledger.requestCancel(other, id, "not mine to stop", BASE.plusSeconds(5)),
                 "a transfer id is not an invitation: the row belongs to the tenant that opened it");
         assertFalse(ledger.cancelRequested(other, id).isPresent());
         assertTrue(ledger.cancelRequested(TENANT, id).isEmpty(), "and none of that touched the owning tenant's row");
@@ -517,10 +538,10 @@ public abstract class TransferLedgerTck {
     void anInstructionKeepsTheRowAliveForTheDriverThatHasNotPolledYet() {
         TransferLedger ledger = freshLedger();
         String id = open(ledger, "apps", "deploy/app.jar", 4_096);
-        Instant justInsideTheWindow = T0.plus(KEEP).minusSeconds(60);
+        Instant justInsideTheWindow = BASE.plus(KEEP).minusSeconds(60);
 
         assertTrue(ledger.requestCancel(TENANT, id, "stop", justInsideTheWindow));
-        int collected = ledger.collect(T0.plus(KEEP).plusSeconds(1), KEEP);
+        int collected = ledger.collect(BASE.plus(KEEP).plusSeconds(1), KEEP);
 
         assertEquals(
                 0,
@@ -539,7 +560,7 @@ public abstract class TransferLedgerTck {
     void aProgressReportMovesTheBytesAndTheStampThatSayWhetherTheTransferIsMoving() {
         TransferLedger ledger = freshLedger();
         String id = open(ledger, "apps", "deploy/big.jar", 16L << 20);
-        Instant moved = T0.plusSeconds(30);
+        Instant moved = BASE.plusSeconds(30);
 
         assertTrue(ledger.progress(TENANT, id, 1L << 20, moved));
 
@@ -558,11 +579,11 @@ public abstract class TransferLedgerTck {
     void aProgressReportForATransferThatAlreadyEndedIsRefusedAndChangesNothing() {
         TransferLedger ledger = freshLedger();
         String id = open(ledger, "apps", "deploy/late.jar", 4_096);
-        ledger.finished(TENANT, id, State.COMPLETED, 4_096, new Verified(4_096, SHA), "ok", T0.plusSeconds(10));
+        ledger.finished(TENANT, id, State.COMPLETED, 4_096, new Verified(4_096, SHA), "ok", BASE.plusSeconds(10));
         Transfer before = ledger.find(TENANT, id).orElseThrow();
 
         assertFalse(
-                ledger.progress(TENANT, id, 4_096, T0.plusSeconds(20)),
+                ledger.progress(TENANT, id, 4_096, BASE.plusSeconds(20)),
                 "a late acknowledgement is not allowed to reopen a closed transfer");
 
         Transfer after = ledger.find(TENANT, id).orElseThrow();
@@ -577,7 +598,7 @@ public abstract class TransferLedgerTck {
         String id = open(ledger, "apps", "deploy/other.jar", 4_096);
         TenantId elsewhere = new TenantId(UUID.randomUUID());
 
-        assertFalse(ledger.progress(elsewhere, id, 4_096, T0.plusSeconds(5)));
+        assertFalse(ledger.progress(elsewhere, id, 4_096, BASE.plusSeconds(5)));
         assertEquals(
                 0,
                 ledger.find(TENANT, id).orElseThrow().bytesTransferred(),
@@ -594,10 +615,10 @@ public abstract class TransferLedgerTck {
     void anInstructionKeepsTheRowAliveWithoutMakingItLookLikeItIsMoving() {
         TransferLedger ledger = freshLedger();
         String id = open(ledger, "apps", "deploy/stuck.jar", 8L << 20);
-        Instant lastBlock = T0.plusSeconds(60);
+        Instant lastBlock = BASE.plusSeconds(60);
         ledger.progress(TENANT, id, 1L << 20, lastBlock);
 
-        Instant operatorActed = T0.plusSeconds(3_000);
+        Instant operatorActed = BASE.plusSeconds(3_000);
         assertTrue(ledger.requestCancel(TENANT, id, "please stop", operatorActed));
 
         Transfer row = ledger.find(TENANT, id).orElseThrow();
@@ -610,7 +631,7 @@ public abstract class TransferLedgerTck {
     }
 
     protected String open(TransferLedger ledger, String rootId, String relativePath, long sizeBytes) {
-        return openAt(ledger, rootId, relativePath, sizeBytes, T0);
+        return openAt(ledger, rootId, relativePath, sizeBytes, BASE);
     }
 
     private String openAt(TransferLedger ledger, Instant at, String relativePath) {

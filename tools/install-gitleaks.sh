@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 #
 # Installs the gitleaks release the repository pins, into tools/.tools/bin, after verifying the
 # upstream SHA-256. CI runs this before tools/gitleaks-scan.mjs so the scan is a real gate even on

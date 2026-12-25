@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.infra.jdbc.throttle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -67,11 +83,12 @@ class JdbcLoginThrottleTckTest extends LoginThrottleTck {
                     .update(
                             "INSERT INTO login_failure (throttle_key, failed_at_epoch_millis) VALUES (?, ?)",
                             "guesser-" + i,
-                            T0.toEpochMilli());
+                            BASE_INSTANT.toEpochMilli());
         }
         assertEquals(50, rows());
 
-        Instant anHourAndASecondLater = T0.plus(LoginThrottle.ACCOUNT_WINDOW).plusSeconds(1);
+        Instant anHourAndASecondLater =
+                BASE_INSTANT.plus(LoginThrottle.ACCOUNT_WINDOW).plusSeconds(1);
         for (int i = 0; i < JdbcLoginThrottle.SWEEP_EVERY - 1; i++) {
             admit(throttle, "someone-real", anHourAndASecondLater.plusMillis(i));
         }

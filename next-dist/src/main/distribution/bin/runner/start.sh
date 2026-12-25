@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Start the packaged runner.
 #
 # `java -jar` is enough because the agent's manifest names the jars in app/lib/ beside it - which is
@@ -34,7 +37,7 @@ if [ -z "$JAVA" ]; then
 fi
 
 JAR=""
-# Stable name first (T307): the release directory holds next-runner.jar, and a version bump must not
+# Stable name first: the release directory holds next-runner.jar, and a version bump must not
 # require editing this script. The glob is the flat-layout fallback for packages built before
 # releases/ - a name that does not match the packaged artifact is a package that cannot start.
 for candidate in "$RELEASE_HOME"/app/next-runner.jar "$RELEASE_HOME"/app/next-runner-*.jar; do

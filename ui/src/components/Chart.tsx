@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Empty, Table } from 'antd';
 import type { TableProps } from 'antd';
 import { useEffect, useRef, useState } from 'react';

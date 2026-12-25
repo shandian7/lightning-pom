@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.script;
 
 import java.util.LinkedHashMap;
@@ -5,7 +21,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * The fixed parameter set a trigger carries (M15-4).
+ * The fixed parameter set a trigger carries.
  *
  * <p>The names are the same ones {@link ScriptTemplate} substitutes - letters, digits and underscores, starting
  * with a letter or underscore - because a key outside that rule could never be expanded and would sit on the row

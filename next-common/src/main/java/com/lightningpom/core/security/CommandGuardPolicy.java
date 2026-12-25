@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.security;
 
 import java.util.ArrayList;
@@ -9,7 +25,7 @@ import java.util.Optional;
  * An explicit, configurable deny policy for structured command argv (P2#15). This is deliberately a
  * defence-in-depth measure, NOT a security boundary: argv[0] is an executable and any program that receives a
  * shell can reconstitute a denied command (`sh -c`, an absolute path, a variable). The real boundary stays
- * RBAC (OPEN_TERMINAL / DISPATCH_COMMAND) plus the authorized asset or agent row, exactly as T155 decided.
+ * RBAC (OPEN_TERMINAL / DISPATCH_COMMAND) plus the authorized asset or agent row, exactly as required.
  *
  * <p>Off by default. A deployment that wants a speed bump against an operator fat-fingering `mkfs` opts in with
  * a comma-separated list; a refusal is recorded as a `command.rejected` audit event with the reason, so the

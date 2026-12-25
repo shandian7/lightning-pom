@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Recovery for a stale chunk after a release swap (F3). Vite gives hashed asset names, so an tab the operator
  * left open across a deploy can ask for a chunk that no longer exists and load it as a bare rejection - the

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Typography } from 'antd';
 import {
   isFailure,
@@ -19,10 +22,10 @@ import { t } from '../../i18n/i18n';
  *
  * The states below answer different questions and no two of them may share a sentence. "The console could not
  * ask" is not "nobody reset it". "The walk stopped before the beginning" is not "there is no such row" - the
- * walk starts at the newest end of the chain (T145), so what came back is the newest part; an older reset can
+ * walk starts at the newest end of the chain, so what came back is the newest part; an older reset can
  * be beyond the bound, and the newest row here is the newest row the platform has for this account.
  *
- * While the read is in flight this renders nothing (T137): the answer usually arrives within a blink, and a
+ * While the read is in flight this renders nothing: the answer usually arrives within a blink, and a
  * sentence that flashes and is immediately replaced is noise. A read that fails gets its own sentence below; a
  * read that never returns leaves this card without the line, which is quieter than a promise nobody kept.
  */

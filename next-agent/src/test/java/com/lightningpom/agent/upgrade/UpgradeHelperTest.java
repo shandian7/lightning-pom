@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.agent.upgrade;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -10,7 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The helper the worker writes is a promise about what will run detached (M15-10), so the generated
+ * The helper the worker writes is a promise about what will run detached, so the generated
  * text is asserted line by line rather than trusted: the swap shape, the service-manager branches, the
  * flatten of a full distribution package, the alive window at the END of thirty seconds, and the
  * rollback lines that switch back to the old release.
@@ -35,7 +51,7 @@ class UpgradeHelperTest {
     }
 
     /**
-     * T311: the flat-install first hop used to take the machine down.
+     * The flat-install first hop used to take the machine down.
      *
      * <p>The flat layout is {@code APP_HOME/app} plus {@code APP_HOME/bin}, with no {@code current}. The
      * helper's migration branch moved {@code app} into {@code releases/<old>/app} but never installed the
@@ -102,7 +118,7 @@ class UpgradeHelperTest {
     }
 
     /**
-     * T311: cmd's {@code move} into an existing directory moves <em>into</em> it. The full distribution
+     * Cmd's {@code move} into an existing directory moves <em>into</em> it. The full distribution
      * package already carries a top-level {@code bin/}, so the release's own {@code bin} landed as
      * {@code bin\bin} - a shape the POSIX branch never produced, because it removed the target first.
      */
@@ -147,7 +163,7 @@ class UpgradeHelperTest {
     }
 
     /**
-     * T311: a systemd unit is a system service, so stopping it needs privilege the agent's own account does
+     * A systemd unit is a system service, so stopping it needs privilege the agent's own account does
      * not have - the runbook grants it with a sudoers rule limited to the exact systemctl commands. That
      * rule only bites when the command carries the sudo prefix, so the prefix is configuration.
      */
@@ -169,7 +185,7 @@ class UpgradeHelperTest {
     }
 
     /**
-     * T311: a stop that fails must stop the upgrade. The failure used to be ignored: the pointer moved
+     * A stop that fails must stop the upgrade. The failure used to be ignored: the pointer moved
      * anyway, {@code systemctl start} on a unit that was still running did nothing, and the alive check
      * passed on the old process - so the ledger said the upgrade failed while the machine kept the old
      * version behind a pointer that said otherwise.
@@ -200,7 +216,7 @@ class UpgradeHelperTest {
     }
 
     /**
-     * T311: the helper is launched while the agent is still running, and the agent exits right after
+     * The helper is launched while the agent is still running, and the agent exits right after
      * answering APPLY - stopping the service first would SIGTERM it before that answer left and make its
      * exit code non-zero.
      */
@@ -215,7 +231,7 @@ class UpgradeHelperTest {
     }
 
     /**
-     * T311: the POSIX helper's winsw branch looked for the executable at the install root while the
+     * The POSIX helper's winsw branch looked for the executable at the install root while the
      * Windows branch looked in {@code bin/}. The executable lives beside the service definition, so the
      * root path was wrong - and WinSW has no meaning on a POSIX machine at all, which is why the agent
      * now refuses that combination outright.

@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.controlplane.controller;
 
 import static com.lightningpom.asset.core.asset.AssetFileGateway.Downloaded;
@@ -102,8 +118,8 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * The recorded surface, replayed on the real split-service cluster.
  *
- * <p>{@code T319} (M16-8) opened the replay layer with single-step reads; {@code T320} (M16-9) widened it to
- * write flows. Every fixture is a <em>flow</em>: {@code {flow, domain, steps:[{method, path, body?, status,
+ * <p>The replay layer began with single-step reads and widened to write flows.
+ * Every fixture is a <em>flow</em>: {@code {flow, domain, steps:[{method, path, body?, status,
  * shape, capture?}]}}. A read is a flow of one GET step; a write flow is an ordered script that seeds state,
  * reads it back and tears it down. Each step records the status and the <em>shape</em> of its JSON body (the
  * {@code path:type} leaves), never its values: an id, a timestamp and an audit hash differ on every installation,

@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.config;
 
 import com.lightningpom.core.audit.AuditRecorder;
@@ -470,10 +486,10 @@ public class IdentityAccessConfiguration {
     }
 
     /**
-     * The self-scoped read added in {@code T126}: same page size and walked cap as the former-members walk,
+     * The self-scoped read: same page size and walked cap as the former-members walk,
      * because both answer "what does the trail show" over one tenant's chain, and both say so with
-     * {@code complete}. Since {@code T145} it reads from the newest end and keeps at most 50 own rows - the
-     * bound the signed-in screen chose for rendering in {@code T139}, moved to the read so there is one bound
+     * {@code complete}. It reads from the newest end and keeps at most 50 own rows - the
+     * bound the signed-in screen chose for rendering, moved to the read so there is one bound
      * and not two.
      */
     @Bean
@@ -676,12 +692,10 @@ public class IdentityAccessConfiguration {
     }
 
     /**
-     * CSRF stays on Spring Security's default (the token lives in the session, presented as the
-     * {@code X-CSRF-TOKEN} header or {@code _csrf} parameter), and {@code GET /api/v1/csrf} is what
-     * materializes it for a client. The cookie-based SPA recipe was tried here and rejected: with
-     * {@code CookieCsrfTokenRepository.withHttpOnlyFalse()} the chain still produced a session token and
-     * no {@code Set-Cookie}, so shipping it would have meant a configuration I could not explain.
-     * Revisit when the UI decides whether it is same-origin or served from another host.
+     * CSRF stays on Spring Security's default (session token via {@code X-CSRF-TOKEN} or {@code _csrf});
+     * {@code GET /api/v1/csrf} materializes it. The cookie-based SPA recipe was rejected:
+     * {@code CookieCsrfTokenRepository.withHttpOnlyFalse()} still produced a session token and no
+     * {@code Set-Cookie}; revisit when the UI decides whether it is same-origin or served from another host.
      */
     @Bean
     SecurityFilterChain operatorApiFilterChain(
@@ -694,14 +708,14 @@ public class IdentityAccessConfiguration {
             TenantStore tenants,
             @Value("${lightningpom.metrics.token:}") String metricsToken,
             Clock clock,
-            @Value("${lightningpom.internal.token:}") String internalToken)
+            @Value("${lightningpom.internal.token:}") String internalToken,
+            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken)
             throws Exception {
         RequestMatcher agentSession = PathPatternRequestMatcher.pathPattern(SessionPaths.AGENT_SESSION);
         // A never-enrolled machine has no session for a CSRF token and nothing to forge: its code is spent once.
         RequestMatcher agentEnrollment =
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, SessionPaths.AGENT_ENROLLMENT);
-
-        // The runner's door is the same shape: nothing to forge, its one-time code spent exactly once (roadmap M7-2).
+        // The runner's door is the same shape: nothing to forge, its one-time code spent exactly once.
         RequestMatcher runnerEnrollment =
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, SessionPaths.RUNNER_ENROLLMENT);
 
@@ -716,7 +730,9 @@ public class IdentityAccessConfiguration {
         OperatorSessionLogoutHandler logoutHandler = new OperatorSessionLogoutHandler(sessions);
         PermissionContextFilter permissionContextFilter = new PermissionContextFilter(permissions, tenants);
 
-        http.addFilterBefore(new InternalServiceTokenFilter(internalToken, errorContract), AuthorizationFilter.class)
+        http.addFilterBefore(
+                        new InternalServiceTokenFilter(internalToken, previousInternalToken, errorContract),
+                        AuthorizationFilter.class)
                 .addFilterBefore(new RequestIdFilter(), SecurityContextHolderFilter.class)
                 .addFilterBefore(new MetricsScrapeTokenFilter(metricsToken), AuthorizationFilter.class)
                 .addFilterBefore(sessionFilter, AuthorizationFilter.class)
@@ -769,7 +785,7 @@ public class IdentityAccessConfiguration {
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/pipeline-hooks/*")
                         .permitAll()
-                        // A script trigger has no session either (M15-4): the bearer token is the credential,
+                        // A script trigger has no session either: the bearer token is the credential,
                         // and the row it resolves to decides the script, the machine and the parameters. The
                         // path is fixed rather than a variable because there is nothing else to name.
                         .requestMatchers(HttpMethod.POST, "/api/v1/script-triggers/run")

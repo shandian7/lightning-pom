@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.platform.controlplane.error;
 
 /**
@@ -12,7 +28,7 @@ package com.lightningpom.platform.controlplane.error;
  *
  * <p>Two sites carry the protocol's own code ({@code CommandAbortRefusedException} and
  * {@code FileTransferRejectedException}) rather than inventing one, because the agent already named the
- * refusal and flattening it into a handler-local label would lose the distinction {@code T11m} measured.
+ * refusal and flattening it into a handler-local label would lose the distinction.
  *
  * <p>It is a top-level type rather than a record nested in the advice because the filter chain writes the
  * same document: the guards in {@code com.lightningpom.controlplane.security} answer a request before any

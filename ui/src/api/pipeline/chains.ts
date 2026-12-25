@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { requestBody } from '../contract';
 import { DEFAULT_PAGE_SIZE, call, noContent, write, type Failure, type Page } from '../core';
 import type { ApiCallPath } from '../routes';

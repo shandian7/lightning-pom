@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { PlusOutlined } from '@ant-design/icons';
 import { Button, Drawer, Table } from 'antd';
 import type { TableProps } from 'antd';

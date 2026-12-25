@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.controlplane.session;
 
 import com.lightningpom.core.AgentId;
@@ -5,7 +21,7 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.protocol.ServiceRuntimeReport;
 
 /**
- * The service-domain hooks the session handler calls (M14-3). Kept as an injectable listener with a no-op default
+ * The service-domain hooks the session handler calls. Kept as an injectable listener with a no-op default
  * so the handshake path stays constructible without the service use cases (the way {@code MetricHistoryStore}
  * has a disabled default): a deployment wires the real listener, and a test that never sets it simply does not
  * reconcile or mirror. {@link #authenticated} must not block the socket reader — re-delivering definitions waits

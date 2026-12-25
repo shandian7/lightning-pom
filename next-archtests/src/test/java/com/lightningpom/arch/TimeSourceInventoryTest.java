@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -15,7 +31,7 @@ import org.junit.jupiter.api.Test;
  * code takes it through the constructor, because a controller that answers "when" from {@code Instant.now()}
  * cannot be asked "what did you record at that moment" in a test.
  *
- * <p>T326 delivered the control plane whole - its main sources carry zero direct calls, and the gate holds
+ * <p>The control plane was delivered whole - its main sources carry zero direct calls, and the gate holds
  * that line strictly. The other modules keep a ratchet: today's count is their ceiling, every ceiling may
  * only shrink, and reaching zero is how a module leaves the table. The survey that sized these ceilings
  * counted 271 direct calls in main sources on 2026-11-22 (the risk report's 686 includes test sources,
@@ -84,7 +100,7 @@ class TimeSourceInventoryTest {
                             + " take the time through the clock instead");
         }
 
-        System.out.println("[T326-clock] total=" + total + " " + counts);
+        System.out.println("[clock] total=" + total + " " + counts);
     }
 
     private static int countCalls(Path root) throws IOException {

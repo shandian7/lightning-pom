@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * File transfers against one agent: the ledger, the multipart push, the byte pull and the cancel. The push and
  * the pull opt out of the read deadline because their bodies are allowed to take their time.

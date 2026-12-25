@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Modal } from 'antd';
 import { configure, cleanup } from '@testing-library/react';
 import { act } from 'react';

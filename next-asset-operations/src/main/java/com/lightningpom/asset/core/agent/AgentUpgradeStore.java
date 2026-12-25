@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.agent;
 
 import com.lightningpom.core.AgentId;
@@ -29,7 +45,7 @@ public interface AgentUpgradeStore {
             Instant now);
 
     /**
-     * Takes the driving lease on a row (M15-10). One row is one attempt, and an attempt drives an agent
+     * Takes the driving lease on a row. One row is one attempt, and an attempt drives an agent
      * through an offer, a package push and an apply - minutes of work with the agent in the middle.
      *
      * <p>Without a lease two control-plane instances (or one operator double-clicking) read the same
@@ -51,7 +67,7 @@ public interface AgentUpgradeStore {
     List<AgentUpgradeRecord> listRecent(TenantId tenant, int limit);
 
     /**
-     * The rows still applying, for the observer that gives up on an upgrade that never finished (M15-10).
+     * The rows still applying, for the observer that gives up on an upgrade that never finished.
      * An upgrade whose agent never came back leaves the row applying forever, and the control plane has
      * to be the one that says so.
      */

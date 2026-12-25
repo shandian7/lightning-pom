@@ -1,5 +1,8 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
- * One machine's resource history (M13a-3).
+ * One machine's resource history.
  *
  * <p>The read is windowed by epoch milliseconds and returns points at the requested resolution; the console
  * asks for 5-minute buckets. A metric the host could not report is absent from a point rather than zero.

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Input, Modal, Space, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -15,7 +18,7 @@ import { join, rwxOf } from './paths';
 export { CompressModal, ExtractModal } from './ArchiveModals';
 
 /**
- * The three entry dialogs (M2, 2026-11-12): mkdir, rename and chmod. Each owns its input, its busy flag
+ * The three entry dialogs: mkdir, rename and chmod. Each owns its input, its busy flag
  * and its write, and tells the screen only the outcome it should announce - the same self-contained shape
  * as the text drawer. A refusal goes to the screen's read slot, exactly as the inline versions did.
  */

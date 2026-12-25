@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Card, Descriptions, Space, Tag, Typography } from 'antd';
 import type { CommandRun } from '../../api/api';
 import { IdentifierText } from '../../components/IdentifierText';

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Form, Modal } from 'antd';
 import type { BuildConfigView } from '../../api/api';
 import { InlineFailures } from '../../components/InlineFailures';
@@ -12,7 +15,7 @@ export type { ReleasePrefill, ReleaseRun } from './releaseModalModel';
 /**
  * Ships one succeeded run's artifacts to one or more managed agents.
  *
- * <p>The targets are rows rather than one machine because M8 is multi-machine: every row is an agent, a root and
+ * <p>The targets are rows rather than one machine because the release is multi-machine: every row is an agent, a root and
  * a directory, and the same run is fanned out to all of them. The list is remembered (and the targets recently
  * used are offered as a shortcut) so the common case - release the same build to the same machines - is two
  * clicks. The batch answers `SUCCEEDED`, `PARTIAL` or `FAILED`; the target table names the machines behind that

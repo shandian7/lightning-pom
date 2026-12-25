@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.controlplane;
 
 import static com.lightningpom.core.port.FilePullGateway.FilePull;
@@ -26,8 +42,8 @@ import com.lightningpom.core.port.FileTransferRejectedException;
 import com.lightningpom.core.port.TransferLedger;
 import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.Role;
 import com.lightningpom.core.usecase.PushFileUseCase;
-import com.lightningpom.identity.core.identity.LocalAuthentication;
 import com.lightningpom.platform.infra.jdbc.transfer.JdbcTransferLedger;
 import com.lightningpom.protocol.ErrorCode;
 import com.lightningpom.protocol.FileDirection;
@@ -45,6 +61,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -89,18 +106,15 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ClusterTransferOnMysqlTest {
 
-    private static final String BOOTSTRAP_LOGIN = "cluster_admin";
-    private static final String BOOTSTRAP_PASSWORD = "cluster-operator-secret";
     private static final byte[] CONTENT =
             "rows that survive an engine change\n".repeat(64).getBytes(StandardCharsets.UTF_8);
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
-        registry.add("lightningpom.security.bootstrap-admin-login", () -> BOOTSTRAP_LOGIN);
-        registry.add("lightningpom.security.bootstrap-admin-password", () -> BOOTSTRAP_PASSWORD);
         // This suite is about the transfer rows and their spool, not about audit anchoring; the cluster profile
         // requires a deployment to state its anchoring decision out loud, so say it here.
         registry.add("lightningpom.audit.anchoring", () -> "explicitly-disabled");
+        registry.add("lightningpom.internal.token", () -> "cluster-test-token");
         registry.add("spring.datasource.url", () -> System.getProperty("lightningpom.test.mysql.url"));
         registry.add(
                 "spring.datasource.username", () -> System.getProperty("lightningpom.test.mysql.username", "root"));
@@ -122,9 +136,6 @@ class ClusterTransferOnMysqlTest {
 
     @Autowired
     private AuditRecorder audit;
-
-    @Autowired
-    private LocalAuthentication authentication;
 
     @Autowired
     private TransferLedger ledger;
@@ -359,7 +370,7 @@ class ClusterTransferOnMysqlTest {
                 "and every start that began still owns a closed row: " + escapes);
         assertTrue(escapes.isEmpty(), "a transfer that asked for nothing but a file failed: " + escapes);
         System.out.println(
-                "[T10e-prune] starts=" + ids.size() + " staleSeeded=5 staleLeft=0 escapes=" + escapes.size());
+                "[stale-prune] starts=" + ids.size() + " staleSeeded=5 staleLeft=0 escapes=" + escapes.size());
     }
 
     /**
@@ -516,10 +527,12 @@ class ClusterTransferOnMysqlTest {
         return value == null ? 0L : value;
     }
 
+    /**
+     * The caller for the transfer use cases. This context is the asset-operations service, which does not wire
+     * identity's LocalAuthentication; the rows and the audit actor only need an OWNER principal.
+     */
     private Principal operator() {
-        return authentication
-                .authenticate(BOOTSTRAP_LOGIN, BOOTSTRAP_PASSWORD.toCharArray(), TenantId.STANDALONE)
-                .orElseThrow();
+        return new Principal(UUID.randomUUID().toString(), TenantId.STANDALONE, Set.of(Role.OWNER));
     }
 
     /**

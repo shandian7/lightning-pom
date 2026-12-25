@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Select, Spin, Typography } from 'antd';
 import type { SelectProps } from 'antd';
 import type { CSSProperties, ReactNode } from 'react';

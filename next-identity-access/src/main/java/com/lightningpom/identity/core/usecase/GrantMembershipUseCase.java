@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.core.usecase;
 
 import com.lightningpom.core.Uuids;
@@ -39,7 +55,7 @@ import java.util.UUID;
  * person changes who is able to act on this tenant's machines afterwards, which is exactly the kind of fact an
  * audit reader is entitled to find in order.
  *
- * <p>Since {@code T205} the grant also ends the person's sessions in this tenant. A session carries the roles
+ * <p>The grant also ends the person's sessions in this tenant. A session carries the roles
  * it was opened with, so a grant that left it alone would not take effect until the person signed in again -
  * the same delay the revoke side has always had. Both directions now say what they mean: after this call, the
  * next login builds the new role set, and the old session cannot be used in the meantime.

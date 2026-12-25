@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Empty, Modal, Space, Typography } from 'antd';
 import type { Agent } from '../../api/api';
@@ -10,7 +13,7 @@ import { ConfirmServiceNameModal } from './serviceState';
 import { serviceColumns } from './serviceColumns';
 import { useServiceCard } from './useServiceCard';
 
-/** The machine panel's constant-service card (M14-6). Read is READ_AGENTS; every write is MANAGE_SERVICES. */
+/** The machine panel's constant-service card. Read is READ_AGENTS; every write is MANAGE_SERVICES. */
 export function ServiceCard(props: { agent: Agent }) {
   const card = useServiceCard(props.agent);
   const {

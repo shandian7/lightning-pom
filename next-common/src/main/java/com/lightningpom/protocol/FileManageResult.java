@@ -1,9 +1,25 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.protocol;
 
 import java.util.List;
 
 /**
- * Frame 79: one answer to a {@link FileManageRequest} (M15-6). A refusal is an answer with a code and a reason,
+ * Frame 79: one answer to a {@link FileManageRequest}. A refusal is an answer with a code and a reason,
  * not a dropped frame; the control plane maps it to the file error vocabulary it already has.
  *
  * <p>{@code binary} means the preview refused to decode the file as UTF-8 text. The size is still answered,

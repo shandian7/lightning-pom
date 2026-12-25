@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.contract.surface;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,7 +29,7 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 
 /**
- * The contract must name every route the code exposes (Q4, 2026-11-17). The route walkthrough pins the code
+ * The contract must name every route the code exposes. The route walkthrough pins the code
  * surface; this pins the prose against it, so a route documented nowhere cannot hide behind a green walkthrough.
  *
  * <p>Matching forgives two cosmetic differences that are not missing documentation: the route tables write a
@@ -40,7 +56,7 @@ class ContractRouteCoverageTest {
     }
 
     /**
-     * The other direction (Q4): a route a contract names and no controller serves is a ghost - a console
+     * The other direction: a route a contract names and no controller serves is a ghost - a console
      * call that 404s on a route the document promised. The route walkthrough lists the controller side;
      * this reads the two contracts' table rows and subtracts it. Only the logout route is exempt: Spring
      * Security registers it, not a controller, and both contracts name it deliberately.

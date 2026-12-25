@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Alert, Form, Input, InputNumber, Select, Switch } from 'antd';
 import { useCallback, useState } from 'react';
 import {

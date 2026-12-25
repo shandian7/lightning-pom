@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 // Typography guard for the console's single-source-of-truth type scale.
 //
 // The scale (12 small / 13 body / 14 card & section titles / 15 large titles / 20 page titles) lives

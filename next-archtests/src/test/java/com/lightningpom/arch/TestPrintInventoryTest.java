@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,7 +68,7 @@ class TestPrintInventoryTest {
         put(
                 "next-archtests",
                 "src/test/java/com/lightningpom/arch/PermissionScopeInventoryTest.java",
-                "gate print: the T341 ScopedValue boundary check prints production violations and the test"
+                "gate print: the ScopedValue boundary check prints production violations and the test"
                         + " fixture-call floor so a broken walk cannot look like a clean boundary");
         put(
                 "next-archtests",
@@ -77,23 +93,23 @@ class TestPrintInventoryTest {
         put(
                 "next-archtests",
                 "src/test/java/com/lightningpom/arch/RowScopeInventoryTest.java",
-                "gate print: the row-scope classification counts, for the ledger's T325 row");
+                "gate print: the row-scope classification counts, for the ledger's row-scope row");
         put(
                 "next-archtests",
                 "src/test/java/com/lightningpom/arch/TimeSourceInventoryTest.java",
-                "gate print: the direct Instant.now() counts per module, for the ledger's T326 row");
+                "gate print: the direct Instant.now() counts per module, for the ledger's time-source row");
         put(
                 "next-archtests",
                 "src/test/java/com/lightningpom/arch/ExceptionSwallowInventoryTest.java",
-                "gate print: the wide-catch counts per module, for the ledger's T327 row");
+                "gate print: the wide-catch counts per module, for the ledger's wide-catch row");
         put(
                 "next-archtests",
                 "src/test/java/com/lightningpom/arch/StartupPhaseInventoryTest.java",
-                "gate print: the ordered startup runners, for the ledger's T329 row");
+                "gate print: the ordered startup runners, for the ledger's startup-phase row");
         put(
                 "next-archtests",
                 "src/test/java/com/lightningpom/arch/ActionCatalogInventoryTest.java",
-                "gate print: the action catalog shape and table counts, for the ledger's T330 row");
+                "gate print: the action catalog shape and table counts, for the ledger's action-catalog row");
         put(
                 "next-archtests",
                 "src/test/java/com/lightningpom/arch/CloneBaselineInventoryTest.java",
@@ -145,7 +161,7 @@ class TestPrintInventoryTest {
         put(
                 "next-archtests",
                 "src/test/java/com/lightningpom/arch/ResourceLifecycleInventoryTest.java",
-                "gate prints: the lifecycle registry's coverage reading and the T313 gap list");
+                "gate prints: the lifecycle registry's coverage reading and the lifecycle gap list");
         put(
                 "next-archtests",
                 "src/test/java/com/lightningpom/arch/RowTextWidthInventoryTest.java",

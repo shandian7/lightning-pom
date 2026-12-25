@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.contract.cluster;
 
 import static org.awaitility.Awaitility.await;
@@ -62,7 +78,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * The M1-a chain on the real multi-service cluster: a machine enrolls through the edge, connects outbound over
+ * The end-to-end chain on the real multi-service cluster: a machine enrolls through the edge, connects outbound over
  * its own key to the gateway that holds the session, runs one real process dispatched through the operator's
  * HTTP route - answered by asset-operations and sent to the gateway over its internal command door - and both
  * events land on the audit trail that the audit service reads back and verifies.

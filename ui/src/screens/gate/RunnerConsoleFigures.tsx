@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { iso, placeTransform, polyline } from './iso';
 import type { Box } from './iso';
 import { CONSOLE, FIGURES, HITS, RUNNER } from './layout';

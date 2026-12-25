@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.usecase;
 
 import com.lightningpom.core.AgentId;
@@ -158,12 +174,12 @@ public final class PushFileUseCase {
             // transfer. The ledger's javadoc and this delivery's docs have long said that a row older than the
             // window is no longer evidence — but nothing ever called `collect`, so an abandoned `IN_FLIGHT` row
             // sat in the table forever, keeping its phantom stall count and growing the list an operator reads.
-            // No timer: this is the same reasoning `T7.6d` recorded for the upload spool, and the cost of being
+            // No timer: this is the same reasoning that applies to the upload spool, and the cost of being
             // late is bounded by the same window the transfer itself already agreed to.
             //
             // It runs before the new row is written, in the same unit of work, so the retirement and the
             // claim about a new transfer either both stand or neither does. And it is safe to run here only
-            // because of `T10d`: a transfer that is genuinely moving keeps its own age fresh, so the rows this
+            // because a transfer that is genuinely moving keeps its own age fresh, so the rows this
             // deletes are the ones nobody has reported on in `keep` — not a slow one still in flight.
             ledger.collect(now, keep);
             ledger.opened(Transfer.beginning(

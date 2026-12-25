@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.infra.standalone.throttle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -33,7 +49,7 @@ class InMemoryLoginThrottleTckTest extends LoginThrottleTck {
         InMemoryLoginThrottle throttle = new InMemoryLoginThrottle();
 
         for (int i = 0; i < InMemoryLoginThrottle.MAX_KEYS + 2_000; i++) {
-            admit(throttle, "guesser-" + i, T0.plusSeconds(i % 3_000));
+            admit(throttle, "guesser-" + i, BASE_INSTANT.plusSeconds(i % 3_000));
         }
 
         assertTrue(
@@ -52,14 +68,19 @@ class InMemoryLoginThrottleTckTest extends LoginThrottleTck {
     void evictionKeepsAnAccountAlreadyNearItsLimit() {
         InMemoryLoginThrottle throttle = new InMemoryLoginThrottle();
         for (int i = 0; i < 5; i++) {
-            admit(throttle, "the-account-under-attack", T0.plusSeconds(i));
+            admit(throttle, "the-account-under-attack", BASE_INSTANT.plusSeconds(i));
         }
         for (int i = 0; i < InMemoryLoginThrottle.MAX_KEYS + 2_000; i++) {
-            admit(throttle, "guesser-" + i, T0.plusSeconds(10 + i % 3_000));
+            admit(throttle, "guesser-" + i, BASE_INSTANT.plusSeconds(10 + i % 3_000));
         }
 
         assertTrue(
-                blocked(throttle, "the-account-under-attack", T0.plusSeconds(3_000), 5, LoginThrottle.ACCOUNT_WINDOW),
+                blocked(
+                        throttle,
+                        "the-account-under-attack",
+                        BASE_INSTANT.plusSeconds(3_000),
+                        5,
+                        LoginThrottle.ACCOUNT_WINDOW),
                 "a flood of one-failure names evicted the counter it was aimed at resetting");
     }
 
@@ -73,11 +94,12 @@ class InMemoryLoginThrottleTckTest extends LoginThrottleTck {
     void aLaterFailureRetiresTheKeysTheWindowHasForgottenOnTheSweepCadence() {
         InMemoryLoginThrottle throttle = new InMemoryLoginThrottle();
         for (int i = 0; i < 50; i++) {
-            admit(throttle, "guesser-" + i, T0);
+            admit(throttle, "guesser-" + i, BASE_INSTANT);
         }
         assertEquals(50, throttle.keys());
 
-        Instant anHourAndASecondLater = T0.plus(LoginThrottle.ACCOUNT_WINDOW).plusSeconds(1);
+        Instant anHourAndASecondLater =
+                BASE_INSTANT.plus(LoginThrottle.ACCOUNT_WINDOW).plusSeconds(1);
         for (int i = 0; i < InMemoryLoginThrottle.SWEEP_EVERY - 50 - 1; i++) {
             admit(throttle, "someone-real", anHourAndASecondLater.plusMillis(i));
         }
@@ -106,18 +128,18 @@ class InMemoryLoginThrottleTckTest extends LoginThrottleTck {
         InMemoryLoginThrottle throttle = new InMemoryLoginThrottle();
         int exemptDepth = LoginThrottle.ACCOUNT_MAX_FAILURES / 2;
         for (int i = 0; i < exemptDepth; i++) {
-            admit(throttle, "the-account-under-attack", T0.plusSeconds(i));
+            admit(throttle, "the-account-under-attack", BASE_INSTANT.plusSeconds(i));
         }
         // The flood around the counter is itself exemption-deep: every filler key carries more failures
         // than the exemption allows the trim to touch, so the only candidates under the ceiling are the
         // shallow layer - and the victim lives past a trim that would have reached it without the rule.
         int shallow = 100;
         for (int i = 0; i < shallow; i++) {
-            admit(throttle, "shallow-" + i, T0.plusSeconds(100 + i));
+            admit(throttle, "shallow-" + i, BASE_INSTANT.plusSeconds(100 + i));
         }
         for (int i = 0; i < InMemoryLoginThrottle.MAX_KEYS + InMemoryLoginThrottle.TRIM_SLACK; i++) {
             for (int j = 0; j < exemptDepth + 5; j++) {
-                admit(throttle, "deep-" + i, T0.plusSeconds(200 + i % 3_000 + j));
+                admit(throttle, "deep-" + i, BASE_INSTANT.plusSeconds(200 + i % 3_000 + j));
             }
         }
 
@@ -125,7 +147,7 @@ class InMemoryLoginThrottleTckTest extends LoginThrottleTck {
                 blocked(
                         throttle,
                         "the-account-under-attack",
-                        T0.plusSeconds(3_600),
+                        BASE_INSTANT.plusSeconds(3_600),
                         exemptDepth,
                         LoginThrottle.ACCOUNT_WINDOW),
                 "a flood deep enough to reach the exemption layer evicted the counter the trim was built to keep");

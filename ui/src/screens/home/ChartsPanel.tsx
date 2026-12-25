@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Card, Col, Empty, Row, Skeleton, Typography } from 'antd';
 import { lazy, Suspense, type ReactNode } from 'react';
 import type { AgentLabel, AlertSummary, OpsSummary, UsageView } from '../../api/api';

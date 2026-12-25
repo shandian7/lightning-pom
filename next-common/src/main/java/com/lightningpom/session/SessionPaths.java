@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.session;
 
 /**
@@ -17,7 +33,7 @@ public final class SessionPaths {
     public static final String AGENT_ENROLLMENT = "/api/v1/agent/enrollment";
 
     /**
-     * Where a build runner trades the same one-time code for a roster row (roadmap M7-2). The code does not
+     * Where a build runner trades the same one-time code for a roster row. The code does not
      * know which kind of machine will present it - the endpoint does, and that is what writes the row's
      * kind. A separate path rather than a body flag, so the request that arrives before anybody is
      * authenticated says what it is joining as.

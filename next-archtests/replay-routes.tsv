@@ -1,4 +1,4 @@
-# T319 (M16-8): every GET route on the contract, with a recorded fixture or the reason and the slice that records it.
+# replay: every GET route on the contract, with a recorded fixture or the reason and the slice that records it.
 #
 # The fixture rows are the replay layer: SurfaceReplayTest re-asks each recorded flow on a fresh installation and
 # compares the status and the JSON shape (path:type leaves) of every step with src/test/resources/replay/<slug>.json.

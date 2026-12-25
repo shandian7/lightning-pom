@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Input, InputNumber, Modal, Select, Space, Switch, Typography } from 'antd';
 import { t } from '../../i18n/i18n';
 import { onBusyKey, runStatusKey } from './i18n/labels';

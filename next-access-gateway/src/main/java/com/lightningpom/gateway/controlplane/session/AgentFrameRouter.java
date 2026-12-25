@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.gateway.controlplane.session;
 
 import com.lightningpom.core.agent.AgentRecord;
@@ -88,7 +104,7 @@ final class AgentFrameRouter {
      * Refuses a runner frame outside the runner's conversations.
      *
      * <p>A build runner shares the handshake and speaks two conversations: its heartbeat, and the build
-     * session's answers (M7-4/M7-5). Every other frame type is an agent answering a request only an agent was
+     * session's answers. Every other frame type is an agent answering a request only an agent was
      * sent, so a runner sending one is either a bug in the runner or somebody probing with a runner's identity
      * - both answer as unsupported.
      */

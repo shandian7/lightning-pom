@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.audit;
 
 /**
@@ -11,8 +27,7 @@ package com.lightningpom.core.audit;
  * reader and the writers agree" something the build can check.
  *
  * <p>The seven is a count, so it carries its recipe: {@code git grep -c '"user/' <this class's commit>^ --
- * next-core/src/main} reads eight files, one of which is the reader. {@code T41} re-counted it after an
- * earlier version of this paragraph said six, which was the kind of number nobody had re-read.
+ * next-core/src/main} reads eight files, one of which is the reader.
  *
  * <p><b>One prefix, two id spaces - stated because it is true today and nobody should infer otherwise.</b>
  * Membership and password events carry {@code user/<user id>}; account-lifecycle events
@@ -20,9 +35,9 @@ package com.lightningpom.core.audit;
  * those events can name before an id exists for a reader to hold. The former-members read filters on the
  * action as well as the prefix, so the difference does not confuse it; the own-trail read binds one action to
  * one id space, in both directions - a lifecycle row is the caller's only when it carries the caller's login-name
- * address, every other row only when it carries the caller's id address ({@code T139} caught the attacker side of
- * the collision, {@code T140} the victim side) - and a login name whose shape is a canonical account id is refused
- * at creation ({@code AccountPolicy}). The naming rule is the second lock; the binding is the first, and it lives
+ * address, every other row only when it carries the caller's id address - and a login name whose shape is a
+ * canonical account id is refused at creation ({@code AccountPolicy}). The naming rule is the second lock;
+ * the binding is the first, and it lives
  * in the read, not in a convention. A reader that matched the bare string across both spaces <em>would</em> let
  * either side of the collision read a row that belongs to somebody else; a reader that filters on the prefix alone
  * <em>would</em> get two kinds of value under one key.
@@ -44,10 +59,10 @@ public final class AuditTargets {
     /** One SSH asset, followed by its id. */
     public static final String ASSET = "asset/";
 
-    /** The script library (roadmap M3): one target per script id. */
+    /** The script library: one target per script id. */
     public static final String SCRIPT = "script/";
 
-    /** One tenant variable, followed by its name; the name is the row's whole identity (M15-5). */
+    /** One tenant variable, followed by its name; the name is the row's whole identity. */
     public static final String TENANT_VARIABLE = "tenant-variable/";
 
     /** One private registry, followed by its host; the host is the handle the tenant knows it by. */
@@ -74,16 +89,16 @@ public final class AuditTargets {
     /** One delivery attempt row, followed by its id. */
     public static final String ALERT_DELIVERY = "alert-delivery/";
 
-    /** One git repository (roadmap M7), followed by its url; the url is the handle the tenant knows it by. */
+    /** One git repository, followed by its url; the url is the handle the tenant knows it by. */
     public static final String REPOSITORY = "repository/";
 
-    /** One build configuration (roadmap M7), followed by its id. */
+    /** One build configuration, followed by its id. */
     public static final String CONFIG = "config/";
 
-    /** One build run (roadmap M7-5), followed by its id; the run, not the configuration it built. */
+    /** One build run, followed by its id; the run, not the configuration it built. */
     public static final String RUN = "run/";
 
-    /** One release attempt (roadmap M7-8), followed by its id; it names the run in its detail. */
+    /** One release attempt, followed by its id; it names the run in its detail. */
     public static final String RELEASE = "release/";
 
     /** One reusable pipeline definition, followed by its id. */
@@ -111,7 +126,7 @@ public final class AuditTargets {
 
     public static final String PIPELINE_CONCURRENCY_POLICY = "pipeline-concurrency-policy/";
 
-    /** One tenant role (D1), followed by its role id. */
+    /** One tenant role, followed by its role id. */
     public static final String ROLE = "role/";
 
     /** The tenant itself, with no suffix: the row's own tenant column already says which. */
@@ -141,7 +156,7 @@ public final class AuditTargets {
     /** One session named by its public id; used when somebody else ends it. */
     public static final String SESSION_ID = "session/";
 
-    /** One constant service (roadmap M14), followed by its id; a name can be edited, the id cannot. */
+    /** One constant service, followed by its id; a name can be edited, the id cannot. */
     public static final String SERVICE = "service/";
 
     private AuditTargets() {}

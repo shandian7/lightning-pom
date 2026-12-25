@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.observability.config;
 
 import com.lightningpom.client.execution.RemoteCommandGateway;
@@ -141,7 +157,7 @@ public class ObservabilityConfiguration {
     }
 
     /**
-     * Raw machine metric samples (M13a-1). The rollup table has no writer yet; its slice adds the aggregation
+     * Raw machine metric samples. The rollup table has no writer yet; a later slice adds the aggregation
      * to this port's implementation rather than a second store.
      */
     @Bean

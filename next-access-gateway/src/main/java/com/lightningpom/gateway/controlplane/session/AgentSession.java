@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.gateway.controlplane.session;
 
 import com.lightningpom.core.agent.AgentRecord;
@@ -112,7 +128,7 @@ public final class AgentSession {
 
     /**
      * The Docker and Swarm frame families: every listing, action, pull, removal, log and exec conversation
-     * this session carries, with the close that ends them all. Extracted from sibling fields here (T328) so
+     * this session carries, with the close that ends them all. Extracted from sibling fields here so
      * each family's maps and their reasons live together; the per-family methods below stay put and delegate.
      */
     private final DockerFamilyState dockerFamily = new DockerFamilyState();
@@ -131,7 +147,7 @@ public final class AgentSession {
     private final Map<String, BuildWaiter> builds = new ConcurrentHashMap<>();
 
     /**
-     * SVN revision polls this runner is carrying (M13b-4). One future per request: the caller blocks on it for
+     * SVN revision polls this runner is carrying. One future per request: the caller blocks on it for
      * a read that has no transcript and no run row, so an answer that never comes must end as an exception the
      * scheduler can log rather than a scan that waits forever.
      */
@@ -371,7 +387,7 @@ public final class AgentSession {
     }
 
     /**
-     * Whether this machine advertised the Swarm frames (M6b-1).
+     * Whether this machine advertised the Swarm frames.
      *
      * <p>The capability says the agent understands the Swarm frames; it says nothing about this machine being a
      * Swarm manager, which is the engine's answer to give.
@@ -380,17 +396,17 @@ public final class AgentSession {
         return capabilities.contains("docker.swarm");
     }
 
-    /** Whether this machine advertised the build session capability (M7-2/M7-4). */
+    /** Whether this machine advertised the build session capability. */
     boolean supportsBuild() {
         return capabilities.contains("build");
     }
 
-    /** Whether this runner advertised the SVN build path (M13b-2). */
+    /** Whether this runner advertised the SVN build path. */
     boolean supportsSvn() {
         return capabilities.contains("build.svn");
     }
 
-    /** Whether this machine advertised the constant-service supervisor (M14-1). */
+    /** Whether this machine advertised the constant-service supervisor. */
     boolean supportsProcessRun() {
         return capabilities.contains("process.run");
     }

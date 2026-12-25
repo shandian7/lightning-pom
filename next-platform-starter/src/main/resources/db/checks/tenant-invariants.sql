@@ -1,3 +1,6 @@
+-- Copyright 2026 LightningPom contributors
+-- SPDX-License-Identifier: Apache-2.0
+
 -- The seven questions worth asking a LightningPom database from outside the application, with no ORM, no
 -- tenant header and no code from this repository in the way. The handoff calls these the out-of-band
 -- discriminators (its deployment/MySQL section) and re-runs them by hand after every real-engine gate,
@@ -8,8 +11,8 @@
 -- expected to be ZERO. A non-zero in any of them is not a report, it is a bug in this product:
 --
 --   * stranded_tenants      - a tenant has OWNER rows but no OWNER who can still sign in, so nobody can
---                             ever add a person back. T8l/T8m moved exactly this rule into the suspend and
---                             revoke statements instead of a count before them.
+--                             ever add a person back. The rule now lives in the suspend and revoke
+--                             statements instead of a count before them.
 --   * chains_with_gaps      - an audit chain that is missing a sequence number, or does not start at 1.
 --                             This is the ground that lets the reverse-read page claim "I reached the
 --                             founding event"; with holes on disk, that claim is a guess.

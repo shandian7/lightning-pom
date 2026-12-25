@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.usecase;
 
 import com.lightningpom.asset.core.agent.AgentUpgradeRecord;
@@ -38,7 +54,7 @@ public final class ListAgentUpgradesUseCase {
     }
 
     /**
-     * The platform administrator's history across every tenant (M15-10). Each per-tenant read is scoped and
+     * The platform administrator's history across every tenant. Each per-tenant read is scoped and
      * the sweep is the tenant roster, not an unscoped statement: a caller refused by the gate learns nothing,
      * and the registry of unscoped reads does not grow for this view.
      */
@@ -47,7 +63,7 @@ public final class ListAgentUpgradesUseCase {
     }
 
     /**
-     * The platform administrator's history across every tenant (M15-10). Each per-tenant read is scoped and
+     * The platform administrator's history across every tenant. Each per-tenant read is scoped and
      * the sweep is the tenant roster, not an unscoped statement: a caller refused by the gate learns nothing,
      * and the registry of unscoped reads does not grow for this view.
      *

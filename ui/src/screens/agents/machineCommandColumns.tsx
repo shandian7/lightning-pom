@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { StopOutlined } from '@ant-design/icons';
 import { Button, Input, Popconfirm, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';

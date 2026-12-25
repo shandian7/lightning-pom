@@ -1,14 +1,30 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.protocol;
 
 import java.util.Objects;
 
 /**
- * One constant service's liveness probe (M15-1): a kind, a bounded target, an interval and a failure threshold.
+ * One constant service's liveness probe: a kind, a bounded target, an interval and a failure threshold.
  *
  * <p>The probe is opt-in and deliberately narrow. {@code TCP} connects to the loopback address and the service
  * port; {@code HTTP} sends one GET to the loopback address, the port and a path the operator chose, and accepts
  * 2xx/3xx. There is no arbitrary command and no custom script: a periodic shell would be a scheduler for
- * scripts, which M3/T190 explicitly did not build.
+ * scripts, which the platform deliberately does not build.
  *
  * <p>A {@code NONE} probe normalizes its target away, so two definitions that differ only in fields nobody
  * reads are equal. That equality matters: the agent treats an identical definition as a no-op and must not

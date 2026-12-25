@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.protocol;
 
 import java.util.Objects;
@@ -6,7 +22,7 @@ import java.util.Objects;
  * "Give up on this transfer, and do not keep the bytes for a later attempt."
  *
  * <p>This is not the same statement as a failed {@link FileFinished}, and the difference is the whole reason
- * the frame exists. A link that drops leaves the partial exactly where it is, because {@code T7.5}'s design
+ * the frame exists. A link that drops leaves the partial exactly where it is, because the design
  * promises a later session can resume from it. A cancel promises the opposite: whoever owns this transfer
  * says it is not coming back, so the other side deletes what it holds instead of carrying a half file until
  * the expiry window happens to collect it.

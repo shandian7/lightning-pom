@@ -1,8 +1,25 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.platform.infra.jdbc.tx;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lightningpom.platform.infra.jdbc.FlywayMigrator;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
@@ -73,6 +90,10 @@ class SnapshotOrderProbeTest {
         // a connection being handed out.
         config.setMaximumPoolSize(4);
         pool = new HikariDataSource(config);
+        // The probe shares the MySQL schema with the Flyway-migrated suites, and Surefire does not promise
+        // their order: creating probe tables first would leave a non-empty schema with no history table and
+        // make the next migration fail. Establish the baseline here as the other MySQL suites do.
+        new FlywayMigrator(pool);
         try (Connection connection = pool.getConnection();
                 Statement statement = connection.createStatement()) {
             statement.execute("CREATE TABLE IF NOT EXISTS probe_head (k VARCHAR(64) PRIMARY KEY,"
@@ -271,8 +292,9 @@ class SnapshotOrderProbeTest {
     }
 
     /**
-     * The same question for the shape {@code RevokeMembershipUseCase} actually needs, because {@code T8m} deletes
-     * a row rather than setting a column: <b>does a conditional {@code DELETE} decide against current values the
+     * The same question for the shape {@code RevokeMembershipUseCase} actually needs, because the guarded
+     * delete removes a row rather than setting a column: <b>does a conditional {@code DELETE} decide
+     * against current values the
      * way the conditional {@code UPDATE} above was measured to?</b> It has to — the last-owner guarantee for a
      * revoke is the {@code WHERE} of a {@code DELETE}, and a {@code DELETE} whose subquery reads the transaction
      * snapshot would let two owners revoke each other and leave the tenant with no rows at all.

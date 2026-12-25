@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { CloudServerOutlined, ReloadOutlined } from '@ant-design/icons';
 import { scrollToTop } from '../utils/scroll';
 import { assetColumns } from './assets/assetColumns';

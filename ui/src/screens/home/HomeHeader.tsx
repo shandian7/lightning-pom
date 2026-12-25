@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Segmented, Space, Tooltip, Typography } from 'antd';
 import type { LiveReading } from '../../hooks/useLiveRefresh';

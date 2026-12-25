@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,8 +41,8 @@ import org.junit.jupiter.api.Test;
  * code - it is five classes that never call {@code RoleBasedAuthorizer.require}, and a sixth one could be
  * added beside them without anything getting redder.
  *
- * <p>The reason this is worth a build check rather than a comment is the class of hole {@code T11o} and
- * {@code T11p} found from the other side: a correct authorization table plus a call site that never
+ * <p>The reason this is worth a build check rather than a comment is the class of hole two earlier audits
+ * found from the other side: a correct authorization table plus a call site that never
  * consults it is a silent overreach. Those two pinned that the routes ask. This pins that the use cases ask.
  *
  * <p>This scan deliberately does not read action names: whether a call pairs the right Action (including a
@@ -34,7 +50,7 @@ import org.junit.jupiter.api.Test;
  * which resolves each file's alias before comparing the pairing with the catalog.
  *
  * <p>Reading is from bytecode: a class "asks" when one of its own method calls targets {@code require} on the
- * authorizer type. That is the same instrument {@code T12} used for port wiring, and it is why the floors
+ * authorizer type. That is the same instrument the port-wiring inventory uses, and it is why the floors
  * below check the ruler as well as the surface - the first version of this file read the authorizer's name
  * wrong and would have reported all twenty-four classes as unauthorised if the floor had not caught it.
  */
@@ -105,9 +121,9 @@ class UseCaseAuthorizationInventoryTest {
                                 + " from the authenticated principal (the login name comes from the roster looked up by that"
                                 + " same id, and login names are globally unique). The binding is what closes the collision an"
                                 + " account named after another account's id would open - on the attacker's side and on the"
-                                + " victim's side (T139 then T140) - and a login name whose shape is a canonical account id is"
+                                + " victim's side (two hardening rounds) - and a login name whose shape is a canonical account id is"
                                 + " refused at creation (AccountPolicy) as the second lock. That structural scope is why"
-                                + " T126 filed it here instead of granting READ_AUDIT to an account that owes a password"
+                                + " an earlier decision filed it here instead of granting READ_AUDIT to an account that owes a password"
                                 + " change.",
                 "ViewPermissionsUseCase",
                         "resolves only caller.tenant() and caller.userId() and returns that one caller's"
@@ -137,7 +153,7 @@ class UseCaseAuthorizationInventoryTest {
                                 "checks the platform_admin row for the caller before reading the global keyring counts; a"
                                         + " tenant role can reach none of those rows.",
                         "ListFleetAgentsUseCase",
-                                "checks the platform_admin row for the caller before sweeping the tenant roster (M15-10);"
+                                "checks the platform_admin row for the caller before sweeping the tenant roster;"
                                         + " the sweep itself is one scoped read per tenant - the standalone bootstrap included -"
                                         + " so no row outside the roster's tenants can be named by the request, and it writes"
                                         + " nothing.",
@@ -201,7 +217,7 @@ class UseCaseAuthorizationInventoryTest {
                 asking.add(clazz.getSimpleName());
             }
         }
-        System.out.println("[T25-cases] principalTaking=" + taking.size() + " asking=" + asking.size()
+        System.out.println("[cases] principalTaking=" + taking.size() + " asking=" + asking.size()
                 + " filedWithoutAction=" + ACTS_ONLY_ON_THE_CALLER.size() + " authorizerMethods="
                 + authorizerRequireMethods());
         assertTrue(

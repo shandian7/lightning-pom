@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.agent.upgrade;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -33,7 +49,7 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The agent's upgrade decisions (M15-10): the local anchor refuses cheaply, a verified package reports STAGED. */
+/** The agent's upgrade decisions: the local anchor refuses cheaply, a verified package reports STAGED. */
 class AgentUpgradeWorkerTest {
 
     private record Captured(MsgType type, Object body) {}
@@ -239,7 +255,7 @@ class AgentUpgradeWorkerTest {
     }
 
     /**
-     * T311: the release the pointer names is the one running, and the one a rollback would go back to.
+     * The release the pointer names is the one running, and the one a rollback would go back to.
      * The cleanup used to count it like any other release and could delete it - a failed upgrade then
      * rolled back to a directory that was gone, and the machine stayed on the bad version with no way back.
      */
@@ -265,7 +281,7 @@ class AgentUpgradeWorkerTest {
     }
 
     /**
-     * T311: the pointer on Windows is a junction, which is not a symbolic link. The cleanup used to ask
+     * The pointer on Windows is a junction, which is not a symbolic link. The cleanup used to ask
      * the filesystem whether the path was a symlink and got "no" on every Windows machine - so the
      * releases directory only ever grew there.
      */
@@ -303,7 +319,7 @@ class AgentUpgradeWorkerTest {
     }
 
     /**
-     * T311: one conversation at a time. The worker used to hold one offer in a single field and overwrite it,
+     * One conversation at a time. The worker used to hold one offer in a single field and overwrite it,
      * so a second offer arriving while the first package was still being pushed blinded the first transfer's
      * FILE_FINISHED - its STAGED report never left, and its transfer id stayed in the routing set forever.
      */
@@ -340,7 +356,7 @@ class AgentUpgradeWorkerTest {
     }
 
     /**
-     * T311: the helper's result used to be deleted before the marker was read, so a marker that was gone
+     * The helper's result used to be deleted before the marker was read, so a marker that was gone
      * consumed the verdict on the way to discovering it could not be attributed - nobody was ever told.
      */
     @Test

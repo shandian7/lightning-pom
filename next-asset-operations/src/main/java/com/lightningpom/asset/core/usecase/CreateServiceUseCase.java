@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.usecase;
 
 import com.lightningpom.asset.core.script.ScriptStore;
@@ -25,7 +41,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Records one constant service and tells its agent (M14-3). The control plane is the truth: the row is stored
+ * Records one constant service and tells its agent. The control plane is the truth: the row is stored
  * and audited first, and the definition frame is delivered best-effort — an offline agent keeps the row for the
  * reconcile on its next connect rather than failing the write. The environment is sealed before anything is
  * stored; the frame carries the opened values to the agent alone.

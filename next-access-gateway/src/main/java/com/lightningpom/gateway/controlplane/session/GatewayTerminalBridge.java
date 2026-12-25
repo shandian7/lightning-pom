@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.gateway.controlplane.session;
 
 import java.io.IOException;
@@ -40,7 +56,21 @@ public final class GatewayTerminalBridge extends TextWebSocketHandler {
             WebSocketClient downstream,
             @Value("${lightningpom.remote.asset-operations.url:http://127.0.0.1:18083}") String assetBaseUrl) {
         this.downstream = downstream;
-        this.assetBaseUrl = assetBaseUrl;
+        this.assetBaseUrl = webSocketBase(assetBaseUrl);
+    }
+
+    /**
+     * The configured downstream address is the asset service's HTTP base URL; Spring's WebSocketClient
+     * requires an explicit ws/wss scheme for the upgrade, and rejects {@code http} with "Invalid scheme".
+     */
+    private static String webSocketBase(String base) {
+        if (base.startsWith("http://")) {
+            return "ws://" + base.substring("http://".length());
+        }
+        if (base.startsWith("https://")) {
+            return "wss://" + base.substring("https://".length());
+        }
+        return base;
     }
 
     @Override

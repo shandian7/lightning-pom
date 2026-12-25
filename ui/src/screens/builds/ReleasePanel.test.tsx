@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -13,7 +16,7 @@ function answered(status: number, body: object): Response {
 type Handler = (url: string, init?: RequestInit) => Promise<Response>;
 let handler: Handler;
 
-/** The wire shape every paged list answers (D2). */
+/** The wire shape every paged list answers. */
 const page = <T,>(rows: T[]) => ({
   records: rows,
   total: rows.length,

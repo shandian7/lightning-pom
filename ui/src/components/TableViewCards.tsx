@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Spin, type TableProps } from 'antd';
 import type { ReactNode } from 'react';
 import { t } from '../i18n/i18n';

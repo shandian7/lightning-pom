@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { answered, call, classify, isFailure, jsonOrFail, write, type Failure } from './core';
 import { requestBody } from './contract';
 import type { ApiCallPath } from './routes';

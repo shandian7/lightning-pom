@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Card, Descriptions, Flex, Form, Popconfirm, Space, Typography } from 'antd';
 import { useState } from 'react';
 import { deleteScript, isScriptFailure, updateScript, type ScriptView } from '../../api/api';

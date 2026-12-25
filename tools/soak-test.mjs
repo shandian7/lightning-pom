@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * A small, dependency-free load and soak driver for a running service.
  *

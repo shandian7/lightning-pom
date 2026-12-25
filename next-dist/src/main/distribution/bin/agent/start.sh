@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Start the packaged agent.
 #
 # `java -jar` is enough because the agent's manifest names the jars in app/lib/ beside it - which is
@@ -34,7 +37,7 @@ if [ -z "$JAVA" ]; then
 fi
 
 JAR=""
-# Stable name first (T306): the release directory may hold next-agent.jar, and a version bump must not
+# Stable name first: the release directory may hold next-agent.jar, and a version bump must not
 # require editing this script. The glob is the flat-layout fallback for packages built before releases/.
 for candidate in "$RELEASE_HOME"/app/next-agent.jar "$RELEASE_HOME"/app/next-agent-*.jar; do
     if [ -f "$candidate" ]; then

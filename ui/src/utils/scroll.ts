@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /** The one place that decides whether programmatic movement is animated. */
 export function prefersReducedMotion(): boolean {
   return (

@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,8 +37,8 @@ import org.junit.jupiter.api.Test;
  * SmartInitializingSingleton}, a different mechanism with its own reason (the web server must not be able to
  * answer before the bootstrap admin exists), and its javadoc carries that argument.
  *
- * <p>The floor exists for the scanner rather than the code: four runners were ordered on the day this gate
- * was written (T329), and a walk that finds fewer has broken.
+ * <p>The floor exists for the scanner rather than the code: four runners were ordered when this gate
+ * was written, and a walk that finds fewer has broken.
  */
 class StartupPhaseInventoryTest {
 
@@ -105,6 +121,6 @@ class StartupPhaseInventoryTest {
                         + " - put @Order(StartupPhases.<PHASE>) on the class or on the @Bean method that"
                         + " builds it, and add the phase to StartupPhases with its reason in the timeline"
                         + " javadoc");
-        System.out.println("[T329-phases] runners=" + runners.size() + " ordered=" + phases);
+        System.out.println("[phases] runners=" + runners.size() + " ordered=" + phases);
     }
 }

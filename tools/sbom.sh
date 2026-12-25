@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Builds the release SBOM: one CycloneDX document for the whole reactor, written beside the packages it
 # describes.
 #

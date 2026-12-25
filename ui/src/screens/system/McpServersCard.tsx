@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Flex } from 'antd';
 import type { McpServerView } from '../../api/api';
 import { InlineFailures } from '../../components/InlineFailures';

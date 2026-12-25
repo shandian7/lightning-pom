@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { AlertOutlined } from '@ant-design/icons';
 import { Card, Space } from 'antd';
 import { ScreenHead } from '../components/ScreenHead';

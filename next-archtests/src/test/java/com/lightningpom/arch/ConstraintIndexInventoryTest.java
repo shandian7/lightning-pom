@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,11 +40,11 @@ import org.junit.jupiter.api.Test;
  * The named indexes and unique constraints, compared between the two dialects and against the tests that
  * violate them.
  *
- * <p>{@code T12} measured this axis by hand and wrote the finding into the handoff: four named unique objects,
+ * <p>An earlier hand survey measured this axis and wrote the finding into the handoff: four named unique objects,
  * "five indexes", and {@code uq_agent_name} being {@code (tenant_id, name)} rather than a global {@code name} —
  * which is what lets two tenants each manage a machine called {@code web-01}. The count in that sentence was
  * wrong the day it was written: the sixth index, {@code idx_file_transfer_age}, arrived with V6 on 2026-11-02
- * (`83ff504`), two days before {@code T12}. Nothing here re-argues the facts; it makes the list an input, so the
+ * (`83ff504`), two days before that survey. Nothing here re-argues the facts; it makes the list an input, so the
  * next rename or dropped constraint shows up as a red build instead of as a sentence nobody re-counted.
  *
  * <p>What this deliberately does <em>not</em> check: that an index names a column its table declares. That
@@ -198,7 +214,7 @@ class ConstraintIndexInventoryTest {
     }
 
     /**
-     * The fact {@code T12} measured by hand, now a claim: {@code uq_agent_name} is per tenant, so two tenants
+     * The fact the hand survey established, now a claim: {@code uq_agent_name} is per tenant, so two tenants
      * may each enroll a machine called {@code web-01}. Dropping {@code tenant_id} from that key would make the
      * second tenant's enrollment fail with a name clash, and nothing in the Java layer would say why.
      */
@@ -291,7 +307,7 @@ class ConstraintIndexInventoryTest {
                 uniqueNames.add(name);
             }
         });
-        System.out.println("[T39-indexes] mysql=" + mysql.size() + " sqlite=" + sqlite.size() + " unique=" + uniqueNames
+        System.out.println("[indexes] mysql=" + mysql.size() + " sqlite=" + sqlite.size() + " unique=" + uniqueNames
                 + " plain=" + (mysql.size() - uniqueNames.size()));
 
         assertTrue(
@@ -346,7 +362,7 @@ class ConstraintIndexInventoryTest {
     /**
      * The migration files of one dialect, read off the built resources directory rather than the classpath: by
      * the time the full gates reach this module, the sibling whose resources these are has been packaged, and a
-     * jar entry is not a filesystem path. Measured the same way as {@code T38}'s note on that trap.
+     * jar entry is not a filesystem path. Measured the same way as the column-width inventory's note on that trap.
      */
     private static List<Path> migrationFiles(String dialect) throws IOException {
         Path dir = null;

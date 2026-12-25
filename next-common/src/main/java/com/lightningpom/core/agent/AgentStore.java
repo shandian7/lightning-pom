@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.agent;
 
 import com.lightningpom.core.AgentId;
@@ -23,20 +39,20 @@ public interface AgentStore {
 
     /**
      * Not how the one-name-per-tenant rule above is enforced: that is {@code uq_agent_name} and the violation
-     * {@link #save} reads back from it. Asking here first would be the read-then-decide shape T8l and T8m
-     * removed from the ports.
+     * {@link #save} reads back from it. Asking here first would be the read-then-decide shape the ports
+     * deliberately avoid.
      */
     Optional<AgentRecord> findByName(TenantId tenant, String name);
 
     /**
      * The fleet: the AGENT rows of this tenant, ordered however the adapter reads them. A build runner
-     * (roadmap M7-2) shares this table and is deliberately absent here - it is not a machine anybody
+     * shares this table and is deliberately absent here - it is not a machine anybody
      * dispatches to; {@link #listRunners} is its read.
      */
     List<AgentRecord> list(TenantId tenant);
 
     /**
-     * One page of the fleet for a caller's row scope (D2). The default answers from {@link #list} and
+     * One page of the fleet for a caller's row scope. The default answers from {@link #list} and
      * slices in memory, which is the correct semantics for an adapter that owns no database - and is
      * what keeps the port honest for the in-memory test adapters. {@code JdbcAgentStore} overrides it
      * with {@code COUNT(*)} and {@code LIMIT/OFFSET} over the same predicate, so the total a console
@@ -57,7 +73,7 @@ public interface AgentStore {
         return PageResult.of(visible.subList(from, to), visible.size(), request);
     }
 
-    /** The RUNNER rows of this tenant; the build domain's roster read (M7-2). */
+    /** The RUNNER rows of this tenant; the build domain's roster read. */
     List<AgentRecord> listRunners(TenantId tenant);
 
     void markSeen(TenantId tenant, AgentId id, Instant seenAt);

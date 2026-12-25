@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { DatabaseOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { Button, Card, Empty, Select, Space, Table, Tag, Typography } from 'antd';
 import { DEFAULT_PAGE_SIZE } from '../../api/api';

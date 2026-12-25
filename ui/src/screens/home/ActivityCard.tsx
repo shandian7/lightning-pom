@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Card, Empty, Tag } from 'antd';
 import type { AuditEntry } from '../../api/api';
 import { ReadableTable, tableColumnOptions } from '../../components/ReadableTable';

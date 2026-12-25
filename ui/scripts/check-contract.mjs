@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 // Frontend-side regression for the generated contract module (F2). The Java gate checks that the module
 // matches what the control plane declares; this checks the part the frontend owns - that the module still
 // has the shape the api/ layer imports, with no holes a hand edit or a bad generation could leave behind.

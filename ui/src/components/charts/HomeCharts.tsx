@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The console's chart family. Each chart lives in the module that owns its data shape; this barrel keeps
  * the screen imports (and `ChartsPanel`'s lazy `module.X` picks) stable.

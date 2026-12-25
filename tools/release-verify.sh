@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Verifies a release before it is published, or after it has been downloaded back from the channel.
 #
 #   tools/release-verify.sh --key upgrade-trust.pem [<dir>]

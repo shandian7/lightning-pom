@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Card, Divider, Form, Input, Tag, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { MIN_PASSWORD_LENGTH, readOwnEvents, type Failure, type OwnTrail } from '../../api/api';

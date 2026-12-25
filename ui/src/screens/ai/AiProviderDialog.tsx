@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Checkbox, Form, Input, InputNumber, Modal, Select, Switch } from 'antd';
 import type { FormInstance } from 'antd';
 import type { AiProviderView, Failure } from '../../api/api';

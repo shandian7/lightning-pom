@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.service;
 
 import com.lightningpom.core.TenantId;
@@ -10,7 +26,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * One constant service the control plane owns (M14). This row is the truth; the agent caches the last definition
+ * One constant service the control plane owns. This row is the truth; the agent caches the last definition
  * frame it accepted and keeps the process alive from that cache when the control plane is offline. The
  * environment is the sealed envelope every other secret uses (null when the service names no variables); the
  * frame carries the opened values only to the agent, and no read face returns them.
@@ -82,7 +98,7 @@ public record ServiceDefinition(
                 new ServiceVersionInfo(version, createdBy, createdAt, updatedBy, updatedAt));
     }
 
-    /** The M14 shape: a definition written before probes existed. */
+    /** A definition written before probes existed. */
     public ServiceDefinition(
             UUID id,
             TenantId tenant,
@@ -254,7 +270,7 @@ public record ServiceDefinition(
                 now);
     }
 
-    /** The M15 edit: the probe travels with the rest of the definition and moves the version exactly once. */
+    /** The edited shape: the probe travels with the rest of the definition and moves the version exactly once. */
     public ServiceDefinition updated(
             String newName,
             ServiceRunMode newMode,

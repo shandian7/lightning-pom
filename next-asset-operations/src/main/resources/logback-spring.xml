@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-The control plane's logging configuration (T201 remediation, H2).
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
+<!--
+The control plane's logging configuration.
 
 Before this file the product had log statements and log tests but no infrastructure: Boot's console-only
 default, no file appender, no rotation, no per-profile levels. An operator debugging a cluster could only

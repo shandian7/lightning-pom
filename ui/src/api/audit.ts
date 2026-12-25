@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The tenant's audit chain: the newest-first tail, the forward page from a real seq, and the health walk that
  * says whether the chain verified completely or stopped at its cap.

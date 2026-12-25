@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,8 +52,8 @@ import org.junit.jupiter.api.Test;
  *
  * <p>Diagnosed, not asserted, in the other direction: a catalog {@code ROW_SCOPED} entry whose call sites
  * disappeared would mean the row scope went decorative. That shows in the printed summary; making it fail is
- * deliberate step for a later pass, once the row-scope pushdown of the remaining domains (T325's DEFERRED
- * rows) has settled where each action's sites will live.
+ * deliberate step for a later pass, once the row-scope pushdown of the remaining domains (the registry's
+ * DEFERRED rows) has settled where each action's sites will live.
  */
 class ActionCatalogInventoryTest {
 
@@ -116,7 +132,7 @@ class ActionCatalogInventoryTest {
             }
             tableCount += entry.tables().size();
         }
-        System.out.println("[T330-catalog] actions=" + actions.length + " rowScoped=" + rowScoped
+        System.out.println("[catalog] actions=" + actions.length + " rowScoped=" + rowScoped
                 + " actionLevel=" + actionLevel + " platform=" + platform + " tables=" + tableCount
                 + " callSitePairs=" + callSitePairs.size() + " decorativeRowScopes=" + decorative);
     }

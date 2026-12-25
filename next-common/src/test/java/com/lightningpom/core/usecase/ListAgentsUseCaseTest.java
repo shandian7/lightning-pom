@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -25,7 +41,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>Measured first, then written: deleting {@code ListAgentsUseCase}'s own permission check left the whole
  * standalone build green on a strict {@code clean verify} — no ignored failures — and the cluster build too.
- * That is not a hole in the check the way {@code T11o} found one for commands; over HTTP it genuinely cannot
+ * That is not a hole in the check the way the command check had one; over HTTP it genuinely cannot
  * fire, because all three roles hold {@code READ_AGENTS} and {@code AgentController} always passes
  * {@code caller.tenant()}. It is an unfired fuse, and an unfired fuse is only insurance if somebody has
  * proved it fires when the conditions do arrive. Those conditions are one grant change or one controller
@@ -37,7 +53,7 @@ import org.junit.jupiter.api.Test;
  */
 class ListAgentsUseCaseTest {
 
-    private static final Instant T0 = Instant.parse("2026-11-04T09:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-11-04T09:00:00Z");
 
     private final RecordingStore store = new RecordingStore();
     private final ListAgentsUseCase useCase = new ListAgentsUseCase(store);
@@ -110,7 +126,8 @@ class ListAgentsUseCaseTest {
         private int lookups;
 
         void add(TenantId tenant, String name) {
-            records.add(new AgentRecord(AgentId.random(), tenant, name, "key-of-" + name, "1.0.0", T0, T0, null));
+            records.add(new AgentRecord(
+                    AgentId.random(), tenant, name, "key-of-" + name, "1.0.0", BASE_INSTANT, BASE_INSTANT, null));
         }
 
         @Override

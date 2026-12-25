@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Prints the ref Spotless should ratchet against.
 #
 # This is the single entry point for the ratchet base, called by every CI job and by the local

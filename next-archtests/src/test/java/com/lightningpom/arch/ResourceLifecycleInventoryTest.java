@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -20,7 +36,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Where the main source tree acquires an operating-system resource, and which release answers for it.
  *
- * <p>{@code T312} (M16-1) turned the lifecycle item of the quality baseline into a machine. The claim the
+ * <p>This inventory turned the lifecycle item of the quality baseline into a machine. The claim the
  * machine makes is narrow and two-sided: every acquisition the grammar below finds in {@code next-*}/src/main
  * is claimed by exactly one row of {@code next-archtests/lifecycle-sites.tsv}, and every row still describes
  * the tree it was written against - same acquisition shapes, same counts, same file. A new executor, socket,
@@ -39,7 +55,7 @@ import org.junit.jupiter.api.Test;
  *   <li>{@code task} - a registered reason only: a bounded task that ends with the stream or session it
  *       serves. The machine checks that a note exists, not that the loop terminates.
  *   <li>{@code gap:} - no release witness yet. The rows are printed as the next slice's work list, and the
- *       ceiling keeps a new gap from hiding among old ones ({@code T312} printed two; {@code T313} closed both).
+ *       ceiling keeps a new gap from hiding among old ones (the first run printed two; a follow-up closed both).
  * </ul>
  *
  * <p>Boundaries, written down rather than skipped:
@@ -71,7 +87,7 @@ class ResourceLifecycleInventoryTest {
     private static final int SITE_FLOOR = 80;
 
     /**
-     * How many rows may say "no release witness yet". T312 measured two; T313 gave both executors a close
+     * How many rows may say "no release witness yet". The first run measured two; a follow-up gave both executors a close
      * path, so the list is empty and the ceiling is zero - a new gap reds instead of hiding among old ones.
      */
     private static final int GAP_CEILING = 0;
@@ -126,7 +142,8 @@ class ResourceLifecycleInventoryTest {
         assertTrue(
                 unregistered.isEmpty(),
                 "these acquisitions are in the tree but no row of lifecycle-sites.tsv says what releases them;"
-                        + " add a row with its release witness (or a gap row naming the T313 work): " + unregistered);
+                        + " add a row with its release witness (or a gap row naming the closure work): "
+                        + unregistered);
     }
 
     @Test
@@ -200,13 +217,13 @@ class ResourceLifecycleInventoryTest {
                 .filter(row -> row.release().startsWith("gap:"))
                 .toList();
         for (Row gap : gaps) {
-            System.out.println("[T312-lifecycle-gap] " + gap.file() + " " + gap.kind() + " - "
+            System.out.println("[lifecycle-gap] " + gap.file() + " " + gap.kind() + " - "
                     + gap.release().substring("gap:".length()));
         }
         assertTrue(
                 gaps.size() <= GAP_CEILING,
                 "a new acquisition with no release witness was registered as a gap (" + gaps.size() + " > "
-                        + GAP_CEILING + "). Fix the release instead of widening the T313 list: "
+                        + GAP_CEILING + "). Fix the release instead of widening the gap list: "
                         + gaps.stream()
                                 .map(gap -> gap.file() + " " + gap.kind())
                                 .toList());
@@ -219,7 +236,7 @@ class ResourceLifecycleInventoryTest {
         List<Row> rows = registry();
         long sites = scan.values().stream().mapToLong(List::size).sum();
         long gaps = rows.stream().filter(r -> r.release().startsWith("gap:")).count();
-        System.out.println("[T312-lifecycle] modules=" + tree.modules() + " files="
+        System.out.println("[lifecycle] modules=" + tree.modules() + " files="
                 + tree.sources().size() + " keys=" + scan.size() + " sites=" + sites + " rows=" + rows.size() + " gaps="
                 + gaps);
         assertTrue(
@@ -273,7 +290,7 @@ class ResourceLifecycleInventoryTest {
                 "\n",
                 "class Shape {",
                 "  // a second executor would be Executors.newFixedThreadPool(2) here",
-                "  /* new ProcessBuilder(\"sh\") was removed in T7 */",
+                "  /* new ProcessBuilder(\"sh\") was removed */",
                 "  String message = \"new Thread(runnable)\";",
                 "  String block = \"\"\"",
                 "      Files.createTempFile(directory, \"stage-\", \".tmp\")",

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Button, Popconfirm, Space } from 'antd';
 import { useEffect, useRef } from 'react';

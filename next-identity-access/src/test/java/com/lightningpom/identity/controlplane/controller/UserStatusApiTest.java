@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.controlplane.controller;
 
 import static org.hamcrest.Matchers.containsString;
@@ -31,7 +47,7 @@ class UserStatusApiTest extends UserApiSupport {
     }
 
     /**
-     * The state {@code T8f} and the login path have refused since the first commit, with no route that could
+     * The state guard and the login path have refused since the first commit, with no route that could
      * put it on an account. Walked in the order an operator would: suspend, find the person locked out, put
      * them back, find them working again — and in the middle, the two things that must hold: the roster says
      * which members are suspended (it already carried the status, and now something can set it), and the
@@ -106,7 +122,7 @@ class UserStatusApiTest extends UserApiSupport {
     }
 
     /**
-     * The promise {@code T205} makes: suspension ends the sessions the account already holds, and the next
+     * Suspension ends the sessions the account already holds, and the next
      * request carrying one is refused. Before the registry existed this test asserted the opposite, because
      * there was nowhere to evict from.
      */
@@ -142,7 +158,7 @@ class UserStatusApiTest extends UserApiSupport {
      * Two routes meeting on the same account, and the order that must not work: a suspended person handed a
      * fresh password by an administrator still cannot sign in. If a reset lifted the suspension — or if the
      * login path checked the credential and not the status — "the account is stopped" would mean nothing to
-     * anybody with an owner's patience. {@code T8i} writes the credential and nothing else; this is what that
+     * anybody with an owner's patience. A credential write touches the credential and nothing else; this is what that
      * decision is worth.
      */
     @Test
@@ -190,7 +206,7 @@ class UserStatusApiTest extends UserApiSupport {
     }
 
     /**
-     * {@code T8c}'s invariant, reached by a different verb: the rows and the roles all stay when a person is
+     * The same invariant, reached by a different verb: the rows and the roles all stay when a person is
      * suspended, so the last owner who can still sign in is exactly as load-bearing as the only owner there is.
      * Walked as two suspensions rather than one, because one refusal could be an accident about a specific
      * person — what is being protected is the number of people left.

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { EditOutlined, FileTextOutlined } from '@ant-design/icons';
 import { Button, Space, Tag } from 'antd';
 import type { TableProps } from 'antd';

@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.controlplane.service;
 
 import com.lightningpom.asset.core.service.ServiceEnvironmentCipher;
@@ -10,7 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * A service's environment in the shared envelope (M14-3). The map is encoded as {@code E1:} followed by
+ * A service's environment in the shared envelope. The map is encoded as {@code E1:} followed by
  * {@code base64(key),base64(value)} entries joined by semicolons. Neither separator is in the base64 alphabet,
  * so a value may contain any character the payload allows (newlines, {@code =}, semicolons) without inventing a
  * second escaping rule. The nonce, tag and key version live in {@link AesGcmBox}, the same envelope every other

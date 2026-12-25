@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.protocol;
 
 import java.util.List;
@@ -42,7 +58,7 @@ public record DockerBuildOpen(
         List<String> artifactPaths,
         int retentionDays) {
 
-    /** A build that stops at the tag: the shape every caller before M7-6b used. */
+    /** A build that stops at the tag: the shape every older caller used. */
     public DockerBuildOpen(
             String requestId,
             String configId,
@@ -70,7 +86,7 @@ public record DockerBuildOpen(
                 0);
     }
 
-    /** A push with no skip rule: the shape M7-6b shipped. */
+    /** A push with no skip rule. */
     public DockerBuildOpen(
             String requestId,
             String configId,
@@ -98,7 +114,7 @@ public record DockerBuildOpen(
                 null);
     }
 
-    /** The skip shape without artifacts: the M7-7 caller. */
+    /** The skip shape without artifacts: a caller that skips but collects nothing. */
     public DockerBuildOpen(
             String requestId,
             String configId,

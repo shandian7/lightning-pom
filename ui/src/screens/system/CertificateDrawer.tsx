@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Drawer, Form, Input, Select } from 'antd';
 import type { FormInstance } from 'antd';
 import { t } from '../../i18n/i18n';

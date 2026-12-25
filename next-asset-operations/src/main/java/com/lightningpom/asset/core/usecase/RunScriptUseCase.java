@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.usecase;
 
 import com.lightningpom.asset.core.asset.AssetNotFoundException;
@@ -156,7 +172,7 @@ public final class RunScriptUseCase {
     }
 
     /**
-     * The wired shape: the tenant's variables are merged under every run (M15-5). A run parameter with the same
+     * The wired shape: the tenant's variables are merged under every run. A run parameter with the same
      * name wins, and a secret reference wins over both - the caller who named a value for this run meant it.
      */
     public RunScriptUseCase(
@@ -569,7 +585,7 @@ public final class RunScriptUseCase {
     }
 
     /**
-     * The one merge point (M15-5). Precedence is fixed and visible here: the tenant's variables are the floor,
+     * The one merge point. Precedence is fixed and visible here: the tenant's variables are the floor,
      * a run parameter replaces one by name, and a secret reference replaces both - the caller who named a value
      * for this run meant it. Two maps the caller supplied with one name are still refused, because that
      * ambiguity is the caller's mistake rather than a precedence question.

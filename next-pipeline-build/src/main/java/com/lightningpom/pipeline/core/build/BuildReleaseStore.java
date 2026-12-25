@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.pipeline.core.build;
 
 import com.lightningpom.core.TenantId;
@@ -55,10 +71,10 @@ public interface BuildReleaseStore {
     /** The configuration's release history across runs, newest first; the rollback picker reads this. */
     List<BuildReleaseBatch> recentForConfig(TenantId tenant, UUID configId, int limit);
 
-    /** The fallback window for adapters without a database (D2); the JDBC adapter never reads this many. */
+    /** The fallback window for adapters without a database; the JDBC adapter never reads this many. */
     int PAGE_FALLBACK_LIMIT = 1000;
 
-    /** One page of a run's release history (D2); the parent configuration's scope is checked by the use case. */
+    /** One page of a run's release history; the parent configuration's scope is checked by the use case. */
     default PageResult<BuildReleaseBatch> pageRecentForRun(TenantId tenant, UUID runId, PageRequest request) {
         List<BuildReleaseBatch> all = recentForRun(tenant, runId, PAGE_FALLBACK_LIMIT);
         int from = (int) Math.min(request.offset(), all.size());
@@ -66,7 +82,7 @@ public interface BuildReleaseStore {
         return PageResult.of(all.subList(from, to), all.size(), request);
     }
 
-    /** One page of a configuration's release history across runs (D2). */
+    /** One page of a configuration's release history across runs. */
     default PageResult<BuildReleaseBatch> pageRecentForConfig(TenantId tenant, UUID configId, PageRequest request) {
         List<BuildReleaseBatch> all = recentForConfig(tenant, configId, PAGE_FALLBACK_LIMIT);
         int from = (int) Math.min(request.offset(), all.size());

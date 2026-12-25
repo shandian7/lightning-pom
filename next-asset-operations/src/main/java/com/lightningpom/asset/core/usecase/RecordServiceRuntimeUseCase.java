@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.usecase;
 
 import com.lightningpom.asset.core.service.ServiceDefinition;
@@ -10,7 +26,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Mirrors one runtime report into the control plane's read face (M14-3). A report is evidence the agent sends
+ * Mirrors one runtime report into the control plane's read face. A report is evidence the agent sends
  * unsolicited, so this is a machine entry with no caller and no audit chain. The tenant comes from the authenticated
  * session, and the report is only mirrored when it names a definition this tenant owns on this agent — a report
  * for an unknown or foreign service is dropped rather than polluting another tenant's mirror.

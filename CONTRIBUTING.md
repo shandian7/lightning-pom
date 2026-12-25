@@ -8,7 +8,9 @@ submit changes without breaking the gates.
 - **JDK 25** — the root POM's enforcer pins `[25,26)`. Set `JAVA_HOME` to a JDK 25.
 - **Maven 3.9+** — use the bundled wrapper `./mvnw` (Maven 3.9.16). The wrapper does not
   select a JDK.
-- **Node 22** and **pnpm 12.21.0** for the console (`ui/`).
+- **Node 22 LTS** (`ui/package.json` declares `engines.node >= 20.19`) and **pnpm 12.21.0** for the console
+  (`ui/`). CI pins Node 22 and pnpm 12.21.0; the current checkout has also been verified locally on Node
+  26.15.0.
 - **Gitleaks 8.30.1** for the secret scan and pre-push hook.
 
 ## Build and test

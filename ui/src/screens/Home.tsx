@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Tabs } from 'antd';
 import { useEffect, type ReactNode } from 'react';
 import { InlineFailures } from '../components/InlineFailures';

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Binds a release directory to the commit that produced it: writes attestation.json, signs it with the
 # Ed25519 release key, and refuses anything that would make the evidence untrue.
 #

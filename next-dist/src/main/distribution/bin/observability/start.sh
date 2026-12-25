@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Start the packaged observability service.
 #
 # Everything an operator can tune is a flag or an environment variable (HANDOFF §2 and §9), so this
@@ -27,7 +30,7 @@ if [ -z "$JAVA" ]; then
 fi
 
 JAR=""
-# Stable name first (T307): the release directory holds next-observability.jar, and a version bump
+# Stable name first: the release directory holds next-observability.jar, and a version bump
 # must not require editing this script. The glob is the flat-layout fallback for packages built
 # before releases/ - a name that does not match the packaged artifact is a package that cannot start.
 for candidate in "$RELEASE_HOME"/app/next-observability.jar "$RELEASE_HOME"/app/next-observability-*-exec.jar; do

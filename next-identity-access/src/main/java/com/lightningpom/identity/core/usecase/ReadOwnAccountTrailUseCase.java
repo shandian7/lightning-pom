@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.core.usecase;
 
 import com.lightningpom.core.TenantId;
@@ -21,7 +37,7 @@ import java.util.UUID;
 /**
  * The trail an account can see about itself, and the only audit read that needs no permission.
  *
- * <p>{@code T125} measured why this exists rather than leaving it as a nicer sentence. When an administrator
+ * <p>When an administrator
  * replaces somebody's password, the chain records who did it and when; the account that was reset then tries to
  * read that chain and is refused with {@code PASSWORD_CHANGE_REQUIRED} - the very code the console uses to move
  * that person to the password screen. The explanation of the move is behind the thing that caused it, and the
@@ -29,15 +45,15 @@ import java.util.UUID;
  * one person entitled to the answer could not receive it.
  *
  * <p>The scope is structural rather than a filter someone has to remember: every row returned names the caller
- * as its target, and the caller's own address on the chain is spelled two ways - {@code T137} measured why one
+ * as its target, and the caller's own address on the chain is spelled two ways - one
  * was not enough. Membership and password rows carry {@code user/<caller id>}; the account-lifecycle rows that
  * answer "who handed this account its first password" ({@code identity.user.create}, {@code identity.bootstrap})
  * carry {@code user/<caller login name>}, per the "one prefix, two id spaces" note on {@link AuditTargets}. The
  * read binds one action to one id space, in both directions: a lifecycle row is this caller's only when it
  * carries the caller's login-name address, and every other row only when it carries the caller's id address -
  * matching a row against the wrong space would let an account named after another account's id, or that other
- * account itself, read a row that belongs to somebody else ({@code T139} caught the attacker side, {@code T140}
- * the victim side). The spaces themselves are disjoint by construction - a login name whose shape is a canonical
+ * account itself, read a row that belongs to somebody else. The spaces themselves are disjoint by construction -
+ * a login name whose shape is a canonical
  * account id is refused at creation ({@code AccountPolicy}) - and that naming rule is the second lock: the binding
  * above is the first, and it is what the read itself guarantees. Both addresses are built from the caller - there
  * is no parameter to misuse and no other account's event to reach. That is also why no {@link
@@ -46,7 +62,7 @@ import java.util.UUID;
  * is deliberately NOT the tenant's whole chain - one page of that carries other people's events, which is why
  * exempting {@code /api/v1/audit/tail} for an indebted session would have been the wrong fix.
  *
- * <p>The walk reads the chain from its newest end ({@code T145}), the same direction as the audit tail: the
+ * <p>The walk reads the chain from its newest end, the same direction as the audit tail: the
  * question this read exists for is "who just moved it", and a walk from the oldest end made the newest rows the
  * ones missing on a long chain. It stops at the first of three boundaries: {@code maxOwnEvents} own rows kept
  * (the screen's bound, moved here from the renderer so there is one bound and not two), {@code maxEvents} chain
@@ -67,8 +83,7 @@ public final class ReadOwnAccountTrailUseCase {
      * {@link AuditTargets}. The own-trail read binds one action to one id space: these rows are matched
      * only by their login-name value, every other action only by the id value, in both directions — a
      * bare-string match on either side would let an account named after another account's id (or that
-     * account itself) read a row that belongs to somebody else ({@code T139}, closed symmetrically in
-     * {@code T140}).
+     * account itself) read a row that belongs to somebody else.
      *
      * <p>An invitation belongs here because the login name is the only address the invited person has before
      * the account exists: after acceptance, their own trail has to show that somebody invited them and whether
@@ -118,7 +133,7 @@ public final class ReadOwnAccountTrailUseCase {
         AuditChainWalk.Walk walk = AuditChainWalk.backward(audit, tenant, pageSize, maxEvents, page -> {
             for (AuditChainEntry entry : page) {
                 String target = entry.event().target();
-                // One action, one id space, in both directions (T140): a lifecycle row is this caller's only
+                // One action, one id space, in both directions: a lifecycle row is this caller's only
                 // when it carries the caller's login-name address, and any other row only when it carries the
                 // caller's id address. Matching a row against the wrong space would let an account named after
                 // another account's id - or that other account - read a row that belongs to somebody else.
@@ -178,7 +193,7 @@ public final class ReadOwnAccountTrailUseCase {
      * The actor column carries an account id as text. Anything unreadable - a machine-authenticated write, an
      * id from a removed deployment - answers with no name rather than an error, because the trail itself is the
      * fact the caller is entitled to and a missing name is one column, not a lost page. Lookups are memoized
-     * per read ({@code T139}): one account doing forty things is one roster query, not forty, and a walk that
+     * per read: one account doing forty things is one roster query, not forty, and a walk that
      * matched thousands of rows no longer costs thousands of lookups.
      */
     private String displayNameOf(String actor, Map<String, String> names) {

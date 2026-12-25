@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.port;
 
 import com.lightningpom.core.build.BuildFailedException;
@@ -49,7 +65,7 @@ public interface BuildDaemon {
     BuildOutcome run(BuildJob job, Output output, BooleanSupplier cancelled);
 
     /**
-     * Whether this daemon can also build container images. False for the shell-only shape M7-4 shipped; the
+     * Whether this daemon can also build container images. False for the shell-only shape; the
      * runner answers true only when its engine probe reached a daemon at startup, so the capability means the
      * engine answered rather than that a jar is on the classpath.
      */
@@ -57,7 +73,7 @@ public interface BuildDaemon {
         return false;
     }
 
-    /** Whether this daemon has a system svn client that answered its startup probe (M13b-2). */
+    /** Whether this daemon has a system svn client that answered its startup probe. */
     default boolean supportsSvn() {
         return false;
     }
@@ -72,7 +88,7 @@ public interface BuildDaemon {
     }
 
     /**
-     * The revision {@code SvnInfoJob.repositoryUrl} currently resolves to (M13b-4). It opens no workspace and
+     * The revision {@code SvnInfoJob.repositoryUrl} currently resolves to. It opens no workspace and
      * runs no command: it is the cron poll's cheap read, so the control plane can compare it with the revision
      * the last successful run built instead of starting a checkout on every timer tick.
      *

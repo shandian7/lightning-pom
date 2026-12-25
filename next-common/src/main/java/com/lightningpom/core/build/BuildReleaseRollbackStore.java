@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.build;
 
 import com.lightningpom.core.TenantId;
@@ -33,10 +49,10 @@ public interface BuildReleaseRollbackStore {
     /** The rollbacks of one release, newest first. */
     List<BuildReleaseRollback> recentForBatch(TenantId tenant, UUID batchId, int limit);
 
-    /** The fallback window for adapters without a database (D2); the JDBC adapter never reads this many. */
+    /** The fallback window for adapters without a database; the JDBC adapter never reads this many. */
     int PAGE_FALLBACK_LIMIT = 1000;
 
-    /** One page of a release's rollback history (D2). */
+    /** One page of a release's rollback history. */
     default PageResult<BuildReleaseRollback> pageRecentForBatch(TenantId tenant, UUID batchId, PageRequest request) {
         List<BuildReleaseRollback> all = recentForBatch(tenant, batchId, PAGE_FALLBACK_LIMIT);
         int from = (int) Math.min(request.offset(), all.size());

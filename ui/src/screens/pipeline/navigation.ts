@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Route and scroll bookmarks for the pipelines screens: the list keeps its filter/page in the fragment,
  * and opening a definition leaves a one-shot bookmark so going back restores both scroll position and focus.

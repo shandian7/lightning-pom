@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ApartmentOutlined, PlusOutlined } from '@ant-design/icons';
 import { App as AntApp, Button, Form, Popover, Select, Tooltip } from 'antd';
 import { useCallback, useEffect, useState } from 'react';

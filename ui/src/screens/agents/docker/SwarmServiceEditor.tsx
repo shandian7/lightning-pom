@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Alert, Button, Drawer, Form, Input, InputNumber, Select, Space } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Agent } from '../../../api/api';

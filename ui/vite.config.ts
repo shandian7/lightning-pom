@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -12,7 +15,7 @@ const backend = process.env.LIGHTNINGPOM_BACKEND ?? 'http://127.0.0.1:18081';
 const INPUT_FILES = ['index.html', 'vite.config.ts', 'tsconfig.json', 'pnpm-lock.yaml'];
 const INPUT_DIRS = ['src', 'public'];
 // OS litter inside a walked directory is not a build input, and the digest used to disagree with
-// that: T127's stamp was computed while Finder had left a .DS_Store inside ui/src, so the committed
+// that: an early stamp was computed while Finder had left a .DS_Store inside ui/src, so the committed
 // count said 18 while any fresh checkout of the same commit says 17, and the freshness gate went red
 // for every clone. The same two names are filtered on the Java side that re-checks this stamp.
 const IGNORED_INPUT_NAMES = ['.DS_Store', 'Thumbs.db'];
@@ -79,11 +82,11 @@ function writeSourceStamp(): Plugin {
 export default defineConfig({
   plugins: [react(), writeSourceStamp()],
   build: {
-    // D1, decided 2026-11-07: the frontend build is committed into the serving service's own resources so
+    // Decided 2026-11-07: the frontend build is committed into the serving service's own resources so
     // it ships inside the executable jar, and the delivery assertion in next-archtests reads exactly that slot.
     outDir: '../next-access-gateway/src/main/resources/static',
     emptyOutDir: true,
-    // D4, decided 2026-11-13: the first build left one 1,054 KB shared chunk named after whichever module the
+    // Decided 2026-11-13: the first build left one 1,054 KB shared chunk named after whichever module the
     // bundler happened to place first - "FailureAlert" - so the console's largest transfer had a name that said
     // nothing about what it carried and changed whenever the module order did. The groups below split it by where
     // the code comes from, so every chunk has a name and a reason to keep its hash:

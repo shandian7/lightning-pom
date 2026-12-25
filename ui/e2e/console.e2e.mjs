@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BASE, freshContext, openBrowser, requireEnv } from './support.mjs';
@@ -66,7 +69,7 @@ test('sign in, see the 404 error shape, and sign out on the 204 answer', async (
     // translated, the menu structure is not.
     await page.locator('li.ant-menu-item').first().waitFor();
 
-    // The two contract changes of T154, asked against the assembled server rather than a mocked fetch.
+    // The two contract changes, exercised against the assembled server rather than a mocked fetch.
     const missing = await context.request.get(`${BASE}/api/v1/definitely-not-a-route`);
     assert.equal(missing.status(), 404);
     assert.equal((await missing.json()).code, 'UNKNOWN_PATH');
@@ -368,7 +371,9 @@ test('the pipeline page lists a definition created through the API', async (t) =
     await row.getByRole('button', { name: /详\s*情|Detail/ }).click();
     await page.waitForURL(new RegExp(`#/pipelines/(?:list/1/10/_/)?${pipelineId}$`));
     await content.getByText('自动触发').waitFor({ timeout: 15_000 });
-    assert.match(await content.textContent(), /0 0 \* \* \*/);
+    // The trigger list is fetched after the card mounts: waiting for the heading alone can read the
+    // initial "not configured" state before the cron row has arrived.
+    await content.getByText(/0 0 \* \* \*/).waitFor({ timeout: 15_000 });
     await content.getByText('定义版本').waitFor({ timeout: 15_000 });
 
     // Export moved behind the definition header's More menu when the action hierarchy was flattened.

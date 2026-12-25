@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The pipeline API, split by sub-domain behind one barrel so screens keep importing it through `./api`.
  *

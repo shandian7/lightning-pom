@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Popconfirm, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import type { ImageView } from '../../../api/api';

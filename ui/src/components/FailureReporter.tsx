@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { Failure } from '../api/api';
 import type { Reporter } from './FailureAlert';

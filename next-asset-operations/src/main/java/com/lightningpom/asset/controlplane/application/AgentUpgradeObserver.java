@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.controlplane.application;
 
 import com.lightningpom.asset.client.UpgradeJobService;
@@ -26,7 +42,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Folds an agent's phase report into the ledger (M15-10). The report arrives on whatever session the agent
+ * Folds an agent's phase report into the ledger. The report arrives on whatever session the agent
  * has after the helper ran, so it is attributed by the session's own agent, never by a field in the frame.
  *
  * <p>Two chains carry every fact. The machine's own tenant chain says what happened to that machine, with

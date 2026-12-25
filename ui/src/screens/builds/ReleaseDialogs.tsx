@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Empty, Modal, Typography } from 'antd';
 import { ReadableTable } from '../../components/ReadableTable';
 import type { BuildConfigView } from '../../api/api';

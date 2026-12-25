@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.core.usecase;
 
 import com.lightningpom.core.TenantId;
@@ -39,8 +55,8 @@ import java.util.UUID;
  * theory that the tenant's chain head is the delivery's serialization point so the second revoker would see the
  * first one's commit. That measured safe — {@code TenantMembershipOnMysqlTest} still runs the eight-round race
  * that first caught the interleaving, and it still refuses exactly one writer — but the reason it measured safe
- * turned out not to be the ordering. {@code T8l} removed a condition from an equivalent statement and the
- * same-tenant case broke with it, which showed the count had simply been reading a fresh snapshot. A tenant that
+ * turned out not to be the ordering: removing a condition from an equivalent statement broke the same-tenant
+ * case, which showed the count had simply been reading a fresh snapshot. A tenant that
  * loses its last owner cannot add one back, least of all to whoever did it, so the guarantee is now inside
  * {@link UserStore#removeRolesUnlessLastOwner}: the engine decides against current values, and zero rows deleted
  * is the refusal. The count the old check used is gone from the port — see the note on
@@ -50,7 +66,7 @@ import java.util.UUID;
  * be told "done" while the person they meant to reduce keeps everything, and silence is how a permission that
  * was supposed to be gone stays.
  *
- * <p><b>What happens to a session that already exists.</b> Since {@code T205} the same transaction that removes
+ * <p><b>What happens to a session that already exists.</b> The same transaction that removes
  * the roles deletes this person's session rows in this tenant, so the next request carrying one of those
  * sessions is refused and the browser has to sign in again with the reduced roles. The guarantee is still
  * "from the next request", not "the request already in flight is interrupted" - a request that passed the

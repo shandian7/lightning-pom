@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -274,7 +290,7 @@ class AgentUpgradeUseCasesTest {
     }
 
     /**
-     * T311: a version this platform cannot read is a refusal with a reason, not a 500. The earlier
+     * A version this platform cannot read is a refusal with a reason, not a 500. The earlier
      * implementation read three numeric segments and threw on anything else, so {@code "1.2"} reached the
      * caller as a server error - and a minimum version misconfigured by one character broke <em>every</em>
      * precheck rather than the one that named it.
@@ -297,7 +313,7 @@ class AgentUpgradeUseCasesTest {
     }
 
     /**
-     * T311: one row is one attempt, and an attempt drives an agent for minutes. Two control-plane
+     * One row is one attempt, and an attempt drives an agent for minutes. Two control-plane
      * instances reading the same PRECHECKED row used to both drive it - each pushing the package and each
      * sending the apply - while the ledger kept a single row for two attempts.
      */
@@ -369,7 +385,7 @@ class AgentUpgradeUseCasesTest {
     }
 
     /**
-     * T311: an attempt that fails on the way has to leave the ledger saying so. The row used to stay
+     * An attempt that fails on the way has to leave the ledger saying so. The row used to stay
      * PRECHECKED with an empty detail, so the read face never showed a failure - and the same attempt
      * could be posted again, which is the silent retry the design forbids.
      */
@@ -432,7 +448,7 @@ class AgentUpgradeUseCasesTest {
     }
 
     /**
-     * T311: the transition's return value is the lock. A transition that matched nothing means another
+     * The transition's return value is the lock. A transition that matched nothing means another
      * writer moved the row, and carrying on would drive an agent against a ledger that says something else.
      */
     @Test

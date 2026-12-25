@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.pipeline.controlplane.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -225,7 +241,7 @@ class AgentEnrollmentApiTest {
     /**
      * A refusal that names nothing is a refusal the caller cannot act on, and this route is the one place a
      * machine calls before it has any identity, so whoever built the body has to be told what was wrong with
-     * it. {@code T11b} and {@code T11c} settled that for query and multipart parameters; the same complaint
+     * it. Earlier cases settled that for query and multipart parameters; the same complaint
      * reached the JSON body by a different road - the converter swallowed the record's own sentence behind a
      * flat "request body could not be read".
      *

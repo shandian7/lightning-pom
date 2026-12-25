@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.pipeline.controlplane.controller;
 
 import com.lightningpom.pipeline.core.usecase.RunScriptTriggerUseCase;
@@ -10,7 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The public door into a stored script (M15-4). It has no session: the caller proves itself with the trigger's
+ * The public door into a stored script. It has no session: the caller proves itself with the trigger's
  * own token, and the row that token resolves to names the script, the machine and the fixed parameters.
  *
  * <p>The route body carries nothing. A caller cannot choose a target or a variable, so a leaked token can start

@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 #
 # The tar.gz byte gate: two clean builds of the same tree into two different directories,
-# four hashes, one line of evidence. This is the repeatable form of the measurement T165
-# recorded by hand (T165: four builds, eight archives, two hashes), and it is what the
+# four hashes, one line of evidence. This is the repeatable form of the measurement
+# recorded by hand (four builds, eight archives, two hashes), and it is what the
 # in-build recheck pair cannot prove - a descriptor that embeds the build clock would still
 # produce two identical archives inside one Maven invocation.
 #

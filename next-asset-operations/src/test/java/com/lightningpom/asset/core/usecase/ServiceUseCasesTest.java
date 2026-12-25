@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -55,7 +71,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * The service domain's writes and reads (M14-3): the row is the truth and an offline machine does not refuse it,
+ * The service domain's writes and reads: the row is the truth and an offline machine does not refuse it,
  * a state change needs a live machine, the environment is sealed before storage and opened only on the frame, and
  * the runtime mirror accepts evidence only for this tenant's own service on the agent that reported it.
  */

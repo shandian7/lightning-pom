@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.runner;
 
 import com.lightningpom.agent.AgentEnrollment;
@@ -24,8 +40,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * The build runner's whole job: hold one identity, keep one outbound session open, answer its heartbeat,
  * run the one build the control plane opens, and come back with backoff when the session ends. The
- * build-session frames (M7-4) are served by the {@link SystemBuildDaemon} this daemon wires into the
- * session; the artifact tree that tree leaves behind is exposed as a serve-only file root (M7-8), so a
+ * build-session frames are served by the {@link SystemBuildDaemon} this daemon wires into the
+ * session; the artifact tree that tree leaves behind is exposed as a serve-only file root, so a
  * release can pull it after the session that built it is long gone.
  *
  * <p>Reconnecting is not a re-enrollment, exactly as with the agent: identity is the key pair in the data

@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.core.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -297,7 +313,7 @@ class TenantEntryUseCaseTest {
     }
 
     /**
-     * T163: the login name is the id source a tenant has no read for. An account that has never held a role
+     * The login name is the id source a tenant has no read for. An account that has never held a role
      * here is invisible to every roster this delivery offers, so the owner names it instead.
      */
     @Test
@@ -551,7 +567,7 @@ class TenantEntryUseCaseTest {
 
     /**
      * {@code tenant.display_name} is VARCHAR(128) in both dialects and this bound was the only display-name
-     * refusal in the tree — written but never exercised, until {@code T38} put the same rule on the account
+     * refusal in the tree — written but never exercised, until the same rule reached the account
      * door and measured what the engine does to an over-long name (it refuses the row and the chain event with
      * it, on MySQL; stores it whole, on SQLite).
      */

@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 spring:
   application:
     name: lightningpom-audit-service
@@ -117,12 +120,14 @@ management:
 # auto-configuration, so there is deliberately no spring.flyway block here.
 
 lightningpom:
-  # Shared secret for service-to-service calls on /internal/**. Every service must be given the same value
-  # in a cluster; a peer stamps it on outbound calls and the owning service refuses an internal route without
-  # it. Blank (the default) leaves the door open, which is the standalone posture and keeps an upgrade from
-  # silently publishing a door nobody configured. Never put the value in source or in a request.
+  # Shared secret for service-to-service calls on /internal/**. Every control-plane service must be given the
+  # same value in a cluster; a peer stamps it on outbound calls and the owning service refuses an internal
+  # route without it. Blank leaves the door open for standalone, while the cluster profile fails fast at
+  # startup when it is missing. previous-token accepts an older secret during a rotation so peers can roll
+  # without a simultaneous restart. Never put either value in source or in a request.
   internal:
     token: ${LIGHTNINGPOM_INTERNAL_TOKEN:}
+    previous-token: ${LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS:}
   # The model hop's deployment half: only the upstream call timeout lives here. There are no
   # deployment-side model defaults - a usable model comes from the platform catalogue plus this
   # tenant's key, or from the tenant's own sealed AI_* variables. A tenant with neither gets NONE
@@ -375,3 +380,7 @@ spring:
         # 3000; this key makes the ceiling explicit and tunable per deployment without touching the base
         # document that MySQL also reads.
         busy_timeout: ${LIGHTNINGPOM_DB_BUSY_TIMEOUT_MILLIS:5000}
+        # WAL's documented companion is synchronous=NORMAL: commits append to the WAL and only the checkpoint
+        # fsyncs, instead of an fsync per commit under the default FULL. A power loss can lose the last commit,
+        # never corrupt the database, which is the trade the single-writer deployment accepts.
+        synchronous: NORMAL

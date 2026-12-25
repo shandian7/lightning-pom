@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { MenuOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { Button, Drawer, Grid, Layout, Segmented, Typography } from 'antd';
 import { type ReactNode, useEffect, useState } from 'react';

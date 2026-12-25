@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.build;
 
 import java.util.ArrayList;
@@ -23,7 +39,7 @@ import java.util.Set;
  * repository, and the format is strict enough that a hand-edited or half-written file is refused rather than
  * guessed at.
  *
- * <p>The byte count arrived with the size (M12-4). A manifest written before it carries the older header and
+ * <p>The byte count arrived with the size. A manifest written before it carries the older header and
  * no sizes, and a release that reads one says so rather than pretending the artifacts are empty: the
  * rollback budget of such a release is measured as it goes instead of being computed up front.
  */

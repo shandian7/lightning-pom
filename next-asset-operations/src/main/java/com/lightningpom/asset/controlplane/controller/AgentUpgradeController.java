@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.controlplane.controller;
 
 import com.lightningpom.asset.core.agent.AgentUpgradeRecord;
@@ -25,7 +41,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Signed agent upgrades (M15-10): precheck, start, and the read faces over the ledger. */
+/** Signed agent upgrades: precheck, start, and the read faces over the ledger. */
 @RestController
 @RequestMapping("/api/v1")
 public class AgentUpgradeController {
@@ -85,7 +101,7 @@ public class AgentUpgradeController {
     }
 
     /**
-     * The platform administrator's history across every tenant (M15-10). An {@code agentId} narrows it to
+     * The platform administrator's history across every tenant. An {@code agentId} narrows it to
      * one machine wherever that machine lives, which is what makes an attempt followable across tenants.
      */
     @GetMapping("/ops/upgrades")

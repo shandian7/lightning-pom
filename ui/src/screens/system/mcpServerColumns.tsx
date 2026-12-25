@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { DeleteOutlined, EditOutlined, ToolOutlined } from '@ant-design/icons';
 import { Button, Flex, Popconfirm, Progress, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';

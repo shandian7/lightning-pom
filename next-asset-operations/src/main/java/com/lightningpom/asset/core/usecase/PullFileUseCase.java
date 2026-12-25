@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.usecase;
 
 import com.lightningpom.asset.core.transfer.PullSpoolReconciler;
@@ -108,7 +124,7 @@ public final class PullFileUseCase {
      *
      * <p>It exists because {@link AgentScope#requireActive} refuses a RUNNER row on purpose: nothing in the
      * dispatch, file, terminal or Docker surface may be asked of a runner. A runner does serve one read-only
-     * tree - the artifacts a release reads (M7-8a) - and refusing it here would make the second hop
+     * tree - the artifacts a release reads - and refusing it here would make the second hop
      * impossible for the one row the build domain actually has. The lookup therefore allows the kind and
      * keeps the two refusals that still apply: no such row for this tenant, or a revoked one.
      *
@@ -129,7 +145,7 @@ public final class PullFileUseCase {
 
     private Pulled drive(Principal caller, TenantId tenant, AgentRecord agent, FilePull pull, Instant now) {
         // A pull is the only entry that writes this spool, so it is also the moment to close what an earlier
-        // driver left behind (T162): no timer, and the leftovers are asked for before the sweep deletes them.
+        // driver left behind: no timer, and the leftovers are asked for before the sweep deletes them.
         // Housekeeping is isolated: a spool that cannot be read, or one leftover whose close fails, must not
         // block the transfer this call is about. The row stays IN_FLIGHT and the next pull retries it.
         try {

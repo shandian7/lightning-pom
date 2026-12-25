@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.agent.upgrade;
 
 import java.util.ArrayList;
@@ -5,7 +21,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Generates the detached helper that swaps the agent's release and restarts it (M15-10). The agent writes this
+ * Generates the detached helper that swaps the agent's release and restarts it. The agent writes this
  * script, launches it detached, and exits 0; the helper — not the agent — drives the service manager, so there
  * is no window where a dying agent races a supervisor's restart.
  *
@@ -71,7 +87,7 @@ public final class UpgradeHelper {
             String resultFile) {
         List<String> lines = new ArrayList<>();
         lines.add("#!/bin/sh");
-        lines.add("# Detached self-upgrade helper (M15-10). Swaps current, restarts, rolls back on local failure.");
+        lines.add("# Detached self-upgrade helper. Swaps current, restarts, rolls back on local failure.");
         lines.add("set -u");
         lines.add("APP_HOME=" + quote(appHome));
         lines.add("PKG=" + quote(packagePath));
@@ -209,7 +225,7 @@ public final class UpgradeHelper {
             String resultFile) {
         List<String> lines = new ArrayList<>();
         lines.add("@echo off");
-        lines.add("rem Detached self-upgrade helper (M15-10), Windows junction layout.");
+        lines.add("rem Detached self-upgrade helper, Windows junction layout.");
         lines.add("setlocal EnableDelayedExpansion");
         lines.add("set \"APP_HOME=" + appHome + "\"");
         lines.add("set \"PKG=" + packagePath + "\"");

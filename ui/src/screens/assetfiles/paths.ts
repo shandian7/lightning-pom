@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { AssetFileType } from '../../api/api';
 
 /** POSIX join for the places this screen names a child; the control plane normalises it again. */

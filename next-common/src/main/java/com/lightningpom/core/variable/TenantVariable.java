@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.variable;
 
 import com.lightningpom.core.TenantId;
@@ -7,11 +23,11 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * One tenant-wide environment variable (M15-5).
+ * One tenant-wide environment variable.
  *
  * <p>A row is either plaintext or sealed, never both: the schema states it, and this record refuses the same
  * two shapes in Java so a caller learns the rule from the message rather than from a constraint violation. The
- * sealed form carries the keyring version that opens it, which is what lets D3 re-seal the row without knowing
+ * sealed form carries the keyring version that opens it, which is what lets the row be re-sealed without knowing
  * what the value was.
  *
  * <p>The name follows the script placeholder rule because these names are substituted by the same renderer:

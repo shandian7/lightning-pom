@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -133,7 +149,7 @@ class AdapterConformanceInventoryTest {
         }
         List<Path> runDirs = builtDirs("test-classes");
         List<Path> suiteDirs = builtDirs("classes");
-        System.out.println("[T27-tck] suites=" + found.size() + " ports=" + ports.size() + " adapters=" + adapters
+        System.out.println("[tck] suites=" + found.size() + " ports=" + ports.size() + " adapters=" + adapters
                 + " runs=" + runs + " registeredUnheld=" + HELD_ELSEWHERE.size() + " testDirs=" + runDirs.size()
                 + " classDirs=" + suiteDirs.size());
 
@@ -253,8 +269,8 @@ class AdapterConformanceInventoryTest {
      * this module will ever carry. And the suite classes themselves stay off the classpath here because
      * adding {@code next-core-tck} as a dependency of this module was measured to be a real change to the
      * architecture statement: {@code ArchitectureTest.layers} fails with "Class
-     * com.lightningpom.identity.tck.LoginThrottleTck is not contained in architecture", since {@code T11s} made that
-     * rule require every imported class to belong to a layer. Redesigning the layer list to accommodate one
+     * com.lightningpom.identity.tck.LoginThrottleTck is not contained in architecture", since that rule was
+     * tightened to require every imported class to belong to a layer. Redesigning the layer list to accommodate one
      * inventory would be that rule telling a test file how the product is organised, which is backwards.
      */
     private static final JavaClasses BUILT = new ClassFileImporter().importPaths(builtDirs("classes", "test-classes"));

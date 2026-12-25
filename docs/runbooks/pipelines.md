@@ -215,9 +215,9 @@ WHERE tenant_id = ? AND run_id = ?;
 
 ### 13.1 本地容量与 SLO 回归
 
-2026-11-29 在本机 SQLite/React 测试环境完成的可重复测量（不是生产流量分位数）：
+2026-11-29 在 SQLite/React 测试环境的可重复读数（不是生产流量分位数）：
 
-| 探针 | 规模 | 实测 p99 / 预算 | 目标 | 结果 |
+| 探针 | 规模 | p99 / 预算 | 目标 | 结果 |
 |---|---:|---:|---:|---|
 | `PipelineExecutorChainTest.schedulerTickP99StaysBelowTwoSecondsForAOneHundredStageGraph` | 100 tick，100 阶段/512 边 | 3 ms | < 2 s | 通过 |
 | `PipelineExecutorChainTest.triggerEnqueueP99StaysBelowFiveSeconds` | 100 次持久触发入队 | < 1 ms | < 5 s | 通过 |

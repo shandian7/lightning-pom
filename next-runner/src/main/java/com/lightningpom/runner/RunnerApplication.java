@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.runner;
 
 import com.lightningpom.agent.AgentLogging;
@@ -9,7 +25,7 @@ import java.util.Map;
  * <p>Usage: {@code --server=wss://host:port --name=build-01 [--data=DIR] [--code=...]}. A plain
  * {@code ws://} URL is accepted only for a loopback host; see {@link RunnerSettings} for why. The runner
  * speaks the agent session protocol with a runner's identity: it enrolls at the runner's door, handshakes
- * like an agent, and until the build frames exist (M7-4) answers nothing but its heartbeat. The empty
+ * like an agent, and until the build frames exist answers nothing but its heartbeat. The empty
  * Spring Boot shell this module used to carry is gone - the runner is a plain jar like the agent, because
  * it holds no HTTP surface of its own.
  */

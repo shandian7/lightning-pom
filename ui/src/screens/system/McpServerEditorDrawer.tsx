@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Alert, Button, Drawer, Form, Input, InputNumber, Space, Switch, Typography } from 'antd';
 import type { Failure, McpServerView } from '../../api/api';
 import { InlineFailures } from '../../components/InlineFailures';

@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.pipeline.controlplane.application;
 
 import com.lightningpom.core.TenantId;
@@ -39,7 +55,7 @@ import org.springframework.scheduling.annotation.Scheduled;
  * pin the scan on the same minute forever. A process that dies between claim and advance loses its lease
  * after {@link #LEASE}; the next scan picks the row up.
  *
- * <p>An SVN configuration that builds only new commits is polled before a run is written (M13b-4): one
+ * <p>An SVN configuration that builds only new commits is polled before a run is written: one
  * {@code svn info --show-item revision} through a {@code build.svn} runner, compared with the revision the last
  * successful run built. The same revision advances the timer without creating a run - a poll is not a build,
  * and the history must not fill with checkouts that found nothing. Git keeps its existing shape: the clone
@@ -209,7 +225,7 @@ public final class BuildCronScheduler {
         return runs.recent(due.tenant(), due.configId(), 20).stream().anyMatch(run -> actor.equals(run.requestedBy()));
     }
 
-    /** The revision a run would check out, from the configuration's ref: HEAD or a pinned number (M13b-2). */
+    /** The revision a run would check out, from the configuration's ref: HEAD or a pinned number. */
     private static String svnRef(String branch) {
         return branch != null && branch.matches("HEAD|[0-9]{1,18}") ? branch : null;
     }

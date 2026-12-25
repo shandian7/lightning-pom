@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { type ThemeConfig, theme as antdTheme } from 'antd';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { INCREASED_CONTRAST, PALETTE } from './palette';

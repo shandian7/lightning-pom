@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.core.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,7 +42,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * The read added in {@code T126}, checked where its two promises live: the scope cannot widen, and the walk says
+ * The account-scoped read, checked where its two promises live: the scope cannot widen, and the walk says
  * when it stopped early.
  */
 class ReadOwnAccountTrailUseCaseTest {
@@ -122,7 +138,7 @@ class ReadOwnAccountTrailUseCaseTest {
     }
 
     /**
-     * {@code T137}: the creation row spells its target {@code user/<login name>} (the second id space on
+     * The creation row spells its target {@code user/<login name>} (the second id space on
      * {@link AuditTargets}), so matching only {@code user/<id>} could never answer "who handed me the first
      * password" - the question the rotate card's explainer raises and leaves open.
      */
@@ -194,7 +210,7 @@ class ReadOwnAccountTrailUseCaseTest {
     }
 
     /**
-     * {@code T140}: the action-to-space binding is symmetric, so the victim's read is closed on the same
+     * The action-to-space binding is symmetric, so the victim's read is closed on the same
      * collision the attacker-side test pins. A shadow account (legacy row: login name = the victim's id string)
      * writes its creation row with target {@code user/<victim id>} - the victim's id address - and a read that
      * matched id-space values on lifecycle rows would hand the victim somebody else's row.
@@ -239,7 +255,7 @@ class ReadOwnAccountTrailUseCaseTest {
     }
 
     /**
-     * {@code T139}: a bare-string match across the two id spaces would let an account whose login name equals
+     * A bare-string match across the two id spaces would let an account whose login name equals
      * another account's id read that account's rows - the owner creates such an account, it owes a password
      * change, and the exempt read answers with the victim's trail. The login-name value is bound to the two
      * lifecycle actions, so an id-space row whose target happens to spell this caller's login name stays out
@@ -297,7 +313,7 @@ class ReadOwnAccountTrailUseCaseTest {
     }
 
     /**
-     * {@code T145}: the walk reads from the newest end, so a capped walk keeps the newest rows. The forward
+     * The walk reads from the newest end, so a capped walk keeps the newest rows. The forward
      * walk this replaced kept the oldest ones - on a long chain the reset an operator is asking about was the
      * row most likely to be missing.
      */

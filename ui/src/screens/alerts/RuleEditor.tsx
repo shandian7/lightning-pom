@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Form, Input, InputNumber, Select, Space, Switch } from 'antd';
 import { useCallback, useState } from 'react';
 import { createAlertRule, isFailure, unreachableFailure, updateAlertRule } from '../../api/api';

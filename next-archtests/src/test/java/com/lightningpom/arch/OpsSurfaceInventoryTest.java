@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,8 +36,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The two operator-facing read views, pinned key by key.
  *
- * <p>{@code T11l} measured this same gap on the configuration surface — the delivered YAML had ten keys and
- * the note named two of them — and {@code T11w} found one the code read while neither YAML nor the note
+ * <p>An earlier audit measured this same gap on the configuration surface — the delivered YAML had ten keys and
+ * the note named two of them — and a follow-up found one the code read while neither YAML nor the note
  * mentioned it at all. This is the read side of the same question, with the honest split: the big page
  * <em>was</em> already listed key by key in the public API contract, while the machine page was described
  * only by rules — which keys it happens to answer with, including whether it carries {@code complete},
@@ -31,7 +47,7 @@ import org.junit.jupiter.api.Test;
  * <p>One of my own measurements nearly "fixed" the half that was already right: the grep looking for keys the
  * note named matched {@code [a-z]+[A-Z][a-zA-Z]*}, so five perfectly documented single-word keys
  * ({@code members}, {@code agents}, {@code complete}, {@code judged}, {@code flags}) looked undocumented.
- * Same lesson as {@code T12} and {@code T13}: confirm what the ruler is measuring before publishing what it
+ * Same lesson as the port-wiring and error-code inventories: confirm what the ruler is measuring before publishing what it
  * counted.
  *
  * <p>The tables below are hand-copied, not read back from the records: reading them back would only prove a
@@ -161,7 +177,7 @@ class OpsSurfaceInventoryTest {
     void theScanReadsBothViewsAndTheMachinePageIsTheSmallerOne() {
         Set<String> summary = keys(OpsView.class);
         Set<String> watch = keys(OpsController.WatchView.class);
-        System.out.println("[T31-ops-surface] summary=" + summary.size() + " watch=" + watch.size()
+        System.out.println("[ops-surface] summary=" + summary.size() + " watch=" + watch.size()
                 + " summaryCore=" + keys(OpsSummary.class).size()
                 + " watchCore=" + keys(ReadOpsSummaryUseCase.OpsWatch.class).size()
                 + " watchIsSubset=" + summary.containsAll(watch));

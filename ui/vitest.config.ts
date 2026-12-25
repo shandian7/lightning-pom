@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
@@ -52,12 +55,12 @@ export default defineConfig({
         'src/main.tsx',
       ],
       thresholds: {
-        // Measured on 2026-11-25 after seven boundary tests: lines 65.06, functions 65.51,
-        // statements 65.18, branches 58.06. The floors sit just under that reading; branches
-        // are raised separately because their surface is still wider than the line surface.
+        // Measured on 2026-12-24: lines 74.81, functions 70.62, statements 74.06,
+        // branches 65.58. The floors sit just under that reading and now hold branches at
+        // the same 65% line.
         lines: 65,
         functions: 65,
-        branches: 58,
+        branches: 65,
         statements: 65,
       },
     },

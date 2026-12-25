@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.controlplane.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -179,7 +195,7 @@ class TenantApiTest {
                 .andExpect(status().isOk());
 
         // The new tenant's chain begins with the act that created it: one event, in that tenant, from that
-        // session. This is the per-tenant head (T9) meeting its first real second tenant.
+        // session. This is the per-tenant head meeting its first real second tenant.
         List<AuditChainEntry> founded = audit.chainAfter(new TenantId(UUID.fromString(tenantId)), 0, 10);
         assertEquals(2, founded.size(), "its first link is the founding, its second the switch into it");
         assertEquals(
@@ -291,7 +307,7 @@ class TenantApiTest {
     }
 
     /**
-     * T163: the same grant, naming the account the only way a tenant that has never met it can — by login
+     * The same grant, naming the account the only way a tenant that has never met it can — by login
      * name. The id was never available here, and re-creating the account would be refused as a duplicate.
      */
     @Test
@@ -428,7 +444,7 @@ class TenantApiTest {
         // A body without a tenant is refused while it is still being read: the record checks itself in its
         // constructor, so the request never reaches the use case. It used to answer the flat "request body
         // could not be read" here, which told the caller nothing about a field it had in fact just evaluated
-        // and rejected; the advice now lets that sentence through (`T37`), and this is the case that shows it.
+        // and rejected; the advice now lets that sentence through, and this is the case that shows it.
         mvc.perform(post("/api/v1/tenants/select")
                         .session(admin)
                         .with(csrf())
@@ -474,7 +490,7 @@ class TenantApiTest {
     }
 
     /**
-     * The promise {@code T205} makes: a revoke ends the sessions standing in that tenant, and the next request
+     * A revoke ends the sessions standing in that tenant, and the next request
      * carrying one is refused. Before the registry existed the same test had to assert the opposite, because
      * the session's {@code Principal} was the only place the roles lived.
      *
@@ -631,7 +647,7 @@ class TenantApiTest {
     }
 
     /**
-     * The loop {@code T8c} opened and {@code T8k} closes: take somebody's last role and they leave the roster,
+     * The loop opened and now closed: take somebody's last role and they leave the roster,
      * which was the only place an owner could read a user id from — so the grant route that could have put them
      * back had nothing to call it with. This walks it in the order an operator would, and finishes on the hop
      * that matters: the id this list prints is accepted by {@code POST /tenants/members}.

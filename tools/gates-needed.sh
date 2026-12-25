@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 #
 # Which gates a diff touches. Print the Maven invocations the change needs instead
 # of always running all four, which on this tree is ten minutes plus a real MySQL.

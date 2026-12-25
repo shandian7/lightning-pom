@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.observability.core.usecase;
 
 import com.lightningpom.core.AgentId;
@@ -17,7 +33,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Reads one machine's metric history inside a bounded window (M13a-3).
+ * Reads one machine's metric history inside a bounded window.
  *
  * <p>The tenant comes from the session and the machine must belong to it; an id from another tenant is the
  * same 404 as an id nobody ever enrolled, so the route cannot be used to probe. The window is validated here

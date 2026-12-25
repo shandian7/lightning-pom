@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.usecase;
 
 import com.lightningpom.core.AgentId;
@@ -22,9 +38,9 @@ import java.time.Instant;
  * Asks that one command be stopped, and records who asked - distinguishing what was delivered from what was
  * merely filed.
  *
- * <p>The gateway is asked before anything is written, which is still the order {@code T101} chose: a refusal - an
+ * <p>The gateway is asked before anything is written, which is still the order to follow: a refusal - an
  * agent that never advertised the capability, an id too long to file - must leave the chain untouched, because
- * nothing was asked of anybody. What {@code T104} changed is what a success means. There is now a row to put an
+ * nothing was asked of anybody. A success now means more. There is now a row to put an
  * instruction on, so the answer is either SENT (this instance holds the session and the frame went out) or FILED
  * (durable, waiting for the instance that holds the session), and the event names which: an operator reading the
  * chain later must not have to guess whether anybody was told.

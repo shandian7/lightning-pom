@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Alert, Collapse, Descriptions, Typography } from 'antd';
 import type { PipelineRunView } from '../../../api/api';
 import { t } from '../../../i18n/i18n';

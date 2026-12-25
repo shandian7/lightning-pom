@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -47,8 +52,7 @@
           imported directly by this module, and dependency:analyze fails on a jar compiled against but
           not declared, so all four are written here rather than left transitive.
 
-          bcpkix is excluded on purpose. This agent only ever talks to the socket on its own machine
-          (M6 decision 2A), so no TLS certificate handling is ever configured; keeping the jar would
+          bcpkix is excluded on purpose. This agent only ever talks to the socket on its own machine, so no TLS certificate handling is ever configured; keeping the jar would
           drag BouncyCastle 1.76 into a classpath that already carries bcprov 1.86 for Argon2, and
           dependencyConvergence would rightly refuse to pick one.
         -->
@@ -92,7 +96,7 @@
         <profile>
             <id>cluster</id>
             <properties>
-                <!-- Measured 73.16% on the cluster path at T142; the floor is this reading minus two points, truncated to two decimals. -->
+                <!-- Measured 73.16% on the cluster path at the 2026-11-20 tech-debt cleanup batch; the floor is this reading minus two points, truncated to two decimals. -->
                 <jacoco.bundle.line.minimum>0.71</jacoco.bundle.line.minimum>
             </properties>
         </profile>

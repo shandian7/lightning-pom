@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /** Read a versioned preference, falling back to the legacy key during migration. */
 export function readStoredValue(key: string, legacyKey?: string): string | null {
   if (typeof window === 'undefined') {

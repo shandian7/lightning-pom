@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { KeyOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Checkbox, Flex, Form, Input, Space, Typography } from 'antd';
 import { ReadableTable } from '../../components/ReadableTable';
@@ -20,7 +23,7 @@ import { useReadFailure } from '../../hooks/useReadFailure';
 import { tenantVariableColumns } from './tenantVariableColumns';
 
 /**
- * The tenant's environment variables (M15-5).
+ * The tenant's environment variables.
  *
  * <p>The table shows names, never values: a sealed value has no read path, and a plaintext one is withheld
  * because this page manages the set rather than displaying it. The form is the only place a value is typed, and

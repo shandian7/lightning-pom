@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.observability.infra.jdbc.observation;
 
 import com.lightningpom.core.AgentId;
@@ -19,7 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Raw samples and their 5-minute rollups in the two M13a tables, plus the daily cleanup lease.
+ * Raw samples and their 5-minute rollups in the raw and rollup tables, plus the daily cleanup lease.
  *
  * <p>The raw unique index over (tenant_id, agent_id, sampled_at) is the idempotency rule. A reconnect can make
  * the same sample arrive twice; the second insert is answered by the index rather than by a read before it, and

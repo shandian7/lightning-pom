@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.asset.core.service;
 
 import com.lightningpom.protocol.ServiceDefinitionPayload;
@@ -9,7 +25,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * The plaintext shape a service write carries (M14-3). It is validated by building the wire payload it will
+ * The plaintext shape a service write carries. It is validated by building the wire payload it will
  * become, so the frame's bounds and mode-specific rules are the single source of truth rather than a second
  * copy here. The environment is plaintext only inside this draft; the use case seals it before anything is
  * stored, and the payload carries the opened values to the agent alone.
@@ -59,7 +75,7 @@ public record ServiceDraft(ServiceDraftIdentity identity, ServiceDraftLaunch lau
                 new ServiceDraftSettings(environment, restartPolicy, autoStart, logMaxBytes, logKeepFiles, probe));
     }
 
-    /** The M14 shape: a draft that names no probe. */
+    /** A draft that names no probe. */
     public ServiceDraft(
             UUID agentId,
             String name,

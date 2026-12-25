@@ -1,5 +1,8 @@
 @echo off
-rem Windows launcher for serviceManager=none (T308): stop the pid start.bat recorded.
+rem Copyright 2026 LightningPom contributors
+rem SPDX-License-Identifier: Apache-2.0
+
+rem Windows launcher for serviceManager=none: stop the pid start.bat recorded.
 setlocal
 set "ROOT=%~dp0.."
 set "PID_FILE=%ROOT%\run\system-config.pid"

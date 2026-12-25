@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Drawer, Form, Input, Select, Space, Tag, Typography } from 'antd';
 import type { MenuView, RoleView } from '../../api/api';
 import { LocalWriteFailure } from '../../components/LocalWriteFailure';

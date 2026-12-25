@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.build;
 
 /**
@@ -8,7 +24,7 @@ package com.lightningpom.core.build;
  * so the facts it needs must survive on the machine, and the artifact root is where they already live.
  *
  * <p>The size is there because a release has to know how much room its rollback backups will take before it
- * starts moving bytes (M12-4). It is not an optimisation: the control plane refuses a release whose
+ * starts moving bytes. It is not an optimisation: the control plane refuses a release whose
  * backups would not fit, and it cannot compute that without knowing what it is about to ship. A manifest
  * written before the size was part of the format carries {@link #UNKNOWN_SIZE} instead, and a release that
  * reads one falls back to measuring the backups as it takes them.

@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.asset;
 
 import com.lightningpom.core.TenantId;
@@ -16,7 +32,7 @@ import java.util.UUID;
 public interface AssetStore {
 
     /**
-     * One page of the tenant's assets for a caller's row scope (D2). The JDBC adapter answers with
+     * One page of the tenant's assets for a caller's row scope. The JDBC adapter answers with
      * {@code COUNT(*)} and {@code LIMIT/OFFSET}; an adapter without a database uses
      * {@link com.lightningpom.core.page.PageSlices#of}. ASSET has no owner column, so SELF contributes
      * nothing.

@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,8 +45,9 @@ import org.junit.jupiter.api.Test;
  * without a declarer fails too, because a floor nothing reads is a placebo wearing a measurement.
  *
  * <p>The value itself is bounded and derived: a floor is its path's own recorded reading minus two
- * points, truncated to two decimals (standalone readings recorded at T130, cluster readings at
- * T142), and the lowest reading measured so far is control-plane's 49.96% on the cluster path - so
+ * points, truncated to two decimals (each module records its own reading with the floor, the
+ * cluster profile its dated batch reading), and the lowest reading measured so far is control-plane's 49.96%
+ * on the cluster path - so
  * a floor outside {@code [0.45, 1.0)} is either an impossible claim nobody can hold or a number too
  * low to be a claim at all. Every occurrence of the floor property is checked, because the cluster
  * profile overrides the same property: an override nobody bounds is a hole wearing the first
@@ -45,7 +62,8 @@ class CoverageFloorInventoryTest {
 
     /**
      * The reading a floor was derived from, exactly as each pom records it next to the floor it
-     * judges: "Measured 77.46% on the cluster path at T142". The round that measured it is part of
+     * judges: "Measured 77.46% on the cluster path at the 2026-11-20 tech-debt cleanup batch". The round that
+     * measured it is part of
      * the basis - a floor without a dated reading is a number wearing a measurement's clothes.
      */
     private static final Pattern READING =

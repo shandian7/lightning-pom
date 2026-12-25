@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The fleet: the machines in this tenant, the command mirror and dispatch, the enrollment codes that put a
  * machine on it, and the revocation that ends one. The command routes are synchronous by contract, so the

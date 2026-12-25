@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Empty, Select, Space } from 'antd';
 import type { Agent } from '../../api/api';
@@ -9,7 +12,7 @@ import { FilePreviewModal } from './FilePreviewModal';
 import { fileBrowserColumns } from './fileBrowserColumns';
 import { useFileBrowser } from './useFileBrowser';
 
-/** The machine panel's read-only file browser (M15-6): roots, one directory, a bounded text preview. */
+/** The machine panel's read-only file browser: roots, one directory, a bounded text preview. */
 export function FileBrowserCard(props: { agent: Agent }) {
   const files = useFileBrowser(props.agent);
   const {

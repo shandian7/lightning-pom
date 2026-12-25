@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Alert, Descriptions, Drawer, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { getScriptRun, isFailure, type CommandRun, type ScriptView } from '../../api/api';

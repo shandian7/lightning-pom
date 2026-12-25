@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -7,7 +10,7 @@ import { FailureReporterProvider } from '../../components/FailureReporter';
 import { HookPanel } from './HookPanel';
 
 /**
- * The webhook door's drawer (T230): the trigger URL is the public door's address, the set is a PUT that
+ * The webhook door's drawer: the trigger URL is the public door's address, the set is a PUT that
  * carries the secret once and never reads it back, and the clear is a DELETE behind a confirmation. The
  * form refuses a short secret before any request leaves, because the control plane would refuse it too.
  */

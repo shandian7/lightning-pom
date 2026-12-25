@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { scrollToTop } from '../utils/scroll';
 import { scriptDraftDirty, scriptKindRows } from './scripts/scriptListHelpers';
 import { scriptsLibraryColumns } from './scripts/scriptsLibraryColumns';

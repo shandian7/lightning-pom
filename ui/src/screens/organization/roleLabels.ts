@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { t, type MessageKey } from '../../i18n/i18n';
 
 /** The page codes the sidebar owns; a page's label is the same word the navigation uses. */

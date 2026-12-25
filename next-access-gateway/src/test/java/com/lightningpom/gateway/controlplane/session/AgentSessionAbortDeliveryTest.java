@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.gateway.controlplane.session;
 
 import static com.lightningpom.core.port.CommandAbortStore.Instruction;
@@ -313,7 +329,7 @@ class AgentSessionAbortDeliveryTest {
 
     /**
      * The beat writes the mirror before anyone asks, because the question may come to a different instance.
-     * These two are the write half of {@code T105}: what a machine reported is readable, and a machine that
+     * These two are the write half: what a machine reported is readable, and a machine that
      * never learned to report is not silently mirrored as idle.
      */
     @Test

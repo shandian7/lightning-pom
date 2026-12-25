@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.protocol;
 
 import java.util.LinkedHashMap;
@@ -5,13 +21,13 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The complete definition frame 70 carries (M14). It is also the agent's cached last word: the control plane is
+ * The complete definition frame 70 carries. It is also the agent's cached last word: the control plane is
  * the source of truth and the agent never invents a definition it was not sent.
  *
- * <p>M14-1 fixed the wire shape; M14-2 owns the three launchers. The shape already says which mode is demanded,
+ * <p>The wire shape is fixed, and each mode has its launcher. The shape already says which mode is demanded,
  * so an old agent cannot silently run a JAR definition as a shell command: the mode is required and the matching
  * launch field is required. A SCRIPT definition carries the rendered script body in {@code command} (the control
- * plane resolves the script-library row before sending, the same rendering M3 dispatch uses) because the cached
+ * plane resolves the script-library row before sending, the same rendering dispatch uses) because the cached
  * definition must be enough to relaunch offline; {@code scriptId} stays as provenance, not a fetch key.
  *
  * <p>Environment values may be operator secrets (the control plane stores them in its envelope). This record
@@ -193,7 +209,7 @@ public record ServiceDefinitionPayload(
         return versionInfo.probe();
     }
 
-    /** M14-1's minimal shape for tests and for a definition that names no optional launch override. */
+    /** The minimal shape for tests and for a definition that names no optional launch override. */
     public ServiceDefinitionPayload(
             String serviceId,
             String agentId,
@@ -223,7 +239,7 @@ public record ServiceDefinitionPayload(
                 ServiceProbe.none());
     }
 
-    /** The M14 shape: a definition with no probe. Every older caller and cached row keeps working. */
+    /** A definition with no probe. Every older caller and cached row keeps working. */
     public ServiceDefinitionPayload(
             String serviceId,
             String agentId,

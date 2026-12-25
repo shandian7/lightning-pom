@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.core.build;
 
 /**
@@ -10,7 +26,7 @@ package com.lightningpom.core.build;
  * <p>{@link #PRE_SCRIPT} and {@link #POST_SCRIPT} are written even when the release names no script, with
  * {@link BuildReleaseStepStatus#SKIPPED}: "nothing ran" and "the log lost the step" are different answers.
  *
- * <p>{@link #CAPTURE} is the rollback line of the release itself (M12-4): before the release overwrites a
+ * <p>{@link #CAPTURE} is the rollback line of the release itself: before the release overwrites a
  * file, the target's old copy is taken, and this step says whether it was there. {@link #DELETE} is the
  * other half of a rollback - putting a file back is a push, removing one the release created is a delete,
  * and the log has to tell the two apart.

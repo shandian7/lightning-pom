@@ -1,5 +1,11 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 blank_issues_enabled: false
 contact_links:
-  - name: Security report
-    url: https://gitee.com/pz_lightning/lightning-pom
-    about: Report vulnerabilities privately — see SECURITY.md. Do not open a public issue.
+  - name: 报告安全漏洞（Gitee 主仓 · 邮件）/ Security report (Gitee)
+    url: https://gitee.com/pz_lightning/lightning-pom/blob/main/SECURITY.md
+    about: 从 Gitee 主仓按 SECURITY.md 通过邮件私下报告。请勿公开提交漏洞细节。/ Report privately from Gitee by email — see SECURITY.md. Do not open a public issue.
+  - name: 报告安全漏洞（GitHub 私有报告）/ Security report (GitHub)
+    url: https://github.com/shandian7/lightning-pom/security/advisories/new
+    about: 使用 GitHub 私有漏洞报告私下提交；若该入口未开启请改用 SECURITY.md 中的邮箱。/ Report vulnerabilities privately on GitHub; email fallback in SECURITY.md.

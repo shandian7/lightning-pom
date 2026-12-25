@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -30,8 +46,8 @@ import org.junit.jupiter.api.Test;
  * are asserted: an unwired payload outside the reserved list fails, and a reserved payload that <em>gains</em>
  * a user fails too, because at that point the reservation note is the lie.
  *
- * <p>Since {@code T101} the list is empty: {@code CommandAbort} was the last entry and aborting a running
- * command is now wired on both ends. The build frames (T225) do not need a reservation here because the
+ * <p>The list is empty now: {@code CommandAbort} was the last entry and aborting a running
+ * command is wired on both ends. The build frames do not need a reservation here because the
  * runner's dispatcher reads the requests and the worker sends the answers; the control plane's missing
  * branch is registered in {@code MsgTypeReaderInventoryTest} instead. The second claim below is therefore
  * vacuous today and is kept anyway - it is the half of the book that will fire the next time somebody

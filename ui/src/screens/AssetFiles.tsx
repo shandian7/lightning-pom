@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import {
   ArrowLeftOutlined,
   FolderAddOutlined,
@@ -14,7 +17,7 @@ import { crumbs } from './assetfiles/paths';
 import { useAssetFiles } from './assetfiles/useAssetFiles';
 
 /**
- * One SSH asset's filesystem. The read half arrived in T198; T199 adds the write half: an editor whose save
+ * One SSH asset's filesystem. The read half came first; the write half adds an editor whose save
  * carries the digest it read (so a body somebody else changed is refused, not overwritten), upload with an
  * explicit overwrite choice, a directory creator, and rename/delete on each row.
  *
@@ -22,7 +25,7 @@ import { useAssetFiles } from './assetfiles/useAssetFiles';
  * the row they already chose. A directory is entered, a text file opens in a drawer, and a link is never
  * followed by any button - the control plane refuses that, so a button offering it would always fail.
  *
- * <p>M2 (2026-11-12): the table, the editor drawer and the three entry dialogs live in {@code assetfiles/};
+ * <p>The table, the editor drawer and the three entry dialogs live in {@code assetfiles/};
  * this file owns the listing, the actions it keeps (download, upload, delete) and the notices they earn.
  */
 export function AssetFilesScreen(props: {

@@ -1,0 +1,103 @@
+# ADR 0012 P0-1 license inventory. Every tracked file either carries a header (Java via
+# Spotless, the other first-party formats via tools/license-lint.mjs --apply) or is covered
+# by an annotation below. `precedence = "override"` means these entries win over any header
+# text a file happens to carry, which is what keeps generated bundles and immutable
+# migrations from being edited merely to satisfy a scanner.
+version = 1
+
+# Prose, diagrams and ratchet tables: no reliable comment syntax, and none is needed - they
+# are not code. The license grant is stated here instead.
+[[annotations]]
+path = ["**/*.md", "**/*.tsv", "**/*.svg", "LICENSE", "LICENSES/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2026 LightningPom contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Three CJK catalogues whose leading 2 KiB charset-normalizer cannot classify; REUSE would
+# otherwise treat them as binary and report missing headers. Their headers are the same as
+# every other TypeScript file.
+[[annotations]]
+path = [
+  "ui/src/screens/me/i18n/messages-zh.ts",
+  "ui/src/screens/organization/i18n/messages-zh.ts",
+  "ui/src/screens/scripts/i18n/messages-zh.ts",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2026 LightningPom contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Machine-readable fixtures and inventories: JSON has no comment syntax.
+[[annotations]]
+path = ["**/*.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2026 LightningPom contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Generated or opaque artifacts: checksums, source stamps, vitest snapshots, database dumps,
+# service-loader lists and JUnit extension registrations (plain FQCN lists, no comments).
+[[annotations]]
+path = [
+  "**/*.sha256",
+  "**/*.stamp",
+  "**/*.snap",
+  "**/*.snapshot",
+  "**/META-INF/services/**",
+  "**/META-INF/spring/**",
+  "ui/src/api/api-contract.generated.ts",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2026 LightningPom contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Lockfiles are machine-written; editing one by hand is how a lockfile drift starts.
+[[annotations]]
+path = ["ui/pnpm-lock.yaml", "**/*.lock"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2026 LightningPom contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Flyway checksums cover the file bytes, so a comment would invalidate an applied migration.
+[[annotations]]
+path = ["**/db/migration/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2026 LightningPom contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Committed console build output and its source stamp: rebuilt from ui/src by pnpm build,
+# never edited in place.
+[[annotations]]
+path = [
+  "next-access-gateway/src/main/resources/static/**",
+  "next-access-gateway/src/main/resources/build/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2026 LightningPom contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Third-party wrappers (Apache Maven Wrapper) keep their own ASF notice; this project's header
+# would contradict the upstream copyright line above it.
+[[annotations]]
+path = ["mvnw", "mvnw.cmd"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright Apache Software Foundation"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Pointers and version markers: plain text with no comment syntax.
+[[annotations]]
+path = [
+  ".java-version",
+  ".mvn/jvm.config",
+  "next-dist/src/main/distribution/VERSION",
+  "next-dist/src/main/distribution/COMPATIBILITY",
+  "next-dist/src/main/distribution/current",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2026 LightningPom contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# The license-header template itself and the metadata file that describes the inventory.
+[[annotations]]
+path = ["tools/license-header.java.txt", "REUSE.toml"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2026 LightningPom contributors"
+SPDX-License-Identifier = "Apache-2.0"

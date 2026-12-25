@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Form, Input, InputNumber, Select, Space } from 'antd';
 import type { FormInstance } from 'antd';
 import type { ReactNode } from 'react';

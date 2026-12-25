@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.system.controlplane.config;
 
 import com.lightningpom.core.system.RestartHook;
@@ -12,7 +28,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The deployment-side {@link RestartHook} that really asks a service manager to restart the control plane
- * (upgrade centre P2, closed in T333). A configured command is the deployment's own answer - {@code systemctl
+ * A configured command is the deployment's own answer - {@code systemctl
  * restart lightningpom-control-plane}, a WinSW {@code restart}, or the delivery's {@code bin/restart.sh} - and
  * this class only runs it honestly: bounded, with its output and exit code reported, never claiming a restart
  * that was refused or timed out.

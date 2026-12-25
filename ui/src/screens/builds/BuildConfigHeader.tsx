@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { Button, Flex, Space, Tag, Typography } from 'antd';
 import { repositoryUrl, type BuildConfigView, type BuildRepositoryView } from '../../api/api';

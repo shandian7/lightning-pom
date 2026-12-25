@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.identity.core.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,8 +48,8 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The two assertions that carry the slice are both about what does <em>not</em> change: a suspension that
  * also cleared the rotation flag, or a reinstatement that lifted it, would turn "come back" into "come back
- * using whatever password is on the row" — and the second is {@code T8g} undone by a route that looks like
- * kindness. The third is {@code T8c}'s invariant reached by a different verb: the last active owner of any
+ * using whatever password is on the row" — and the second is that same rule undone by a route that looks
+ * like kindness. The third is the same invariant reached by a different verb: the last active owner of any
  * tenant, including one the caller cannot see, may not be suspended.
  */
 class SetAccountStatusUseCaseTest {
@@ -254,7 +270,7 @@ class SetAccountStatusUseCaseTest {
         assertEquals(
                 UserStore.NOT_IN_THIS_TENANT,
                 notMine.getMessage(),
-                "the same sentence T8i's reset uses — two routes, one rule, one wording");
+                "the same sentence the sibling reset uses — two routes, one rule, one wording");
         assertEquals(
                 notMine.getMessage(),
                 neverWas.getMessage(),

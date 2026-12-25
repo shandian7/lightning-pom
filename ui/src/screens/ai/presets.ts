@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { AiModelType } from '../../api/api';
 import type { MessageKey } from '../../i18n/i18n';
 

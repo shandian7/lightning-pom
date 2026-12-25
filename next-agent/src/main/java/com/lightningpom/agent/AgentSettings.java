@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.agent;
 
 import static com.lightningpom.core.LaunchArgs.isLoopback;
@@ -82,7 +98,7 @@ public record AgentSettings(AgentConnection connection, AgentFiles files, AgentS
     public static final String SERVICE_LOG_QUOTA_OPTION = "--serviceLogQuota";
 
     /**
-     * The local trust anchor for self-upgrade (M15-10): a Base64 X.509 Ed25519 public key. The agent verifies
+     * The local trust anchor for self-upgrade: a Base64 X.509 Ed25519 public key. The agent verifies
      * every offered package against THIS key, never against one the control plane sends — a compromised control
      * plane must not be able to replace the machine by supplying its own key. Optional: without it the agent
      * simply does not advertise {@code agent.upgrade}.
@@ -98,14 +114,14 @@ public record AgentSettings(AgentConnection connection, AgentFiles files, AgentS
     public static final String ALLOW_DOWNGRADE_OPTION = "--allow-downgrade";
 
     /**
-     * How the helper restarts this agent after swapping the release (M15-10): {@code systemd}, {@code winsw} or
+     * How the helper restarts this agent after swapping the release: {@code systemd}, {@code winsw} or
      * {@code none} (bare start.sh/stop.sh). Explicit rather than sniffed, because a wrong guess would have the
      * helper call a service manager that is not there; the default is the bare shape every package can run.
      */
     public static final String SERVICE_MANAGER_OPTION = "--serviceManager";
 
     /**
-     * The prefix the helper puts in front of the service manager's commands (M15-10).
+     * The prefix the helper puts in front of the service manager's commands.
      *
      * <p>A systemd unit is a system service, so stopping it needs privilege the agent's own account does
      * not have - the runbook grants it through a sudoers rule limited to the exact systemctl commands. That

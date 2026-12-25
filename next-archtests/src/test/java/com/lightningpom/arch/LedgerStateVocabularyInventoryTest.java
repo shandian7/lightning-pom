@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.arch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,7 +48,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The ledger's state vocabulary, compared across the four places it exists.
  *
- * <p>{@code T14} sorted out that a hard-coded list can be either a scan's input or a claim about an engine,
+ * <p>An earlier rule sorted out that a hard-coded list can be either a scan's input or a claim about an engine,
  * and that the two look identical while failing in opposite directions. This is that distinction applied to
  * one column, because {@code file_transfer.state} is spelled in four independent languages that only agree
  * by somebody's care:
@@ -45,11 +61,11 @@ import org.junit.jupiter.api.Test;
  *
  * <p>A drift between 1 and 2 is the nastiest of these because it is silent in the direction that matters: a
  * guard whose literal no longer matches the enum updates zero rows, so "only a transfer still in flight can
- * report progress" ({@code T10d}) and "only the owner's in-flight row can be cancelled" ({@code T8l}) stop
+ * report progress" and "only the owner's in-flight row can be cancelled" stop
  * being guards and become refusals that look like successes elsewhere. Between 1 and 3 the failure is loud
  * but late — at the first insert on a real database.
  *
- * <p>What constrains the domain is the migrations themselves: since {@code T97} both dialects put a
+ * <p>What constrains the domain is the migrations themselves: since the dialect-convergence change both dialects put a
  * {@code CHECK} over {@code state} <em>and</em> over {@code direction}, the same way V3 did for the three
  * identity columns, so an out-of-domain value is refused at the write instead of being readable only by
  * throwing. The reader still converts with {@code State.valueOf(row.getString("state"))}, and that copy of the
@@ -127,14 +143,14 @@ class LedgerStateVocabularyInventoryTest {
     }
 
     /**
-     * The claim about what the dialects now do. Until {@code T97} this said the opposite - "neither dialect
+     * The claim about what the dialects now do. Until that convergence this said the opposite - "neither dialect
      * constrains" - and its message asked whoever added a {@code CHECK} to come and say which gate answers an
      * out-of-domain row. That question is answered here: the write refuses, so the reader is not the decision
      * point any more, and the refusal is tested on both engines by {@code FileTransferDomainConstraintTest} and
      * its InnoDB twin rather than asserted from this file.
      *
      * <p>What this claim adds on purpose is the comparison. A {@code CHECK} list is a second copy of the same
-     * vocabulary - the shape {@code T32} named as the reason four spellings were worth one inventory - so the
+     * vocabulary - the shape the companion width rule named as the reason four spellings were worth one inventory - so the
      * list is read off the migration and required to equal the enum, in both directions: widening the enum
      * without the DDL reddens here, and so does naming a value in DDL that no enum constant produces.
      */
@@ -188,7 +204,7 @@ class LedgerStateVocabularyInventoryTest {
     void theScanSeesTheWholeVocabulary() {
         Set<String> literals = stateLiterals();
         Set<String> exercised = suiteStates();
-        System.out.println("[T32-state] members=" + stateNames().size() + " literals=" + literals
+        System.out.println("[state] members=" + stateNames().size() + " literals=" + literals
                 + " mysqlWidth=" + declaredWidth("mysql") + " sqliteWidth=" + declaredWidth("sqlite")
                 + " suiteStates=" + new TreeSet<>(exercised));
         assertTrue(
@@ -255,7 +271,7 @@ class LedgerStateVocabularyInventoryTest {
      * States the shared suite names, read from its bytecode rather than from a copied list.
      *
      * <p>The suite ships as <em>main</em> code of another module and is deliberately not on this module's
-     * classpath - {@code T27} measured that adding it breaks the shared layering rule, so it reads the build
+     * classpath - the adapter-conformance inventory measured that adding it breaks the shared layering rule, so it reads the build
      * output from disk instead, and a missing build says so rather than reporting "the suite names nothing".
      */
     private static Set<String> suiteStates() {

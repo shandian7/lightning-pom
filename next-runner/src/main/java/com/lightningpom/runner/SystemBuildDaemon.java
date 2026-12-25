@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.lightningpom.runner;
 
 import com.lightningpom.core.build.BuildFailedException;
@@ -376,7 +392,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
     }
 
     /**
-     * The cron poll's read (M13b-4): one {@code svn info --show-item revision} against the URL, with the same
+     * The cron poll's read: one {@code svn info --show-item revision} against the URL, with the same
      * credential, identity file and trust anchor a checkout would use. No workspace, no command, no transcript;
      * the answer is the revision, or one of the three reasons the client's own output names.
      */

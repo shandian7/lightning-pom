@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
+<!--
 The control plane's logging configuration.
 
 Before this file the product had log statements and log tests but no infrastructure: Boot's console-only

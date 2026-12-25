@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /** The alert console's client: rules, channels, the transition log and the delivery queue. */
 import {
   answered,

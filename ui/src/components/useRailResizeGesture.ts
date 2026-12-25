@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { useCallback, useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import {
   RAIL_DEFAULT_WIDTH,

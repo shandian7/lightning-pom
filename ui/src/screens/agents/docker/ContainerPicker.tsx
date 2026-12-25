@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Typography } from 'antd';
 import { ContainerSelect } from '../../../components/selectors/domainSelectors';
 import { t } from '../../../i18n/i18n';

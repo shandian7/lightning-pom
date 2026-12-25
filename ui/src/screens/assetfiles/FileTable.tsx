@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Input, Modal, Typography } from 'antd';
 import { useMemo, useState } from 'react';
 import type { AssetFileEntry, AssetListing } from '../../api/api';

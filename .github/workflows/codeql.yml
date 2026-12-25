@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # CodeQL static analysis for the Java services and the React console. The action SHAs are
 # pinned to immutable commits; update them together with the other workflows.
 name: codeql

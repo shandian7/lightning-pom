@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { memo } from 'react';
 import { GRAPH_NODE_HEIGHT, GRAPH_NODE_WIDTH } from '../graphModel';
 import type { CanvasEdge, CanvasNode } from './types';

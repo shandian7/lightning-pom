@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The one question the console asks the platform without a session: are you up yet?
  *

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The Docker console against one agent: the four read lists, the container lifecycle, the log stream, the
  * interactive exec sessions, image pull/remove and the tenant's private registry credentials. Every route

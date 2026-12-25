@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Input, Modal, Space, Tag, Typography } from 'antd';
 import type { ConstantServiceView, ServiceActualState, ServiceHealth } from '../../api/api';
 import { t } from '../../i18n/i18n';

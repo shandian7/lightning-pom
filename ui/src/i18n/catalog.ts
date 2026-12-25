@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { commonEn } from './common/messages-en';
 import { commonZh } from './common/messages-zh';
 import { screensEn } from '../screens/i18n/messages-en';

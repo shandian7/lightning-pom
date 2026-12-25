@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Generates the Ed25519 keypair a release is signed with (upgrade centre P2, §11).
 #
 # Why a script rather than a one-off command: the trust model reads "the package was signed by the

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { CopyOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Divider, Form, Input, Popconfirm, Space, Typography } from 'antd';
 import { useCallback, useState } from 'react';

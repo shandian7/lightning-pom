@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Space, Spin } from 'antd';
 import { t } from '../../i18n/i18n';

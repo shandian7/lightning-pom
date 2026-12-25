@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Tabs } from 'antd';
 import { PageBar } from '../../components/PageBar';
 import { ReadableTable } from '../../components/ReadableTable';

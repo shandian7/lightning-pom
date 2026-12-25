@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Result } from 'antd';
 import { DEFAULT_PAGE_SIZE } from '../api/api';
 import { ScreenHead } from '../components/ScreenHead';

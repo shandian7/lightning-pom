@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { PipelineRunStatus, PipelineStageView } from '../../../api/api';
 
 export const ACTIVE_RUN_STATUSES: PipelineRunStatus[] = ['QUEUED', 'RUNNING', 'PAUSED'];

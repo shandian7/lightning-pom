@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { GRAPH_NODE_HEIGHT, GRAPH_NODE_WIDTH, type GraphPoint } from '../graphModel';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, type CanvasNode } from './types';
 

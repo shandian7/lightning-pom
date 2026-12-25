@@ -1,3 +1,6 @@
+-- Copyright 2026 LightningPom contributors
+-- SPDX-License-Identifier: Apache-2.0
+
 -- Deployment step, NOT a Flyway migration. Run once, as an administrative account, per environment.
 --
 -- MySQL has no row-level security, so tenant isolation rests on the repository layer always passing

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # The pre-push hook (upgrade centre P1, §11.5): the earliest place a version bump with nothing behind it can
 # be stopped. CI is the floor; this is the nudge that saves a round trip.
 #

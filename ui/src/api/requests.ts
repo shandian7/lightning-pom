@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Shared buffered request helpers: a JSON read, a JSON write, the truncated row list and the attachment
  * download. They all keep the same failure classification every screen already handles.

@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Cluster / SaaS delivery. Loaded only when the "cluster" Spring profile is active.
 #
 # The import is optional: a control plane that cannot reach Nacos still starts and keeps serving from

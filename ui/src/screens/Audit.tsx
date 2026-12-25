@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Tabs, Typography } from 'antd';
 import { scrollToTop } from '../utils/scroll';
 import { useHashRoute } from '../hooks/useHashRoute';

@@ -1,4 +1,9 @@
 /*
+ * Copyright 2026 LightningPom contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
   The console sheet.
 
   Ant Design still renders every control; this file is the surface the controls sit on. The direction is a

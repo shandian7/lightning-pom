@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { Page, ScriptView } from '../../api/api';
 import type { ScriptFormValues } from './ScriptForm';
 

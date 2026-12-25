@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Drawer, Form, Input, InputNumber, Radio, Typography } from 'antd';
 import { useEffect } from 'react';
 import type { AssetAuthType, AssetView, AssetWrite } from '../../api/api';

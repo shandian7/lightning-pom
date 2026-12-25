@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { KeyOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Checkbox, Flex, Form, Input, Space, Typography } from 'antd';
 import { ReadableTable } from '../../components/ReadableTable';

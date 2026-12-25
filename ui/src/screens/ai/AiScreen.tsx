@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { RobotOutlined, SettingOutlined, MessageOutlined } from '@ant-design/icons';
 import { Tabs, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';

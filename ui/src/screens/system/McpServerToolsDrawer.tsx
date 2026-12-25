@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Drawer, Flex, Select, Space } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {

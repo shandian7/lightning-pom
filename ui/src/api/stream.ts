@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Shared transport helpers for routes whose answer is a followed stream rather than a buffered JSON body.
  *

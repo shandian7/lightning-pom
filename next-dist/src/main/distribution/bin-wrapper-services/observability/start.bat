@@ -1,4 +1,7 @@
 @echo off
+rem Copyright 2026 LightningPom contributors
+rem SPDX-License-Identifier: Apache-2.0
+
 rem Windows launcher for serviceManager=none. Resolves current, starts java detached, writes run\observability.pid.
 setlocal EnableDelayedExpansion
 set "ROOT=%~dp0.."

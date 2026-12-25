@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 #
 # The tar.gz byte gate: two clean builds of the same tree into two different directories,
 # four hashes, one line of evidence. This is the repeatable form of the measurement

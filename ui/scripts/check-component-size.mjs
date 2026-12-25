@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Component size ratchet for the console.
  *
@@ -47,8 +50,11 @@ function collect(dir, files = []) {
   return files;
 }
 
+/** ADR 0012 adds a three-line Apache-2.0 header; this ratchet measures code, not boilerplate. */
+const LICENSE_HEADER = /^(?:\/\/|#|--|rem )\s*Copyright 2026 LightningPom contributors\r?\n(?:.*License-Identifier: Apache-2\.0)\r?\n\r?\n/;
+
 function measure(full) {
-  const source = readFileSync(full, 'utf8');
+  const source = readFileSync(full, 'utf8').replace(LICENSE_HEADER, '');
   const newlines = source.match(/\n/g)?.length ?? 0;
   const lines = source.endsWith('\n') ? newlines : newlines + 1;
   const useState = source.match(/\buseState\b/g)?.length ?? 0;

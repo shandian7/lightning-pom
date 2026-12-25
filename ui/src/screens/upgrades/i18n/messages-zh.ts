@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 // screens/upgrades 的文案（中文）。命名空间：upgrade, upgrades。
 // 键必须与同目录的 messages-en.ts 一一对应，改这里请同步另一份。
 

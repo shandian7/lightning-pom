@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { isFailure, unreachableFailure, type Failure } from '../../api/api';
 
 export const SYSTEM_SECTIONS = ['backups', 'certificates', 'settings'] as const;

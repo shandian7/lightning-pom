@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Descriptions, Form, Input, Space } from 'antd';
 import type { FormInstance } from 'antd';
 import type { Failure, SystemInfo } from '../../api/api';

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Card, Col, Row } from 'antd';
 import type { Agent, AgentLabel, Page } from '../../api/api';
 import { FleetByLabelChart, HeartbeatChart } from '../../components/charts/HomeCharts';

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { DeleteOutlined } from '@ant-design/icons';
 import { Button, Input, Select, Space, Switch } from 'antd';
 import type { PipelineStageConfig, PipelineStageWrite } from '../../../api/api';

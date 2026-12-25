@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 #
 # The perf gate: run the JMH benchmarks, compare them with next-archtests/perf-baseline.tsv, and say which
 # path drifted. D-1=A: the comparison is a trend with a per-row margin, and a 10x run is a disaster that reds

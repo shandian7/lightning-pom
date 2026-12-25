@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Layout, Result, Spin } from 'antd';
 import type { Failure } from '../api/api';
 import { t } from '../i18n/i18n';

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The read-only agent file browser. It names roots, lists one directory and reads a bounded text
  * preview; there is no write function here, which is the point of the slice.

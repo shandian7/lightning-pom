@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # OpenSSF Scorecard supply-chain checks for the public GitHub mirror. Gitee stays the
 # delivery primary; this runs on GitHub only and pins every action to an immutable commit.
 name: scorecard

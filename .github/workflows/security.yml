@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Weekly dependency-security sweep and NVD cache warmer.
 #
 # The same -Pdependency-check command is a push gate in build.yml, so a CVSS >= 7 finding already

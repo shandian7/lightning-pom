@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { CodedCode } from '../api/core';
 import type { Sentence } from '../i18n/i18n';
 

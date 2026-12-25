@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Single-box compose for the split delivery: the eight Spring services plus the two edge
 # processes, all on one Docker network. It is a demonstration shape, not the production one -
 # see docs/runbooks/deployment.md for systemd/multi-instance guidance and the MySQL or

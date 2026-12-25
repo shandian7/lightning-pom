@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Inline-style colour gate: bare colour literals inside `style={{ }}` are forbidden because they do not
  * follow the theme - a shade picked for one algorithm reads wrong in the other, which is exactly the

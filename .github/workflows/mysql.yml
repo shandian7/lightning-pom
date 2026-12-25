@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # MySQL-backed integration gate.
 #
 # This file is the GitHub-mirror surface: the delivery lives on Gitee, whose pipeline

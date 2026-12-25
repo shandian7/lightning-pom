@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The Swarm console against one machine's manager: the three read lists, the service writes, the cluster
  * and node actions, and the two followed log streams. Every route here is one the backend slices guard;

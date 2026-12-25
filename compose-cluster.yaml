@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Cluster delivery shape: the eight Spring services on MySQL, with an optional Nacos config server.
 #
 # This is the profile the split was designed for (§6.6 of the split plan): one shared SQL schema,

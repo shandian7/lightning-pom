@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { useCallback, useMemo, useState } from 'react';
 import { searchKb, type Failure, type KbSearchView } from '../../../api/api';
 import { MODES, mergeBenchHits, type MergedHit, type Mode } from './model';

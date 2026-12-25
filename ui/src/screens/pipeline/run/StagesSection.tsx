@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Collapse, Empty, Timeline } from 'antd';
 import { useMemo } from 'react';
 import type { PipelineStageView } from '../../../api/api';

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 // English counterpart of the AI screen catalogue. Keep keys and placeholders aligned with zh.
 
 export const aiEn = {

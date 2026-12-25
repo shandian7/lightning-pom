@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Prints the version ledger row for one version (upgrade centre P1, §11.6).
 #
 # The ledger is the carrier for release notes: `ReleaseInfo.notes` comes from the release source, and the

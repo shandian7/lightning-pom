@@ -1,3 +1,8 @@
+<!--
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
 <FindBugsFilter>
   <!--
     The 2026-12-15 scan counts 342 EI_EXPOSE_REP2 + 77 EI_EXPOSE_REP instances on next-core alone, mostly

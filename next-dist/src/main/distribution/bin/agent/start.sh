@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Start the packaged agent.
 #
 # `java -jar` is enough because the agent's manifest names the jars in app/lib/ beside it - which is

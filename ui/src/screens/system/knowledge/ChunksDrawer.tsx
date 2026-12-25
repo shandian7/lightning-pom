@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { SearchOutlined } from '@ant-design/icons';
 import { Drawer, Empty, Input, Space, Table } from 'antd';
 import type { KbChunkView, KbDocumentView } from '../../../api/api';

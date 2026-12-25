@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ApartmentOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useCallback, useMemo } from 'react';
 import { Button, Card, Flex, Space, Tag, Typography } from 'antd';

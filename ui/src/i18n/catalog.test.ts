@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { describe, expect, it } from 'vitest';
 import { en, zh, type MessageKey } from './catalog';
 import { commonZh } from './common/messages-zh';

@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Start the packaged pipeline-build service.
 #
 # Everything an operator can tune is a flag or an environment variable (HANDOFF §2 and §9), so this

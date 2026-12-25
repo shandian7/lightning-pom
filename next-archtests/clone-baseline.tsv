@@ -104,7 +104,6 @@
 1	next-common/src/test/java/com/lightningpom/core/usecase/StubAgentStore.java|next-observability/src/test/java/com/lightningpom/observability/core/usecase/ReadMetricHistoryUseCaseTest.java|next-pipeline-build/src/test/java/com/lightningpom/pipeline/controlplane/application/BuildReleaseRollbackRunnerTest.java
 1	next-contract-tests/src/test/java/com/lightningpom/ai/infra/jdbc/SchemaSnapshot.java|next-contract-tests/src/test/java/com/lightningpom/identity/infra/jdbc/SchemaSnapshot.java
 1	next-contract-tests/src/test/java/com/lightningpom/asset/controlplane/ClusterAssemblyTest.java|next-identity-access/src/test/java/com/lightningpom/identity/controlplane/ClusterSessionStoreTest.java
-1	next-contract-tests/src/test/java/com/lightningpom/asset/controlplane/ClusterTransferOnMysqlTest.java|next-identity-access/src/test/java/com/lightningpom/identity/controlplane/TenantMembershipOnMysqlTest.java
 1	next-contract-tests/src/test/java/com/lightningpom/asset/controlplane/controller/ServiceApiTest.java|next-contract-tests/src/test/java/com/lightningpom/identity/controlplane/controller/OperatorApiTest.java
 1	next-contract-tests/src/test/java/com/lightningpom/asset/controlplane/controller/ServiceApiTest.java|next-contract-tests/src/test/java/com/lightningpom/pipeline/controlplane/controller/ScriptApiTest.java
 1	next-contract-tests/src/test/java/com/lightningpom/contract/StandingInLedger.java|next-platform-starter/src/main/java/com/lightningpom/platform/infra/standalone/transfer/InMemoryTransferLedger.java

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Empty, Form, InputNumber, Segmented, Space, Spin } from 'antd';
 import { useCallback, useEffect, useState } from 'react';

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Form, Modal } from 'antd';
 import type { BuildConfigView } from '../../api/api';
 import { InlineFailures } from '../../components/InlineFailures';

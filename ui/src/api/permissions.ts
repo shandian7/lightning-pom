@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /** The caller's effective permission snapshot: pages/buttons for visibility and actions for the API. */
 
 import { checkRecord } from './contract';

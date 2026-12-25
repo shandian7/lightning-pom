@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Binds a green push to the commit that produced it.
 #
 #   tools/push-evidence.sh [--out <dir>]

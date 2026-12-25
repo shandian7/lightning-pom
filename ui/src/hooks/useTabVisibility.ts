@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { useCallback } from 'react';
 import type { PermissionState } from '../permissions/PermissionProvider';
 import { TAB_MENUS, type Tab } from '../tabs';

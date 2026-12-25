@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # PostgreSQL-backed integration gate.
 #
 # Mirror of mysql.yml for the third dialect. The push/PR gate now lives in real-engines.yml; this

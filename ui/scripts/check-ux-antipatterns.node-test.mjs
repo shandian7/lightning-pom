@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { offenders, scan } from './check-ux-antipatterns.mjs';

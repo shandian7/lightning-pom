@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Alert, Modal, Space, Tag } from 'antd';
 import type { AlertRuleView } from '../../api/api';
 import { ReadableTable } from '../../components/ReadableTable';

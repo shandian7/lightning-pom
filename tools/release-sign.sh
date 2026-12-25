@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Signs release packages with the Ed25519 release key (upgrade centre P2, §11), and writes the
 # sha256 sidecar a remote channel needs.
 #

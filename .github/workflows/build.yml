@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Runnable GitHub Actions mirror of the delivery pipeline in .workflow/build.yml (Gitee Go).
 # Both files declare the same gate commands and CiCommandListInventoryTest fails when they drift;
 # Gitee remains the delivery system, but this is an executable surface, not a dead copy.
@@ -33,6 +36,10 @@ jobs:
       - run: ./mvnw -version
       # Version-bump gate (upgrade centre P1); the Gitee twin runs the same command.
       - run: bash tools/version-bump-gate.sh
+      # License gate (ADR 0012 P0-1): tracked text files must carry an Apache-2.0 header or be
+      # covered by REUSE.toml. Identical command to the Gitee twin, compared by
+      # CiCommandListInventoryTest.
+      - run: node tools/license-lint.mjs
       # Clone detection (CPD) over every module's main and test sources. The report lands in
       # target/cpd.xml, which CloneBaselineInventoryTest compares with clone-baseline.tsv during the
       # verify run below; without this step that test skips rather than checking the ratchet.

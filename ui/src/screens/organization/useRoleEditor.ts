@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { App as AntApp, Form } from 'antd';
 import { useEffect, useState } from 'react';
 import { createRole, isFailure, updateRole, type MenuView, type RoleView } from '../../api/api';

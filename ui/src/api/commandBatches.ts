@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The batch command backend's operator surface. One script template fanned out to a bounded
  * set of machines; every target keeps its own run row, so the batch reads as a list of per-target states

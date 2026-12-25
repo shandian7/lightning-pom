@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The asynchronous run shape shared by the command and script routes. A start answers 202 with
  * the run id; the run row is polled with `after` so a dropped connection resumes instead of replaying. The

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { BuildRunStatus, ReleaseStatus, ReleaseStepStatus } from '../../api/api';
 
 /** The six run states, coloured by what they mean to the person reading the history. */

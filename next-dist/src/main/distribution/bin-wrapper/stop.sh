@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Stable outer entry point: follow the current release pointer.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)

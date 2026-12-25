@@ -1,3 +1,6 @@
+-- Copyright 2026 LightningPom contributors
+-- SPDX-License-Identifier: Apache-2.0
+
 -- The seven questions worth asking a LightningPom database from outside the application, with no ORM, no
 -- tenant header and no code from this repository in the way. The handoff calls these the out-of-band
 -- discriminators (its deployment/MySQL section) and re-runs them by hand after every real-engine gate,

@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -434,6 +439,18 @@
                             <palantirJavaFormat>
                                 <version>2.103.0</version>
                             </palantirJavaFormat>
+                            <!--
+                              ADR 0012 P0-1: every Java source carries the Apache-2.0 header. The template
+                              lives beside the other format styles this repository owns so the header text has
+                              one owner; Spotless injects it before the package declaration and checks it on
+                              every gate. tools/license-lint.mjs recognises the same block on the non-Java side.
+                              The year is fixed rather than $YEAR so a re-run never rewrites 2797 files merely
+                              because the calendar moved.
+                            -->
+                            <licenseHeader>
+                                <file>${maven.multiModuleProjectDirectory}/tools/license-header.java.txt</file>
+                                <delimiter>^package </delimiter>
+                            </licenseHeader>
                             <lineEndings>UNIX</lineEndings>
                             <trimTrailingWhitespace/>
                             <endWithNewline/>

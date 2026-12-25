@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Windows correctness gate for the agent.
 #
 # The agent is the one component that ships to Windows (WinSW service wrapper, junction-based upgrade

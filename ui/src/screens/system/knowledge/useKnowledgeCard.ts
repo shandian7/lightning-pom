@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect } from 'react';
 import { useReport } from '../../../components/FailureReporter';
 import { usePermissions } from '../../../permissions/PermissionProvider';

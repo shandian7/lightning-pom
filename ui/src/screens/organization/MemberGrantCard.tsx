@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Card, Form, Input, Segmented, Select } from 'antd';
 import { useMemo } from 'react';
 import { TENANT_ROLES, type FormerMembers } from '../../api/api';

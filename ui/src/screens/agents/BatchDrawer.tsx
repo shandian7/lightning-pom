@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ReloadOutlined, StopOutlined } from '@ant-design/icons';
 import { Alert, Button, Drawer, Empty, Popconfirm, Space, Tag, Typography } from 'antd';
 import { DEFAULT_PAGE_SIZE, type Agent } from '../../api/api';

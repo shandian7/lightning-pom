@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Reproducible real-engine gates. Each subcommand runs the exact tests that the default
 # gates visibly skip; none of them mutates the repository or starts an engine for you.
 # Supply the endpoints below (the GitHub real-engines workflow supplies them as service

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The caller's own account: what happened to it on the chain, and its second factor. This is the one audit
  * read that asks no permission, and the secret the enrollment route mints is the only one this module ever

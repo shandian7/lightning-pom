@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The session: who this console is, how a sign-in opens it, and the three answers that are not failures at
  * all - an owed password change, an owed enrollment, and an OIDC session that still owes its six-digit code.

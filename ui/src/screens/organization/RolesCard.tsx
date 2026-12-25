@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { PlusOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { Button, Card, Flex, Grid, Popconfirm, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { describe, expect, it } from 'vitest';
 import type { Failure } from '../api/api';
 import { escalatedFailure, shouldEscalate } from './failurePolicy';

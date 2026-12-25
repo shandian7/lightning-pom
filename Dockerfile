@@ -1,4 +1,7 @@
 # syntax=docker/dockerfile:1
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 
 # ---------------------------------------------------------------------------
 # Build stage

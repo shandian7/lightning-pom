@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { en } from './catalog';
 import { pseudoText, resolve, setLocale, setPseudo, t, type MessageKey } from './i18n';

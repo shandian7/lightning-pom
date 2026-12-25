@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The browser-side marker of a started bind flow. The issuer's callback answers the same `/?oidc=failed`
  * redirect for a refused sign-in and a refused bind, but the two landings are different facts: a sign-in

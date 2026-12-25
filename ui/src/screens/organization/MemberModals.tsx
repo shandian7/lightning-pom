@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Button, Form, Input, Modal, Select, Typography } from 'antd';
 import { useEffect, useRef } from 'react';
 import type { Member, RoleView } from '../../api/api';

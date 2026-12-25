@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { PlayCircleOutlined } from '@ant-design/icons';
 import { Button, Form, Input, InputNumber, Select, Space, Tag, Typography } from 'antd';
 import type { ScriptView } from '../../api/api';

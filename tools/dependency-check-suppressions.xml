@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
+<!--
   Judgement calls about the dependency gate that are specific to this reactor. The shared upstream
   feed (publishedSuppressions.xml) covers general false positives; anything added here needs a note
   explaining why the match is wrong or why the vulnerable code path cannot be reached.

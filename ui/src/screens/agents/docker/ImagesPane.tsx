@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Form, Input, Progress, Select, Space, Typography } from 'antd';
 import { ReadableTable } from '../../../components/ReadableTable';

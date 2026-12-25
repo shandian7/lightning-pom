@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { UploadFile } from 'antd';
 import { useCallback, useState } from 'react';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';

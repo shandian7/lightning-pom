@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { call, noContent, post, write, type Failure } from '../core';
 import type { ApiCallPath } from '../routes';
 import { definitionPath, readOrFail } from './codec';

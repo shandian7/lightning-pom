@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Stop the packaged access-gateway service.
 #
 # TERM, then wait. No KILL: a request that is mid-transaction on the audit chain or mid-spool on a

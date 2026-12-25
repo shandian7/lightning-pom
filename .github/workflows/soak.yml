@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Scheduled load/soak gate for the standalone delivery.
 #
 # The unit and integration gates prove correctness on bounded inputs; they cannot see a session

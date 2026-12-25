@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Select, Space, Typography } from 'antd';
 import { useMemo } from 'react';

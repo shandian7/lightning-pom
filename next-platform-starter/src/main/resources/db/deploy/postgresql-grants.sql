@@ -1,3 +1,6 @@
+-- Copyright 2026 LightningPom contributors
+-- SPDX-License-Identifier: Apache-2.0
+
 -- Deployment step, NOT a Flyway migration. Run once, as an administrative account, per environment.
 --
 -- PostgreSQL counterpart of mysql-privileges.sql, same tiers, same duty: the runtime role gets row

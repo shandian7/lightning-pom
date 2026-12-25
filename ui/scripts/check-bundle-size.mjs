@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Bundle budget gate: reads the built assets the delivery writes into the gateway's static
  * resources and fails when the payload outgrows its budget. The chunk splitting in vite.config.ts is

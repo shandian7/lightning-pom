@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { boxEdges, boxOutline, iso, roundPolygon, wallMatrix } from './iso';
 import type { Box, Point } from './iso';
 

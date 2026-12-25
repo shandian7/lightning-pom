@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Tenant-owned remote MCP servers and their reviewed tool catalogues.
  *

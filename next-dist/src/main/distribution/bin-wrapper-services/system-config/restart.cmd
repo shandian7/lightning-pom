@@ -1,4 +1,7 @@
 @echo off
+rem Copyright 2026 LightningPom contributors
+rem SPDX-License-Identifier: Apache-2.0
+
 rem Stable outer restart entry point. Mirrors restart.sh on Windows: stop the running release, then
 rem start the one the TEXT `current` pointer names. The service definitions (WinSW outer XML via
 rem run-current.cmd, and start.bat) all read that pointer at launch, so this script never hard-codes a version.

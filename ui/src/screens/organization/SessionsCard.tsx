@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ClockCircleOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Flex, Popconfirm, Space, Typography } from 'antd';
 import { IdentifierText } from '../../components/IdentifierText';

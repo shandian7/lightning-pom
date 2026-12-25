@@ -1,4 +1,7 @@
 @echo off
+rem Copyright 2026 LightningPom contributors
+rem SPDX-License-Identifier: Apache-2.0
+
 rem Windows launcher for serviceManager=none: stop the pid start.bat recorded.
 setlocal
 set "ROOT=%~dp0.."

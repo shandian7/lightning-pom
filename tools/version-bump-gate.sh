@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Refuses a version bump with nothing behind it (读法 A of the upgrade-centre plan §11).
 #
 # Why this gate exists: "check for updates" is only honest if the version number maps to a content change.

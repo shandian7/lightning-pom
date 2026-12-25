@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 /** Shared vocabulary and pure helpers for the knowledge workspace screens. */
 
 import { isFailure, type Failure, type KbSearchView } from '../../../api/api';

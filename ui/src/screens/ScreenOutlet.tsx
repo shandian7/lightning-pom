@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Flex, Result, Spin } from 'antd';
 import { lazy, memo, Suspense, type ComponentType } from 'react';
 import type { Principal } from '../api/api';

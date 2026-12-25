@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { RoleScopeBody, RoleView } from '../../api/api';
 
 export const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;

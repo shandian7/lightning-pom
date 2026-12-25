@@ -1,4 +1,9 @@
 <!--
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
+<!--
   LightningPom system-config service - Windows service wrapper via WinSW 3.x.
 
   WinSW is NOT bundled: download winsw.exe, put it in this directory, rename it to

@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ChmodModal, CompressModal, ExtractModal, NewDirModal, RenameModal } from './EntryModals';
 import { TextDrawer } from './TextDrawer';
 import type { AssetFilesModel } from './useAssetFiles';

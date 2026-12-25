@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { Alert, Button, Card, Input, InputNumber, Popconfirm, Select, Space, Switch } from 'antd';
 import { deletePipelineCron, savePipelineCron } from '../../api/api';
 import { t } from '../../i18n/i18n';

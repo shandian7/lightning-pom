@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import type { Agent } from './agents';
 import type { AssetView } from './assets';
 import type { ScriptView } from './scripts';

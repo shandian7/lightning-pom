@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Empty, Select, Space } from 'antd';
 import type { Agent } from '../../api/api';

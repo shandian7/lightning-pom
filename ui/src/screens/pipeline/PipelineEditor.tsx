@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { DragOutlined, PlusOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons';
 import { Alert, Button, Input, Modal, Select, Space, Switch, Typography } from 'antd';
 import { LocalWriteFailure } from '../../components/LocalWriteFailure';

@@ -1,3 +1,6 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
 # Release pipeline: a tag is the trigger, and the tag is not the evidence - attestation.json names the
 # commit the packages were built from, so a moved tag cannot silently change what a customer installs.
 #

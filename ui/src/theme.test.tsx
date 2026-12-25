@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { Alert, ConfigProvider, Typography, theme as antdTheme } from 'antd';
 import { afterEach, describe, expect, it, vi } from 'vitest';

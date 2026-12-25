@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { DragOutlined, PlusOutlined } from '@ant-design/icons';
 import { Alert, App as AntApp, Button, Collapse, Input, Modal, Space, Typography } from 'antd';
 import { useRef, useState } from 'react';

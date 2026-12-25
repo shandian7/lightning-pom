@@ -1,3 +1,6 @@
+// Copyright 2026 LightningPom contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import { DownOutlined, RightOutlined } from '@ant-design/icons';
 import { Menu, type MenuProps } from 'antd';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';

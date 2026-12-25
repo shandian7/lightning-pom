@@ -138,11 +138,11 @@ public interface TransferLedger {
      */
     List<Transfer> recent(TenantId tenant, AgentId agent, int limit);
 
-    /** The fallback window for adapters without a database (D2); the JDBC adapter never reads this many. */
+    /** The fallback window for adapters without a database; the JDBC adapter never reads this many. */
     int PAGE_FALLBACK_LIMIT = 1000;
 
     /**
-     * One page of a machine's transfers for a caller's row scope (D2). TRANSFER has no owner column, so
+     * One page of a machine's transfers for a caller's row scope. TRANSFER has no owner column, so
      * SELF contributes nothing and CUSTOM ids name transfer ids. The default slices {@link #recent} and
      * applies {@link #visible}; the JDBC adapter counts and pages in the database.
      */

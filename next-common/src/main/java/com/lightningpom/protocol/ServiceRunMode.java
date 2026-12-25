@@ -1,6 +1,6 @@
 package com.lightningpom.protocol;
 
-/** How a service definition starts its process (M14). M14-2 gives each mode its full launcher. */
+/** How a service definition starts its process. Each mode has its own launcher. */
 public enum ServiceRunMode {
     JAR,
     FILE,

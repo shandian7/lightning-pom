@@ -24,10 +24,10 @@ public interface ScriptRunStore {
      */
     List<ScriptRun> list(TenantId tenant, UUID scriptId, int limit);
 
-    /** The fallback window for adapters without a database (D2); the JDBC adapter never reads this many. */
+    /** The fallback window for adapters without a database; the JDBC adapter never reads this many. */
     int PAGE_FALLBACK_LIMIT = 1000;
 
-    /** One page of a script's history (D2); the parent script's row scope is checked by the use case. */
+    /** One page of a script's history; the parent script's row scope is checked by the use case. */
     default PageResult<ScriptRun> page(TenantId tenant, UUID scriptId, PageRequest request) {
         List<ScriptRun> all = list(tenant, scriptId, PAGE_FALLBACK_LIMIT);
         int from = (int) Math.min(request.offset(), all.size());

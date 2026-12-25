@@ -32,7 +32,7 @@ public interface AccountInvitationStore {
     Optional<InvitationRecord> findById(UUID id, TenantId tenant);
 
     /**
-     * One page of the tenant's live invitations for a caller's row scope (D2), newest first. Expired
+     * One page of the tenant's live invitations for a caller's row scope, newest first. Expired
      * rows are included: an OWNER looking at this list needs to see the invitation that ran out rather
      * than wonder where it went, and the caller marks them with {@link InvitationRecord#expired}. The
      * JDBC adapter counts and pages in the database; an adapter without one uses

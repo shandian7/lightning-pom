@@ -14,7 +14,7 @@ public interface DockerRegistryStore {
     List<DockerRegistry> list(TenantId tenant);
 
     /**
-     * One page of registries for a caller's row scope (D2). SELF means the rows the caller created
+     * One page of registries for a caller's row scope. SELF means the rows the caller created
      * ({@code created_by}); CUSTOM ids are registry ids. The default slices {@link #list}.
      */
     default PageResult<DockerRegistry> page(

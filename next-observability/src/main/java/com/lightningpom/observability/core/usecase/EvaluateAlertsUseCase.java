@@ -255,7 +255,7 @@ public final class EvaluateAlertsUseCase {
     private void enqueue(TenantId tenant, AlertRule rule, AlertEvent event, Instant now) {
         // Silence suppresses delivery only: the event and the state still advance, so the chain records what
         // happened and RESOLVED is still detected. This is what the API has always promised ("silence presses
-        // delivery, events and state keep moving"); until T337 the flag was stored and shown but nothing read
+        // delivery, events and state keep moving"); the flag was stored and shown but nothing read
         // it, so a silenced rule went on notifying.
         if (rule.silentUntil() != null && rule.silentUntil().isAfter(now)) {
             return;

@@ -108,7 +108,7 @@ public final class PullFileUseCase {
      *
      * <p>It exists because {@link AgentScope#requireActive} refuses a RUNNER row on purpose: nothing in the
      * dispatch, file, terminal or Docker surface may be asked of a runner. A runner does serve one read-only
-     * tree - the artifacts a release reads (M7-8a) - and refusing it here would make the second hop
+     * tree - the artifacts a release reads - and refusing it here would make the second hop
      * impossible for the one row the build domain actually has. The lookup therefore allows the kind and
      * keeps the two refusals that still apply: no such row for this tenant, or a revoked one.
      *
@@ -129,7 +129,7 @@ public final class PullFileUseCase {
 
     private Pulled drive(Principal caller, TenantId tenant, AgentRecord agent, FilePull pull, Instant now) {
         // A pull is the only entry that writes this spool, so it is also the moment to close what an earlier
-        // driver left behind (T162): no timer, and the leftovers are asked for before the sweep deletes them.
+        // driver left behind: no timer, and the leftovers are asked for before the sweep deletes them.
         // Housekeeping is isolated: a spool that cannot be read, or one leftover whose close fails, must not
         // block the transfer this call is about. The row stays IN_FLIGHT and the next pull retries it.
         try {

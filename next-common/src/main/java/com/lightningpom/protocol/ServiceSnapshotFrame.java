@@ -3,7 +3,7 @@ package com.lightningpom.protocol;
 import java.util.List;
 
 /**
- * Frame 77: the control plane's complete list of definition ids for one agent, sent after a reconcile (M15-2).
+ * Frame 77: the control plane's complete list of definition ids for one agent, sent after a reconcile.
  *
  * <p>The frame exists because a definition deleted while the agent was offline leaves no definition frame to
  * deliver: the row is gone, so the next connect can only say what still exists. The agent deletes every cached

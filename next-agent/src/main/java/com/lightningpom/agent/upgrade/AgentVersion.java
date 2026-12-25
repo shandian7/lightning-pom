@@ -5,7 +5,7 @@ import java.nio.file.Path;
 import java.util.regex.Pattern;
 
 /**
- * What this agent calls itself (M15-10).
+ * What this agent calls itself.
  *
  * <p>The agent used to announce a hard-coded {@code "1.0.0"}, which made every upgrade unsatisfiable in
  * two separate ways. The precheck refuses a package that is not newer than the running agent, so a

@@ -3,7 +3,7 @@ package com.lightningpom.protocol;
 import java.util.List;
 
 /**
- * Frame 79: one answer to a {@link FileManageRequest} (M15-6). A refusal is an answer with a code and a reason,
+ * Frame 79: one answer to a {@link FileManageRequest}. A refusal is an answer with a code and a reason,
  * not a dropped frame; the control plane maps it to the file error vocabulary it already has.
  *
  * <p>{@code binary} means the preview refused to decode the file as UTF-8 text. The size is still answered,

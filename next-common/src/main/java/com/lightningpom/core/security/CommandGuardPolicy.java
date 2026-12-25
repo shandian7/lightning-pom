@@ -9,7 +9,7 @@ import java.util.Optional;
  * An explicit, configurable deny policy for structured command argv (P2#15). This is deliberately a
  * defence-in-depth measure, NOT a security boundary: argv[0] is an executable and any program that receives a
  * shell can reconstitute a denied command (`sh -c`, an absolute path, a variable). The real boundary stays
- * RBAC (OPEN_TERMINAL / DISPATCH_COMMAND) plus the authorized asset or agent row, exactly as T155 decided.
+ * RBAC (OPEN_TERMINAL / DISPATCH_COMMAND) plus the authorized asset or agent row, exactly as required.
  *
  * <p>Off by default. A deployment that wants a speed bump against an operator fat-fingering `mkfs` opts in with
  * a comma-separated list; a refusal is recorded as a `command.rejected` audit event with the reason, so the

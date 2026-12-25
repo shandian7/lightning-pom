@@ -1,7 +1,7 @@
 package com.lightningpom.core.agent;
 
 /**
- * How two agent versions compare (M15-10).
+ * How two agent versions compare.
  *
  * <p>The precheck refuses a package that is not newer than the running agent, and the success verdict
  * compares the offered version with the announced one for equality. Both ends need one answer about

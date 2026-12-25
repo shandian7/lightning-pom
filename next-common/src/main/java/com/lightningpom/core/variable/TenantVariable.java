@@ -7,11 +7,11 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * One tenant-wide environment variable (M15-5).
+ * One tenant-wide environment variable.
  *
  * <p>A row is either plaintext or sealed, never both: the schema states it, and this record refuses the same
  * two shapes in Java so a caller learns the rule from the message rather than from a constraint violation. The
- * sealed form carries the keyring version that opens it, which is what lets D3 re-seal the row without knowing
+ * sealed form carries the keyring version that opens it, which is what lets the row be re-sealed without knowing
  * what the value was.
  *
  * <p>The name follows the script placeholder rule because these names are substituted by the same renderer:

@@ -38,7 +38,7 @@ public final class ListAgentUpgradesUseCase {
     }
 
     /**
-     * The platform administrator's history across every tenant (M15-10). Each per-tenant read is scoped and
+     * The platform administrator's history across every tenant. Each per-tenant read is scoped and
      * the sweep is the tenant roster, not an unscoped statement: a caller refused by the gate learns nothing,
      * and the registry of unscoped reads does not grow for this view.
      */
@@ -47,7 +47,7 @@ public final class ListAgentUpgradesUseCase {
     }
 
     /**
-     * The platform administrator's history across every tenant (M15-10). Each per-tenant read is scoped and
+     * The platform administrator's history across every tenant. Each per-tenant read is scoped and
      * the sweep is the tenant roster, not an unscoped statement: a caller refused by the gate learns nothing,
      * and the registry of unscoped reads does not grow for this view.
      *

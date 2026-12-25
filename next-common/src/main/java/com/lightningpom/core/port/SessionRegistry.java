@@ -93,7 +93,7 @@ public interface SessionRegistry {
     List<Session> listInTenant(TenantId tenant, Instant activeSince);
 
     /**
-     * One page of the same online roster for a caller's row scope (D2). SELF means the caller's own
+     * One page of the same online roster for a caller's row scope. SELF means the caller's own
      * sessions, so the owner column is {@code user_id}. The default slices {@link #listInTenant} for
      * the in-memory adapter; the JDBC adapter counts and pages in the database.
      */

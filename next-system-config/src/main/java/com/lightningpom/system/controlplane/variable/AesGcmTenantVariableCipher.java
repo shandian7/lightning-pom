@@ -6,7 +6,7 @@ import com.lightningpom.core.credential.CredentialKeyring;
 import com.lightningpom.core.variable.TenantVariableCipher;
 
 /**
- * A tenant variable's value in the platform's shared envelope (M15-5). One value is one seal, unlike the service
+ * A tenant variable's value in the platform's shared envelope. One value is one seal, unlike the service
  * environment's map envelope: the variable table stores one row per name, so there is no second encoding rule to
  * invent here - {@link AesGcmBox} already carries the nonce, tag and key version.
  */

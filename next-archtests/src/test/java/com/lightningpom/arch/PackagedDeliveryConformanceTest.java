@@ -55,8 +55,8 @@ import org.w3c.dom.Element;
  *
  * <p>What is checked here is the exploded layout the same assembly invocation writes next to the
  * {@code tar.gz} - names, counts, executable bits, and the manifest-to-directory pairing - plus the
- * shipped archive's own entry names and timestamps. Since {@code T182} the same descriptors run a
- * second time under a {@code -recheck} name, and the two archives are compared byte for byte: the
+ * shipped archive's own entry names and timestamps. Since the recheck pass was added, the same descriptors run
+ * a second time under a {@code -recheck} name, and the two archives are compared byte for byte: the
  * fields that drift across machines (gzip header, entry ownership, optional fields) are asserted
  * directly as well, so a recipe that starts depending on the clock or the build host reddens here.
  * Cross-directory equality over separate Maven invocations remains the measured experiment recorded
@@ -114,7 +114,7 @@ class PackagedDeliveryConformanceTest {
                     ARCHIVE_ROOT,
                     top,
                     "the " + component + " archive grew or lost a top-level entry."
-                            + " A web/ directory would mean the frontend stopped riding inside the jar (D1),"
+                            + " A web/ directory would mean the frontend stopped riding inside the jar,"
                             + " and a conf/ directory would mean this delivery has configuration an operator"
                             + " edits, which today it does not - everything is a flag or an environment variable");
         }
@@ -199,7 +199,7 @@ class PackagedDeliveryConformanceTest {
             assertNotNull(
                     shell,
                     "the packaged control plane has no static/index.html - the operator"
-                            + " interface is documented as riding inside this jar (D1), so this is a delivery"
+                            + " interface is documented as riding inside this jar, so this is a delivery"
                             + " that ships an API with no page and no failing test to say so");
             String text;
             try (InputStream in = packed.getInputStream(shell)) {
@@ -214,7 +214,7 @@ class PackagedDeliveryConformanceTest {
     }
 
     /**
-     * M4's derivative gap (2026-11-12): a package built without {@code clean} used to carry the previous
+     * The derivative gap (2026-11-12): a package built without {@code clean} used to carry the previous
      * build's bundle beside the new one, because nothing compared the jar's assets with the graph the
      * shell actually references. Every gate runs {@code clean}, so this was invisible until it was written
      * down. Reachability - not a count - is the claim: an unreferenced asset is a stale artifact.
@@ -373,9 +373,9 @@ class PackagedDeliveryConformanceTest {
     }
 
     /**
-     * T311: the launch script and the packaged artifact have to agree on the jar's name.
+     * The launch script and the packaged artifact have to agree on the jar's name.
      *
-     * <p>This is a real accident that shipped. {@code T307} renamed the staged jars to stable names
+     * <p>This is a real accident that shipped. An earlier rename moved the staged jars to stable names
      * ({@code next-control-plane.jar}, {@code next-runner.jar}, {@code next-agent.jar}) and updated the
      * agent's {@code start.sh} to look for the stable name first - but the control plane's and the runner's
      * scripts kept their old globs ({@code next-control-plane-*-exec.jar}, {@code next-runner-*.jar}). A glob
@@ -427,7 +427,7 @@ class PackagedDeliveryConformanceTest {
     }
 
     /**
-     * T164: both packages now carry a systemd template and a WinSW definition. The claims are split into
+     * Both packages now carry a systemd template and a WinSW definition. The claims are split into
      * three tests because three different edits can break them, and a shared name would report all three
      * as one. Neither shape is exercised for real by this build - macOS has no systemd and is not Windows.
      */
@@ -464,7 +464,7 @@ class PackagedDeliveryConformanceTest {
     }
 
     /**
-     * T164 follow-up: the agent refuses to start without a server and a name, and start.sh checks its
+     * Follow-up: the agent refuses to start without a server and a name, and start.sh checks its
      * arguments rather than the environment. The unit has to supply both values and pass them through.
      */
     @Test
@@ -815,8 +815,8 @@ class PackagedDeliveryConformanceTest {
     }
 
     /**
-     * T165: byte reproducibility is a delivery promise, so the instant is declared here. The root POM has no
-     * parent (measured at the T165 baseline as well), and the Spring Boot BOM does not import properties, so
+     * Byte reproducibility is a delivery promise, so the instant is declared here. The root POM has no
+     * parent (measured at its own baseline as well), and the Spring Boot BOM does not import properties, so
      * this value is not inherited from either. Measured with the property forced empty: packaged entries then
      * carry the build/source time instead of 1980-02-01T00:00:00Z, which is what makes this declaration -
      * rather than an archiver default - the thing the timestamp test depends on. With it in place, clean
@@ -880,7 +880,7 @@ class PackagedDeliveryConformanceTest {
     }
 
     /**
-     * {@code T182}: the same descriptors run twice in this one build, the second time under
+     * Reproducibility: the same descriptors run twice in this one build, the second time under
      * {@code -recheck}. If the two archives differ, the recipe depends on something outside its inputs -
      * the clock, an owner name, an optional gzip header field - and the next clean build on another machine
      * will ship different bytes for the same tree.

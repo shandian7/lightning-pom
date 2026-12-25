@@ -23,8 +23,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * "the migration ran" proves nothing about refusal on that engine, while SQLite's own rebuild is where the
  * risk of losing rows or indexes actually sits.
  *
- * <p>The reason this is worth an engine-level gate rather than a Java-side guard is the consequence measured in
- * {@code T32}: with no constraint, an out-of-domain row was readable only by throwing, and the advice that
+ * <p>The reason this is worth an engine-level gate rather than a Java-side guard is the consequence that was
+ * measured: with no constraint, an out-of-domain row was readable only by throwing, and the advice that
  * catches that throw answers <b>400</b> - a refusal aimed at whoever asked, quoting an enum constant nobody
  * sent. Refusing at the write means that request cannot be produced.
  */

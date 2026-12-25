@@ -9,7 +9,7 @@ import { FilePreviewModal } from './FilePreviewModal';
 import { fileBrowserColumns } from './fileBrowserColumns';
 import { useFileBrowser } from './useFileBrowser';
 
-/** The machine panel's read-only file browser (M15-6): roots, one directory, a bounded text preview. */
+/** The machine panel's read-only file browser: roots, one directory, a bounded text preview. */
 export function FileBrowserCard(props: { agent: Agent }) {
   const files = useFileBrowser(props.agent);
   const {

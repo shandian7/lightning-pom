@@ -17,8 +17,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Closes a push the agent has published but whose driver died before it could write the terminal (T158,
- * {@code the public API contract}). The agent reports the published transfer in its heartbeat; the
+ * Closes a push the agent has published but whose driver died before it could write the terminal. The agent
+ * reports the published transfer in its heartbeat; the
  * instance holding the session finds the row still {@code IN_FLIGHT} and closes it {@code COMPLETED}, so the
  * file that is already whole on the machine stops being counted as a stalled transfer. The other orphan —
  * bytes stopped halfway — is never reported completed, so it stays {@code IN_FLIGHT} and the two shapes no

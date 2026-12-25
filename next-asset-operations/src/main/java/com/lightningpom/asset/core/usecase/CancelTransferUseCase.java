@@ -112,8 +112,8 @@ public final class CancelTransferUseCase {
         unitOfWork.run(() -> {
             audit.append(
                     AuditEvent.of(tenant, caller.id(), ACTION, AuditTargets.FILE + transferId, truncate(detail), now));
-            // The instruction goes in the same transaction as the event, for the same reason the T8c guard
-            // does: between the three questions above and this write the transfer may have ended, and a
+            // The instruction goes in the same transaction as the event: between the three questions above and
+            // this write the transfer may have ended, and a
             // recorded decision nobody can act on is a claim the chain cannot support. Throwing here rolls
             // the event back with it, and the sequence number with both.
             if (!ledger.requestCancel(tenant, transferId, truncate(instruction), now)) {

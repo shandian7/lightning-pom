@@ -26,7 +26,7 @@ function answered(status: number, body: object): Response {
 type Handler = (url: string, init?: RequestInit) => Promise<Response>;
 let handler: Handler;
 
-/** The wire shape every paged list answers (D2). */
+/** The wire shape every paged list answers. */
 const page = <T,>(rows: T[]) => ({
   records: rows,
   total: rows.length,

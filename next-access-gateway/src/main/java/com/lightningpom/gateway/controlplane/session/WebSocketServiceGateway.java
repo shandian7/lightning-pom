@@ -28,7 +28,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 
 /**
- * Pushes service definitions and desired states to the machine that holds a session (M14-3), and waits for the
+ * Pushes service definitions and desired states to the machine that holds a session, and waits for the
  * agent's own answer. The control plane never runs a process and never assumes an offline agent received a frame:
  * the definition row is the truth, this gateway only delivers it.
  *

@@ -20,7 +20,7 @@ import org.springframework.http.ResponseEntity;
 /**
  * Every protocol refusal code, asked one at a time of the handler that turns it into an HTTP status.
  *
- * <p>{@code T11m} found the defect this guards by hand: the agent already distinguishes "this path is refused"
+ * <p>The defect this guard protects against was found by hand: the agent already distinguishes "this path is refused"
  * from "I could not read the file", and the platform flattened both into 400 — it told the caller to fix a
  * request that was already right. That was fixed by naming {@code INTERNAL} in the mapping, and the fix was
  * proven by removing the name and watching the status come back 400.
@@ -39,7 +39,7 @@ class ApiExceptionHandlerRefusalMatrixTest {
 
     /**
      * Codes the advice does <em>not</em> name, each with why flattening it is the decided answer rather than an
-     * oversight. Anything arriving here that is not on this list is the bug {@code T11m} measured.
+     * oversight. Anything arriving here that is not on this list is the bug that was measured.
      */
     private static final Map<ErrorCode, String> FLATTENED_BY_DECISION = Map.of(
             ErrorCode.OK,
@@ -55,7 +55,7 @@ class ApiExceptionHandlerRefusalMatrixTest {
                     "same direction as UNAUTHORIZED: this side refuses a"
                             + " handshake, so there is no transfer answer to map",
             ErrorCode.NOT_SUPPORTED,
-                    "kept at 400 on purpose (T11m): the caller asked this fleet for something"
+                    "kept at 400 on purpose: the caller asked this fleet for something"
                             + " it does not do, which is a request to change, not a machine that is down");
 
     static {
@@ -128,7 +128,7 @@ class ApiExceptionHandlerRefusalMatrixTest {
      */
     @Test
     void theTableCoversTheWholeEnumAndTheFlatteningIsNotTheMajority() {
-        System.out.println("[T30-refusal] codes=" + ErrorCode.values().length + " rows=" + EXPECTED.size()
+        System.out.println("[refusal-matrix] codes=" + ErrorCode.values().length + " rows=" + EXPECTED.size()
                 + " named=" + (EXPECTED.size() - FLATTENED_BY_DECISION.size())
                 + " flattened=" + new TreeSet<>(FLATTENED_BY_DECISION.keySet()));
         assertEquals(

@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The constant services a tenant owns (M14-3).
+ * The constant services a tenant owns.
  *
  * <p>Eight routes: the rows and their five writes, plus the three process actions. The runtime mirror is folded
  * into the read views rather than given a route of its own - it is evidence about the same service, and an

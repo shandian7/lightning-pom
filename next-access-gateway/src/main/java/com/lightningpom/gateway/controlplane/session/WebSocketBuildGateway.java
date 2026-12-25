@@ -167,7 +167,7 @@ public class WebSocketBuildGateway implements BuildGateway {
     }
 
     /**
-     * The poll's request/answer pair (M13b-4). The wait is bounded by the request's own deadline plus a margin:
+     * The poll's request/answer pair. The wait is bounded by the request's own deadline plus a margin:
      * the runner's own client deadline is the shorter one, so a slow repository answers with its platform reason
      * before this caller gives up on the socket.
      */

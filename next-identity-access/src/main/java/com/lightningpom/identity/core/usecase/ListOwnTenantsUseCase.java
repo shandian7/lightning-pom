@@ -37,7 +37,7 @@ public final class ListOwnTenantsUseCase {
     }
 
     /**
-     * One page of the caller's own memberships (D2). The page is cut on distinct tenants by the store, so
+     * One page of the caller's own memberships. The page is cut on distinct tenants by the store, so
      * a person holding two roles in one tenant still counts as one row; the exact total is the number of
      * memberships, so the console can jump between pages.
      */

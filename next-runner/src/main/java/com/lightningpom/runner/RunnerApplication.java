@@ -9,7 +9,7 @@ import java.util.Map;
  * <p>Usage: {@code --server=wss://host:port --name=build-01 [--data=DIR] [--code=...]}. A plain
  * {@code ws://} URL is accepted only for a loopback host; see {@link RunnerSettings} for why. The runner
  * speaks the agent session protocol with a runner's identity: it enrolls at the runner's door, handshakes
- * like an agent, and until the build frames exist (M7-4) answers nothing but its heartbeat. The empty
+ * like an agent, and until the build frames exist answers nothing but its heartbeat. The empty
  * Spring Boot shell this module used to carry is gone - the runner is a plain jar like the agent, because
  * it holds no HTTP surface of its own.
  */

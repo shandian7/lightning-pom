@@ -170,7 +170,7 @@ public enum Action {
     MANAGE_ALERT_CHANNELS,
 
     /**
-     * Writing the constant-service domain (roadmap M14): create, edit, delete a service definition and
+     * Writing the constant-service domain: create, edit, delete a service definition and
      * start/stop/restart its process. OWNER and OPERATOR: keeping a process alive is a daily operational
      * decision, the same company as MANAGE_BUILDS. Reading the definitions and their runtime mirror reuses
      * {@link #READ_AGENTS} — a service is a fact about a machine.
@@ -178,7 +178,7 @@ public enum Action {
     MANAGE_SERVICES,
 
     /**
-     * The tenant-wide environment variables (M15-5): read the name inventory, write or remove a value. OWNER
+     * The tenant-wide environment variables: read the name inventory, write or remove a value. OWNER
      * only, for the same reason the asset registry is: these values are injected into scripts and builds, so
      * whoever may write one may change what every automation in the tenant executes.
      */

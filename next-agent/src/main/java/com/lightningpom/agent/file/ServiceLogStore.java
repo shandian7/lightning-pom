@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * The services' output files on this machine (M14-4). Each service owns a directory of segments: the current
+ * The services' output files on this machine. Each service owns a directory of segments: the current
  * {@code service.log} plus {@code service.log.1} … up to the definition's keep count. A segment is capped at the
  * definition's {@code logMaxBytes}; the oldest archive is dropped when a new one is needed, and a global quota
  * across every service on this agent deletes the least recently written archives first.

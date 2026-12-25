@@ -37,7 +37,7 @@ class SchemaParityTest {
 
     /**
      * The third dialect. Its file set is deliberately not compared against the other two: PostgreSQL
-     * ships one terminal-state baseline (see plan D, D2.2) instead of the 146-step history, so only the
+     * ships one terminal-state baseline instead of the 146-step history, so only the
      * schema each engine ends up owning is held equal.
      */
     private static final String POSTGRESQL = "postgresql";
@@ -386,8 +386,8 @@ class SchemaParityTest {
     @Test
     void theScanSeesTheWholeMigrationSet() throws IOException {
         List<String> found = migrations(SQLITE);
-        System.out.println(
-                "[T13-schema] migrations=" + found.size() + " first=" + found.getFirst() + " last=" + found.getLast());
+        System.out.println("[schema-parity] migrations=" + found.size() + " first=" + found.getFirst() + " last="
+                + found.getLast());
         assertTrue(
                 found.size() >= MIGRATIONS_FLOOR,
                 "the listing found " + found.size()

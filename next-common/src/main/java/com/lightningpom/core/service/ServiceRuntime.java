@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * The control plane's mirror of what an agent last reported about one service (M14). It is evidence, not a
+ * The control plane's mirror of what an agent last reported about one service. It is evidence, not a
  * command: a definition delete and a late report can cross, which is why the table carries no foreign key. The
  * crash timestamps are the agent's sliding window, newest last; the control plane stores them but the agent
  * keeps the window that decides FAILED.
@@ -53,7 +53,7 @@ public record ServiceRuntime(
         }
     }
 
-    /** The M14 shape: a mirror row written before probes existed. */
+    /** A mirror row written before probes existed. */
     public ServiceRuntime(
             TenantId tenant,
             UUID serviceId,

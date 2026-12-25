@@ -16,7 +16,7 @@ import java.util.UUID;
 public interface ServiceDefinitionStore {
 
     /**
-     * One page of the tenant's services for a caller's row scope (D2). A service is a fact about a machine, so
+     * One page of the tenant's services for a caller's row scope. A service is a fact about a machine, so
      * its scope key is {@code agent_id} and the AGENT resource - not the audit-only {@code created_by} column.
      * AGENT has no SELF rule, so SELF contributes nothing here; CUSTOM ids are agent ids.
      */

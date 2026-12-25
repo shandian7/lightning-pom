@@ -3,7 +3,7 @@ package com.lightningpom.protocol;
 import java.util.Objects;
 
 /**
- * Frame 84: the agent reports one upgrade phase (M15-10). Sent once after the package verifies (STAGED), and
+ * Frame 84: the agent reports one upgrade phase. Sent once after the package verifies (STAGED), and
  * again after a restart carrying whatever the helper's result file recorded (ROLLED_BACK / LOCAL_FAILED), so
  * the control plane reads the helper's own outcome instead of inferring it from a version that did not move.
  */

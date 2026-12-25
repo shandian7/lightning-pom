@@ -6,7 +6,7 @@ import java.util.Objects;
  * "Give up on this transfer, and do not keep the bytes for a later attempt."
  *
  * <p>This is not the same statement as a failed {@link FileFinished}, and the difference is the whole reason
- * the frame exists. A link that drops leaves the partial exactly where it is, because {@code T7.5}'s design
+ * the frame exists. A link that drops leaves the partial exactly where it is, because the design
  * promises a later session can resume from it. A cancel promises the opposite: whoever owns this transfer
  * says it is not coming back, so the other side deletes what it holds instead of carrying a half file until
  * the expiry window happens to collect it.

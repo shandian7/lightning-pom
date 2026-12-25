@@ -354,7 +354,7 @@ export async function deleteBuildConfig(id: string): Promise<{ id: string } | Fa
 }
 
 /**
- * The webhook door's operator side (T230). Setting a secret on a configuration that already has a door is
+ * The webhook door's operator side. Setting a secret on a configuration that already has a door is
  * rotation - one route, one row. Neither answer carries the secret back, and no route reads door state:
  * whether a door is installed is known from this call's receipt and the audit chain, not from a read.
  */

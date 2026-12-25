@@ -55,7 +55,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * The service domain's writes and reads (M14-3): the row is the truth and an offline machine does not refuse it,
+ * The service domain's writes and reads: the row is the truth and an offline machine does not refuse it,
  * a state change needs a live machine, the environment is sealed before storage and opened only on the frame, and
  * the runtime mirror accepts evidence only for this tenant's own service on the agent that reported it.
  */

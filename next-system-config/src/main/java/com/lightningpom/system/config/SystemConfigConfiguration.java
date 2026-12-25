@@ -58,7 +58,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @Configuration(proxyBeanMethods = false)
 public class SystemConfigConfiguration {
 
-    /** The tenant-wide variable set (M15-5); shared for the same reason every other row store is. */
+    /** The tenant-wide variable set; shared for the same reason every other row store is. */
     @Bean
     TenantVariableStore tenantVariableStore(JdbcTemplate jdbc) {
         return new JdbcTenantVariableStore(jdbc);

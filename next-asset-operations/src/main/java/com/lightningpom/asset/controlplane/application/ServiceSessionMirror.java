@@ -15,7 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The session handler's service-domain hooks (M14-3): catch an agent's definitions up when it authenticates, and
+ * The session handler's service-domain hooks: catch an agent's definitions up when it authenticates, and
  * mirror the runtime reports it sends unsolicited.
  *
  * <p>Both run off the socket reader. A reconcile delivers one definition at a time and waits for each ack, and a

@@ -16,7 +16,7 @@ import java.util.UUID;
 public interface ScriptStore {
 
     /**
-     * One page of the script library for a caller's row scope (D2). SELF means "scripts I created",
+     * One page of the script library for a caller's row scope. SELF means "scripts I created",
      * so the owner column is {@code created_by}; CUSTOM ids are script ids. The JDBC adapter pages in
      * SQL; an adapter without a database uses {@link com.lightningpom.core.page.PageSlices#of}.
      */

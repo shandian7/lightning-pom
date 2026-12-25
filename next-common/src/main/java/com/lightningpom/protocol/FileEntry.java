@@ -1,7 +1,7 @@
 package com.lightningpom.protocol;
 
 /**
- * One entry in a directory listing or one exposed root (M15-6). {@code path} is relative to the selected root;
+ * One entry in a directory listing or one exposed root. {@code path} is relative to the selected root;
  * a root entry uses its id as both {@code name} and {@code path}, and carries no size or timestamp.
  */
 public record FileEntry(String name, String path, boolean directory, long sizeBytes, long modifiedAtEpochMillis) {

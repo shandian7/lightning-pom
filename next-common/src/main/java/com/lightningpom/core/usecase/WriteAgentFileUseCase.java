@@ -19,7 +19,7 @@ import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.time.Instant;
 
 /**
- * The agent's write face (M15-9). Content never enters the audit chain; the event names the action and the
+ * The agent's write face. Content never enters the audit chain; the event names the action and the
  * path, and the gateway carries the bytes. Every action is one explicit operation, confined to the agent's
  * roots by the agent itself.
  */

@@ -215,7 +215,7 @@ class BuildProtocolTest {
         assertEquals(14, windowed.retentionDays());
 
         BuildOpen old = new BuildOpen("r1", CONFIG_ID, 1, "https://h/p", "main", null, "true", 60_000);
-        assertEquals(List.of(), old.artifactPaths(), "the pre-M7-8 shape collects nothing");
+        assertEquals(List.of(), old.artifactPaths(), "the earlier shape collects nothing");
         assertEquals(0, old.retentionDays(), "and prunes nothing");
 
         assertThrows(

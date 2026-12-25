@@ -9,7 +9,7 @@
 #     real-engine runs described in docs/QUALITY-BASELINE.md need a server that this image cannot
 #     host; their reproducible entry point is tools/real-engines.sh and the GitHub mysql workflow;
 #   * no `-P standalone,ui-tests`: that gate boots headless Chrome, and the image below does not
-#     carry one. The browser gate is T181's local gate until a CI image with Chrome is chosen;
+#     carry one. The browser gate is a local gate until a CI image with Chrome is chosen;
 #   * the first two runs (2026-11-10, 23:15:06 and 23:16:05) were red on `mvn verify -Pstandalone`.
 #     That red is closed: the 2026-11-18 run's log was obtained, the two causes were found and fixed
 #     in the tests (the command reader's two-teardown budget, the non-root launch guard, and the

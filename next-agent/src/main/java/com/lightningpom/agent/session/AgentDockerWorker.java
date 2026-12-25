@@ -71,7 +71,7 @@ final class AgentDockerWorker {
     private final Map<String, AtomicBoolean> pullCancels = new ConcurrentHashMap<>();
 
     /**
-     * The one log stream this agent may follow. T210's limit is one per machine: the session serializes sends,
+     * The one log stream this agent may follow. The limit is one per machine: the session serializes sends,
      * and a log drawer nobody reads would otherwise spend the channel a heartbeat needs. The stream is
      * registered before its long task is submitted, so a second OPEN arriving immediately after the first sees
      * the first one even before the engine has answered.

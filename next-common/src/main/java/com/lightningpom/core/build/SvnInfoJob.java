@@ -1,7 +1,7 @@
 package com.lightningpom.core.build;
 
 /**
- * One SVN revision poll as the runner daemon receives it (M13b-4): a URL, the configuration's ref, the opened
+ * One SVN revision poll as the runner daemon receives it: a URL, the configuration's ref, the opened
  * credential and the row's optional trust anchor. There is no workspace and no command - the answer is one
  * revision number, or the platform reason the client could not read it.
  */

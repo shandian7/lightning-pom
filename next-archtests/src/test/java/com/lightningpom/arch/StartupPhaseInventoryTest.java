@@ -21,8 +21,8 @@ import org.junit.jupiter.api.Test;
  * SmartInitializingSingleton}, a different mechanism with its own reason (the web server must not be able to
  * answer before the bootstrap admin exists), and its javadoc carries that argument.
  *
- * <p>The floor exists for the scanner rather than the code: four runners were ordered on the day this gate
- * was written (T329), and a walk that finds fewer has broken.
+ * <p>The floor exists for the scanner rather than the code: four runners were ordered when this gate
+ * was written, and a walk that finds fewer has broken.
  */
 class StartupPhaseInventoryTest {
 
@@ -105,6 +105,6 @@ class StartupPhaseInventoryTest {
                         + " - put @Order(StartupPhases.<PHASE>) on the class or on the @Bean method that"
                         + " builds it, and add the phase to StartupPhases with its reason in the timeline"
                         + " javadoc");
-        System.out.println("[T329-phases] runners=" + runners.size() + " ordered=" + phases);
+        System.out.println("[phases] runners=" + runners.size() + " ordered=" + phases);
     }
 }

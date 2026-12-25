@@ -225,7 +225,7 @@ class AgentEnrollmentApiTest {
     /**
      * A refusal that names nothing is a refusal the caller cannot act on, and this route is the one place a
      * machine calls before it has any identity, so whoever built the body has to be told what was wrong with
-     * it. {@code T11b} and {@code T11c} settled that for query and multipart parameters; the same complaint
+     * it. Earlier cases settled that for query and multipart parameters; the same complaint
      * reached the JSON body by a different road - the converter swallowed the record's own sentence behind a
      * flat "request body could not be read".
      *

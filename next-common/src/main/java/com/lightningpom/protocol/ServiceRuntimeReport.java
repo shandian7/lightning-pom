@@ -71,7 +71,7 @@ public record ServiceRuntimeReport(
         }
     }
 
-    /** The M14 shape: a report from an agent that knows no probe, so the health is not known. */
+    /** A report from an agent that knows no probe, so the health is not known. */
     public ServiceRuntimeReport(
             String serviceId,
             String agentId,

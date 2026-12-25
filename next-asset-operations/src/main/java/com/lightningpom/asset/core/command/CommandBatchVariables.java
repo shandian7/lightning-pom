@@ -5,7 +5,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * The validation rules for the variables and secret references a batch carries (M15-3). The rules live in the
+ * The validation rules for the variables and secret references a batch carries. The rules live in the
  * domain; the JSON encoding of the stored row lives in the JDBC adapter, so the core stays free of any JSON
  * library. Secrets are references to an asset id, never the credential.
  */

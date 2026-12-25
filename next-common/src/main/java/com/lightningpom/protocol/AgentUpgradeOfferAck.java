@@ -1,7 +1,7 @@
 package com.lightningpom.protocol;
 
 /**
- * Frame 83: the agent's answer to an offer (M15-10), before any package byte moves. A refusal names the
+ * Frame 83: the agent's answer to an offer, before any package byte moves. A refusal names the
  * agent's own reason — no local anchor, a key copy that does not match it, no helper for this platform, a
  * version below the floor — because only the machine can tell those apart, and a cheap refusal here is the
  * whole point of deciding at the open.

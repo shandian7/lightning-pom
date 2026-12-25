@@ -3,7 +3,7 @@ package com.lightningpom.protocol;
 import java.util.Objects;
 
 /**
- * Frame 80: one bounded write on the agent's exposed roots (M15-9). The request names no absolute path, and
+ * Frame 80: one bounded write on the agent's exposed roots. The request names no absolute path, and
  * the agent decides whether the target is inside a root before touching the disk.
  */
 public record FileWriteRequest(

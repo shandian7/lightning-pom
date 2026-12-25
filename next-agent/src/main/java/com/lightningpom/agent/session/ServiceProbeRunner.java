@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * One probe, one answer (M15-1). TCP opens and closes a socket on the loopback address; HTTP sends one GET and
+ * One probe, one answer. TCP opens and closes a socket on the loopback address; HTTP sends one GET and
  * accepts 2xx/3xx. Both are bounded by {@link ServiceProbe#TIMEOUT_MILLIS}; nothing here runs a command, reads a
  * body or follows a redirect, so a probe cannot become a second scripting or egress surface.
  *

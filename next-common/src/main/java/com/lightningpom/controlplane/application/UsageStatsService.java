@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The tenant's usage picture (M15-8): current rows plus a daily count of the three event streams the console
+ * The tenant's usage picture: current rows plus a daily count of the three event streams the console
  * already records. It is a read-time aggregation over the event tables, not a second counter table: a
  * materialised usage row would be a second truth about the same builds and transfers, and the read is bounded
  * to the window the operator asked for.

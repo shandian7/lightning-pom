@@ -14,7 +14,7 @@ import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.util.UUID;
 
 /**
- * One script's public doors, newest naming first (M15-4).
+ * One script's public doors, newest naming first.
  *
  * <p>The read is gated by the same action that creates a trigger, not by {@code READ_SCRIPTS}: a prefix is
  * credential metadata, and the monitoring role is defined as reading the platform's own records rather than the

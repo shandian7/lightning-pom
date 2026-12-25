@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>Measured first, then written: deleting {@code ListAgentsUseCase}'s own permission check left the whole
  * standalone build green on a strict {@code clean verify} — no ignored failures — and the cluster build too.
- * That is not a hole in the check the way {@code T11o} found one for commands; over HTTP it genuinely cannot
+ * That is not a hole in the check the way the command check had one; over HTTP it genuinely cannot
  * fire, because all three roles hold {@code READ_AGENTS} and {@code AgentController} always passes
  * {@code caller.tenant()}. It is an unfired fuse, and an unfired fuse is only insurance if somebody has
  * proved it fires when the conditions do arrive. Those conditions are one grant change or one controller
@@ -37,7 +37,7 @@ import org.junit.jupiter.api.Test;
  */
 class ListAgentsUseCaseTest {
 
-    private static final Instant T0 = Instant.parse("2026-11-04T09:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-11-04T09:00:00Z");
 
     private final RecordingStore store = new RecordingStore();
     private final ListAgentsUseCase useCase = new ListAgentsUseCase(store);
@@ -110,7 +110,8 @@ class ListAgentsUseCaseTest {
         private int lookups;
 
         void add(TenantId tenant, String name) {
-            records.add(new AgentRecord(AgentId.random(), tenant, name, "key-of-" + name, "1.0.0", T0, T0, null));
+            records.add(new AgentRecord(
+                    AgentId.random(), tenant, name, "key-of-" + name, "1.0.0", BASE_INSTANT, BASE_INSTANT, null));
         }
 
         @Override

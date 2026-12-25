@@ -43,7 +43,7 @@ import org.junit.jupiter.api.Test;
  */
 class ScriptUseCaseTest {
 
-    private static final Instant T0 = Instant.parse("2026-11-11T09:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-11-11T09:00:00Z");
     private static final TenantId TENANT = TenantId.STANDALONE;
 
     /** Runs the work inline: these cases ask about the decision, not about the transaction manager. */
@@ -59,8 +59,8 @@ class ScriptUseCaseTest {
         RecordingAudit chain = new RecordingAudit();
         CreateScriptUseCase useCase = new CreateScriptUseCase(store, chain, DIRECT);
 
-        Script created =
-                useCase.create(principal(Role.OWNER), "deploy", "notes", "echo hi", ScriptKind.SHELL, "--fast", T0);
+        Script created = useCase.create(
+                principal(Role.OWNER), "deploy", "notes", "echo hi", ScriptKind.SHELL, "--fast", BASE_INSTANT);
 
         assertEquals("deploy", created.name());
         assertEquals("echo hi", store.rows.get(created.id()).body());
@@ -81,8 +81,8 @@ class ScriptUseCaseTest {
 
         assertThrows(
                 AuthorizationException.class,
-                () -> create.create(principal(Role.OBSERVER), "x", "", "echo", ScriptKind.SHELL, "", T0));
-        Script created = create.create(principal(Role.OPERATOR), "x", "", "echo", ScriptKind.SHELL, "", T0);
+                () -> create.create(principal(Role.OBSERVER), "x", "", "echo", ScriptKind.SHELL, "", BASE_INSTANT));
+        Script created = create.create(principal(Role.OPERATOR), "x", "", "echo", ScriptKind.SHELL, "", BASE_INSTANT);
 
         assertEquals(
                 1,
@@ -96,8 +96,19 @@ class ScriptUseCaseTest {
     @Test
     void aSelfScopeHidesSomebodyElsesScript() {
         FakeStore store = new FakeStore();
-        Script mine = new Script(UUID.randomUUID(), TENANT, "mine", "", "echo", "", T0, "operator-1", T0, "operator-1");
-        Script other = new Script(UUID.randomUUID(), TENANT, "other", "", "echo", "", T0, "other-1", T0, "other-1");
+        Script mine = new Script(
+                UUID.randomUUID(),
+                TENANT,
+                "mine",
+                "",
+                "echo",
+                "",
+                BASE_INSTANT,
+                "operator-1",
+                BASE_INSTANT,
+                "operator-1");
+        Script other = new Script(
+                UUID.randomUUID(), TENANT, "other", "", "echo", "", BASE_INSTANT, "other-1", BASE_INSTANT, "other-1");
         store.rows.put(mine.id(), mine);
         store.rows.put(other.id(), other);
         PermissionContext.set(new PermissionSnapshot(
@@ -125,10 +136,12 @@ class ScriptUseCaseTest {
     @Test
     void anotherTenantsScriptIsNotFoundRatherThanReadable() {
         FakeStore store = new FakeStore();
-        Script mine = new Script(UUID.randomUUID(), TENANT, "mine", "", "echo", "", T0, "a", T0, "a");
+        Script mine =
+                new Script(UUID.randomUUID(), TENANT, "mine", "", "echo", "", BASE_INSTANT, "a", BASE_INSTANT, "a");
         store.rows.put(mine.id(), mine);
         TenantId other = new TenantId(UUID.randomUUID());
-        Script theirs = new Script(UUID.randomUUID(), other, "theirs", "", "echo", "", T0, "b", T0, "b");
+        Script theirs =
+                new Script(UUID.randomUUID(), other, "theirs", "", "echo", "", BASE_INSTANT, "b", BASE_INSTANT, "b");
         store.rows.put(theirs.id(), theirs);
         ListScriptsUseCase read = new ListScriptsUseCase(store);
 
@@ -148,7 +161,7 @@ class ScriptUseCaseTest {
         RecordingAudit chain = new RecordingAudit();
         CreateScriptUseCase create = new CreateScriptUseCase(store, chain, DIRECT);
         UpdateScriptUseCase update = new UpdateScriptUseCase(store, chain, DIRECT);
-        Script created = create.create(principal(Role.OWNER), "s", "", "echo one", ScriptKind.SHELL, "", T0);
+        Script created = create.create(principal(Role.OWNER), "s", "", "echo one", ScriptKind.SHELL, "", BASE_INSTANT);
         int before = chain.events.size();
 
         assertThrows(
@@ -161,8 +174,8 @@ class ScriptUseCaseTest {
                         "echo two",
                         ScriptKind.SHELL,
                         "",
-                        T0.minusSeconds(1),
-                        T0.plusSeconds(5)));
+                        BASE_INSTANT.minusSeconds(1),
+                        BASE_INSTANT.plusSeconds(5)));
 
         assertEquals("echo one", store.rows.get(created.id()).body(), "the loser must not overwrite the winner");
         assertEquals(before, chain.events.size(), "a refused update writes no event");
@@ -174,7 +187,7 @@ class ScriptUseCaseTest {
         RecordingAudit chain = new RecordingAudit();
         CreateScriptUseCase create = new CreateScriptUseCase(store, chain, DIRECT);
         UpdateScriptUseCase update = new UpdateScriptUseCase(store, chain, DIRECT);
-        Script created = create.create(principal(Role.OWNER), "s", "", "echo one", ScriptKind.SHELL, "", T0);
+        Script created = create.create(principal(Role.OWNER), "s", "", "echo one", ScriptKind.SHELL, "", BASE_INSTANT);
 
         Script next = update.update(
                 principal(Role.OWNER),
@@ -184,13 +197,13 @@ class ScriptUseCaseTest {
                 "echo two",
                 ScriptKind.SHELL,
                 "--x",
-                T0,
-                T0.plusSeconds(5));
+                BASE_INSTANT,
+                BASE_INSTANT.plusSeconds(5));
 
         assertEquals("echo two", next.body());
-        assertEquals(T0, next.createdAt(), "the creation instant is not the edit instant");
+        assertEquals(BASE_INSTANT, next.createdAt(), "the creation instant is not the edit instant");
         assertEquals("operator-1", next.createdBy());
-        assertEquals(T0.plusSeconds(5), next.updatedAt());
+        assertEquals(BASE_INSTANT.plusSeconds(5), next.updatedAt());
         assertEquals("script.update", chain.events.getLast().action());
     }
 
@@ -201,9 +214,9 @@ class ScriptUseCaseTest {
         CreateScriptUseCase create = new CreateScriptUseCase(store, chain, DIRECT);
         ScriptTriggerUseCaseTest.FakeTriggers triggers = new ScriptTriggerUseCaseTest.FakeTriggers();
         DeleteScriptUseCase delete = new DeleteScriptUseCase(store, triggers, chain, DIRECT);
-        Script created = create.create(principal(Role.OWNER), "s", "", "echo", ScriptKind.SHELL, "", T0);
+        Script created = create.create(principal(Role.OWNER), "s", "", "echo", ScriptKind.SHELL, "", BASE_INSTANT);
 
-        assertTrue(delete.delete(principal(Role.OWNER), created.id(), T0.plusSeconds(1)));
+        assertTrue(delete.delete(principal(Role.OWNER), created.id(), BASE_INSTANT.plusSeconds(1)));
         assertFalse(store.rows.containsKey(created.id()));
         assertEquals("script.delete", chain.events.getLast().action());
         assertEquals(
@@ -211,7 +224,7 @@ class ScriptUseCaseTest {
                 triggers.closedForScript,
                 "deleting the script closes its public doors in the same transaction");
         assertFalse(
-                delete.delete(principal(Role.OWNER), created.id(), T0.plusSeconds(2)),
+                delete.delete(principal(Role.OWNER), created.id(), BASE_INSTANT.plusSeconds(2)),
                 "a second delete reports that there was nothing to delete");
     }
 
@@ -219,11 +232,11 @@ class ScriptUseCaseTest {
     void aDuplicateNameIsRefusedByTheStoreAndSurfacesAsItsOwnException() {
         FakeStore store = new FakeStore();
         CreateScriptUseCase create = new CreateScriptUseCase(store, new RecordingAudit(), DIRECT);
-        create.create(principal(Role.OWNER), "same", "", "echo", ScriptKind.SHELL, "", T0);
+        create.create(principal(Role.OWNER), "same", "", "echo", ScriptKind.SHELL, "", BASE_INSTANT);
 
         assertThrows(
                 ScriptNameTakenException.class,
-                () -> create.create(principal(Role.OWNER), "same", "", "echo", ScriptKind.SHELL, "", T0));
+                () -> create.create(principal(Role.OWNER), "same", "", "echo", ScriptKind.SHELL, "", BASE_INSTANT));
     }
 
     @Test
@@ -240,7 +253,7 @@ class ScriptUseCaseTest {
                         "echo",
                         ScriptKind.SHELL,
                         "",
-                        T0));
+                        BASE_INSTANT));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> create.create(
@@ -250,10 +263,10 @@ class ScriptUseCaseTest {
                         "x".repeat(Script.MAX_BODY_CHARS + 1),
                         ScriptKind.SHELL,
                         "",
-                        T0));
+                        BASE_INSTANT));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> create.create(principal(Role.OWNER), "n", "", "   ", ScriptKind.SHELL, "", T0));
+                () -> create.create(principal(Role.OWNER), "n", "", "   ", ScriptKind.SHELL, "", BASE_INSTANT));
         assertTrue(store.rows.isEmpty(), "a refused script never reached the store");
     }
 

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The login-name rule that keeps the chain's two id spaces disjoint: a name whose shape is a canonical account id
  * would live in both - {@code user/<account id>} and {@code user/<login name>} - and a read matching the bare
- * string across both would let one account be read as the other ({@code T139}). Refused at the naming boundary,
+ * string across both would let one account be read as the other. Refused at the naming boundary,
  * not
  * by a reader's discipline.
  */
@@ -28,7 +28,7 @@ class AccountPolicyTest {
     @Test
     void shortGroupHexFormsParseButAreNotIdShapesSoTheyPass() {
         // UUID.fromString pads these (1-2-3-4-5 -> 00000001-0002-0003-0004-000000000005), but no id is ever
-        // written in anything but the canonical 36-character shape, so refusing them would over-reject (T140).
+        // written in anything but the canonical 36-character shape, so refusing them would over-reject.
         assertTrue(AccountPolicy.validLoginName("1-2-3-4-5"));
         assertTrue(AccountPolicy.validLoginName("a-1-1-1-1"));
     }
@@ -45,7 +45,7 @@ class AccountPolicyTest {
     @Test
     void anUppercaseCanonicalShapeIsNotAShapeThisSystemWrites() {
         // UUID.fromString("550E8400-…").toString() comes back lowercase, so the round-trip passes this name -
-        // deliberate (T140): ids are only ever written lowercase (UUID.toString()) and the target match is a
+        // deliberate: ids are only ever written lowercase (UUID.toString()) and the target match is a
         // case-sensitive String.equals, so an uppercase login name can never collide with an id address.
         assertTrue(
                 AccountPolicy.validLoginName("550E8400-E29B-41D4-A716-446655440000"),

@@ -1,7 +1,7 @@
 package com.lightningpom.core.script;
 
 /**
- * A public trigger call was refused before anything ran (M15-4).
+ * A public trigger call was refused before anything ran.
  *
  * <p>Unknown, revoked and expired are one refusal on purpose: an unauthenticated caller must not be able to
  * sort tokens into "never existed", "closed on purpose" and "not valid any more". The distinction stays in

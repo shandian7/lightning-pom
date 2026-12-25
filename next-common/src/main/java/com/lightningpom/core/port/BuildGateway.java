@@ -62,7 +62,7 @@ public interface BuildGateway {
     void openSvn(AgentRecord runner, SvnBuildOpen request, BuildListener listener);
 
     /**
-     * Asks one runner what revision its SVN URL currently resolves to (M13b-4). It is a request/answer pair,
+     * Asks one runner what revision its SVN URL currently resolves to. It is a request/answer pair,
      * not a build session: the caller blocks for one revision or one platform reason, and no run row, workspace
      * or transcript is involved. The runner must advertise {@code build.svn}.
      *

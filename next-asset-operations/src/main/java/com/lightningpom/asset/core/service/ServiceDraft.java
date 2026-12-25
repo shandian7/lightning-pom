@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * The plaintext shape a service write carries (M14-3). It is validated by building the wire payload it will
+ * The plaintext shape a service write carries. It is validated by building the wire payload it will
  * become, so the frame's bounds and mode-specific rules are the single source of truth rather than a second
  * copy here. The environment is plaintext only inside this draft; the use case seals it before anything is
  * stored, and the payload carries the opened values to the agent alone.
@@ -59,7 +59,7 @@ public record ServiceDraft(ServiceDraftIdentity identity, ServiceDraftLaunch lau
                 new ServiceDraftSettings(environment, restartPolicy, autoStart, logMaxBytes, logKeepFiles, probe));
     }
 
-    /** The M14 shape: a draft that names no probe. */
+    /** A draft that names no probe. */
     public ServiceDraft(
             UUID agentId,
             String name,

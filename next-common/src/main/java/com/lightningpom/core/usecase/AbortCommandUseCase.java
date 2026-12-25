@@ -22,9 +22,9 @@ import java.time.Instant;
  * Asks that one command be stopped, and records who asked - distinguishing what was delivered from what was
  * merely filed.
  *
- * <p>The gateway is asked before anything is written, which is still the order {@code T101} chose: a refusal - an
+ * <p>The gateway is asked before anything is written, which is still the order to follow: a refusal - an
  * agent that never advertised the capability, an id too long to file - must leave the chain untouched, because
- * nothing was asked of anybody. What {@code T104} changed is what a success means. There is now a row to put an
+ * nothing was asked of anybody. A success now means more. There is now a row to put an
  * instruction on, so the answer is either SENT (this instance holds the session and the frame went out) or FILED
  * (durable, waiting for the instance that holds the session), and the event names which: an operator reading the
  * chain later must not have to guess whether anybody was told.

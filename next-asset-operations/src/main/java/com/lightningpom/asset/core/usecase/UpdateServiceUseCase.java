@@ -26,7 +26,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Edits one service definition (M14-3). The version moves forward so the agent can refuse a stale frame; the
+ * Edits one service definition. The version moves forward so the agent can refuse a stale frame; the
  * service stays on its agent. The envelope is replaced wholesale and the new definition is delivered
  * best-effort, the same offline-tolerant shape as create.
  */

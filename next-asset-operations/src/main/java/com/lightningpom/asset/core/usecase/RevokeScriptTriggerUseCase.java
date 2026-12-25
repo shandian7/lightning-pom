@@ -14,7 +14,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Closes one public door (M15-4).
+ * Closes one public door.
  *
  * <p>Revocation is a timestamp, not a delete: the row stays as the evidence that a door existed, and a late
  * delivery that used it answers 401 rather than 404 - the same sentence an unknown token gets, so a closed door

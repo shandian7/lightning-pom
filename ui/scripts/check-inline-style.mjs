@@ -2,7 +2,7 @@
 /**
  * Inline-style colour gate: bare colour literals inside `style={{ }}` are forbidden because they do not
  * follow the theme - a shade picked for one algorithm reads wrong in the other, which is exactly the
- * 13-hardcoded-colours finding the 2026-11-20 audit raised (D4). Colours belong in antd tokens (theme.ts)
+ * 13-hardcoded-colours finding the 2026-11-20 audit raised. Colours belong in antd tokens (theme.ts)
  * or CSS variables (`var(--ant-...)`).
  *
  * The scan works on whole style objects, not lines: a colour written on the line after `style={{` is the

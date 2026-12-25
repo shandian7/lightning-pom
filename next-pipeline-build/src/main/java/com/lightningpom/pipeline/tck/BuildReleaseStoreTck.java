@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
  */
 public abstract class BuildReleaseStoreTck {
 
-    protected static final Instant T0 = Instant.parse("2026-11-20T00:00:00Z");
+    protected static final Instant BASE_INSTANT = Instant.parse("2026-11-20T00:00:00Z");
     protected static final TenantId TENANT = TenantId.STANDALONE;
     protected static final TenantId OTHER = new TenantId(UUID.randomUUID());
 
@@ -87,7 +87,9 @@ public abstract class BuildReleaseStoreTck {
         UUID batchId = UUID.randomUUID();
         AgentId agent = AgentId.random();
         assertTrue(f.store()
-                .createRunning(batch(batchId, TENANT, f, 1, T0), List.of(target(batchId, TENANT, f, agent, T0))));
+                .createRunning(
+                        batch(batchId, TENANT, f, 1, BASE_INSTANT),
+                        List.of(target(batchId, TENANT, f, agent, BASE_INSTANT))));
 
         BuildReleaseBatch found = f.store().findBatch(TENANT, batchId).orElseThrow();
         assertEquals(BuildReleaseBatchStatus.RUNNING, found.status());
@@ -103,12 +105,14 @@ public abstract class BuildReleaseStoreTck {
         UUID batchId = UUID.randomUUID();
         f.store()
                 .createRunning(
-                        batch(batchId, TENANT, f, 1, T0), List.of(target(batchId, TENANT, f, AgentId.random(), T0)));
+                        batch(batchId, TENANT, f, 1, BASE_INSTANT),
+                        List.of(target(batchId, TENANT, f, AgentId.random(), BASE_INSTANT)));
 
         assertFalse(f.store().cancelRequested(TENANT, batchId));
-        assertTrue(f.store().requestCancel(TENANT, batchId, T0.plusSeconds(1)));
+        assertTrue(f.store().requestCancel(TENANT, batchId, BASE_INSTANT.plusSeconds(1)));
         assertTrue(f.store().cancelRequested(TENANT, batchId));
-        assertFalse(f.store().requestCancel(TENANT, batchId, T0.plusSeconds(2)), "the second cancel is a no-op");
+        assertFalse(
+                f.store().requestCancel(TENANT, batchId, BASE_INSTANT.plusSeconds(2)), "the second cancel is a no-op");
     }
 
     @Test
@@ -117,16 +121,27 @@ public abstract class BuildReleaseStoreTck {
         UUID older = UUID.randomUUID();
         UUID newer = UUID.randomUUID();
         f.store()
-                .createRunning(batch(older, TENANT, f, 1, T0), List.of(target(older, TENANT, f, AgentId.random(), T0)));
+                .createRunning(
+                        batch(older, TENANT, f, 1, BASE_INSTANT),
+                        List.of(target(older, TENANT, f, AgentId.random(), BASE_INSTANT)));
         // A run carries one running batch at a time, so the older one must reach a terminal before the newer
         // one is created; the history then reads both, newest first.
         assertTrue(f.store()
                 .finishBatch(
-                        TENANT, older, BuildReleaseBatchStatus.SUCCEEDED, 1, 0, 0, 0L, null, null, T0.plusSeconds(30)));
+                        TENANT,
+                        older,
+                        BuildReleaseBatchStatus.SUCCEEDED,
+                        1,
+                        0,
+                        0,
+                        0L,
+                        null,
+                        null,
+                        BASE_INSTANT.plusSeconds(30)));
         f.store()
                 .createRunning(
-                        batch(newer, TENANT, f, 1, T0.plusSeconds(60)),
-                        List.of(target(newer, TENANT, f, AgentId.random(), T0.plusSeconds(60))));
+                        batch(newer, TENANT, f, 1, BASE_INSTANT.plusSeconds(60)),
+                        List.of(target(newer, TENANT, f, AgentId.random(), BASE_INSTANT.plusSeconds(60))));
 
         List<BuildReleaseBatch> recent = f.store().recentForRun(TENANT, f.runId(), 10);
         assertEquals(
@@ -140,11 +155,14 @@ public abstract class BuildReleaseStoreTck {
         UUID batchId = UUID.randomUUID();
         f.store()
                 .createRunning(
-                        batch(batchId, TENANT, f, 1, T0), List.of(target(batchId, TENANT, f, AgentId.random(), T0)));
+                        batch(batchId, TENANT, f, 1, BASE_INSTANT),
+                        List.of(target(batchId, TENANT, f, AgentId.random(), BASE_INSTANT)));
 
         assertTrue(f.store().findBatch(OTHER, batchId).isEmpty());
         assertTrue(f.store().targets(OTHER, batchId).isEmpty());
-        assertFalse(f.store().requestCancel(OTHER, batchId, T0.plusSeconds(1)), "another tenant cannot cancel it");
+        assertFalse(
+                f.store().requestCancel(OTHER, batchId, BASE_INSTANT.plusSeconds(1)),
+                "another tenant cannot cancel it");
         assertFalse(f.store().cancelRequested(OTHER, batchId));
     }
 }

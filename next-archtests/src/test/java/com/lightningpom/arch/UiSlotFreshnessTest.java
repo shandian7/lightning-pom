@@ -121,7 +121,7 @@ class UiSlotFreshnessTest {
                     beforeProse.files.size(),
                     afterJunk.files.size(),
                     "the litter file changed the input"
-                            + " count, which is the exact shape that stranded T127's stamp on 18 inputs");
+                            + " count, which is the exact shape that once stranded a stamp on 18 inputs");
         } finally {
             delete(scratch);
         }

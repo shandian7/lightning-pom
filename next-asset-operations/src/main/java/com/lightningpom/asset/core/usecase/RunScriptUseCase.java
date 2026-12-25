@@ -156,7 +156,7 @@ public final class RunScriptUseCase {
     }
 
     /**
-     * The wired shape: the tenant's variables are merged under every run (M15-5). A run parameter with the same
+     * The wired shape: the tenant's variables are merged under every run. A run parameter with the same
      * name wins, and a secret reference wins over both - the caller who named a value for this run meant it.
      */
     public RunScriptUseCase(
@@ -569,7 +569,7 @@ public final class RunScriptUseCase {
     }
 
     /**
-     * The one merge point (M15-5). Precedence is fixed and visible here: the tenant's variables are the floor,
+     * The one merge point. Precedence is fixed and visible here: the tenant's variables are the floor,
      * a run parameter replaces one by name, and a secret reference replaces both - the caller who named a value
      * for this run meant it. Two maps the caller supplied with one name are still refused, because that
      * ambiguity is the caller's mistake rather than a precedence question.

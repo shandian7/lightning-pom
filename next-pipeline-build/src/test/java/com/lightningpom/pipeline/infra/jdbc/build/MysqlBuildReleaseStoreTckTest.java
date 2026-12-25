@@ -49,7 +49,7 @@ class MysqlBuildReleaseStoreTckTest extends BuildReleaseStoreTck {
             throw new IllegalStateException("cannot clear the release tables", e);
         }
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-        UUID[] ids = BuildReleaseTckSeed.seed(jdbc, TENANT, T0);
+        UUID[] ids = BuildReleaseTckSeed.seed(jdbc, TENANT, BASE_INSTANT);
         BuildReleaseStore store =
                 new JdbcBuildReleaseStore(jdbc, new TransactionTemplate(new DataSourceTransactionManager(dataSource)));
         return new Fixture(store, ids[0], ids[1]);

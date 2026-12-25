@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The rule is deliberately shape-based, not a registry: the justification lives in the code where the
  * reader needs it, the gate checks it in place, and deleting the reason deletes the pass. The survey behind
- * the initial marking (T327) read every one of the 166 main-source sites; the ones marked {@code swallow:}
+ * the initial marking read every one of the 166 main-source sites; the ones marked {@code swallow:}
  * are the boundaries where the exception was already delivered somewhere better - the reason reached the
  * caller, the ledger row was already written, the unit of work rolled both writes back together - and
  * logging there would only duplicate a line the system already said.
@@ -140,7 +140,7 @@ class ExceptionSwallowInventoryTest {
                         + " or, if doing anything is genuinely wrong, write the reason into the comment starting"
                         + " with swallow: so the next reader sees the judgement where the code is");
 
-        System.out.println("[T327-catch] total=" + total + " " + counts);
+        System.out.println("[catch] total=" + total + " " + counts);
     }
 
     private static final Set<String> CONTROL_KEYWORDS =

@@ -1,5 +1,5 @@
 /**
- * The batch command backend's operator surface (M12-1/T271). One script template fanned out to a bounded
+ * The batch command backend's operator surface. One script template fanned out to a bounded
  * set of machines; every target keeps its own run row, so the batch reads as a list of per-target states
  * rather than one opaque job.
  *

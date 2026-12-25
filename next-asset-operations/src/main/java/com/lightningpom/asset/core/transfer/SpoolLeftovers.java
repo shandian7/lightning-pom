@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * What one instance's transfer spool can say about transfers whose driver is gone (T162).
+ * What one instance's transfer spool can say about transfers whose driver is gone.
  *
  * <p>Two shapes, both read off the disk instead of off a heartbeat: a download that was published into
  * {@code pulls/} (the whole file arrived and its digest verified, but nobody wrote the terminal), and a

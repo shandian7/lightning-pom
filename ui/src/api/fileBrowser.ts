@@ -1,5 +1,5 @@
 /**
- * The read-only agent file browser (M15-6). It names roots, lists one directory and reads a bounded text
+ * The read-only agent file browser. It names roots, lists one directory and reads a bounded text
  * preview; there is no write function here, which is the point of the slice.
  */
 import { answered, call, classify, isFailure, jsonOrFail, type Failure } from './core';

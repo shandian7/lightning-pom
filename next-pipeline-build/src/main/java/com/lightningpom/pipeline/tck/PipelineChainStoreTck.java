@@ -1,6 +1,6 @@
 package com.lightningpom.pipeline.tck;
 
-import static com.lightningpom.pipeline.tck.support.PipelineTckFixtures.T0;
+import static com.lightningpom.pipeline.tck.support.PipelineTckFixtures.BASE_INSTANT;
 import static com.lightningpom.pipeline.tck.support.PipelineTckFixtures.chain;
 import static com.lightningpom.pipeline.tck.support.PipelineTckFixtures.definition;
 import static com.lightningpom.pipeline.tck.support.PipelineTckFixtures.pendingEvent;
@@ -57,7 +57,7 @@ public abstract class PipelineChainStoreTck {
         assertTrue(chains.find(UUID.randomUUID(), edge.id()).isEmpty());
         assertTrue(chains.graph(UUID.randomUUID()).isEmpty());
 
-        assertTrue(chains.delete(tenant, edge.id(), T0.plusSeconds(1)));
+        assertTrue(chains.delete(tenant, edge.id(), BASE_INSTANT.plusSeconds(1)));
         assertTrue(chains.find(tenant, edge.id()).isEmpty());
         assertTrue(chains.graph(tenant).isEmpty());
         assertTrue(chains.chains(tenant, downstream.id()).isEmpty());
@@ -81,7 +81,7 @@ public abstract class PipelineChainStoreTck {
         assertTrue(chains.lockDownstream(tenant, downstream.id()));
         assertFalse(chains.lockDownstream(UUID.randomUUID(), downstream.id()));
 
-        assertTrue(pipelines.softDeleteDefinition(tenant, downstream.id(), T0.plusSeconds(1)));
+        assertTrue(pipelines.softDeleteDefinition(tenant, downstream.id(), BASE_INSTANT.plusSeconds(1)));
         assertFalse(
                 chains.lockDownstream(tenant, downstream.id()),
                 "a soft-deleted definition must not be locked as a downstream target on any dialect");
@@ -131,19 +131,20 @@ public abstract class PipelineChainStoreTck {
                 1,
                 chains.eventsForChain(tenant, edge.id(), PageRequest.of(1, 10)).total());
 
-        PipelineChainEvent claimed = chains.claimDueEvents(T0, T0.plusSeconds(30), 1000).stream()
+        PipelineChainEvent claimed = chains.claimDueEvents(BASE_INSTANT, BASE_INSTANT.plusSeconds(30), 1000).stream()
                 .filter(candidate -> candidate.id().equals(event.id()))
                 .findFirst()
                 .orElseThrow();
         assertEquals(1, claimed.attempts());
         assertTrue(claimed.claimToken() != null);
-        assertTrue(chains.claimDueEvents(T0, T0.plusSeconds(30), 1000).stream()
+        assertTrue(chains.claimDueEvents(BASE_INSTANT, BASE_INSTANT.plusSeconds(30), 1000).stream()
                 .noneMatch(candidate -> candidate.id().equals(event.id())));
 
-        PipelineChainEvent reclaimed = chains.claimDueEvents(T0.plusSeconds(31), T0.plusSeconds(61), 1000).stream()
-                .filter(candidate -> candidate.id().equals(event.id()))
-                .findFirst()
-                .orElseThrow();
+        PipelineChainEvent reclaimed =
+                chains.claimDueEvents(BASE_INSTANT.plusSeconds(31), BASE_INSTANT.plusSeconds(61), 1000).stream()
+                        .filter(candidate -> candidate.id().equals(event.id()))
+                        .findFirst()
+                        .orElseThrow();
         assertEquals(2, reclaimed.attempts());
         // The downstream id is a real row: InnoDB and PostgreSQL enforce the event's foreign key to
         // pipeline_run, and SQLite - whose enforcement is off unless the connection asks for it - must not be
@@ -151,7 +152,7 @@ public abstract class PipelineChainStoreTck {
         PipelineRun downstreamRun = pipelines
                 .createRun(downstream, queuedRun(downstream, "event-downstream-run"))
                 .run();
-        assertTrue(
-                chains.startEvent(tenant, event.id(), reclaimed.claimToken(), downstreamRun.id(), T0.plusSeconds(31)));
+        assertTrue(chains.startEvent(
+                tenant, event.id(), reclaimed.claimToken(), downstreamRun.id(), BASE_INSTANT.plusSeconds(31)));
     }
 }

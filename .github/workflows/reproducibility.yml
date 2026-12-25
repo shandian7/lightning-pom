@@ -1,5 +1,5 @@
 # The cross-directory byte gate: two clean builds of the same tree, four hashes, one line of
-# evidence. tools/dist-reproducibility.sh is the repeatable form of the T165 measurement; the
+# evidence. tools/dist-reproducibility.sh is the repeatable form of the measurement; the
 # in-build -recheck pair cannot prove it, because two assemblies in one Maven invocation share the
 # JVM, the filesystem order and the clock.
 #

@@ -172,7 +172,7 @@ public class AccessGatewayConfiguration {
         return new WebSocketFileDeleteGateway(handler);
     }
 
-    /** Read-only browsing of an agent's roots (M15-6); it has its own deadline because no bytes stream. */
+    /** Read-only browsing of an agent's roots; it has its own deadline because no bytes stream. */
     @Bean
     FileBrowseGateway fileBrowseGateway(AgentSessionHandler handler) {
         return new WebSocketFileBrowseGateway(handler);

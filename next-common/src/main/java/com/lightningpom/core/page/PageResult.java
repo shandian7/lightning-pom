@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * A page and the exact total behind it (D2, 2026-11-15).
+ * A page and the exact total behind it.
  *
  * <p>{@code records} is what the query returned; {@code total} is a second {@code COUNT(*)} over the
  * same predicate, not an estimate and not {@code records.size()}. Keeping the two apart is what lets a

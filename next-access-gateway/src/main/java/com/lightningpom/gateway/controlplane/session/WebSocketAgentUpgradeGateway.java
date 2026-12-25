@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Drives the two-phase upgrade over the agent's live session (M15-10). The package rides FILE_OPEN/CHUNK/CLOSE
+ * Drives the two-phase upgrade over the agent's live session. The package rides FILE_OPEN/CHUNK/CLOSE
  * under the reserved {@code upgrade} root; the agent's private receiver keeps it out of the tenant ledger.
  */
 public class WebSocketAgentUpgradeGateway implements AgentUpgradeGateway {

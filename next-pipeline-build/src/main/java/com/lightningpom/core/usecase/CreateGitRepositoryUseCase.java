@@ -94,7 +94,7 @@ public final class CreateGitRepositoryUseCase {
                 now);
     }
 
-    /** The M13b-3 shape: the SVN row also carries its checkout depth (null means infinity). */
+    /** The depth-carrying shape: the SVN row also carries its checkout depth (null means infinity). */
     public GitRepository create(
             Principal caller,
             TenantId tenant,

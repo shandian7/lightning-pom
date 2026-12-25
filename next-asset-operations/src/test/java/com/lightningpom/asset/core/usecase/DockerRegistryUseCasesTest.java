@@ -28,7 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** The registry half of M6-3: owners record and forget, operators read, and the secret never leaves the cipher. */
+/** The registry half: owners record and forget, operators read, and the secret never leaves the cipher. */
 class DockerRegistryUseCasesTest {
 
     private static final TenantId TENANT = new TenantId(UUID.fromString("00000000-0000-0000-0000-0000000000e1"));

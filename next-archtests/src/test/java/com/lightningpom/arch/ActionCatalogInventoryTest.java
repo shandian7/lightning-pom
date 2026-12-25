@@ -36,8 +36,8 @@ import org.junit.jupiter.api.Test;
  *
  * <p>Diagnosed, not asserted, in the other direction: a catalog {@code ROW_SCOPED} entry whose call sites
  * disappeared would mean the row scope went decorative. That shows in the printed summary; making it fail is
- * deliberate step for a later pass, once the row-scope pushdown of the remaining domains (T325's DEFERRED
- * rows) has settled where each action's sites will live.
+ * deliberate step for a later pass, once the row-scope pushdown of the remaining domains (the registry's
+ * DEFERRED rows) has settled where each action's sites will live.
  */
 class ActionCatalogInventoryTest {
 
@@ -116,7 +116,7 @@ class ActionCatalogInventoryTest {
             }
             tableCount += entry.tables().size();
         }
-        System.out.println("[T330-catalog] actions=" + actions.length + " rowScoped=" + rowScoped
+        System.out.println("[catalog] actions=" + actions.length + " rowScoped=" + rowScoped
                 + " actionLevel=" + actionLevel + " platform=" + platform + " tables=" + tableCount
                 + " callSitePairs=" + callSitePairs.size() + " decorativeRowScopes=" + decorative);
     }

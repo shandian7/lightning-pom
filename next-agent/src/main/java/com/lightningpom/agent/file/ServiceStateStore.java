@@ -15,7 +15,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The agent's durable last word on service definitions (M15-2). The cache exists so the agent can keep an
+ * The agent's durable last word on service definitions. The cache exists so the agent can keep an
  * {@code autoStart} service alive across its own restart while the control plane is unreachable; a deleted
  * definition is represented by a tombstone, so a stale frame cannot resurrect it.
  *

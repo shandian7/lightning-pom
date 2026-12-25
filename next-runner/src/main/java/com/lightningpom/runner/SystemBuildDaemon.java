@@ -376,7 +376,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
     }
 
     /**
-     * The cron poll's read (M13b-4): one {@code svn info --show-item revision} against the URL, with the same
+     * The cron poll's read: one {@code svn info --show-item revision} against the URL, with the same
      * credential, identity file and trust anchor a checkout would use. No workspace, no command, no transcript;
      * the answer is the revision, or one of the three reasons the client's own output names.
      */

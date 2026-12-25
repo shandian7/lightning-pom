@@ -28,7 +28,7 @@ public interface CommandBatchStore {
     Optional<CommandBatch> find(TenantId tenant, UUID id);
 
     /**
-     * One page of the tenant's command batches for a caller's row scope (D2). A batch is a dispatch of a
+     * One page of the tenant's command batches for a caller's row scope. A batch is a dispatch of a
      * script, so its scope key is {@code script_id} under the SCRIPT resource (one of the two scopes the
      * DISPATCH_COMMAND action carries). SCRIPT has an owner column but this read scopes by the script the
      * batch ran, not by who requested it; CUSTOM ids are script ids.

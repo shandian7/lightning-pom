@@ -1,4 +1,4 @@
-# T318: the recorded perf baseline for the benchmarks in next-archtests' bench package.
+# perf: the recorded perf baseline for the benchmarks in next-archtests' bench package.
 # Regenerate with tools/perf-gate.sh --update (it runs JMH and writes the scores).
 # benchmark	score	unit	margin_percent
 com.lightningpom.bench.AesGcmBench.open	0.923990	us/op	30

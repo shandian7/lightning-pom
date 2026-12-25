@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * The fixed parameter set a trigger carries (M15-4).
+ * The fixed parameter set a trigger carries.
  *
  * <p>The names are the same ones {@link ScriptTemplate} substitutes - letters, digits and underscores, starting
  * with a letter or underscore - because a key outside that rule could never be expanded and would sit on the row

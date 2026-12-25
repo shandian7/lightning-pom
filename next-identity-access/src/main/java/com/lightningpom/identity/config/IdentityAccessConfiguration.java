@@ -470,10 +470,10 @@ public class IdentityAccessConfiguration {
     }
 
     /**
-     * The self-scoped read added in {@code T126}: same page size and walked cap as the former-members walk,
+     * The self-scoped read: same page size and walked cap as the former-members walk,
      * because both answer "what does the trail show" over one tenant's chain, and both say so with
-     * {@code complete}. Since {@code T145} it reads from the newest end and keeps at most 50 own rows - the
-     * bound the signed-in screen chose for rendering in {@code T139}, moved to the read so there is one bound
+     * {@code complete}. It reads from the newest end and keeps at most 50 own rows - the
+     * bound the signed-in screen chose for rendering, moved to the read so there is one bound
      * and not two.
      */
     @Bean
@@ -699,7 +699,7 @@ public class IdentityAccessConfiguration {
         // A never-enrolled machine has no session for a CSRF token and nothing to forge: its code is spent once.
         RequestMatcher agentEnrollment =
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, SessionPaths.AGENT_ENROLLMENT);
-        // The runner's door is the same shape: nothing to forge, its one-time code spent exactly once (roadmap M7-2).
+        // The runner's door is the same shape: nothing to forge, its one-time code spent exactly once.
         RequestMatcher runnerEnrollment =
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, SessionPaths.RUNNER_ENROLLMENT);
 
@@ -769,7 +769,7 @@ public class IdentityAccessConfiguration {
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/pipeline-hooks/*")
                         .permitAll()
-                        // A script trigger has no session either (M15-4): the bearer token is the credential,
+                        // A script trigger has no session either: the bearer token is the credential,
                         // and the row it resolves to decides the script, the machine and the parameters. The
                         // path is fixed rather than a variable because there is nothing else to name.
                         .requestMatchers(HttpMethod.POST, "/api/v1/script-triggers/run")

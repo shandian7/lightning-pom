@@ -11,15 +11,15 @@ import java.util.Objects;
  * A mirror of what each machine said it is running, written by the instance holding the session and readable
  * from every instance.
  *
- * <p>The report already exists: {@code Heartbeat.runningCommands} names the ids, and both {@code T102}
- * (reconciling a lost result) and {@code T104} (delivering a filed abort) act on it. What did not exist is a
+ * <p>The report already exists: {@code Heartbeat.runningCommands} names the ids, and both reconciling a lost
+ * result and delivering a filed abort act on it. What did not exist is a
  * way for <em>another</em> instance to see it. An operator asking "what is on that box, and what id do I name
  * to stop it" may be talking to any of them, and a per-instance answer of "nothing" about a machine another
  * instance is serving is not an empty list but a false one.
  *
  * <p>Deliberately not a command ledger. There is no state, no terminal record and no argv: a row exists only
  * while the machine keeps saying that id is running, which is the whole honest content of this table. Adding
- * lifecycle would mean a writer for outcomes, which is the shape {@code T103} weighed and declined.
+ * lifecycle would mean a writer for outcomes, which is the shape this store declines.
  *
  * <p>{@code argv} is absent by decision, not by omission. Ids and timestamps let an operator stop something;
  * a command line names paths, hosts and secrets on a customer machine, and this is now readable by a

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * What the agent calls itself (M15-10).
+ * What the agent calls itself.
  *
  * <p>The version is the hinge the whole upgrade turns on: the precheck refuses a package that is not
  * newer than the running agent, and the success verdict compares the offered version with the announced

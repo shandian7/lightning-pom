@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Mints one public door into a stored script (M15-4).
+ * Mints one public door into a stored script.
  *
  * <p>Two things are frozen here on purpose: the machine and the parameter set. The public route accepts a token
  * and nothing else, so a leaked token can start this one script on this one machine with these values - not an

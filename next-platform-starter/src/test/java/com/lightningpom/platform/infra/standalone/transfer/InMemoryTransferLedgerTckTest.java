@@ -32,7 +32,7 @@ class InMemoryTransferLedgerTckTest extends TransferLedgerTck {
     @Test
     void overflowingTheLedgerDropsFinishedRowsBeforeTheOnesStillMoving() {
         InMemoryTransferLedger ledger = new InMemoryTransferLedger();
-        Instant at = T0;
+        Instant at = BASE;
         String stillRunning = UUID.randomUUID().toString();
         ledger.opened(Transfer.beginning(
                 stillRunning, TENANT, AGENT, FileDirection.PUSH, "apps", "deploy/running.jar", 1, SHA, at));

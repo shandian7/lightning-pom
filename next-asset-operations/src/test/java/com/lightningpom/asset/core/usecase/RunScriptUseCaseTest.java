@@ -73,7 +73,7 @@ import org.junit.jupiter.api.Test;
  */
 class RunScriptUseCaseTest {
 
-    private static final Instant T0 = Instant.parse("2026-11-11T10:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-11-11T10:00:00Z");
     private static final TenantId TENANT = TenantId.STANDALONE;
     private static final AgentId AGENT = AgentId.random();
     private static final String SECRET = "s3cr3t!";
@@ -87,7 +87,7 @@ class RunScriptUseCaseTest {
 
         assertThrows(
                 AuthorizationException.class,
-                () -> fixture.runner.run(observer, UUID.randomUUID(), AGENT, Map.of(), Map.of(), null, T0));
+                () -> fixture.runner.run(observer, UUID.randomUUID(), AGENT, Map.of(), Map.of(), null, BASE_INSTANT));
         assertEquals(0, fixture.scripts.lookups, "authorization is checked before the id is used to read anything");
         assertEquals(0, fixture.gateway.calls);
     }
@@ -105,7 +105,7 @@ class RunScriptUseCaseTest {
                 Map.of("greeting", "hi there"),
                 Map.of("dbPass", asset.id().toString()),
                 null,
-                T0);
+                BASE_INSTANT);
 
         assertEquals(
                 List.of("sh", "-c", "printf '%s\\n' 'hi there' 's3cr3t!'"),
@@ -123,7 +123,14 @@ class RunScriptUseCaseTest {
         Script script = fixture.scripts.put("env", "echo $FOO");
 
         fixture.runner.run(
-                fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), 30_000L, Map.of("FOO", "bar"), T0);
+                fixture.operator(),
+                script.id(),
+                AGENT,
+                Map.of(),
+                Map.of(),
+                30_000L,
+                Map.of("FOO", "bar"),
+                BASE_INSTANT);
 
         assertEquals(Map.of("FOO", "bar"), fixture.gateway.last.environment());
     }
@@ -157,7 +164,7 @@ class RunScriptUseCaseTest {
                     Map.of(),
                     30_000L,
                     Map.of("FOO", "bar"),
-                    T0,
+                    BASE_INSTANT,
                     terminal::countDown);
 
             assertTrue(terminal.await(5, TimeUnit.SECONDS), "the terminal hook runs after the background dispatch");
@@ -183,7 +190,13 @@ class RunScriptUseCaseTest {
         Script script = fixture.scripts.put("restart", ScriptKind.ARGV, "systemctl\nrestart\n${service}");
 
         fixture.runner.run(
-                fixture.operator(), script.id(), AGENT, Map.of("service", "api; rm -rf /"), Map.of(), null, T0);
+                fixture.operator(),
+                script.id(),
+                AGENT,
+                Map.of("service", "api; rm -rf /"),
+                Map.of(),
+                null,
+                BASE_INSTANT);
 
         List<String> argv = fixture.gateway.last.argv();
         assertEquals(
@@ -209,7 +222,7 @@ class RunScriptUseCaseTest {
                 Map.of(),
                 Map.of("dbPass", asset.id().toString()),
                 null,
-                T0);
+                BASE_INSTANT);
 
         assertEquals(
                 List.of("printf", "%s", SECRET),
@@ -230,7 +243,7 @@ class RunScriptUseCaseTest {
                 Map.of("host", "db.internal"),
                 Map.of("dbPass", asset.id().toString()),
                 30_000L,
-                T0);
+                BASE_INSTANT);
 
         AuditEvent dispatchRow = fixture.audit.byAction(DispatchCommandUseCase.ACTION);
         assertEquals("agent/" + AGENT, dispatchRow.target());
@@ -256,7 +269,7 @@ class RunScriptUseCaseTest {
         fixture.tenantValues.put("region", "eu-west");
         fixture.tenantValues.put("env", "staging");
 
-        fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of("env", "prod"), Map.of(), null, T0);
+        fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of("env", "prod"), Map.of(), null, BASE_INSTANT);
 
         assertEquals(
                 List.of("sh", "-c", "echo 'eu-west' 'prod'"),
@@ -278,7 +291,7 @@ class RunScriptUseCaseTest {
                 Map.of(),
                 Map.of("dbPass", asset.id().toString()),
                 null,
-                T0);
+                BASE_INSTANT);
 
         assertEquals(
                 List.of("sh", "-c", "printf '%s\\n' '" + SECRET + "'"),
@@ -314,7 +327,8 @@ class RunScriptUseCaseTest {
                 broken,
                 gaps);
 
-        ScriptRunOutcome outcome = failing.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, T0);
+        ScriptRunOutcome outcome =
+                failing.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, BASE_INSTANT);
 
         assertEquals(0, outcome.result().exitCode(), "the script ran; hiding its outcome does not undo that");
         assertTrue(
@@ -338,7 +352,7 @@ class RunScriptUseCaseTest {
                         Map.of(),
                         Map.of("key", key.id().toString()),
                         null,
-                        T0));
+                        BASE_INSTANT));
 
         assertTrue(refused.getMessage().contains("jump-host"), refused.getMessage());
         assertEquals(0, fixture.gateway.calls, "a refusal before the gateway costs no handshake");
@@ -361,7 +375,7 @@ class RunScriptUseCaseTest {
                         Map.of(),
                         Map.of("dbPass", foreign.id().toString()),
                         null,
-                        T0));
+                        BASE_INSTANT));
         assertEquals(0, fixture.gateway.calls);
         assertNullNoEvents(fixture);
     }
@@ -374,7 +388,13 @@ class RunScriptUseCaseTest {
         IllegalArgumentException refused = assertThrows(
                 IllegalArgumentException.class,
                 () -> fixture.runner.run(
-                        fixture.operator(), script.id(), AGENT, Map.of(), Map.of("dbPass", "not-a-uuid"), null, T0));
+                        fixture.operator(),
+                        script.id(),
+                        AGENT,
+                        Map.of(),
+                        Map.of("dbPass", "not-a-uuid"),
+                        null,
+                        BASE_INSTANT));
         assertTrue(refused.getMessage().contains("dbPass"), refused.getMessage());
         assertEquals(0, fixture.gateway.calls);
         assertNullNoEvents(fixture);
@@ -387,7 +407,8 @@ class RunScriptUseCaseTest {
 
         ScriptTemplateException refused = assertThrows(
                 ScriptTemplateException.class,
-                () -> fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, T0));
+                () -> fixture.runner.run(
+                        fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, BASE_INSTANT));
 
         assertTrue(refused.getMessage().contains("${dbPass}"), refused.getMessage());
         assertEquals(0, fixture.gateway.calls);
@@ -400,7 +421,8 @@ class RunScriptUseCaseTest {
 
         assertThrows(
                 ScriptNotFoundException.class,
-                () -> fixture.runner.run(fixture.operator(), UUID.randomUUID(), AGENT, Map.of(), Map.of(), null, T0));
+                () -> fixture.runner.run(
+                        fixture.operator(), UUID.randomUUID(), AGENT, Map.of(), Map.of(), null, BASE_INSTANT));
         assertEquals(0, fixture.gateway.calls);
     }
 
@@ -409,7 +431,7 @@ class RunScriptUseCaseTest {
         Fixture fixture = new Fixture();
         Script script = fixture.scripts.put("deploy", "echo ok");
 
-        fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, T0);
+        fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, BASE_INSTANT);
 
         assertEquals(RunScriptUseCase.DEFAULT_TIMEOUT_MILLIS, fixture.gateway.last.timeoutMillis());
     }
@@ -421,7 +443,7 @@ class RunScriptUseCaseTest {
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), 0L, T0));
+                () -> fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), 0L, BASE_INSTANT));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> fixture.runner.run(
@@ -431,7 +453,7 @@ class RunScriptUseCaseTest {
                         Map.of(),
                         Map.of(),
                         RunScriptUseCase.MAX_TIMEOUT_MILLIS + 1,
-                        T0));
+                        BASE_INSTANT));
         assertEquals(0, fixture.gateway.calls);
     }
 
@@ -443,7 +465,8 @@ class RunScriptUseCaseTest {
 
         assertThrows(
                 AgentUnreachableException.class,
-                () -> fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, T0));
+                () -> fixture.runner.run(
+                        fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, BASE_INSTANT));
 
         assertFalse(
                 fixture.audit.events.stream().anyMatch(event -> event.action().equals(RunScriptUseCase.ACTION)),
@@ -457,9 +480,10 @@ class RunScriptUseCaseTest {
         Script script = fixture.scripts.put("deploy", "echo ok");
 
         fixture.gateway.willExit(0);
-        fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, T0);
+        fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, BASE_INSTANT);
         fixture.gateway.willExit(7);
-        fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, T0.plusSeconds(1));
+        fixture.runner.run(
+                fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, BASE_INSTANT.plusSeconds(1));
 
         assertEquals(
                 List.of(ScriptRunStatus.FAILED, ScriptRunStatus.COMPLETED),
@@ -475,9 +499,10 @@ class RunScriptUseCaseTest {
         Script script = fixture.scripts.put("deploy", "sleep 30");
 
         fixture.gateway.willExit(null);
-        fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, T0);
+        fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, BASE_INSTANT);
         fixture.gateway.willTimeOut();
-        fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, T0.plusSeconds(1));
+        fixture.runner.run(
+                fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, BASE_INSTANT.plusSeconds(1));
 
         assertEquals(
                 List.of(ScriptRunStatus.TIMED_OUT, ScriptRunStatus.ABORTED),
@@ -493,7 +518,7 @@ class RunScriptUseCaseTest {
         Script script = fixture.scripts.put("deploy", "echo ok");
 
         ScriptRunOutcome outcome =
-                fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, T0);
+                fixture.runner.run(fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), null, BASE_INSTANT);
 
         assertEquals(fixture.gateway.last.commandId(), outcome.run().commandId());
         assertEquals(fixture.gateway.last.commandId(), outcome.result().commandId());
@@ -501,7 +526,7 @@ class RunScriptUseCaseTest {
         assertEquals(script.id(), fixture.runs.rows.getFirst().scriptId());
         assertEquals(AGENT, fixture.runs.rows.getFirst().agentId());
         assertEquals("operator-1", fixture.runs.rows.getFirst().actor());
-        assertEquals(T0, fixture.runs.rows.getFirst().startedAt());
+        assertEquals(BASE_INSTANT, fixture.runs.rows.getFirst().startedAt());
     }
 
     private static void assertNullNoEvents(Fixture fixture) {
@@ -537,10 +562,11 @@ class RunScriptUseCaseTest {
     }
 
     private static final class FixedAgentStore extends StubAgentStore {
-        private AgentRecord agent = new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", T0, T0, null);
+        private AgentRecord agent =
+                new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", BASE_INSTANT, BASE_INSTANT, null);
 
         void revoke() {
-            agent = agent.revokedAt(T0.plusSeconds(1));
+            agent = agent.revokedAt(BASE_INSTANT.plusSeconds(1));
         }
 
         @Override
@@ -630,9 +656,9 @@ class RunScriptUseCaseTest {
                     new SealedSecret("sealed-" + name, 1),
                     null,
                     "",
-                    T0,
+                    BASE_INSTANT,
                     "operator",
-                    T0,
+                    BASE_INSTANT,
                     "operator");
             rows.put(asset.id(), asset);
             return asset;
@@ -683,8 +709,18 @@ class RunScriptUseCaseTest {
         }
 
         Script put(String name, ScriptKind kind, String body) {
-            Script script =
-                    new Script(UUID.randomUUID(), TENANT, name, "", body, "", T0, "operator", T0, "operator", kind);
+            Script script = new Script(
+                    UUID.randomUUID(),
+                    TENANT,
+                    name,
+                    "",
+                    body,
+                    "",
+                    BASE_INSTANT,
+                    "operator",
+                    BASE_INSTANT,
+                    "operator",
+                    kind);
             rows.put(script.id(), script);
             return script;
         }

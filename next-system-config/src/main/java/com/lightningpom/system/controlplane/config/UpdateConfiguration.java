@@ -25,7 +25,7 @@ public class UpdateConfiguration {
     }
 
     /**
-     * The deployment's restart answer (T333). An explicit {@code restart-command} always wins. When it is blank
+     * The deployment's restart answer. An explicit {@code restart-command} always wins. When it is blank
      * this falls back to the delivery's own {@code <install-root>/bin/restart.sh}, so a standard install closes
      * the upgrade loop out of the box while a bespoke deployment keeps full control. With neither present the
      * hook records and refuses: the executor then reports the restart was not requested instead of pretending

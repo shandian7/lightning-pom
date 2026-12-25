@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Sends read-only file requests to a live agent and waits for its bounded answer (M15-6).
+ * Sends read-only file requests to a live agent and waits for its bounded answer.
  *
  * <p>Ten seconds is the platform's own deadline; a listing is a directory read, not a transfer. A closed
  * socket or a missed deadline is {@link AgentUnreachableException}, while an agent's explicit refusal is a

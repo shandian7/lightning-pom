@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The agent's write face (M15-9): text replacement, one directory, rename, delete and chmod. Every path goes
+ * The agent's write face: text replacement, one directory, rename, delete and chmod. Every path goes
  * through {@link FileRoots}; there is no shell and no arbitrary executable. A text replacement writes a temp
  * file in the same directory and moves it over the target, keeping the previous bytes in the agent's backup
  * directory first when the target already existed.

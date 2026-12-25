@@ -17,14 +17,14 @@ import org.junit.jupiter.api.Test;
 /**
  * Every GET route is either replayed or waiting with a reason.
  *
- * <p>{@code T319} (M16-8) opened the replay layer and {@code T320} (M16-9) widened it to write flows:
+ * <p>The replay layer began with reads and was then widened to write flows:
  * {@code SurfaceReplayTest} re-asks each recorded flow on a fresh
  * installation and compares status and JSON shape. This test holds the registry that says which routes are
  * replayed and which are not - and refuses a "not" without a reason naming what has to be seeded. The two
  * directions are the same shape as the other registries: every GET on the contract must be a row, and every row
  * must be a GET on the contract.
  *
- * <p>The pending list is the work order for the domain slices (T320-T322), not an exemption ledger: the fixture
+ * <p>The pending list is the work order for the write-flow slices, not an exemption ledger: the fixture
  * floor only rises, and a fixture row whose file is missing or answers another path reds here rather than in the
  * replay run.
  */
@@ -99,7 +99,7 @@ class ReplayInventoryTest {
             }
         }
         assertTrue(problems.isEmpty(), "the replay registry and the fixtures disagree: " + problems);
-        System.out.println("[T319-replay] routes=" + rows.size() + " fixtures=" + fixtures + " pending=" + pending
+        System.out.println("[replay] routes=" + rows.size() + " fixtures=" + fixtures + " pending=" + pending
                 + " domains=" + byDomain);
         assertTrue(rows.size() >= ROUTE_FLOOR, "only " + rows.size() + " routes are registered, below " + ROUTE_FLOOR);
         assertTrue(

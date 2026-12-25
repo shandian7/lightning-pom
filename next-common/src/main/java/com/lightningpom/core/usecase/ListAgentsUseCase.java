@@ -27,7 +27,7 @@ public final class ListAgentsUseCase {
     }
 
     /**
-     * The fleet as one page (D2). The scope goes to the store rather than filtering its answer here:
+     * The fleet as one page. The scope goes to the store rather than filtering its answer here:
      * a page of twenty rows filtered down to three is not a page of three, and the total would count
      * machines the caller cannot see.
      */

@@ -23,7 +23,7 @@ import java.util.Set;
  * repository, and the format is strict enough that a hand-edited or half-written file is refused rather than
  * guessed at.
  *
- * <p>The byte count arrived with the size (M12-4). A manifest written before it carries the older header and
+ * <p>The byte count arrived with the size. A manifest written before it carries the older header and
  * no sizes, and a release that reads one says so rather than pretending the artifacts are empty: the
  * rollback budget of such a release is measured as it goes instead of being computed up front.
  */

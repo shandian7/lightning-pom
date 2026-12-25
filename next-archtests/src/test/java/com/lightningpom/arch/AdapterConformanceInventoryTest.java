@@ -133,7 +133,7 @@ class AdapterConformanceInventoryTest {
         }
         List<Path> runDirs = builtDirs("test-classes");
         List<Path> suiteDirs = builtDirs("classes");
-        System.out.println("[T27-tck] suites=" + found.size() + " ports=" + ports.size() + " adapters=" + adapters
+        System.out.println("[tck] suites=" + found.size() + " ports=" + ports.size() + " adapters=" + adapters
                 + " runs=" + runs + " registeredUnheld=" + HELD_ELSEWHERE.size() + " testDirs=" + runDirs.size()
                 + " classDirs=" + suiteDirs.size());
 
@@ -253,8 +253,8 @@ class AdapterConformanceInventoryTest {
      * this module will ever carry. And the suite classes themselves stay off the classpath here because
      * adding {@code next-core-tck} as a dependency of this module was measured to be a real change to the
      * architecture statement: {@code ArchitectureTest.layers} fails with "Class
-     * com.lightningpom.identity.tck.LoginThrottleTck is not contained in architecture", since {@code T11s} made that
-     * rule require every imported class to belong to a layer. Redesigning the layer list to accommodate one
+     * com.lightningpom.identity.tck.LoginThrottleTck is not contained in architecture", since that rule was
+     * tightened to require every imported class to belong to a layer. Redesigning the layer list to accommodate one
      * inventory would be that rule telling a test file how the product is organised, which is backwards.
      */
     private static final JavaClasses BUILT = new ClassFileImporter().importPaths(builtDirs("classes", "test-classes"));

@@ -173,7 +173,7 @@ class DeploymentPrivilegesInventoryTest {
                     dialect.getKey() + ": " + parsed.size() + " grants were parsed but none of them is attributed to "
                             + applicationRole(dialect.getValue()));
         }
-        System.out.println("[T24-priv] tables=" + tables + " grants=" + grants + " appendOnly="
+        System.out.println("[privileges] tables=" + tables + " grants=" + grants + " appendOnly="
                 + APPEND_ONLY_TABLES.size() + " dialects=" + DIALECTS.keySet());
 
         assertTrue(

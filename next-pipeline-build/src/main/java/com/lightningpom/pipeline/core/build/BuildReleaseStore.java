@@ -55,10 +55,10 @@ public interface BuildReleaseStore {
     /** The configuration's release history across runs, newest first; the rollback picker reads this. */
     List<BuildReleaseBatch> recentForConfig(TenantId tenant, UUID configId, int limit);
 
-    /** The fallback window for adapters without a database (D2); the JDBC adapter never reads this many. */
+    /** The fallback window for adapters without a database; the JDBC adapter never reads this many. */
     int PAGE_FALLBACK_LIMIT = 1000;
 
-    /** One page of a run's release history (D2); the parent configuration's scope is checked by the use case. */
+    /** One page of a run's release history; the parent configuration's scope is checked by the use case. */
     default PageResult<BuildReleaseBatch> pageRecentForRun(TenantId tenant, UUID runId, PageRequest request) {
         List<BuildReleaseBatch> all = recentForRun(tenant, runId, PAGE_FALLBACK_LIMIT);
         int from = (int) Math.min(request.offset(), all.size());
@@ -66,7 +66,7 @@ public interface BuildReleaseStore {
         return PageResult.of(all.subList(from, to), all.size(), request);
     }
 
-    /** One page of a configuration's release history across runs (D2). */
+    /** One page of a configuration's release history across runs. */
     default PageResult<BuildReleaseBatch> pageRecentForConfig(TenantId tenant, UUID configId, PageRequest request) {
         List<BuildReleaseBatch> all = recentForConfig(tenant, configId, PAGE_FALLBACK_LIMIT);
         int from = (int) Math.min(request.offset(), all.size());

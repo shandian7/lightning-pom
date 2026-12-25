@@ -1,5 +1,5 @@
 @echo off
-rem Windows launcher for serviceManager=none (T308). Resolves current, starts java detached, writes run\access-gateway.pid.
+rem Windows launcher for serviceManager=none. Resolves current, starts java detached, writes run\access-gateway.pid.
 setlocal EnableDelayedExpansion
 set "ROOT=%~dp0.."
 set "RUN=%ROOT%\run"

@@ -1,5 +1,5 @@
 @echo off
-rem Windows launcher for serviceManager=none (T308): stop the pid start.bat recorded.
+rem Windows launcher for serviceManager=none: stop the pid start.bat recorded.
 setlocal
 set "ROOT=%~dp0.."
 set "PID_FILE=%ROOT%\run\asset-operations.pid"

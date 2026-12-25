@@ -39,7 +39,7 @@ public final class DeleteGitRepositoryUseCase {
     private final UnitOfWork unitOfWork;
 
     /**
-     * The config store is a required collaborator since M7-3: a repository a configuration still names must
+     * The config store is a required collaborator: a repository a configuration still names must
      * not disappear from under it, and the answer to that situation is this use case's conflict, not a
      * dangling reference.
      */

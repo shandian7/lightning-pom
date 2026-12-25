@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Machine labels (M15-8): the fleet filter reads all of them, a machine card reads and edits its own.
+ * Machine labels: the fleet filter reads all of them, a machine card reads and edits its own.
  * Labels are inventory metadata, so writes sit with {@code MANAGE_AGENT_LABELS} (OWNER/OPERATOR) and reads
  * reuse {@code READ_AGENTS}.
  */

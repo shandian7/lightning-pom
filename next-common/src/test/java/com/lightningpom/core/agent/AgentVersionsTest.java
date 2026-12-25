@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * How two versions compare (M15-10).
+ * How two versions compare.
  *
  * <p>The precheck refuses a package that is not newer than the running agent, so this comparison is the
  * gate every upgrade passes through. The earlier implementation read three numeric segments and threw on

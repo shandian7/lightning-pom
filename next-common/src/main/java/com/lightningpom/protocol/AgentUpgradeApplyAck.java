@@ -1,7 +1,7 @@
 package com.lightningpom.protocol;
 
 /**
- * Frame 86: the agent's last answer before it exits (M15-10). {@code accepted} means the helper is written and
+ * Frame 86: the agent's last answer before it exits. {@code accepted} means the helper is written and
  * the process is about to exit 0; the control plane then watches for a reconnect with a forwarded version. A
  * refusal keeps the running agent alive and names why the install could not start.
  */

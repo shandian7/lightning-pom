@@ -8,7 +8,7 @@ import java.util.Objects;
  *
  * <p>The fields are the ones an operator acts on. Environment variables, mounts and the raw inspect
  * document are deliberately absent: a listing that carries them would make a read face the easiest way
- * to pull secrets off a machine, and nothing in M6-1 needs them.
+ * to pull secrets off a machine, and the container reads never need them.
  */
 public record DockerContainersResult(String requestId, List<Container> containers, boolean truncated) {
 

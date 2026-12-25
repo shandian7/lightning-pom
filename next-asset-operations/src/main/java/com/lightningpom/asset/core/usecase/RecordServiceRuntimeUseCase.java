@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Mirrors one runtime report into the control plane's read face (M14-3). A report is evidence the agent sends
+ * Mirrors one runtime report into the control plane's read face. A report is evidence the agent sends
  * unsolicited, so this is a machine entry with no caller and no audit chain. The tenant comes from the authenticated
  * session, and the report is only mirrored when it names a definition this tenant owns on this agent — a report
  * for an unknown or foreign service is dropped rather than polluting another tenant's mirror.

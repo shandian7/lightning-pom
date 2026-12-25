@@ -32,9 +32,9 @@ import org.xml.sax.SAXException;
  *
  * <p>{@code ConditionalTestInventoryTest} owns the other half of the same question: which classes may
  * step aside, and to what run their claim is deferred. This one owns the silence that no skip
- * produces - a class that is never asked at all. {@code T11t} answered it once by hand, comparing
+ * produces - a class that is never asked at all. A one-off hand comparison answered it once, comparing
  * the source tree with two gate logs (86 / 86, empty difference both ways), and the comparison was
- * deliberately left as a wrap-up action because nothing in the build knew the set. {@code T101}
+ * deliberately left as a wrap-up action because nothing in the build knew the set. A later pass
  * supplied the failure this makes impossible: a comment swallowed three cases while both full gates
  * stayed green, because a class that stops declaring tests simply drops out of the discovery.
  *
@@ -43,7 +43,7 @@ import org.xml.sax.SAXException;
  * come from the poms; the only constants here are the two plugins' documented default includes and
  * the names of the two delivery gates. A tag is therefore checked against the vocabulary the poms
  * actually filter - a typo selects no gate, and a tag in a module that never filters tags is
- * decoration of the kind {@code T12c} removed.
+ * decoration of the kind an earlier cleanup removed.
  *
  * <p>Failsafe belongs here for the same reason surefire does: it runs inside the same
  * {@code mvn verify} the two profiles drive, and a class that only failsafe selects is still a class
@@ -95,7 +95,7 @@ class TestClassCoverageInventoryTest {
     }
 
     /**
-     * The backward direction, and the one {@code T101} paid for: a test-shaped file whose last case
+     * The backward direction, and the one the later pass paid for: a test-shaped file whose last case
      * is commented out is not an empty class to the build, it is a class nobody discovers. A base
      * class belongs in this tree too, but then it is named like one rather than like a test.
      */
@@ -132,7 +132,7 @@ class TestClassCoverageInventoryTest {
     }
 
     /**
-     * A known tag is not enough: {@code T12c} removed one that sat in a module which never filtered
+     * A known tag is not enough: an earlier cleanup removed one that sat in a module which never filtered
      * tags, so it decided nothing. The witness here is the selection itself: a tag has to be a decision
      * some full gate actually makes - either it changes what the gate picks up, or the gate selects the
      * class by it.
@@ -257,7 +257,7 @@ class TestClassCoverageInventoryTest {
         long uncovered = analysis.candidates().size() - (inStandalone + inCluster - inBoth);
         Set<String> modules = new TreeSet<>();
         analysis.candidates().forEach(source -> modules.add(source.module()));
-        System.out.println("[T177-coverage] files=" + analysis.testTree().size() + " shaped="
+        System.out.println("[coverage] files=" + analysis.testTree().size() + " shaped="
                 + analysis.shaped() + " classes=" + analysis.candidates().size() + " modules=" + modules.size()
                 + " standalone=" + inStandalone + " cluster=" + inCluster + " both=" + inBoth
                 + " uncovered=" + uncovered + " tags=" + analysis.knownTags());

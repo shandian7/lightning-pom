@@ -66,7 +66,7 @@ test('sign in, see the 404 error shape, and sign out on the 204 answer', async (
     // translated, the menu structure is not.
     await page.locator('li.ant-menu-item').first().waitFor();
 
-    // The two contract changes of T154, asked against the assembled server rather than a mocked fetch.
+    // The two contract changes, exercised against the assembled server rather than a mocked fetch.
     const missing = await context.request.get(`${BASE}/api/v1/definitely-not-a-route`);
     assert.equal(missing.status(), 404);
     assert.equal((await missing.json()).code, 'UNKNOWN_PATH');

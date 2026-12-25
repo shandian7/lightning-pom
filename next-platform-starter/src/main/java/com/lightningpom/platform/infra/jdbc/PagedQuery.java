@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
 /**
- * The one place a page becomes SQL (D2, 2026-11-15).
+ * The one place a page becomes SQL.
  *
  * <p>Every paged read is two statements over the same predicate: an exact {@code COUNT(*)} and a
  * {@code LIMIT ? OFFSET ?} page. They are executed next to each other rather than inside a transaction

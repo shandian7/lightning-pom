@@ -26,7 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Folds an agent's phase report into the ledger (M15-10). The report arrives on whatever session the agent
+ * Folds an agent's phase report into the ledger. The report arrives on whatever session the agent
  * has after the helper ran, so it is attributed by the session's own agent, never by a field in the frame.
  *
  * <p>Two chains carry every fact. The machine's own tenant chain says what happened to that machine, with

@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * Frame 82: the control plane offers one signed agent package (M15-10). Everything the agent needs to refuse
+ * Frame 82: the control plane offers one signed agent package. Everything the agent needs to refuse
  * cheaply travels here, before a byte of the package moves: the digest and signature it verifies against its
  * LOCAL trust anchor, plus a copy of the public key the control plane used. The copy is compared, never
  * trusted — a compromised control plane that sends its own key still fails the agent's local verification.

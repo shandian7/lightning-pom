@@ -88,7 +88,7 @@ final class AgentFrameRouter {
      * Refuses a runner frame outside the runner's conversations.
      *
      * <p>A build runner shares the handshake and speaks two conversations: its heartbeat, and the build
-     * session's answers (M7-4/M7-5). Every other frame type is an agent answering a request only an agent was
+     * session's answers. Every other frame type is an agent answering a request only an agent was
      * sent, so a runner sending one is either a bug in the runner or somebody probing with a runner's identity
      * - both answer as unsupported.
      */

@@ -34,7 +34,7 @@ class JdbcBuildReleaseStoreTckTest extends BuildReleaseStoreTck {
     protected Fixture freshFixture() {
         fixture.jdbc().update("DELETE FROM build_release");
         fixture.jdbc().update("DELETE FROM build_release_batch");
-        UUID[] ids = BuildReleaseTckSeed.seed(fixture.jdbc(), TENANT, T0);
+        UUID[] ids = BuildReleaseTckSeed.seed(fixture.jdbc(), TENANT, BASE_INSTANT);
         BuildReleaseStore store = new JdbcBuildReleaseStore(
                 fixture.jdbc(), new TransactionTemplate(new DataSourceTransactionManager(fixture.dataSource())));
         return new Fixture(store, ids[0], ids[1]);

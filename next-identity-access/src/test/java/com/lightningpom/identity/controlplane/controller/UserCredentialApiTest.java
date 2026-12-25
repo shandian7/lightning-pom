@@ -33,7 +33,7 @@ class UserCredentialApiTest extends UserApiSupport {
     }
 
     /**
-     * The hole {@code T8d} opened, closed: an administrator setting somebody's first password is only
+     * The hole opened and closed: an administrator setting somebody's first password is only
      * survivable if that person can replace it. The assertions run in the order an operator would do them,
      * and the last one is the boundary stated as behaviour rather than as prose — a change here does not
      * sign anybody out.
@@ -254,7 +254,7 @@ class UserCredentialApiTest extends UserApiSupport {
      * The rescue route, walked end to end in the order a locked-out person and their administrator would meet
      * it: created, rotated, forgot, reset, and <em>back behind the gate</em>. That last step is the slice. A
      * reset that produced a settled credential would give the account a password the administrator knows and
-     * tell it nothing further was needed, which is {@code T8g} undone by the route meant to save people from
+     * tell it nothing further was needed, which the route meant to save people from undoes
      * it — so the assertions here are the ones that would go red first if the write used the wrong statement.
      */
     @Test
@@ -369,7 +369,7 @@ class UserCredentialApiTest extends UserApiSupport {
     }
 
     /**
-     * The decision {@code T8g} already made, applied to the new door: an account whose own password is still
+     * The decision already taken, applied to the new door: an account whose own password is still
      * somebody else's may not hand out passwords. Adding this route to the guard's allow-list would have been
      * the tempting fix for "how does a new owner reset a colleague", and it would let an unrotated account
      * widen the exact state the gate exists to close.
@@ -401,7 +401,7 @@ class UserCredentialApiTest extends UserApiSupport {
                         .content("{\"userId\":\"" + rosterIdOf(helper) + "\",\"password\":\"a-handout-secret\"}"))
                 .andExpect(status().isForbidden());
 
-        // Since T209 the rotation ends every other session of the account, so the session that made the
+        // The rotation ends every other session of the account, so the session that made the
         // change is the one that keeps working - the one that proved the current password.
         MockHttpSession rotated = signInAndRotate(boss, NEW_SECRET, "boss-chose-this-1");
         // Same caller, same request, one rotation later: the refusal above was the gate, and it is the only

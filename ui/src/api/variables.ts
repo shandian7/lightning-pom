@@ -1,5 +1,5 @@
 /**
- * Tenant-wide environment variables (M15-5).
+ * Tenant-wide environment variables.
  *
  * <p>Two facts shape this module. The list carries names and never values - a secret has no read path at all,
  * and a plaintext row is withheld because the page manages names rather than displaying configuration. And a

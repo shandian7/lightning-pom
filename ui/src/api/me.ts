@@ -33,12 +33,12 @@ export interface OwnEvent {
 }
 
 export interface OwnTrail {
-  /** Newest first, at most fifty rows - the read's own bound since T145, so the list renders what came back. */
+  /** Newest first, at most fifty rows - the read's own bound, so the list renders what came back. */
   events: OwnEvent[];
   /** The chain rows the walk looked at, not only the ones it kept. */
   eventsRead: number;
   /**
-   * false means the walk stopped before the chain's beginning - and the walk starts at the newest end (T145),
+   * false means the walk stopped before the chain's beginning - and the walk starts at the newest end,
    * so an older event can be missing rather than absent. "I did not reach it" is not "nobody did it", which is
    * the whole difference between the two sentences this page shows when it finds no reset row.
    */
@@ -129,7 +129,7 @@ export async function disableMfa(code: string): Promise<true | Failure> {
 }
 
 /**
- * The explicit binding door (T208/T215): the external identity is written to the account this session
+ * The explicit binding door: the external identity is written to the account this session
  * already proved, never to an account a claim names. Privileged accounts are never auto-bound, so this is
  * their only way onto enterprise sign-in. The answer is the issuer URL the browser must navigate to; the
  * flow itself lives in the session, and the callback lands back on `/?oidc=bound` or `/?oidc=failed`.

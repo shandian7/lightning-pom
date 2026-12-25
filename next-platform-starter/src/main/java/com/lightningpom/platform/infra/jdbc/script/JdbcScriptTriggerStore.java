@@ -25,7 +25,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The public doors on both engines (M15-4).
+ * The public doors on both engines.
  *
  * <p>{@link #claim} is the only interesting statement: it moves {@code last_used_at} in the WHERE clause, so
  * the minimum interval is decided by the engine rather than by a read followed by a write. Two control-plane

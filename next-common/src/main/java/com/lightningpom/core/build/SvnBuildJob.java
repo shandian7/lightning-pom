@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * One SVN build as the runner daemon receives it (M13b-2): the URL, an optional pinned revision, the opened
+ * One SVN build as the runner daemon receives it: the URL, an optional pinned revision, the opened
  * credential and the same command/artifact contract a git build uses.
  *
  * <p>The frame already validated these values; this record validates them again before they become a process
@@ -81,7 +81,7 @@ public record SvnBuildJob(
         artifactPaths = List.copyOf(artifactPaths);
     }
 
-    /** The pre-M13b-4 shape: the same job without a certificate trust anchor. */
+    /** The older shape: the same job without a certificate trust anchor. */
     public SvnBuildJob(
             String configId,
             long buildNo,

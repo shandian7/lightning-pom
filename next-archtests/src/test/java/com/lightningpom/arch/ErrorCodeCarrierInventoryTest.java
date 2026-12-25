@@ -20,10 +20,10 @@ import org.junit.jupiter.api.Test;
 /**
  * Every refusal code in the protocol is carried by at least one end, or is on this list with a reason.
  *
- * <p>{@code MsgType} got this treatment in {@code T13} because a frame needs a discriminator the receiver
+ * <p>{@code MsgType} got this treatment early on because a frame needs a discriminator the receiver
  * branches on. A {@code ErrorCode} is the other half of an answer: it is the reason one end gives, and a
  * reason nobody can put on the wire is vocabulary that makes the contract look richer than the product is.
- * {@code T11m} is the precedent for how much this matters in the other direction — two codes were listed as
+ * An earlier mapping audit is the precedent for how much this matters in the other direction — two codes were listed as
  * unmapped and turned out never to reach the mapper at all, so "fix the mapping" would have been work on an
  * imaginary problem.
  *
@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>Reads come from bytecode, and a {@code switch} over the enum counts: {@code case TIMEOUT ->} compiles to
  * a synthetic switch-map that field-accesses the constant, so both spellings arrive as the same access — the
- * same reason {@code T13} gives for not using a source grep.
+ * same reason {@code MsgType} gives for not using a source grep.
  */
 class ErrorCodeCarrierInventoryTest {
 
@@ -123,7 +123,7 @@ class ErrorCodeCarrierInventoryTest {
                 oneSided.add(name + " " + who);
             }
         });
-        System.out.println("[T30-errorcode] members=" + ErrorCode.values().length + " carried=" + carriers.size()
+        System.out.println("[errorcode] members=" + ErrorCode.values().length + " carried=" + carriers.size()
                 + " accesses=" + accesses + " reserved=" + RESERVED.size() + " sides=" + sides
                 + " oneSided=" + new TreeSet<>(oneSided));
         assertTrue(

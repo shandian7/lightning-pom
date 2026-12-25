@@ -67,7 +67,7 @@ public final class ListScriptRunsUseCase {
         return limit;
     }
 
-    /** One page of the same history (D2); the parent script's row scope gates the whole page. */
+    /** One page of the same history; the parent script's row scope gates the whole page. */
     public PageResult<ScriptRun> page(Principal caller, UUID scriptId, PageRequest request) {
         RoleBasedAuthorizer.require(caller, Action.READ_SCRIPTS, caller.tenant());
         var script = scripts.find(caller.tenant(), scriptId)

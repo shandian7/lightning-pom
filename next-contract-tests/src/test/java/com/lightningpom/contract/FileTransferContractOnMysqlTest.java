@@ -306,7 +306,7 @@ class FileTransferContractOnMysqlTest {
 
     /**
      * The cancel goes through the use case, so the instruction is written by one MySQL connection and honoured
-     * by the driver reading it through another — which is exactly the handoff {@code T7.7} was built for, and
+     * by the driver reading it through another — exactly the cross-connection handoff under test, and
      * here it is exercised with bytes actually in flight rather than with an instruction planted beforehand.
      */
     @Test

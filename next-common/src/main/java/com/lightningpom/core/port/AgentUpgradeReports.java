@@ -4,7 +4,7 @@ import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.protocol.AgentUpgradeProgress;
 import com.lightningpom.protocol.AgentUpgradeReport;
 
-/** The inbox for an agent's upgrade phases, including reports that arrive after a restart (M15-10). */
+/** The inbox for an agent's upgrade phases, including reports that arrive after a restart. */
 public interface AgentUpgradeReports {
 
     void report(AgentRecord agent, AgentUpgradeReport report);

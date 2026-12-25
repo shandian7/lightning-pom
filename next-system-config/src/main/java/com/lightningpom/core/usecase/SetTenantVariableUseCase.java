@@ -14,7 +14,7 @@ import com.lightningpom.core.variable.TenantVariableStore;
 import java.time.Instant;
 
 /**
- * Writes one tenant variable, sealing the value when it is declared a secret (M15-5).
+ * Writes one tenant variable, sealing the value when it is declared a secret.
  *
  * <p>A write replaces the row under the same name: the set is a namespace, not a history, and an operator who
  * re-declares {@code DB_HOST} means the new value. {@code createdAt} and {@code createdBy} survive that

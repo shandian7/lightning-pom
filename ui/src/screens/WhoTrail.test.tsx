@@ -17,7 +17,7 @@ afterEach(cleanup);
 
 /**
  * Both surfaces of one read: the rotate card's answer lines and the signed-in screen's list. The behaviors
- * pinned here were one-shot CDP scripts before T134 gave the frontend a test harness - now a mutation red on
+ * pinned here were one-shot CDP scripts before the frontend gained a test harness - now a mutation red on
  * the same claims without building a jar or starting a Chrome.
  */
 function Harness(props: { view: ReactNode }) {
@@ -55,14 +55,14 @@ const NO_ANSWER: Failure = {
 };
 
 describe('the rotate card while the trail read is in flight', () => {
-  it('renders nothing rather than a sentence that flashes and is replaced (T137)', () => {
+  it('renders nothing rather than a sentence that flashes and is replaced', () => {
     const { container } = render(<Harness view={<WhoMovedIt reading={null} />} />);
     expect(container.textContent).toBe('');
   });
 });
 
 describe('the first-password answer on the rotate card', () => {
-  it('names the account that handed over the first password (T137)', () => {
+  it('names the account that handed over the first password', () => {
     render(
       <Harness
         view={
@@ -81,7 +81,7 @@ describe('the first-password answer on the rotate card', () => {
     expect(screen.getByText(/把这个账号的第一道口令交给你/).textContent).toContain('Ann Admin');
   });
 
-  it('answers the bootstrap row about the deployment, not about a person (T137)', () => {
+  it('answers the bootstrap row about the deployment, not about a person', () => {
     render(
       <Harness
         view={
@@ -131,7 +131,7 @@ describe('the first-password answer on the rotate card', () => {
         }
       />,
     );
-    // antd 6 renders a Paragraph as a div.ant-typography, not a p (the T123 lesson, hit again here), so the
+    // antd 6 renders a Paragraph as a div.ant-typography, not a p, so the
     // order is read off the whole text rather than off a tag name.
     const text = document.body.textContent ?? '';
     const resetAt = text.indexOf('重置了你的口令');
@@ -147,7 +147,7 @@ describe('the first-password answer on the rotate card', () => {
     expect(screen.getByText('这一问现在没有答案——这不等于没人动过你的口令。')).toBeTruthy();
   });
 
-  it('says which part the walk did not read when it stopped before the beginning (T145)', () => {
+  it('says which part the walk did not read when it stopped before the beginning', () => {
     render(<Harness view={<WhoMovedIt reading={trail([event()], false, 20)} />} />);
     expect(
       screen.getByText(/这一次只从链的末尾往回读到 20 条，更早的改动可能还在没读到的那一段里/),
@@ -192,14 +192,14 @@ describe("the signed-in screen list of the account's own trail", () => {
     expect(rows[1]).toContain('Ann Admin');
   });
 
-  it('says what the walk reached when it stopped before the beginning (T145)', () => {
+  it('says what the walk reached when it stopped before the beginning', () => {
     render(<Harness view={<OwnTrailList reading={trail([event()], false, 20)} />} />);
     expect(
       screen.getByText(/这一次只从链的末尾往回读到 20 条，所以更旧的事可能还在没读到的那一段里/),
     ).toBeTruthy();
   });
 
-  it('lists every row the read returns - the bound lives in the read now (T145)', () => {
+  it('lists every row the read returns - the bound lives in the read now', () => {
     const many = Array.from({ length: 50 }, (_, index) => event({ seq: 50 - index }));
     render(<Harness view={<OwnTrailList reading={trail(many)} />} />);
     expect(document.querySelectorAll('tbody tr.ant-table-row')).toHaveLength(50);
@@ -214,7 +214,7 @@ describe("the signed-in screen list of the account's own trail", () => {
 });
 
 describe('the signed-out screen', () => {
-  it('paints no stray comma beside the card (seen in the T137 browser pass, fixed there)', async () => {
+  it('paints no stray comma beside the card (a stray comma seen in a browser pass, fixed there)', async () => {
     const original = globalThis.fetch;
     // a 401 session probe is the normal first paint: the console lands on the sign-in card
     globalThis.fetch = (async () =>

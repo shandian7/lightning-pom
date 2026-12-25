@@ -8,7 +8,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * The machine metric history: the raw sample append and the state the daily cleanup lease reads (M13a).
+ * The machine metric history: the raw sample append and the state the daily cleanup lease reads.
  *
  * <p>The write half appends one validated protocol sample and updates the 5-minute rollup in the same unit of
  * work. A duplicate sample at the same instant is the same fact arriving twice - the agent may resend after a

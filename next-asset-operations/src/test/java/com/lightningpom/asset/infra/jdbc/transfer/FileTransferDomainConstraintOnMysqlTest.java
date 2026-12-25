@@ -80,7 +80,7 @@ class FileTransferDomainConstraintOnMysqlTest {
                         + " path_digest, size_bytes, sha256, state, bytes_transferred, detail,"
                         + " opened_at_epoch_millis, updated_at_epoch_millis) VALUES ('mysql-t-bad-state',"
                         + " 'tenant-1', 'agent-1', 'PUSH', 'digest', 10, 'hash', 'WATERSHED', 0, '', 1, 1)"),
-                "InnoDB accepted a state outside the enum, so the 400 shape measured in T32 is still reachable on"
+                "InnoDB accepted a state outside the enum, so the 400 shape measured earlier is still reachable on"
                         + " the engine the cluster delivery uses");
         assertTrue(
                 String.valueOf(stateRefused.getMessage()).toUpperCase().contains("CHECK"),

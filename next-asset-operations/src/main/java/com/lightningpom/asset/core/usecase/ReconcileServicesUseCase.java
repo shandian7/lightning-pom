@@ -16,11 +16,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Re-delivers an agent's definitions when its session authenticates (M14-3). The control plane is the truth and
+ * Re-delivers an agent's definitions when its session authenticates. The control plane is the truth and
  * the agent caches the last frame it accepted, so a connect is the moment edits made while the agent was offline
  * catch up. Re-delivery is idempotent on the agent: an identical version is acknowledged without disturbing the
  * running process. A delete made while the agent was offline is not tombstoned here — full snapshot reconciliation
- * (the agent naming what it still holds) is M14-7's closeout.
+ * (the agent naming what it still holds) is the snapshot-reconciliation closeout.
  */
 public final class ReconcileServicesUseCase {
 

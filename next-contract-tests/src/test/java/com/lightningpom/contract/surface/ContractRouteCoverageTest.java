@@ -13,7 +13,7 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 
 /**
- * The contract must name every route the code exposes (Q4, 2026-11-17). The route walkthrough pins the code
+ * The contract must name every route the code exposes. The route walkthrough pins the code
  * surface; this pins the prose against it, so a route documented nowhere cannot hide behind a green walkthrough.
  *
  * <p>Matching forgives two cosmetic differences that are not missing documentation: the route tables write a
@@ -40,7 +40,7 @@ class ContractRouteCoverageTest {
     }
 
     /**
-     * The other direction (Q4): a route a contract names and no controller serves is a ghost - a console
+     * The other direction: a route a contract names and no controller serves is a ghost - a console
      * call that 404s on a route the document promised. The route walkthrough lists the controller side;
      * this reads the two contracts' table rows and subtracts it. Only the logout route is exempt: Spring
      * Security registers it, not a controller, and both contracts name it deliberately.

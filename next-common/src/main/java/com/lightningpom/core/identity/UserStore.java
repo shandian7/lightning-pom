@@ -123,7 +123,7 @@ public interface UserStore {
     List<Membership> membershipsOf(UUID userId);
 
     /**
-     * One page of the caller's own memberships (D2). The table holds one row per (tenant, role), so a page
+     * One page of the caller's own memberships. The table holds one row per (tenant, role), so a page
      * has to cut on distinct tenants; the default slices {@link #membershipsOf}, the JDBC adapter pages in
      * the database.
      *
@@ -154,7 +154,7 @@ public interface UserStore {
     List<TenantMember> membersIn(TenantId tenant);
 
     /**
-     * One page of the member roster for a caller's row scope (D2). SELF means the caller's own membership
+     * One page of the member roster for a caller's row scope. SELF means the caller's own membership
      * row, so the owner column is the member id. The roster is one row per (member, role), so the JDBC
      * adapter pages on distinct members and reads that page's roles afterwards; the default slices
      * {@link #membersIn}, which is already ordered by login name.

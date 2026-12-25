@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stable outer entry point (T308): follow the current release pointer, never a version-specific path.
+# Stable outer entry point: follow the current release pointer, never a version-specific path.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 if [ -x "$ROOT/current/bin/start.sh" ]; then

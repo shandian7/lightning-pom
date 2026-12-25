@@ -53,7 +53,7 @@ class JdbcTransferLedgerTckTest extends TransferLedgerTck {
         String id = open(asked, "apps", "deploy/sibling.jar", 4_096);
         TransferLedger driving = new JdbcTransferLedger(fixture.jdbc());
 
-        assertTrue(asked.requestCancel(TENANT, id, "asked elsewhere", T0.plusSeconds(1)));
+        assertTrue(asked.requestCancel(TENANT, id, "asked elsewhere", BASE.plusSeconds(1)));
         assertEquals(
                 "asked elsewhere",
                 driving.cancelRequested(TENANT, id).orElseThrow(),
@@ -61,8 +61,8 @@ class JdbcTransferLedgerTckTest extends TransferLedgerTck {
 
         // The close is written by the driver and taken back by whoever asked: an instruction on a terminal
         // row would keep telling readers to stop something that already stopped.
-        assertTrue(
-                driving.finished(TENANT, id, TransferLedger.State.CANCELLED, 0, null, "cancelled", T0.plusSeconds(2)));
+        assertTrue(driving.finished(
+                TENANT, id, TransferLedger.State.CANCELLED, 0, null, "cancelled", BASE.plusSeconds(2)));
         assertTrue(asked.cancelRequested(TENANT, id).isEmpty());
     }
 }

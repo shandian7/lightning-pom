@@ -156,10 +156,10 @@ class PushFileOrphanedDriverTest {
 
     /**
      * The other half of the boundary, and the half that was only ever written down: an abandoned row is
-     * retired by the next transfer's start — the collector had no caller at all until {@code T10e}, which made
-     * every "that row will age out" sentence in {@code V6}, the port's javadoc and this file's own design notes
-     * a promise nothing kept. The chain is untouched by it, because the chain is where the start that never got
-     * its finish lives forever: the table stops claiming, the record keeps saying.
+     * retired by the next transfer's start — the collector had no caller at all, so
+     * every "that row will age out" sentence in {@code V6}, the port's javadoc and this file's own design
+     * notes promised more than anything kept. The chain is untouched by it, because the chain is where the
+     * start that never got its finish lives forever: the table stops claiming, the record keeps saying.
      */
     @Test
     void theOrphanIsRetiredByTheNextStartAndTheChainStillHoldsWhatItNeverClosed() {

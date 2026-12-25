@@ -37,7 +37,7 @@ public interface CredentialRotationStore {
     String BUILD_HOOK = "build_hook";
     String ALERT_CHANNEL = "alert_channel";
 
-    /** The tenant's sealed environment variables (M15-5): addressed by name rather than by a minted id. */
+    /** The tenant's sealed environment variables: addressed by name rather than by a minted id. */
     String TENANT_VARIABLE = "tenant_variable";
 
     /** Signed pipeline webhook secrets. */

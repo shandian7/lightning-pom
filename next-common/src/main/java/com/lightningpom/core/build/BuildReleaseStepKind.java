@@ -10,7 +10,7 @@ package com.lightningpom.core.build;
  * <p>{@link #PRE_SCRIPT} and {@link #POST_SCRIPT} are written even when the release names no script, with
  * {@link BuildReleaseStepStatus#SKIPPED}: "nothing ran" and "the log lost the step" are different answers.
  *
- * <p>{@link #CAPTURE} is the rollback line of the release itself (M12-4): before the release overwrites a
+ * <p>{@link #CAPTURE} is the rollback line of the release itself: before the release overwrites a
  * file, the target's old copy is taken, and this step says whether it was there. {@link #DELETE} is the
  * other half of a rollback - putting a file back is a push, removing one the release created is a delete,
  * and the log has to tell the two apart.

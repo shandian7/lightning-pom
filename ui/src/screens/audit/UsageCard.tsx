@@ -11,7 +11,7 @@ import { TrendChart } from '../../components/charts/HomeCharts';
 import { t } from '../../i18n/i18n';
 import { useReadFailure } from '../../hooks/useReadFailure';
 
-/** The tenant's usage picture (M15-8): current rows and a 7/30-day event timeline. */
+/** The tenant's usage picture: current rows and a 7/30-day event timeline. */
 export function UsageCard() {
   const onFailure = useReport('usage');
   const [days, setDays] = useState(30);

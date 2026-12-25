@@ -23,7 +23,7 @@ import java.util.function.Consumer;
  * The Docker and Swarm frame families of one agent session: every map of answers, listeners and progress
  * sinks the console's Docker console drives, and the one place that ends them all when the session dies.
  *
- * <p>Extracted from {@link AgentSession} (T328) so each family's maps and their reasons live together
+ * <p>Extracted from {@link AgentSession} so each family's maps and their reasons live together
  * instead of as eighteen sibling fields on a 970-line class; the session's public per-family methods stay
  * where they were and delegate here.
  */

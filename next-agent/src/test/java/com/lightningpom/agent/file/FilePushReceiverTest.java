@@ -518,7 +518,7 @@ class FilePushReceiverTest {
     }
 
     /**
-     * The fact T158 carries in the heartbeat: a push this agent published is remembered until its own expiry,
+     * The fact carried in the heartbeat: a push this agent published is remembered until its own expiry,
      * so the control plane can close a row whose driver died after the bytes landed.
      */
     @Test
@@ -776,7 +776,7 @@ class FilePushReceiverTest {
     }
 
     /**
-     * T160 made the collector delete files it cannot resume by name, so the blast radius became a boundary
+     * The collector deletes files it cannot resume by name, so the blast radius became a boundary
      * worth pinning: it may only ever look inside its own workspace. A file named like a leftover that sits
      * beside it belongs to somebody else.
      */

@@ -27,7 +27,7 @@ import org.springframework.dao.DataAccessException;
  */
 class JdbcScriptRunStoreTest {
 
-    private static final Instant T0 = Instant.parse("2026-11-11T12:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-11-11T12:00:00Z");
     private static final TenantId TENANT = TenantId.STANDALONE;
     private static final UUID SCRIPT = UUID.randomUUID();
     private static final AgentId AGENT = AgentId.random();
@@ -41,7 +41,7 @@ class JdbcScriptRunStoreTest {
     void aRunRoundTripsWithItsNullableExitCode(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("runs.db"))) {
             JdbcScriptRunStore store = new JdbcScriptRunStore(fixture.jdbc());
-            ScriptRun run = run(TENANT, SCRIPT, T0, null, ScriptRunStatus.ABORTED);
+            ScriptRun run = run(TENANT, SCRIPT, BASE_INSTANT, null, ScriptRunStatus.ABORTED);
             store.record(run);
 
             ScriptRun read = store.list(TENANT, SCRIPT, 10).getFirst();
@@ -50,7 +50,7 @@ class JdbcScriptRunStoreTest {
             assertEquals(AGENT, read.agentId());
             assertEquals(run.commandId(), read.commandId());
             assertEquals("operator", read.actor());
-            assertEquals(T0, read.startedAt());
+            assertEquals(BASE_INSTANT, read.startedAt());
             assertNull(read.exitCode(), "an aborted run has no exit code");
             assertEquals(ScriptRunStatus.ABORTED, read.status());
         }
@@ -60,7 +60,7 @@ class JdbcScriptRunStoreTest {
     void readsNeverCrossTenants(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("runs.db"))) {
             JdbcScriptRunStore store = new JdbcScriptRunStore(fixture.jdbc());
-            store.record(run(TENANT, SCRIPT, T0, 0, ScriptRunStatus.COMPLETED));
+            store.record(run(TENANT, SCRIPT, BASE_INSTANT, 0, ScriptRunStatus.COMPLETED));
 
             TenantId other = new TenantId(UUID.randomUUID());
             assertEquals(0, store.list(other, SCRIPT, 10).size());
@@ -73,9 +73,9 @@ class JdbcScriptRunStoreTest {
     void onePageCarriesTheExactTotal(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("runs.db"))) {
             JdbcScriptRunStore store = new JdbcScriptRunStore(fixture.jdbc());
-            store.record(run(TENANT, SCRIPT, T0, 0, ScriptRunStatus.COMPLETED));
-            store.record(run(TENANT, SCRIPT, T0.plusSeconds(1), 1, ScriptRunStatus.FAILED));
-            store.record(run(TENANT, SCRIPT, T0.plusSeconds(2), null, ScriptRunStatus.TIMED_OUT));
+            store.record(run(TENANT, SCRIPT, BASE_INSTANT, 0, ScriptRunStatus.COMPLETED));
+            store.record(run(TENANT, SCRIPT, BASE_INSTANT.plusSeconds(1), 1, ScriptRunStatus.FAILED));
+            store.record(run(TENANT, SCRIPT, BASE_INSTANT.plusSeconds(2), null, ScriptRunStatus.TIMED_OUT));
 
             var page = store.page(TENANT, SCRIPT, new PageRequest(1, 2));
             assertEquals(2, page.records().size());
@@ -88,16 +88,16 @@ class JdbcScriptRunStoreTest {
     void theHistoryIsNewestFirstAndStopsAtTheLimit(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("runs.db"))) {
             JdbcScriptRunStore store = new JdbcScriptRunStore(fixture.jdbc());
-            store.record(run(TENANT, SCRIPT, T0, 0, ScriptRunStatus.COMPLETED));
-            store.record(run(TENANT, SCRIPT, T0.plusSeconds(1), 1, ScriptRunStatus.FAILED));
-            store.record(run(TENANT, SCRIPT, T0.plusSeconds(2), null, ScriptRunStatus.TIMED_OUT));
-            store.record(run(TENANT, UUID.randomUUID(), T0.plusSeconds(3), 0, ScriptRunStatus.COMPLETED));
+            store.record(run(TENANT, SCRIPT, BASE_INSTANT, 0, ScriptRunStatus.COMPLETED));
+            store.record(run(TENANT, SCRIPT, BASE_INSTANT.plusSeconds(1), 1, ScriptRunStatus.FAILED));
+            store.record(run(TENANT, SCRIPT, BASE_INSTANT.plusSeconds(2), null, ScriptRunStatus.TIMED_OUT));
+            store.record(run(TENANT, UUID.randomUUID(), BASE_INSTANT.plusSeconds(3), 0, ScriptRunStatus.COMPLETED));
 
             List<ScriptRun> page = store.list(TENANT, SCRIPT, 2);
 
             assertEquals(2, page.size());
-            assertEquals(T0.plusSeconds(2), page.getFirst().startedAt());
-            assertEquals(T0.plusSeconds(1), page.get(1).startedAt());
+            assertEquals(BASE_INSTANT.plusSeconds(2), page.getFirst().startedAt());
+            assertEquals(BASE_INSTANT.plusSeconds(1), page.get(1).startedAt());
             assertEquals(3, store.list(TENANT, SCRIPT, 10).size(), "another script's run is not in this page");
         }
     }
@@ -117,7 +117,7 @@ class JdbcScriptRunStoreTest {
                                     AGENT.toString(),
                                     UUID.randomUUID().toString(),
                                     "operator",
-                                    T0.toEpochMilli(),
+                                    BASE_INSTANT.toEpochMilli(),
                                     0,
                                     "BOGUS"));
             assertEquals(

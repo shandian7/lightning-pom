@@ -354,7 +354,7 @@ class ClusterTransferOnMysqlTest {
                 "and every start that began still owns a closed row: " + escapes);
         assertTrue(escapes.isEmpty(), "a transfer that asked for nothing but a file failed: " + escapes);
         System.out.println(
-                "[T10e-prune] starts=" + ids.size() + " staleSeeded=5 staleLeft=0 escapes=" + escapes.size());
+                "[stale-prune] starts=" + ids.size() + " staleSeeded=5 staleLeft=0 escapes=" + escapes.size());
     }
 
     /**

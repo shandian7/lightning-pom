@@ -57,7 +57,7 @@ public final class ListBuildReleasesUseCase {
         return snapshots(tenant, releases.recentForConfig(tenant, configId, bounded(limit)));
     }
 
-    /** One page of a run's release history (D2); the configuration's scope gates the whole page. */
+    /** One page of a run's release history; the configuration's scope gates the whole page. */
     public PageResult<BuildReleaseSnapshot> pageForRun(
             Principal caller, TenantId tenant, UUID configId, UUID runId, PageRequest request) {
         requireConfig(caller, tenant, configId);
@@ -65,7 +65,7 @@ public final class ListBuildReleasesUseCase {
         return snapshotsPage(tenant, releases.pageRecentForRun(tenant, runId, request));
     }
 
-    /** One page of a configuration's release history across runs (D2). */
+    /** One page of a configuration's release history across runs. */
     public PageResult<BuildReleaseSnapshot> pageForConfig(
             Principal caller, TenantId tenant, UUID configId, PageRequest request) {
         requireConfig(caller, tenant, configId);

@@ -385,11 +385,11 @@ export const codedKeysAreContractCodes: Exclude<CodedKey, ContractCode> extends 
 /**
  * The codes the generated list carries that {@link CODED} deliberately does not map. The enrollment
  * one belongs to the machine's own enrollment route, which this console never calls, and
- * `BUILD_HOOK_REJECTED` belongs to the public webhook door (M7-7): that caller is a git service, not
+ * `BUILD_HOOK_REJECTED` belongs to the public webhook door: that caller is a git service, not
  * an operator at this console, so there is no screen here to word the refusal for. Registered here so
  * the reverse witness below can demand, for every other code the contract sends, either an entry in
  * {@link CODED} or a name on this list - a new exemption is a decision written down, never a silent
- * fall-through to the status branch. The build screen (M7-9) maps the runner, configuration-in-use
+ * fall-through to the status branch. The build screen maps the runner, configuration-in-use
  * and release codes itself.
  */
 type DeliberatelyUnmappedCode =

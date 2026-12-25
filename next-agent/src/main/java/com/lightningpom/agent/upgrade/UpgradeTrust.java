@@ -12,7 +12,7 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 
 /**
- * The agent's LOCAL trust anchor for self-upgrade (M15-10). The public key is configured on the machine
+ * The agent's LOCAL trust anchor for self-upgrade. The public key is configured on the machine
  * ({@code --upgradePublicKey=}); it is never taken from the control plane, because a control plane that could
  * supply its own key could replace every machine that trusts it.
  *

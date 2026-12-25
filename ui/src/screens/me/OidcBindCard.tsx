@@ -7,7 +7,7 @@ import { t } from '../../i18n/i18n';
 import { clearOidcBindMarker, goToIssuer, markOidcBindStarted } from './oidcBindFlow';
 
 /**
- * The explicit binding door in "my account" (T208/T215). Like the sign-in card's external button, it is
+ * The explicit binding door in "my account". Like the sign-in card's external button, it is
  * fetched rather than assumed: a deployment without OIDC never shows it. The start is a POST because it
  * changes state - the CSRF handshake rides with it - and the answer is the issuer URL the whole page must
  * navigate to; the flow itself lives in the session, and the callback lands on `/?oidc=bound` or

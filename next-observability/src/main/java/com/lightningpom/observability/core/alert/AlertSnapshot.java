@@ -62,7 +62,7 @@ public record AlertSnapshot(
                 true);
     }
 
-    /** The constructor callers from before M14-5 use: no service runtime was read. */
+    /** The constructor older callers use: no service runtime was read. */
     public AlertSnapshot(
             TenantId tenant,
             Instant now,

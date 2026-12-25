@@ -8,12 +8,12 @@ import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
 
 /**
- * The account's own trail on the signed-in screen (T137): the same read the rotate card uses, listed rather than
+ * The account's own trail on the signed-in screen: the same read the rotate card uses, listed rather than
  * summarised. Action strings stay as the platform writes them - the audit screen renders the same vocabulary the
  * same way, and translating a vocabulary is how two screens end up calling one event by two names.
  *
- * The read itself is bounded (T145): it walks from the newest end and keeps at most fifty own rows, so this list
- * renders what came back - the render-side cap T139 added when the read was unbounded is gone with its reason.
+ * The read itself is bounded: it walks from the newest end and keeps at most fifty own rows, so this list
+ * renders what came back - the render-side cap added when the read was unbounded is gone with its reason.
  * Like the rotate card, nothing renders while the read is in flight. An empty complete read is not a state this
  * screen can reach - a complete walk reached the chain's oldest end, where this account's own creation row lives -
  * so if it somehow happens, the truncated note (when there is one) renders alone and silence says the rest.

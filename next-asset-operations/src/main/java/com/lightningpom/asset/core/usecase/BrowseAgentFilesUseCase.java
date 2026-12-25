@@ -14,7 +14,7 @@ import com.lightningpom.protocol.FileEntry;
 import java.util.List;
 
 /**
- * Reads the file roots, a directory listing or a text preview from one agent (M15-6).
+ * Reads the file roots, a directory listing or a text preview from one agent.
  *
  * <p>Authorization is {@code READ_FILES} checked before the agent is read, and the agent must belong to the
  * caller's tenant. The gateway only names roots the agent configured; this use case never turns a caller's

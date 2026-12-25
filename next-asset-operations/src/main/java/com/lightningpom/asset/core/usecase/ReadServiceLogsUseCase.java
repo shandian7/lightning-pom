@@ -16,9 +16,9 @@ import com.lightningpom.protocol.ServiceLogRequest;
 import java.util.UUID;
 
 /**
- * Reads the newest lines of one service's output (M14-4). Logs are a fact about a machine, so the read reuses
+ * Reads the newest lines of one service's output. Logs are a fact about a machine, so the read reuses
  * {@link Action#READ_AGENTS}; the tail is bounded here and again on the frame, and the agent's answer says whether
- * older lines exist. The read is not audited: stdout/stderr never enter the chain (M14 Q13).
+ * older lines exist. The read is not audited: stdout/stderr never enter the chain.
  */
 public final class ReadServiceLogsUseCase {
 

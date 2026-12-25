@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The operator's own session: open it, read it, close it - and, since {@code T205}, the tenant's online
+ * The operator's own session: open it, read it, close it - and the tenant's online
  * sessions and the one route that ends somebody else's.
  *
  * <p>{@code POST /api/v1/logout} is handled by Spring Security's logout filter rather than a method
@@ -127,7 +127,7 @@ public class SessionController {
      * that there is nothing to return. The current password is required, and getting it wrong answers 403 so a
      * mistyped secret reads differently from a new password that broke the length rule.
      *
-     * <p>Since {@code T209} every other session of this account ends in the same transaction. The digest of the
+     * <p>Every other session of this account ends in the same transaction. The digest of the
      * session making the call is read here - the use case has no request - so the browser that just proved the
      * current password keeps working while every other one meets the new credential at its next request.
      */

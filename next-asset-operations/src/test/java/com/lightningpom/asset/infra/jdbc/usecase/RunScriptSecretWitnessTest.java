@@ -53,7 +53,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
  */
 class RunScriptSecretWitnessTest {
 
-    private static final Instant T0 = Instant.parse("2026-11-11T11:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-11-11T11:00:00Z");
     private static final TenantId TENANT = TenantId.STANDALONE;
     private static final AgentId AGENT = AgentId.random();
     private static final String SECRET = "s3cr3t!with spaces";
@@ -70,7 +70,7 @@ class RunScriptSecretWitnessTest {
 
             Principal owner = new Principal("owner-1", TENANT, Set.of(Role.OWNER));
             Script script = new CreateScriptUseCase(scripts, audit, unitOfWork)
-                    .create(owner, "deploy", "", "printf '%s\\n' ${dbPass}", ScriptKind.SHELL, "", T0);
+                    .create(owner, "deploy", "", "printf '%s\\n' ${dbPass}", ScriptKind.SHELL, "", BASE_INSTANT);
             Asset asset = seed(assets, "edge-1");
 
             new RunScriptUseCase(
@@ -88,7 +88,7 @@ class RunScriptSecretWitnessTest {
                             Map.of(),
                             Map.of("dbPass", asset.id().toString()),
                             10_000L,
-                            T0);
+                            BASE_INSTANT);
 
             assertEquals(
                     "printf '%s\\n' 's3cr3t!with spaces'",
@@ -147,9 +147,9 @@ class RunScriptSecretWitnessTest {
                 new SealedSecret("sealed-1", 1),
                 null,
                 "",
-                T0,
+                BASE_INSTANT,
                 "owner-1",
-                T0,
+                BASE_INSTANT,
                 "owner-1");
         assets.create(asset);
         return asset;
@@ -198,7 +198,8 @@ class RunScriptSecretWitnessTest {
 
     private static final class FixedAgentStore implements AgentStore {
 
-        private final AgentRecord agent = new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", T0, T0, null);
+        private final AgentRecord agent =
+                new AgentRecord(AGENT, TENANT, "edge-1", "00", "1.0", BASE_INSTANT, BASE_INSTANT, null);
 
         @Override
         public void save(AgentRecord ignored) {

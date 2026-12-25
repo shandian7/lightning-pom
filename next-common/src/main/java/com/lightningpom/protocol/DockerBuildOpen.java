@@ -42,7 +42,7 @@ public record DockerBuildOpen(
         List<String> artifactPaths,
         int retentionDays) {
 
-    /** A build that stops at the tag: the shape every caller before M7-6b used. */
+    /** A build that stops at the tag: the shape every older caller used. */
     public DockerBuildOpen(
             String requestId,
             String configId,
@@ -70,7 +70,7 @@ public record DockerBuildOpen(
                 0);
     }
 
-    /** A push with no skip rule: the shape M7-6b shipped. */
+    /** A push with no skip rule. */
     public DockerBuildOpen(
             String requestId,
             String configId,
@@ -98,7 +98,7 @@ public record DockerBuildOpen(
                 null);
     }
 
-    /** The skip shape without artifacts: the M7-7 caller. */
+    /** The skip shape without artifacts: a caller that skips but collects nothing. */
     public DockerBuildOpen(
             String requestId,
             String configId,

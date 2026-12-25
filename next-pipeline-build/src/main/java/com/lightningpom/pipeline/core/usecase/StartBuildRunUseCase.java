@@ -120,7 +120,7 @@ public final class StartBuildRunUseCase {
 
     /**
      * The wired shape: the tenant's variables are merged into the build command before the frame leaves the
-     * control plane (M15-5). Expansion happens here, not on the runner, because a secret's plaintext must not
+     * control plane. Expansion happens here, not on the runner, because a secret's plaintext must not
      * cross the process boundary; what the runner receives is the finished command.
      */
     public StartBuildRunUseCase(
@@ -148,7 +148,7 @@ public final class StartBuildRunUseCase {
         this.auditGaps = auditGaps;
     }
 
-    /** A run that stops at the tag, the shape M7-6a shipped. */
+    /** A run that stops at the tag. */
     public BuildRun start(Principal caller, TenantId tenant, UUID configId, String requestedRunnerId, Instant now) {
         return start(caller, tenant, configId, requestedRunnerId, false, now);
     }

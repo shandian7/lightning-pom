@@ -24,7 +24,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * What a pull entry does with the two things a dead driver leaves in the spool (T162): the published file it
+ * What a pull entry does with the two things a dead driver leaves in the spool: the published file it
  * never closed, and the half-received attempt whose own deadline has passed.
  */
 class PullSpoolReconcilerTest {

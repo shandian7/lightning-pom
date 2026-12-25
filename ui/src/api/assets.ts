@@ -183,7 +183,7 @@ export async function terminalTicket(id: string): Promise<TerminalTicketAnswer |
 }
 
 /**
- * The read half of the asset file manager (T198). Paths are absolute POSIX paths on the SSH account's own
+ * The read half of the asset file manager. Paths are absolute POSIX paths on the SSH account's own
  * filesystem; the control plane normalises them and refuses a relative one, so this side never guesses where
  * the SFTP subsystem's working directory is.
  */

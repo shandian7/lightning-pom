@@ -276,8 +276,9 @@ class SnapshotOrderProbeTest {
     }
 
     /**
-     * The same question for the shape {@code RevokeMembershipUseCase} actually needs, because {@code T8m} deletes
-     * a row rather than setting a column: <b>does a conditional {@code DELETE} decide against current values the
+     * The same question for the shape {@code RevokeMembershipUseCase} actually needs, because the guarded
+     * delete removes a row rather than setting a column: <b>does a conditional {@code DELETE} decide
+     * against current values the
      * way the conditional {@code UPDATE} above was measured to?</b> It has to — the last-owner guarantee for a
      * revoke is the {@code WHERE} of a {@code DELETE}, and a {@code DELETE} whose subquery reads the transaction
      * snapshot would let two owners revoke each other and leave the tenant with no rows at all.

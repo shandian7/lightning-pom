@@ -118,7 +118,7 @@ class FileTransferFramesTest {
                         + FrameCodec.MAX_FRAME_CHARS + " character frame");
 
         int crossing = firstAckThatDoesNotFit();
-        System.out.println("[T7.14-frame] widest permitted ack = " + widest.length() + " chars of "
+        System.out.println("[frame-ack] widest permitted ack = " + widest.length() + " chars of "
                 + FrameCodec.MAX_FRAME_CHARS + ", crossing at " + crossing + " blocks");
         assertTrue(
                 crossing > FileOpenAck.MAX_MISSING_BLOCKS,

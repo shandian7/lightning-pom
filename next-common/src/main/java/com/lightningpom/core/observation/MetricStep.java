@@ -2,7 +2,7 @@ package com.lightningpom.core.observation;
 
 import java.util.Locale;
 
-/** The two resolutions the metric history read exposes (M13a). */
+/** The two resolutions the metric history read exposes. */
 public enum MetricStep {
     RAW("raw"),
     FIVE_MINUTES("5m");

@@ -15,9 +15,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Starts one service's process (M14-3). Unlike a definition write, a state change needs a live machine: an
+ * Starts one service's process. Unlike a definition write, a state change needs a live machine: an
  * unreachable agent is a 503, not a recorded intent. A manual start also clears the agent's crash window, which
- * is how a FAILED service is brought back (the agent owns that rule, M14-2).
+ * is how a FAILED service is brought back (the agent owns that rule).
  */
 public final class StartServiceUseCase {
 

@@ -121,7 +121,7 @@ final class AgentBuildWorker {
     }
 
     /**
-     * The revision poll (M13b-4). It takes no build slot and opens no workspace: the answer is one number the
+     * The revision poll. It takes no build slot and opens no workspace: the answer is one number the
      * control plane compares before it decides to start a run, so a timer's poll must not look like a build to
      * this machine - or to the operator reading the run history.
      */

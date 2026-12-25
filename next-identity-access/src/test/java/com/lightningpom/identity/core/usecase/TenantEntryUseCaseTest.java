@@ -297,7 +297,7 @@ class TenantEntryUseCaseTest {
     }
 
     /**
-     * T163: the login name is the id source a tenant has no read for. An account that has never held a role
+     * The login name is the id source a tenant has no read for. An account that has never held a role
      * here is invisible to every roster this delivery offers, so the owner names it instead.
      */
     @Test
@@ -551,7 +551,7 @@ class TenantEntryUseCaseTest {
 
     /**
      * {@code tenant.display_name} is VARCHAR(128) in both dialects and this bound was the only display-name
-     * refusal in the tree — written but never exercised, until {@code T38} put the same rule on the account
+     * refusal in the tree — written but never exercised, until the same rule reached the account
      * door and measured what the engine does to an over-long name (it refuses the row and the chain event with
      * it, on MySQL; stores it whole, on SQLite).
      */

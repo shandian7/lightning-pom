@@ -20,7 +20,7 @@ import { useReadFailure } from '../../hooks/useReadFailure';
 import { tenantVariableColumns } from './tenantVariableColumns';
 
 /**
- * The tenant's environment variables (M15-5).
+ * The tenant's environment variables.
  *
  * <p>The table shows names, never values: a sealed value has no read path, and a plaintext one is withheld
  * because this page manages the set rather than displaying it. The form is the only place a value is typed, and

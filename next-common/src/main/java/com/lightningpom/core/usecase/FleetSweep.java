@@ -5,7 +5,7 @@ import com.lightningpom.core.identity.TenantRecord;
 import com.lightningpom.core.identity.TenantStore;
 import java.util.stream.Stream;
 
-/** The tenant sweep behind the platform administrator's fleet reads (M15-10). */
+/** The tenant sweep behind the platform administrator's fleet reads. */
 final class FleetSweep {
 
     private FleetSweep() {}

@@ -48,7 +48,7 @@ import java.util.UUID;
  * driver is handed the work. A refused request therefore leaves no row pretending a release began, and a
  * dispatch that dies leaves a {@code RUNNING} batch - the truth, since the machines were never asked.
  *
- * <p>The artifact root must have been collected by the run (M7-8a). This use case does not read it: the
+ * <p>The artifact root must have been collected by the run. This use case does not read it: the
  * manifest lives on the runner, and whether it is still there is a fact the second hop discovers. What it
  * does check is the run's terminal, because a release of anything else has nothing to ship.
  *

@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * The tenant-scoped store for script triggers (M15-4).
+ * The tenant-scoped store for script triggers.
  *
  * <p>Every method that lists or mutates takes the tenant; the one exception is {@link #findByTokenHash} and
  * {@link #claim}, which are how the public door proves itself. A caller on that door has no session and

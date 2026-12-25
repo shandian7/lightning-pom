@@ -1,7 +1,7 @@
 package com.lightningpom.protocol;
 
 /**
- * What an agent reports about one upgrade attempt (M15-10), frame 84.
+ * What an agent reports about one upgrade attempt, frame 84.
  *
  * <p>{@code STAGED} means the package landed and verified against the local anchor but the running agent is
  * untouched — the two-phase shape lets a bad signature or a cancel stop here. {@code ROLLED_BACK} and

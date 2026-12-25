@@ -141,7 +141,7 @@ public class ObservabilityConfiguration {
     }
 
     /**
-     * Raw machine metric samples (M13a-1). The rollup table has no writer yet; its slice adds the aggregation
+     * Raw machine metric samples. The rollup table has no writer yet; a later slice adds the aggregation
      * to this port's implementation rather than a second store.
      */
     @Bean

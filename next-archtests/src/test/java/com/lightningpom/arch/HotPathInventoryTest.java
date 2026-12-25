@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The hot paths the quality baseline names, each with a benchmark or a written reason.
  *
- * <p>{@code T318} (M16-7) turned "performance is covered" into a registry: a path with no benchmark must say why
+ * <p>This registry turned "performance is covered" into a machine: a path with no benchmark must say why
  * a benchmark would measure the harness or the operator's machine instead of this code, and a path that names a
  * benchmark must name one that exists and is annotated {@code @Benchmark}. That is the same two-sided shape the
  * lifecycle and contract registries use - the registry cannot describe a benchmark the tree does not have, and a
@@ -64,8 +64,7 @@ class HotPathInventoryTest {
         }
         assertTrue(problems.isEmpty(), "the hot-path registry and the benchmarks disagree: " + problems);
         int benchmarked = named.size();
-        System.out.println(
-                "[T318-paths] paths=" + rows.size() + " benchmarked=" + benchmarked + " reasoned=" + reasoned);
+        System.out.println("[paths] paths=" + rows.size() + " benchmarked=" + benchmarked + " reasoned=" + reasoned);
         assertTrue(
                 rows.size() >= PATH_FLOOR,
                 "only " + rows.size() + " hot paths are registered, below the floor of " + PATH_FLOOR);

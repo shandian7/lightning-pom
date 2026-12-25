@@ -192,7 +192,7 @@ class TenantMembershipOnMysqlTest {
     }
 
     /**
-     * {@code T8n}'s backwards read on the engine the cluster delivery actually runs on.
+     * The backwards read on the engine the cluster delivery actually runs on.
      *
      * <p>The SQLite store test already pins the SQL shape; what this adds is InnoDB's answer, and the thing that
      * can only go wrong here is order: {@code ORDER BY seq DESC LIMIT n} walks a primary key that was built
@@ -233,9 +233,9 @@ class TenantMembershipOnMysqlTest {
      * The concurrent-owner revocation case, measured and then closed: two owners of one
      * tenant both revoke their own ownership at the same instant, each inside its own transaction.
      *
-     * <p>It still refuses exactly one of them, which is what {@code T8c} first measured here — but no longer for
-     * the reason written in this note at the time. The count-then-delete ordering it credited was, as
-     * {@code T8l} measured, a read that happened to be fresh rather than a mechanism. The guarantee now lives
+     * <p>It still refuses exactly one of them, which was first measured here — but no longer for
+     * the reason written in this note at the time. The count-then-delete ordering it credited was, on later
+     * measurement, a read that happened to be fresh rather than a mechanism. The guarantee now lives
      * inside the delete ({@link com.lightningpom.core.identity.UserStore#removeRolesUnlessLastOwner}), where the
      * engine decides against current values. The loop stays because it is the only probe that runs the invariant
      * through two real InnoDB transactions — and because deleting the condition from that statement makes this
@@ -318,7 +318,7 @@ class TenantMembershipOnMysqlTest {
             }
         }
 
-        System.out.println("[T8c-race] rounds=" + rounds + " tenants left with zero owners=" + stranded
+        System.out.println("[membership-race] rounds=" + rounds + " tenants left with zero owners=" + stranded
                 + (lastStranded == null ? "" : " (last: " + lastStranded + ")"));
     }
 
@@ -373,7 +373,7 @@ class TenantMembershipOnMysqlTest {
     }
 
     /**
-     * The statement {@code T8i} rests on, run against InnoDB: an administrator-chosen secret arriving on disk
+     * The statement this rests on, run against InnoDB: an administrator-chosen secret arriving on disk
      * as <em>still owing</em> the change. SQLite proves the Java maps the column; only a real engine proves the
      * {@code TINYINT} the migration created can carry the value the write put in it, in all three places the
      * flag is read from — the account row, the folded roster projection, and the login response an operator's
@@ -438,7 +438,7 @@ class TenantMembershipOnMysqlTest {
     }
 
     /**
-     * {@code T8c}'s race, reached through the status door, run on InnoDB for the same reason that one is: the
+     * The same race, reached through the status door, run on InnoDB for the same reason: the
      * question is what two concurrent writers see of each other, and only a real server has a second writer.
      *
      * <p>Two co-owners, each suspending the other. Rows and roles survive a suspension, so what is measured here
@@ -527,12 +527,12 @@ class TenantMembershipOnMysqlTest {
             }
         }
 
-        System.out.println("[T8j-race] rounds=" + rounds + " tenants where the guard refused exactly one"
+        System.out.println("[status-guard-race] rounds=" + rounds + " tenants where the guard refused exactly one"
                 + " of the two writers=" + refusals);
     }
 
     /**
-     * The measurement that turned {@code T8j}'s documented caveat into a defect, now kept as the regression
+     * The measurement that turned a documented caveat into a defect, now kept as the regression
      * test for the fix: two administrators standing in two <em>different</em> tenants, each suspending a
      * different co-owner of a third tenant they share. Both guards used to pass because both counted from a
      * snapshot taken before the other had committed, and the third tenant was stranded 8 rounds out of 8 —
@@ -650,7 +650,7 @@ class TenantMembershipOnMysqlTest {
         }
 
         System.out.println(
-                "[T8l-cross-tenant] rounds=" + rounds + " stranded=" + stranded + " bothRefused=" + bothRefused);
+                "[cross-tenant-read] rounds=" + rounds + " stranded=" + stranded + " bothRefused=" + bothRefused);
         assertEquals(0, stranded, "a shared tenant was stranded; the guard is per-tenant again");
     }
 
@@ -708,8 +708,8 @@ class TenantMembershipOnMysqlTest {
     /**
      * True when the chain reads 1..n with no hole and no duplicate <em>and</em> each link names the hash of
      * the link before it. That linkage is the property a race in this shape could plausibly damage — two
-     * writers taking a sequence from the same head is exactly the "fork the chain" case T9 was built to
-     * remove — and unlike the revoke outcome it must hold whichever way the interleaving falls out.
+     * writers taking a sequence from the same head is exactly the "fork the chain" case this guard exists
+     * to remove — and unlike the revoke outcome it must hold whichever way the interleaving falls out.
      */
     private static boolean sequenced(List<AuditChainEntry> chain) {
         assertFalse(chain.isEmpty(), "a tenant with events has a non-empty chain");

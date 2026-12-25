@@ -44,7 +44,7 @@ class JdbcRunningCommandStoreTckTest extends RunningCommandStoreTck {
         RunningCommandStore holding = freshStore();
         RunningCommandStore answering = new JdbcRunningCommandStore(fixture.jdbc());
 
-        holding.report(TENANT, AGENT, List.of("c-from-somewhere-else"), T0);
+        holding.report(TENANT, AGENT, List.of("c-from-somewhere-else"), BASE_INSTANT);
 
         assertEquals(
                 List.of("c-from-somewhere-else"),

@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * One key/value label on a machine (M15-8). Labels are inventory metadata, not a second name and not a
+ * One key/value label on a machine. Labels are inventory metadata, not a second name and not a
  * placement constraint: the old single-value {@code groupName} is deliberately not revived.
  */
 public record AgentLabel(TenantId tenant, AgentId agentId, String key, String value, Instant updatedAt) {

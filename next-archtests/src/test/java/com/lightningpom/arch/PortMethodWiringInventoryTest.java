@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
  * Every method a core port declares is either called by somebody in the production code, or is on this list
  * with a reason.
  *
- * <p>This is the axis {@code T10e} found by hand: {@code TransferLedger.collect} had a declaration, two
+ * <p>This is the axis an earlier hand survey found: {@code TransferLedger.collect} had a declaration, two
  * adapters and a TCK, and no caller for three rounds — so a documented rule ("rows too old to be evidence get
  * pruned") was really a claim about a method nothing ever ran. The same shape can appear on any other port,
  * and nobody is going to re-read fifteen interfaces twice.
@@ -64,11 +64,11 @@ class PortMethodWiringInventoryTest {
                 "BuildConfigStore.findByName",
                         "the one-name-per-tenant rule is the unique index uq_build_config_name, which the create"
                                 + " and update paths read back through the violation (the same shape the agent"
-                                + " roster uses) - asking here first would be the read-then-decide shape T8l and"
-                                + " T8m removed from the ports. The lookup exists for tests to observe a row"
-                                + " without writing, and its renderer is the M7-9 build screen.",
+                                + " roster uses) - asking here first would be the read-then-decide shape an earlier"
+                                + " cleanup removed from the ports. The lookup exists for tests to observe a row"
+                                + " without writing, and its renderer is the build screen.",
                 "GitRepositoryStore.findByUrl",
-                        "the same M7-4 boundary: a build configuration will name a repository by url, and the create"
+                        "the same create-path boundary: a build configuration will name a repository by url, and the create"
                                 + " path refuses duplicates through the unique index rather than through a read-then-write"
                                 + " here. The method is the lookup half of that promise and is exercised by"
                                 + " JdbcGitRepositoryStoreTest until then."));
@@ -84,14 +84,14 @@ class PortMethodWiringInventoryTest {
                         "redemption goes through redeem, which claims the row and checks its"
                                 + " expiry in the same statement, and that is the only production path. This is the"
                                 + " non-consuming read next to it: a caller that asked here first would be reading a state"
-                                + " it then decides on, which is the shape T8l and T8m removed from the other ports and the"
+                                + " it then decides on, which is the shape an earlier cleanup removed from the other ports and the"
                                 + " shape redeem's own javadoc warns about. Nothing may start calling it; tests use it to"
                                 + " observe a row without spending it.",
                 "AgentStore.findByName",
                         "the rule it looks like - one name per tenant - is enforced by the statement"
                                 + " itself rather than by a read before it: uq_agent_name (V2, both engines) plus"
                                 + " JdbcAgentStore.save, which translates that violation into AgentNameAlreadyTakenException."
-                                + " A pre-check through this method is the read-then-decide shape T8l and T8m took off the"
+                                + " A pre-check through this method is the read-then-decide shape an earlier cleanup took off the"
                                 + " ports, so nothing should start calling it. It stays because tests read a row back by"
                                 + " name; deleting it is open work.",
                 "BuildReleaseRollbackStore.recentForBatch",
@@ -108,7 +108,7 @@ class PortMethodWiringInventoryTest {
                         "the same shape as AgentStore.findByName: one name per tenant is"
                                 + " enforced by uq_script_name (V19, both engines) plus JdbcScriptStore, which translates"
                                 + " that violation into ScriptNameTakenException. A pre-check through this method would"
-                                + " be the read-then-decide shape T8l and T8m removed. It stays because tests read a row"
+                                + " be the read-then-decide shape an earlier cleanup removed. It stays because tests read a row"
                                 + " back by name.",
                 "AuditChainQuery.chainBefore",
                         "the backward page of the audit trajectory port: the trail reader walks forward and orders"
@@ -164,7 +164,7 @@ class PortMethodWiringInventoryTest {
 
     /**
      * Floors for the measuring instrument, not for the ports: a scan that quietly found nothing would make both
-     * assertions above pass forever, which is the failure mode {@code T11k} and {@code T11s} each hit once.
+     * assertions above pass forever, which is the failure mode two earlier scans each hit once.
      */
     private static final int PORTS_FLOOR = 13;
 
@@ -228,7 +228,7 @@ class PortMethodWiringInventoryTest {
         for (String port : ports.keySet()) {
             named.add(simpleName(port));
         }
-        System.out.println("[T12-ports] ports=" + ports.size() + " declaredMethods=" + methods
+        System.out.println("[ports] ports=" + ports.size() + " declaredMethods=" + methods
                 + " reserved=" + RESERVED.size() + " productionCalls="
                 + productionCalls().size()
                 + " portNames=" + named);

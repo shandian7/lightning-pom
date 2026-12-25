@@ -30,8 +30,8 @@ import org.junit.jupiter.api.Test;
  * are asserted: an unwired payload outside the reserved list fails, and a reserved payload that <em>gains</em>
  * a user fails too, because at that point the reservation note is the lie.
  *
- * <p>Since {@code T101} the list is empty: {@code CommandAbort} was the last entry and aborting a running
- * command is now wired on both ends. The build frames (T225) do not need a reservation here because the
+ * <p>The list is empty now: {@code CommandAbort} was the last entry and aborting a running
+ * command is wired on both ends. The build frames do not need a reservation here because the
  * runner's dispatcher reads the requests and the worker sends the answers; the control plane's missing
  * branch is registered in {@code MsgTypeReaderInventoryTest} instead. The second claim below is therefore
  * vacuous today and is kept anyway - it is the half of the book that will fire the next time somebody

@@ -16,24 +16,24 @@ import java.util.concurrent.CompletableFuture;
  * maps for everything that is a single ack rather than a stream, and the one place that ends them all when
  * the session dies.
  *
- * <p>Extracted from {@link AgentSession} (T328) alongside {@link DockerFamilyState}; the session's public
+ * <p>Extracted from {@link AgentSession} alongside {@link DockerFamilyState}; the session's public
  * per-family methods stay where they were and delegate here.
  */
 final class ServiceFamilyState {
 
-    /** Service definition upserts/deletes this session is waiting for; the answer is the agent's ack (M14). */
+    /** Service definition upserts/deletes this session is waiting for; the answer is the agent's ack. */
     private final PendingAnswers<ServiceDefinitionAck> serviceDefinitions = new PendingAnswers<>();
 
-    /** Service start/stop/restart this session is waiting for; the answer is the agent's action result (M14). */
+    /** Service start/stop/restart this session is waiting for; the answer is the agent's action result. */
     private final PendingAnswers<ServiceActionResult> serviceActions = new PendingAnswers<>();
 
-    /** Service log tails and clears this session is waiting for; the answer is the agent's result (M14-4). */
+    /** Service log tails and clears this session is waiting for; the answer is the agent's result. */
     private final PendingAnswers<ServiceLogResult> serviceLogs = new PendingAnswers<>();
 
-    /** Read-only file browses this session is waiting for; the answer is a listing or a text preview (M15-6). */
+    /** Read-only file browses this session is waiting for; the answer is a listing or a text preview. */
     private final PendingAnswers<FileManageResult> fileManages = new PendingAnswers<>();
 
-    /** File writes this session is waiting for; one explicit action, one answer (M15-9). */
+    /** File writes this session is waiting for; one explicit action, one answer. */
     private final PendingAnswers<FileWriteResult> fileWrites = new PendingAnswers<>();
 
     private final PendingAnswers<AgentUpgradeOfferAck> upgradeOffers = new PendingAnswers<>();

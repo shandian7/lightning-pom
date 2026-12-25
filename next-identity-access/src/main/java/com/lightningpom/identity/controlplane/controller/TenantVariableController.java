@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The tenant's environment variables (M15-5): names, never values.
+ * The tenant's environment variables: names, never values.
  *
  * <p>The read returns the name, whether the value is sealed, and who touched it last - the same shape the asset
  * registry's list keeps, and for the same reason: a page that showed a plaintext value would make the console a

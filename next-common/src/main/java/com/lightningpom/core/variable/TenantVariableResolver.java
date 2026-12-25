@@ -4,7 +4,7 @@ import com.lightningpom.core.TenantId;
 import java.util.Map;
 
 /**
- * The tenant variables a run merges into its own values (M15-5).
+ * The tenant variables a run merges into its own values.
  *
  * <p>It is an interface rather than the stored implementation because two callers need two lifetimes: a run
  * asks once and receives plaintext, while tests and deployments without the feature answer an empty map without
@@ -18,6 +18,6 @@ public interface TenantVariableResolver {
     /** Every value the tenant declared, secrets already opened. Names follow the script placeholder rule. */
     Map<String, String> values(TenantId tenant);
 
-    /** The deployment that has no tenant variables: every run executes exactly as it did before M15-5. */
+    /** The deployment that has no tenant variables: every run executes exactly as it did before variables existed. */
     TenantVariableResolver NONE = tenant -> Map.of();
 }

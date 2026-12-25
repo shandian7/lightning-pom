@@ -69,7 +69,7 @@ class JdbcAgentUpgradeStoreTest {
     }
 
     /**
-     * T311: the lease is the lock on an attempt. Two control-plane instances reading the same PRECHECKED
+     * The lease is the lock on an attempt. Two control-plane instances reading the same PRECHECKED
      * row used to both drive it - each pushing the package and each sending the apply - while the ledger
      * kept one row for two attempts.
      */

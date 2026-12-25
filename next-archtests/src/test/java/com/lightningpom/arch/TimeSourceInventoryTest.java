@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
  * code takes it through the constructor, because a controller that answers "when" from {@code Instant.now()}
  * cannot be asked "what did you record at that moment" in a test.
  *
- * <p>T326 delivered the control plane whole - its main sources carry zero direct calls, and the gate holds
+ * <p>The control plane was delivered whole - its main sources carry zero direct calls, and the gate holds
  * that line strictly. The other modules keep a ratchet: today's count is their ceiling, every ceiling may
  * only shrink, and reaching zero is how a module leaves the table. The survey that sized these ceilings
  * counted 271 direct calls in main sources on 2026-11-22 (the risk report's 686 includes test sources,
@@ -84,7 +84,7 @@ class TimeSourceInventoryTest {
                             + " take the time through the clock instead");
         }
 
-        System.out.println("[T326-clock] total=" + total + " " + counts);
+        System.out.println("[clock] total=" + total + " " + counts);
     }
 
     private static int countCalls(Path root) throws IOException {

@@ -3,7 +3,7 @@ package com.lightningpom.protocol;
 import java.util.Objects;
 
 /**
- * Frame 78: one bounded read of the agent's exposed roots or files (M15-6). The request names no absolute
+ * Frame 78: one bounded read of the agent's exposed roots or files. The request names no absolute
  * path: {@code rootId} is an id the agent mapped to a directory, and {@code relativePath} is relative to it.
  * The agent is the only side that decides whether a path is inside its roots.
  */

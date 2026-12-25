@@ -40,15 +40,15 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The agent's M14 supervisor: cache one definition per service, launch it through {@link ServiceLaunchers} (the
- * JAR/FILE/SCRIPT launchers of M14-2), and use {@link ProcessHandle#onExit()} for the event that the process ended.
+ * The agent's supervisor: cache one definition per service, launch it through {@link ServiceLaunchers} (the
+ * JAR/FILE/SCRIPT launchers), and use {@link ProcessHandle#onExit()} for the event that the process ended.
  * A crash restarts per the definition's policy with the {@link ServiceSupervision} backoff ladder; a sliding crash
  * window that reaches its threshold stops the service in {@code FAILED} until a manual start/restart clears it.
  *
  * <p>The worker is in the session package because every answer travels through {@link AgentFrameSender}, the same
  * package-private door the command and build workers use. Definition versions are monotonic: an older frame is
  * acknowledged as stale and never replaces the cached definition. The cache is in-memory and survives a session
- * reconnect (the dispatcher reuses this worker); surviving an agent restart is the durable cache M14-3 owns, not
+ * reconnect (the dispatcher reuses this worker); surviving an agent restart is the durable cache's job, not
  * an invented in-memory substitute.
  */
 final class AgentServiceWorker {
@@ -113,7 +113,7 @@ final class AgentServiceWorker {
     }
 
     /**
-     * Brings back the last accepted definitions before the first session exists (M15-2). Only {@code autoStart}
+     * Brings back the last accepted definitions before the first session exists. Only {@code autoStart}
      * services are launched; everything else waits for an operator, offline or not.
      */
     private void restore() {
@@ -196,7 +196,7 @@ final class AgentServiceWorker {
     }
 
     /**
-     * The reconcile boundary (M15-2): everything cached but not named here was deleted while this agent was
+     * The reconcile boundary: everything cached but not named here was deleted while this agent was
      * offline. Stop it, forget its logs and keep a tombstone that refuses any older frame.
      */
     void snapshot(ServiceSnapshotFrame frame) {
@@ -277,7 +277,7 @@ final class AgentServiceWorker {
     }
 
     /**
-     * One log request (M14-4): a tail reads the newest lines, a clear removes the files. A clear closes the open
+     * One log request: a tail reads the newest lines, a clear removes the files. A clear closes the open
      * sink first - Windows refuses to delete a file a process holds - and reopens it so a running service keeps
      * logging. A refusal (an unreadable directory, a bad id) crosses the wire as an accepted=false result rather
      * than as a dropped frame, because the operator asked and deserves an answer.

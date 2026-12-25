@@ -253,7 +253,7 @@ export async function listScriptRuns(
 }
 
 /**
- * A public door into one script (M15-4). The row carries the token's prefix, never the token; the plaintext
+ * A public door into one script. The row carries the token's prefix, never the token; the plaintext
  * exists only in the answer to the create call, which is why `ScriptTriggerCreated` is a separate type and
  * `ScriptTriggerView` has no field for it.
  */

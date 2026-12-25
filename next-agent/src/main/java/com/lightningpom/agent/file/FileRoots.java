@@ -117,7 +117,7 @@ public final class FileRoots {
     }
 
     /**
-     * A path the agent is willing to list (M15-6). Unlike a read, the target may be a directory, and an empty
+     * A path the agent is willing to list. Unlike a read, the target may be a directory, and an empty
      * path names the root itself. A link at the target is refused: a listing through it would expose a tree
      * the operator did not configure, even when the link happens to point inside the same root.
      */

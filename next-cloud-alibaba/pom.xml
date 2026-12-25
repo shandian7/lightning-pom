@@ -34,7 +34,7 @@
           fails hard without a reachable server - the opposite of this profile's first rule, that a
           config-server outage must not become a control-plane outage (application-cluster.yml makes the
           import optional for the same reason). The topology also has no peers to discover: agents and
-          the runner (a separate process since M7, 2026-11-15) both connect outbound to the control plane,
+          the runner (a separate process) both connect outbound to the control plane,
           and the N instances behind a load balancer are equals sharing one database. An instance
           inventory, health or lease work, if ever needed, belongs in that shared database - the shape
           build_schedule (V55) already uses - which adds no dependency and cannot fail a start. Revisit

@@ -17,7 +17,7 @@ public final class SessionPaths {
     public static final String AGENT_ENROLLMENT = "/api/v1/agent/enrollment";
 
     /**
-     * Where a build runner trades the same one-time code for a roster row (roadmap M7-2). The code does not
+     * Where a build runner trades the same one-time code for a roster row. The code does not
      * know which kind of machine will present it - the endpoint does, and that is what writes the row's
      * kind. A separate path rather than a body flag, so the request that arrives before anybody is
      * authenticated says what it is joining as.

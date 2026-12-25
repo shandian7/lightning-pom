@@ -24,7 +24,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * The agent's read-only file face (M15-6): name the roots, list a directory, read a bounded text preview.
+ * The agent's read-only file face: name the roots, list a directory, read a bounded text preview.
  *
  * <p>Every path goes through {@link FileRoots}; this class never resolves one itself. A listing is a snapshot,
  * not a stream: the operator gets at most {@link FileManageRequest#MAX_LIST_ENTRIES} names and a text preview
@@ -34,7 +34,7 @@ import java.util.List;
  * <p>A directory longer than the window is answered with {@code truncated=true}, so a listing that stopped
  * early says so instead of reading as the whole directory.
  *
- * <p>There is no write path here. The frame family is read-only by construction; M15-9 is the separate write
+ * <p>There is no write path here. The frame family is read-only by construction; the separate write
  * slice and must not reuse this class by adding an action it does not have.
  */
 public final class FileBrowseServing {

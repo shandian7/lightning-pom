@@ -77,7 +77,7 @@ public final class CommandBatchService {
         this.abortCommand = abortCommand;
     }
 
-    /** The M12 shape: a batch with no variables. Kept for callers written before M15-3. */
+    /** A batch with no variables, kept for callers written before variables existed. */
     public CommandBatchView create(
             Principal caller,
             UUID scriptId,

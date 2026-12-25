@@ -21,7 +21,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Forgets one service (M14-3). Deleting needs the service name echoed back, the same dangerous-write confirm
+ * Forgets one service. Deleting needs the service name echoed back, the same dangerous-write confirm
  * the file and Swarm faces use. The definition row and its runtime mirror go together; the agent is told to
  * stop and forget best-effort, and a delete while the agent is offline is reconciled on its next connect.
  */

@@ -9,7 +9,7 @@ import com.lightningpom.core.service.ServiceRuntimeStore;
 import java.util.UUID;
 
 /**
- * Reads the runtime mirror of one service (M14-3). It is the same fact about a machine the definition read is,
+ * Reads the runtime mirror of one service. It is the same fact about a machine the definition read is,
  * so it reuses {@link Action#READ_AGENTS}; a service this tenant does not own has no mirror to return.
  */
 public final class GetServiceRuntimeUseCase {

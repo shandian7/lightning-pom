@@ -17,7 +17,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Reads one machine's metric history inside a bounded window (M13a-3).
+ * Reads one machine's metric history inside a bounded window.
  *
  * <p>The tenant comes from the session and the machine must belong to it; an id from another tenant is the
  * same 404 as an id nobody ever enrolled, so the route cannot be used to probe. The window is validated here

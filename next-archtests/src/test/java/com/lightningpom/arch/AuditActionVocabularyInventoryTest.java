@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>Actions are the only thing an operator filters the chain by, and they exist as string constants spread
  * over the use cases — {@code ACTION}, {@code START_ACTION}, {@code DISABLE_ACTION}, nothing in between, no
- * enum. {@code T11l}, {@code T11w} and {@code T31} all measured the same shape of gap elsewhere (a checklist
+ * enum. Earlier audits of the configuration and ops surfaces measured the same shape of gap elsewhere (a checklist
  * exists in the code and no counterpart exists in the docs, or the other way round); this is it for the
  * record. Measured on this tree: <b>four of the twenty actions were named nowhere in the docs or the handoff
  * note</b> — {@code agent.revoke}, {@code enrollment.code.create}, {@code identity.bootstrap},
@@ -729,7 +729,7 @@ class AuditActionVocabularyInventoryTest {
     }
 
     /**
-     * {@code T140}: the own-trail read binds lifecycle rows to the login-name id space through
+     * The own-trail read binds lifecycle rows to the login-name id space through
      * {@code LOGIN_NAME_TARGET_ACTIONS} - a hardcoded pair whose failure mode is silence (a new action that
      * writes login-name targets stays unreadable forever). The two rows above carry a target-space mark, and
      * this test demands the marked set equal the set the read names, so the pair and the table can only move
@@ -830,7 +830,7 @@ class AuditActionVocabularyInventoryTest {
                         .add(expression.group(1).trim());
             }
         }
-        System.out.println("[T144-targets] scanned=" + scanned + " loginShaped=" + matches.keySet() + " namedByTheRead="
+        System.out.println("[targets] scanned=" + scanned + " loginShaped=" + matches.keySet() + " namedByTheRead="
                 + namedByTheRead);
         assertTrue(
                 scanned >= 9,
@@ -861,7 +861,7 @@ class AuditActionVocabularyInventoryTest {
         Map<String, List<String>> found = writtenActions();
         TreeSet<String> families = new TreeSet<>();
         found.keySet().forEach(a -> families.add(a.substring(0, a.indexOf('.'))));
-        System.out.println("[T33-audit] actions=" + found.size() + " classes="
+        System.out.println("[audit] actions=" + found.size() + " classes="
                 + chainWriters().size()
                 + " families=" + families + " columnWidth=" + declaredActionWidth("mysql") + "/"
                 + declaredActionWidth("sqlite"));
@@ -880,7 +880,7 @@ class AuditActionVocabularyInventoryTest {
     }
 
     /**
-     * {@code T182} made the vocabulary a schema fact by writing it into a CHECK list; V43 moved it to the
+     * The vocabulary became a schema fact when it was written into a CHECK list; V43 moved it to the
      * {@code audit_action} reference table so a new verb costs one INSERT instead of a rebuild of the chain
      * table. The list is still a second copy of the constants the chain-writing classes declare, so where that
      * copy lives is where it is compared now: the seed rows every migration inserts, read in version order.
@@ -982,7 +982,7 @@ class AuditActionVocabularyInventoryTest {
                     String value = (String) field.get(null);
                     // Collected by "dotted token", not by the shape rule below: if the shape filtered what is
                     // collected, a verb written as Identity.Login would leave the scan entirely and the shape
-                    // claim would have nothing to look at (measured 2026-11-04, T33's own M3).
+                    // claim would have nothing to look at (measured 2026-11-04).
                     if (value.indexOf('.') > 0 && !value.contains(" ") && !value.contains("/")) {
                         out.computeIfAbsent(value, _ -> new ArrayList<>()).add(writer.getSimpleName());
                     }

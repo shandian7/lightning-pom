@@ -22,7 +22,7 @@ import com.lightningpom.protocol.ServiceAction;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Stops one service's process (M14-3). A stop needs a live machine; the agent cancels any pending restart. */
+/** Stops one service's process. A stop needs a live machine; the agent cancels any pending restart. */
 public final class StopServiceUseCase {
 
     private static final System.Logger LOG = System.getLogger(StopServiceUseCase.class.getName());

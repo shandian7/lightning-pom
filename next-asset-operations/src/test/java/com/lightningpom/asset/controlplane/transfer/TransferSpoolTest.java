@@ -349,7 +349,7 @@ class TransferSpoolTest {
      * be protected from.
      */
     /**
-     * T162: what a pull entry asks the spool before it sweeps. A pull's ledger row opens with no size and no
+     * What a pull entry asks the spool before it sweeps. A pull's ledger row opens with no size and no
      * digest, so the spool is the only place that can say what the published file is — and it is measured
      * here rather than at the close, because the driver that would have closed it is the one that died.
      */

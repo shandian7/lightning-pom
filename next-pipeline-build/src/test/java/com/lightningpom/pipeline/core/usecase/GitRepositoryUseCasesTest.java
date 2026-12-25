@@ -36,7 +36,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-/** The repository half of M7-1: owners record and forget, operators read, and the secrets never leave the cipher. */
+/** The repository half: owners record and forget, operators read, and the secrets never leave the cipher. */
 class GitRepositoryUseCasesTest {
 
     private static final TenantId TENANT = new TenantId(UUID.fromString("00000000-0000-0000-0000-0000000000e1"));

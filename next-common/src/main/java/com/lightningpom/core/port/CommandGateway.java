@@ -40,8 +40,8 @@ public interface CommandGateway {
      *
      * <p>Throws {@link CommandAbortRefusedException} when the agent holding this session never advertised the
      * capability (asking would report success while the process keeps running), or when the id is too long for
-     * the instruction column. A command this instance is not driving is no longer a refusal: since {@code T104}
-     * there is a row to put the instruction on.
+     * the instruction column. A command this instance is not driving is no longer a refusal: there is a row to
+     * put the instruction on.
      */
     AbortOutcome abort(AgentRecord agent, String commandId, String reason, Instant at);
 

@@ -26,7 +26,7 @@ import org.springframework.dao.DataAccessException;
  */
 class JdbcScriptStoreTest {
 
-    private static final Instant T0 = Instant.parse("2026-11-11T08:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-11-11T08:00:00Z");
 
     private static Script script(UUID id, TenantId tenant, String name, String body, Instant at) {
         return script(id, tenant, name, body, ScriptKind.SHELL, at);
@@ -42,12 +42,12 @@ class JdbcScriptStoreTest {
             JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
             UUID id = UUID.randomUUID();
             String body = "#!/bin/sh\necho 'hello'\n";
-            store.create(script(id, TenantId.STANDALONE, "deploy", body, T0));
+            store.create(script(id, TenantId.STANDALONE, "deploy", body, BASE_INSTANT));
 
             Script read = store.find(TenantId.STANDALONE, id).orElseThrow();
             assertEquals(body, read.body(), "the body is stored as written, not trimmed or rendered");
             assertEquals("deploy", read.name());
-            assertEquals(T0, read.createdAt());
+            assertEquals(BASE_INSTANT, read.createdAt());
             assertEquals(read, store.findByName(TenantId.STANDALONE, "deploy").orElseThrow());
         }
     }
@@ -57,7 +57,8 @@ class JdbcScriptStoreTest {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("scripts.db"))) {
             JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
             UUID id = UUID.randomUUID();
-            store.create(script(id, TenantId.STANDALONE, "restart", "systemctl\nrestart", ScriptKind.ARGV, T0));
+            store.create(
+                    script(id, TenantId.STANDALONE, "restart", "systemctl\nrestart", ScriptKind.ARGV, BASE_INSTANT));
 
             Script read = store.find(TenantId.STANDALONE, id).orElseThrow();
             assertEquals(ScriptKind.ARGV, read.kind());
@@ -74,14 +75,14 @@ class JdbcScriptStoreTest {
     void oneNamePerTenantOnly(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("scripts.db"))) {
             JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
-            store.create(script(UUID.randomUUID(), TenantId.STANDALONE, "same", "echo", T0));
+            store.create(script(UUID.randomUUID(), TenantId.STANDALONE, "same", "echo", BASE_INSTANT));
 
             assertThrows(
                     ScriptNameTakenException.class,
-                    () -> store.create(script(UUID.randomUUID(), TenantId.STANDALONE, "same", "echo", T0)));
+                    () -> store.create(script(UUID.randomUUID(), TenantId.STANDALONE, "same", "echo", BASE_INSTANT)));
 
             TenantId other = new TenantId(UUID.randomUUID());
-            store.create(script(UUID.randomUUID(), other, "same", "echo", T0));
+            store.create(script(UUID.randomUUID(), other, "same", "echo", BASE_INSTANT));
             assertEquals(
                     1,
                     store.page(TenantId.STANDALONE, ResolvedScope.all(), "caller", null, PageRequest.of(1, 200))
@@ -101,13 +102,14 @@ class JdbcScriptStoreTest {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("scripts.db"))) {
             JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
             UUID id = UUID.randomUUID();
-            store.create(script(id, TenantId.STANDALONE, "s", "echo one", T0));
+            store.create(script(id, TenantId.STANDALONE, "s", "echo one", BASE_INSTANT));
 
-            Script winner = script(id, TenantId.STANDALONE, "s", "echo two", T0.plusSeconds(1));
-            assertTrue(store.update(winner, T0));
+            Script winner = script(id, TenantId.STANDALONE, "s", "echo two", BASE_INSTANT.plusSeconds(1));
+            assertTrue(store.update(winner, BASE_INSTANT));
 
-            Script loser = script(id, TenantId.STANDALONE, "s", "echo three", T0.plusSeconds(2));
-            assertFalse(store.update(loser, T0), "the snapshot no longer matches, so the write must not land");
+            Script loser = script(id, TenantId.STANDALONE, "s", "echo three", BASE_INSTANT.plusSeconds(2));
+            assertFalse(
+                    store.update(loser, BASE_INSTANT), "the snapshot no longer matches, so the write must not land");
             assertEquals(
                     "echo two",
                     store.find(TenantId.STANDALONE, id).orElseThrow().body());
@@ -124,14 +126,14 @@ class JdbcScriptStoreTest {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("scripts.db"))) {
             JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
             UUID id = UUID.randomUUID();
-            store.create(script(id, TenantId.STANDALONE, "s", "echo one", T0));
+            store.create(script(id, TenantId.STANDALONE, "s", "echo one", BASE_INSTANT));
 
-            Script winner = script(id, TenantId.STANDALONE, "s", "echo two", T0);
-            Script loser = script(id, TenantId.STANDALONE, "s", "echo three", T0);
+            Script winner = script(id, TenantId.STANDALONE, "s", "echo two", BASE_INSTANT);
+            Script loser = script(id, TenantId.STANDALONE, "s", "echo three", BASE_INSTANT);
 
-            assertTrue(store.update(winner, T0), "the first of the two writes has no reason to lose");
+            assertTrue(store.update(winner, BASE_INSTANT), "the first of the two writes has no reason to lose");
             assertFalse(
-                    store.update(loser, T0),
+                    store.update(loser, BASE_INSTANT),
                     "the second write was prepared from the same snapshot, so it must lose rather than"
                             + " silently overwrite the first");
             assertEquals(
@@ -151,12 +153,12 @@ class JdbcScriptStoreTest {
             JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
             TenantId other = new TenantId(UUID.randomUUID());
             UUID id = UUID.randomUUID();
-            store.create(script(id, TenantId.STANDALONE, "mine", "echo", T0));
+            store.create(script(id, TenantId.STANDALONE, "mine", "echo", BASE_INSTANT));
 
             assertTrue(store.find(other, id).isEmpty());
             assertTrue(store.findByName(other, "mine").isEmpty());
             assertFalse(store.delete(other, id));
-            assertFalse(store.update(script(id, other, "stolen", "echo", T0.plusSeconds(1)), T0));
+            assertFalse(store.update(script(id, other, "stolen", "echo", BASE_INSTANT.plusSeconds(1)), BASE_INSTANT));
             assertEquals(
                     "mine", store.find(TenantId.STANDALONE, id).orElseThrow().name());
         }
@@ -167,7 +169,7 @@ class JdbcScriptStoreTest {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("scripts.db"))) {
             JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
             UUID id = UUID.randomUUID();
-            store.create(script(id, TenantId.STANDALONE, "s", "echo", T0));
+            store.create(script(id, TenantId.STANDALONE, "s", "echo", BASE_INSTANT));
 
             assertTrue(store.delete(TenantId.STANDALONE, id));
             assertFalse(store.delete(TenantId.STANDALONE, id));
@@ -181,12 +183,14 @@ class JdbcScriptStoreTest {
             JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
             UUID first = UUID.randomUUID();
             UUID second = UUID.randomUUID();
-            store.create(script(first, TenantId.STANDALONE, "a", "echo", T0));
-            store.create(script(second, TenantId.STANDALONE, "b", "echo", T0));
+            store.create(script(first, TenantId.STANDALONE, "a", "echo", BASE_INSTANT));
+            store.create(script(second, TenantId.STANDALONE, "b", "echo", BASE_INSTANT));
 
             assertThrows(
                     ScriptNameTakenException.class,
-                    () -> store.update(script(second, TenantId.STANDALONE, "a", "echo", T0.plusSeconds(1)), T0));
+                    () -> store.update(
+                            script(second, TenantId.STANDALONE, "a", "echo", BASE_INSTANT.plusSeconds(1)),
+                            BASE_INSTANT));
             assertEquals(
                     "b", store.find(TenantId.STANDALONE, second).orElseThrow().name());
         }

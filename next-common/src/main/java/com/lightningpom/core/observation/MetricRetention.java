@@ -2,7 +2,7 @@ package com.lightningpom.core.observation;
 
 import java.time.Duration;
 
-/** The two retention windows the daily cleanup reads (M13a). Defaults are 24 hours and 7 days. */
+/** The two retention windows the daily cleanup reads. Defaults are 24 hours and 7 days. */
 public record MetricRetention(Duration raw, Duration rollup) {
 
     public MetricRetention {

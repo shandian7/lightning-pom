@@ -116,7 +116,7 @@ public sealed interface AlertRuleParams
     }
 
     /**
-     * The probe's steady-state rule (M15-1): the agent's last verdict is either {@code UNHEALTHY} or it is not.
+     * The probe's steady-state rule: the agent's last verdict is either {@code UNHEALTHY} or it is not.
      * A service with no probe never reaches {@code UNHEALTHY}, so one rule cannot fire on machines that did not
      * opt in.
      */

@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>This is the half the JDBC adapter's statement cannot prove. A fake that overrides the batch methods hides
  * the default body entirely, so the delivery's answer to "can every implementation serve this shape" would be
- * an untested claim about the interface - the shape {@code T10e} named for a port method nobody ran.
+ * an untested claim about the interface - the shape named for a port method nobody ran.
  */
 class UserStoreBatchDefaultsTest {
 

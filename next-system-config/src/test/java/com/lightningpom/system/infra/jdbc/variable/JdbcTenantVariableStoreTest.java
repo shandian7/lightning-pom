@@ -25,7 +25,7 @@ import org.springframework.dao.DataAccessException;
  */
 class JdbcTenantVariableStoreTest {
 
-    private static final Instant T0 = Instant.parse("2026-11-18T13:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-11-18T13:00:00Z");
 
     private static TenantVariable plain(TenantId tenant, String key, String value, Instant at) {
         return new TenantVariable(tenant, key, value, null, at, "owner", at, "owner");
@@ -39,8 +39,8 @@ class JdbcTenantVariableStoreTest {
     void aPlaintextRowRoundTripsAndKeepsItsNameOrder(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("variables.db"))) {
             JdbcTenantVariableStore store = new JdbcTenantVariableStore(fixture.jdbc());
-            store.save(plain(TenantId.STANDALONE, "ZONE", "eu-west", T0));
-            store.save(plain(TenantId.STANDALONE, "DB_HOST", "db.internal", T0));
+            store.save(plain(TenantId.STANDALONE, "ZONE", "eu-west", BASE_INSTANT));
+            store.save(plain(TenantId.STANDALONE, "DB_HOST", "db.internal", BASE_INSTANT));
 
             assertEquals(
                     List.of("DB_HOST", "ZONE"),
@@ -51,7 +51,7 @@ class JdbcTenantVariableStoreTest {
             TenantVariable read = store.find(TenantId.STANDALONE, "DB_HOST").orElseThrow();
             assertEquals("db.internal", read.plainValue());
             assertFalse(read.isSecret());
-            assertEquals(T0, read.createdAt());
+            assertEquals(BASE_INSTANT, read.createdAt());
             assertEquals(
                     2, store.page(TenantId.STANDALONE, PageRequest.of(1, 20)).total());
         }
@@ -61,7 +61,7 @@ class JdbcTenantVariableStoreTest {
     void aSealedRowStoresNoPlaintextAndCarriesItsKeyVersion(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("variables.db"))) {
             JdbcTenantVariableStore store = new JdbcTenantVariableStore(fixture.jdbc());
-            store.save(sealed(TenantId.STANDALONE, "TOKEN", "v1:nonce:ciphertext", T0));
+            store.save(sealed(TenantId.STANDALONE, "TOKEN", "v1:nonce:ciphertext", BASE_INSTANT));
 
             TenantVariable read = store.find(TenantId.STANDALONE, "TOKEN").orElseThrow();
             assertTrue(read.isSecret());
@@ -80,7 +80,7 @@ class JdbcTenantVariableStoreTest {
     void theShapeCheckRefusesARowThatIsBothOrNeither(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("variables.db"))) {
             JdbcTenantVariableStore store = new JdbcTenantVariableStore(fixture.jdbc());
-            store.save(plain(TenantId.STANDALONE, "OK", "value", T0));
+            store.save(plain(TenantId.STANDALONE, "OK", "value", BASE_INSTANT));
 
             assertThrows(
                     DataAccessException.class,
@@ -95,8 +95,8 @@ class JdbcTenantVariableStoreTest {
     void aSecondWriteReplacesTheRowInsteadOfDuplicatingIt(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("variables.db"))) {
             JdbcTenantVariableStore store = new JdbcTenantVariableStore(fixture.jdbc());
-            store.save(plain(TenantId.STANDALONE, "DB_HOST", "old", T0));
-            store.save(plain(TenantId.STANDALONE, "DB_HOST", "new", T0.plusSeconds(60)));
+            store.save(plain(TenantId.STANDALONE, "DB_HOST", "old", BASE_INSTANT));
+            store.save(plain(TenantId.STANDALONE, "DB_HOST", "new", BASE_INSTANT.plusSeconds(60)));
 
             assertEquals(
                     "new",
@@ -110,7 +110,7 @@ class JdbcTenantVariableStoreTest {
     void oneTenantCannotSeeOrRemoveAnothersVariable(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("variables.db"))) {
             JdbcTenantVariableStore store = new JdbcTenantVariableStore(fixture.jdbc());
-            store.save(plain(TenantId.STANDALONE, "SHARED", "mine", T0));
+            store.save(plain(TenantId.STANDALONE, "SHARED", "mine", BASE_INSTANT));
             TenantId other = new TenantId(UUID.randomUUID());
 
             assertTrue(store.find(other, "SHARED").isEmpty());
@@ -127,7 +127,7 @@ class JdbcTenantVariableStoreTest {
             JdbcTenantVariableStore store = new JdbcTenantVariableStore(fixture.jdbc());
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> store.save(plain(TenantId.STANDALONE, "not a name", "x", T0)));
+                    () -> store.save(plain(TenantId.STANDALONE, "not a name", "x", BASE_INSTANT)));
             assertEquals(
                     0, store.page(TenantId.STANDALONE, PageRequest.of(1, 20)).total());
         }

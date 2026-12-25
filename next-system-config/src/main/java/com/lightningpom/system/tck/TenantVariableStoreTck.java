@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
  */
 public abstract class TenantVariableStoreTck {
 
-    protected static final Instant T0 = Instant.parse("2026-11-20T00:00:00Z");
+    protected static final Instant BASE_INSTANT = Instant.parse("2026-11-20T00:00:00Z");
     protected static final TenantId TENANT = TenantId.STANDALONE;
     protected static final TenantId OTHER = new TenantId(UUID.randomUUID());
 
@@ -33,7 +33,7 @@ public abstract class TenantVariableStoreTck {
     @Test
     void saveThenFindAndListRoundTrip() {
         TenantVariableStore store = freshStore();
-        store.save(plain(TENANT, "REGION", "edge", T0));
+        store.save(plain(TENANT, "REGION", "edge", BASE_INSTANT));
 
         assertEquals("edge", store.find(TENANT, "REGION").orElseThrow().plainValue());
         assertEquals(
@@ -45,22 +45,22 @@ public abstract class TenantVariableStoreTck {
     @Test
     void replaceKeepsTheOriginalCreatedAt() {
         TenantVariableStore store = freshStore();
-        store.save(plain(TENANT, "REGION", "edge", T0));
-        store.save(plain(TENANT, "REGION", "core", T0.plusSeconds(60)));
+        store.save(plain(TENANT, "REGION", "edge", BASE_INSTANT));
+        store.save(plain(TENANT, "REGION", "core", BASE_INSTANT.plusSeconds(60)));
 
         TenantVariable replaced = store.find(TENANT, "REGION").orElseThrow();
         assertEquals("core", replaced.plainValue());
-        assertEquals(T0, replaced.createdAt(), "a replace is not a new row");
-        assertEquals(T0.plusSeconds(60), replaced.updatedAt());
+        assertEquals(BASE_INSTANT, replaced.createdAt(), "a replace is not a new row");
+        assertEquals(BASE_INSTANT.plusSeconds(60), replaced.updatedAt());
         assertEquals(1, store.listAll(TENANT).size(), "the replace did not add a second row");
     }
 
     @Test
     void listAllIsOrderedByNameSoTwoRunsRenderIdentically() {
         TenantVariableStore store = freshStore();
-        store.save(plain(TENANT, "ZULU", "z", T0));
-        store.save(plain(TENANT, "ALPHA", "a", T0));
-        store.save(plain(TENANT, "MIKE", "m", T0));
+        store.save(plain(TENANT, "ZULU", "z", BASE_INSTANT));
+        store.save(plain(TENANT, "ALPHA", "a", BASE_INSTANT));
+        store.save(plain(TENANT, "MIKE", "m", BASE_INSTANT));
 
         assertEquals(
                 List.of("ALPHA", "MIKE", "ZULU"),
@@ -70,7 +70,7 @@ public abstract class TenantVariableStoreTck {
     @Test
     void deleteIsTrueOnceThenFalse() {
         TenantVariableStore store = freshStore();
-        store.save(plain(TENANT, "REGION", "edge", T0));
+        store.save(plain(TENANT, "REGION", "edge", BASE_INSTANT));
         assertTrue(store.delete(TENANT, "REGION"));
         assertFalse(store.delete(TENANT, "REGION"));
         assertTrue(store.find(TENANT, "REGION").isEmpty());
@@ -79,8 +79,8 @@ public abstract class TenantVariableStoreTck {
     @Test
     void oneTenantsVariablesAreInvisibleToAnother() {
         TenantVariableStore store = freshStore();
-        store.save(plain(TENANT, "REGION", "mine", T0));
-        store.save(plain(OTHER, "REGION", "theirs", T0));
+        store.save(plain(TENANT, "REGION", "mine", BASE_INSTANT));
+        store.save(plain(OTHER, "REGION", "theirs", BASE_INSTANT));
 
         assertEquals("mine", store.find(TENANT, "REGION").orElseThrow().plainValue());
         assertEquals("theirs", store.find(OTHER, "REGION").orElseThrow().plainValue());

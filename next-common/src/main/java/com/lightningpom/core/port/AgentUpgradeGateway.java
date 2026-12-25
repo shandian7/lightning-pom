@@ -6,7 +6,7 @@ import com.lightningpom.protocol.AgentUpgradeOffer;
 import com.lightningpom.protocol.AgentUpgradeOfferAck;
 import com.lightningpom.protocol.AgentUpgradeReport;
 
-/** The live upgrade conversation with one agent: offer, package bytes, apply (M15-10). */
+/** The live upgrade conversation with one agent: offer, package bytes, apply. */
 public interface AgentUpgradeGateway {
 
     AgentUpgradeOfferAck offer(AgentRecord agent, AgentUpgradeOffer offer);

@@ -57,7 +57,7 @@ class MonitorBlockingInventoryTest {
     @Test
     void noBlockingWaitRunsInsideAMonitor() throws IOException {
         Scan scan = scanCompiledTree();
-        System.out.println("[T157-monitors] roots=" + scan.roots + " classes=" + scan.classes
+        System.out.println("[monitors] roots=" + scan.roots + " classes=" + scan.classes
                 + " methods=" + scan.methods + " syncMethods=" + scan.syncMethods
                 + " monitorBlocks=" + scan.monitorBlocks + " violations=" + scan.violations);
         assertTrue(

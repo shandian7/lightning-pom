@@ -62,7 +62,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * The M1-a chain on the real multi-service cluster: a machine enrolls through the edge, connects outbound over
+ * The end-to-end chain on the real multi-service cluster: a machine enrolls through the edge, connects outbound over
  * its own key to the gateway that holds the session, runs one real process dispatched through the operator's
  * HTTP route - answered by asset-operations and sent to the gateway over its internal command door - and both
  * events land on the audit trail that the audit service reads back and verifies.

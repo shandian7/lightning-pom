@@ -234,7 +234,7 @@ class OperatorApiTest {
      * event records an instruction somebody was asked to carry, and here nobody was asked at all.
      */
     /**
-     * The semantics {@code T104} decided, replacing the 503 this case used to pin. An enrolled machine with no
+     * The intended semantics, replacing the 503 this case used to pin. An enrolled machine with no
      * session here is not unreachable for an abort: another instance may hold its socket, and this one cannot
      * see that either way. So the answer is 202 with an outcome that says "recorded" - the request is durable
      * and will go out on that machine's next beat - and not a claim about a process that stopped.
@@ -260,7 +260,7 @@ class OperatorApiTest {
      * is under test, so the state is set through the port and read back through HTTP.
      */
     /**
-     * The read surface {@code T105} exists for: an operator has to be able to name a command to stop it, and
+     * The read surface exists for: an operator has to be able to name a command to stop it, and
      * the monitoring role is allowed to see that much. The assertion that matters is what is NOT in the answer -
      * a command line would name paths and hosts on a customer machine, and this list is readable by an account
      * that runs nothing.

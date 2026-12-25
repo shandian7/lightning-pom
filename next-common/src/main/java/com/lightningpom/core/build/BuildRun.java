@@ -72,7 +72,7 @@ public record BuildRun(
                 null);
     }
 
-    /** The pre-M13b-3 shape: a git row with no source revision. */
+    /** The older shape: a git row with no source revision. */
     public BuildRun(
             UUID id,
             TenantId tenant,
@@ -106,7 +106,7 @@ public record BuildRun(
                 null);
     }
 
-    /** The pre-M7-7 shape: a run that names no commit or revision. */
+    /** The older shape: a run that names no commit or revision. */
     public BuildRun(
             UUID id,
             TenantId tenant,

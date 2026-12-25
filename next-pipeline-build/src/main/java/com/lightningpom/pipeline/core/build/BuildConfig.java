@@ -18,7 +18,7 @@ import java.util.UUID;
  *
  * <p>The command is stored as written - variable expansion happens at run time and reuses the script
  * library's layer (the build contract): what is stored is what an operator reviewed,
- * not a half-rendered template. Artifact paths are declared, not discovered: the packaging step (M7-8)
+ * not a half-rendered template. Artifact paths are declared, not discovered: the packaging step
  * collects exactly these, so a build that writes elsewhere answers "nothing to ship" instead of guessing.
  *
  * <p>Refs are plain names ("main", "v1.2.0", "release/1.x") - the clone pins a branch or tag by name and

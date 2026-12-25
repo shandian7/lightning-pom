@@ -19,7 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Raw samples and their 5-minute rollups in the two M13a tables, plus the daily cleanup lease.
+ * Raw samples and their 5-minute rollups in the raw and rollup tables, plus the daily cleanup lease.
  *
  * <p>The raw unique index over (tenant_id, agent_id, sampled_at) is the idempotency rule. A reconnect can make
  * the same sample arrive twice; the second insert is answered by the index rather than by a read before it, and

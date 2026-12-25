@@ -311,7 +311,7 @@ class UiContractFreshnessTest {
 
     /**
      * Every record a controller declares, with its component names in declaration order. This is the
-     * response half of the contract (M6): the generated module names the fields, and the frontend both
+     * response half of the contract: the generated module names the fields, and the frontend both
      * checks them at runtime and asserts its own hand-written types against them at compile time.
      */
     private record FieldDef(boolean unwrapped, String name, String type) {}
@@ -403,7 +403,7 @@ class UiContractFreshnessTest {
     }
 
     /**
-     * Every controller record's components mapped to a runtime type tag (M6): the field names alone
+     * Every controller record's components mapped to a runtime type tag: the field names alone
      * catch a rename, the tags also catch a type drift (a String become a number). Nullability stays
      * hand-written on the frontend - Java records do not express it - so a null value passes any tag.
      */

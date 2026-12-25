@@ -69,8 +69,8 @@ class MsgTypeReaderInventoryTest {
 
     /**
      * Floors for the measuring instrument, so a broken scan cannot pass as a clean contract. Measured against
-     * this tree after {@code T101}: all 18 discriminators are read by both ends, over 60 field accesses. The
-     * floors stay where they were - they name a broken ruler, not today's count.
+     * this tree when the reader inventory landed: all 18 discriminators are read by both ends, over 60 field
+     * accesses. The floors stay where they were - they name a broken ruler, not today's count.
      */
     private static final int DISCRIMINATORS_READ_FLOOR = 16;
 
@@ -117,7 +117,7 @@ class MsgTypeReaderInventoryTest {
         int accesses = discriminatorReads().size();
         Set<String> sidesSeen = new TreeSet<>();
         readers.values().forEach(sidesSeen::addAll);
-        System.out.println("[T13-msgtype] members=" + MsgType.values().length + " discriminatorsRead="
+        System.out.println("[msgtype] members=" + MsgType.values().length + " discriminatorsRead="
                 + readers.size() + " accesses=" + accesses + " reserved=" + RESERVED.size()
                 + " sides=" + sidesSeen);
         assertTrue(

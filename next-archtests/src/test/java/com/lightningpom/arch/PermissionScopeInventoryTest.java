@@ -55,7 +55,7 @@ class PermissionScopeInventoryTest {
                 }
             }
         }
-        System.out.println("[T341-perm] productionViolations=" + violations.size() + " testFixtureCalls=" + fixtures);
+        System.out.println("[perm] productionViolations=" + violations.size() + " testFixtureCalls=" + fixtures);
         assertTrue(
                 violations.isEmpty(), "the ScopedValue guarantee is lost if production uses a setter: " + violations);
         assertTrue(
@@ -102,8 +102,8 @@ class PermissionScopeInventoryTest {
                 }
             }
         }
-        System.out.println("[T341-propagation] authorizingAsyncClasses=" + authorizingAsyncClasses + " unwrapped="
-                + unwrapped.size());
+        System.out.println(
+                "[propagation] authorizingAsyncClasses=" + authorizingAsyncClasses + " unwrapped=" + unwrapped.size());
         assertTrue(
                 authorizingAsyncClasses >= 2,
                 "only " + authorizingAsyncClasses

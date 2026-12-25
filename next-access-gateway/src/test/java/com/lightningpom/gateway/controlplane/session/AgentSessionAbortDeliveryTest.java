@@ -313,7 +313,7 @@ class AgentSessionAbortDeliveryTest {
 
     /**
      * The beat writes the mirror before anyone asks, because the question may come to a different instance.
-     * These two are the write half of {@code T105}: what a machine reported is readable, and a machine that
+     * These two are the write half: what a machine reported is readable, and a machine that
      * never learned to report is not silently mirrored as idle.
      */
     @Test

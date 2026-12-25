@@ -6,10 +6,10 @@
     <!--
       One pipeline-build service, ready to start: the repackaged executable jar and a pair of scripts.
 
-      The jar ships as-is, including the operator interface that T108 put on its classpath - so the
+      The jar ships as-is, including the operator interface on its classpath - so the
       UI and the API cannot be shipped separately and cannot get out of step. Nothing here copies a
       static file: this module's job is the runnable unit, and the frontend build is dropped into
-      next-pipeline-build's own resources, which is the decision recorded in the handoff (D1).
+      next-pipeline-build's own resources, which is the decision recorded in the handoff.
 
       Only the executable jar is staged. The plain next-pipeline-build jar is a library with no
       Main-Class; staging both would put a file in the archive that starts with an error message and
@@ -85,7 +85,7 @@
             <source>${project.basedir}/src/main/distribution/bin-wrapper/use-release.cmd</source>
             <outputDirectory>bin</outputDirectory>
         </file>
-        <!-- Windows restart edge for the text `current` pointer (T333); the POSIX edge is restart.sh. -->
+        <!-- Windows restart edge for the text `current` pointer; the POSIX edge is restart.sh. -->
         <file>
             <source>${project.basedir}/src/main/distribution/bin-wrapper-services/pipeline-build/restart.cmd</source>
             <outputDirectory>bin</outputDirectory>
@@ -100,7 +100,7 @@
             <filtered>true</filtered>
         </file>
         <!--
-          WinSW launch wrapper for the text `current` pointer (T333): the executor writes a version string,
+          WinSW launch wrapper for the text `current` pointer: the executor writes a version string,
           not a junction, so the service resolves the jar at start time. Kept beside the outer XML it serves.
         -->
         <file>

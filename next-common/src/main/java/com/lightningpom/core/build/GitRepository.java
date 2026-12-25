@@ -8,8 +8,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * One repository a tenant may build from: either a git forge row (the original shape) or an SVN row added by
- * M13b-1. The table kept its historical name and its git columns; an SVN row fills the {@code svn_*} set and
+ * One repository a tenant may build from: either a git forge row (the original shape) or an SVN row added
+ * later. The table kept its historical name and its git columns; an SVN row fills the {@code svn_*} set and
  * leaves the git set null, which the V91 shape CHECK holds on both dialects.
  *
  * <p>The credential is an envelope this application produced, exactly like the registry rows: the row has no
@@ -89,7 +89,7 @@ public record GitRepository(
         return svn(id, tenant, svnUrl, svnUsername, svnSecret, svnTrustAnchor, null, createdBy, createdAt);
     }
 
-    /** The M13b-3 shape: the same SVN row plus its checkout depth (null means infinity). */
+    /** The depth-carrying shape: the same SVN row plus its checkout depth (null means infinity). */
     public static GitRepository svn(
             UUID id,
             TenantId tenant,

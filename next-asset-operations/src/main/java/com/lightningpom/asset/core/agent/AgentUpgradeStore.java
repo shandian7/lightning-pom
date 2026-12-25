@@ -29,7 +29,7 @@ public interface AgentUpgradeStore {
             Instant now);
 
     /**
-     * Takes the driving lease on a row (M15-10). One row is one attempt, and an attempt drives an agent
+     * Takes the driving lease on a row. One row is one attempt, and an attempt drives an agent
      * through an offer, a package push and an apply - minutes of work with the agent in the middle.
      *
      * <p>Without a lease two control-plane instances (or one operator double-clicking) read the same
@@ -51,7 +51,7 @@ public interface AgentUpgradeStore {
     List<AgentUpgradeRecord> listRecent(TenantId tenant, int limit);
 
     /**
-     * The rows still applying, for the observer that gives up on an upgrade that never finished (M15-10).
+     * The rows still applying, for the observer that gives up on an upgrade that never finished.
      * An upgrade whose agent never came back leaves the row applying forever, and the control plane has
      * to be the one that says so.
      */

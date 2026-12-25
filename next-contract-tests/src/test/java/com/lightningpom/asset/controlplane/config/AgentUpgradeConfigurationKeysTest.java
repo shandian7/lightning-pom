@@ -12,7 +12,7 @@ import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 /**
- * The configuration keys an operator reads the runbook for (M15-10).
+ * The configuration keys an operator reads the runbook for.
  *
  * <p>The runbook is what an operator holds when something does not work, and the three keys below are the
  * ones it names. The implementation used to spell two of them differently from the runbook and did not

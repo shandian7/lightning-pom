@@ -12,7 +12,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The deployment-side {@link RestartHook} that really asks a service manager to restart the control plane
- * (upgrade centre P2, closed in T333). A configured command is the deployment's own answer - {@code systemctl
+ * A configured command is the deployment's own answer - {@code systemctl
  * restart lightningpom-control-plane}, a WinSW {@code restart}, or the delivery's {@code bin/restart.sh} - and
  * this class only runs it honestly: bounded, with its output and exit code reported, never claiming a restart
  * that was refused or timed out.

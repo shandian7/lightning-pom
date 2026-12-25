@@ -21,7 +21,7 @@ import java.util.UUID;
 /** The rows every pipeline conformance suite writes, so each adapter's run differs only in its fixture. */
 public final class PipelineTckFixtures {
 
-    public static final Instant T0 = Instant.parse("2026-11-20T00:00:00Z");
+    public static final Instant BASE_INSTANT = Instant.parse("2026-11-20T00:00:00Z");
 
     private PipelineTckFixtures() {}
 
@@ -44,10 +44,22 @@ public final class PipelineTckFixtures {
                 2100,
                 true,
                 null,
-                T0,
-                T0);
+                BASE_INSTANT,
+                BASE_INSTANT);
         return new PipelineDefinition(
-                definitionId, tenantId, name, "", true, 1, 1, "owner", T0, "owner", T0, null, List.of(stage));
+                definitionId,
+                tenantId,
+                name,
+                "",
+                true,
+                1,
+                1,
+                "owner",
+                BASE_INSTANT,
+                "owner",
+                BASE_INSTANT,
+                null,
+                List.of(stage));
     }
 
     /** A QUEUED run whose run number is allocated by the store under test, not by this fixture. */
@@ -75,8 +87,8 @@ public final class PipelineTckFixtures {
                 null,
                 null,
                 0,
-                T0,
-                T0);
+                BASE_INSTANT,
+                BASE_INSTANT);
     }
 
     public static PipelineChainTrigger chain(UUID tenantId, UUID upstreamDefinitionId, UUID downstreamDefinitionId) {
@@ -99,9 +111,9 @@ public final class PipelineTckFixtures {
                 null,
                 enabled,
                 "owner",
-                T0,
+                BASE_INSTANT,
                 "owner",
-                T0,
+                BASE_INSTANT,
                 null);
     }
 
@@ -122,7 +134,7 @@ public final class PipelineTckFixtures {
                 null,
                 null,
                 null,
-                T0,
-                T0);
+                BASE_INSTANT,
+                BASE_INSTANT);
     }
 }

@@ -296,7 +296,7 @@ class PartialTransferTest {
     }
 
     /**
-     * The reader the spool reconciler uses (T162): it reports ids whose own deadline passed and deletes
+     * The reader the spool reconciler uses: it reports ids whose own deadline passed and deletes
      * nothing, because closing the ledger row and taking the files are two different steps.
      */
     @Test

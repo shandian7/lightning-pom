@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
  * Every list-shaped read on a {@code *Store} port in {@code next-core} is either row-scope carrying,
  * scoped through a parent resource, or registered in {@code row-scope-registry.tsv} with a reason.
  *
- * <p>D1's slice 6 pushed {@link com.lightningpom.core.security.ResolvedScope} into the signatures of five
+ * <p>The pushdown slice pushed {@link com.lightningpom.core.security.ResolvedScope} into the signatures of five
  * domains so that a caller who forgets the scope fails to compile, and {@code ScopeSql} turns the scope
  * into SQL once. That discipline was exemplary, not total: the survey behind this gate counted 59 further
  * list-shaped methods taking only {@code TenantId}, of which most are legitimately unscoped - parent-scoped
@@ -56,15 +56,15 @@ import org.junit.jupiter.api.Test;
 class RowScopeInventoryTest {
 
     /**
-     * The Principal-reachable whole-tenant reads registered as pushdown debt. Only shrinks. Was 7 when T325
-     * surveyed the tree; T332 closed all seven: three were pushed into the signature (ServiceDefinition,
+     * The Principal-reachable whole-tenant reads registered as pushdown debt. Only shrinks. It was 7 at the
+     * first survey; a later change closed all seven: three were pushed into the signature (ServiceDefinition,
      * CommandBatch, AgentLabel) and four were reclassified because they were never row-scoped debt (three
      * alert reads -> CONFIG, READ_ALERTS is ACTION_LEVEL; AgentUpgrade's cross-tenant fleet view -> PLATFORM).
      * Zero now means a new Principal-reachable whole-tenant read is a visible diff that must be justified here.
      */
     private static final int DEFERRED_CEILING = 0;
 
-    /** The five domains D1's slice 6 pushed; losing one without a registry row is a silent regression. */
+    /** The five domains the pushdown slice carried; losing one without a registry row is a silent regression. */
     private static final int SCOPE_FLOOR = 5;
 
     private static final String REGISTRY = "row-scope-registry.tsv";
@@ -146,14 +146,14 @@ class RowScopeInventoryTest {
         assertTrue(
                 scope >= SCOPE_FLOOR,
                 "only " + scope + " list-shaped methods carry ResolvedScope, below the floor of " + SCOPE_FLOOR
-                        + " - one of the domains D1 pushed has lost its signature scope");
+                        + " - one of the domains the pushdown carried has lost its signature scope");
 
         long feeder = count(registry, "FEEDER");
         long system = count(registry, "SYSTEM");
         long platform = count(registry, "PLATFORM");
         long aggregate = count(registry, "AGGREGATE");
         long config = count(registry, "CONFIG");
-        System.out.println("[T325-rowscope] ports=52 methods=" + declarations.size() + " scope=" + scope
+        System.out.println("[rowscope] ports=52 methods=" + declarations.size() + " scope=" + scope
                 + " parent=" + parent + " registered=" + registry.size() + " (feeder=" + feeder
                 + " deferred=" + deferred + " system=" + system + " platform=" + platform
                 + " aggregate=" + aggregate + " config=" + config + ")");
@@ -224,8 +224,8 @@ class RowScopeInventoryTest {
                 }
             }
         }
-        System.out.println("[T325-rowscope-callers] methods=" + shapes.size() + " checkedCalls=" + checked
-                + " refusals=" + refusals.size());
+        System.out.println("[rowscope-callers] methods=" + shapes.size() + " checkedCalls=" + checked + " refusals="
+                + refusals.size());
         assertTrue(
                 checked > 40,
                 "only " + checked

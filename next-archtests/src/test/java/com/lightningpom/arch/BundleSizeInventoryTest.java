@@ -15,8 +15,8 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The slot under {@code next-access-gateway/src/main/resources/static/assets} is what ships inside the jar, so
  * its size is a delivery fact, not a build-hall artifact: a UI change that doubles the vendor chunk would be
- * visible here on every build, and the check is cheap because the files are committed. {@code T318} added it as
- * the ui half of the perf item (D-1=A: a ratchet with a written headroom, not a per-PR byte budget).
+ * visible here on every build, and the check is cheap because the files are committed. The perf item added it as
+ * the ui half of its ratchet (D-1=A: a ratchet with a written headroom, not a per-PR byte budget).
  *
  * <p>The floor is the other half: a slot that shrank to nothing (a broken build, a deleted asset) would pass a
  * ceiling-only check. Both numbers are measured values with a margin, and raising the ceiling is a conscious
@@ -26,7 +26,7 @@ class BundleSizeInventoryTest {
 
     /**
      * Measured 2026-11-21 (upgrade centre): 2,750,660 bytes of JavaScript, after ECharts entered through the
-     * console's own chart wrapper. The previous ceiling (2,150,000, measured on T318) predates charts: the
+     * console's own chart wrapper. The previous ceiling (2,150,000, measured when the ratchet landed) predates charts: the
      * chart component is registered modularly - four chart families, the grid, tooltip, legend, data-zoom and
      * mark-line - and is still about seven hundred kilobytes. Raising the ceiling is the honest move rather
      * than dropping the charts the upgrade centre's progress face and the fleet dashboards are built on; the
@@ -194,14 +194,14 @@ class BundleSizeInventoryTest {
                 css += size(file);
             }
         }
-        System.out.println("[T318-bundle] jsFiles=" + jsFiles + " js=" + js + " css=" + css + " ceiling=" + JS_CEILING
+        System.out.println("[bundle] jsFiles=" + jsFiles + " js=" + js + " css=" + css + " ceiling=" + JS_CEILING
                 + " largestChunk="
                 + (largestChunk == null ? "none" : largestChunk.getFileName() + "=" + largestChunkBytes)
                 + " chunkCeiling=" + CHUNK_CEILING);
         assertTrue(
                 js <= JS_CEILING,
                 "the committed console bundle is " + js + " bytes of JavaScript, above the ceiling of " + JS_CEILING
-                        + " (measured 2,038,959 on T318). If the growth is intended, raise JS_CEILING in this test"
+                        + " (measured 2,038,959 when the ratchet landed). If the growth is intended, raise JS_CEILING in this test"
                         + " with the new measurement and say why in the ledger");
         assertTrue(
                 js >= JS_FLOOR,

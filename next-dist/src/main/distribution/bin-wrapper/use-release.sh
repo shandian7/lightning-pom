@@ -1,5 +1,5 @@
 #!/bin/sh
-# Point current at one installed release (T308). POSIX uses a symlink; Windows uses a junction.
+# Point current at one installed release. POSIX uses a symlink; Windows uses a junction.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 [ $# -eq 1 ] || { echo "usage: use-release.sh <version>" >&2; exit 2; }

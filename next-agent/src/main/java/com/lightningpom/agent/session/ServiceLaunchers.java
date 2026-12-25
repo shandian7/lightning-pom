@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Turns a service definition into the argv that starts its process (M14-2). The three run modes are three real
+ * Turns a service definition into the argv that starts its process. The three run modes are three real
  * launchers, not one shell command wearing a label:
  *
  * <ul>
@@ -19,13 +19,13 @@ import java.util.List;
  *       never handed to a shell.
  *   <li>{@code FILE} runs {@code sh -c <command>} — an arbitrary executable command line.
  *   <li>{@code SCRIPT} runs {@code sh -c <command>} where {@code command} is the script body the control plane
- *       rendered from the script library before sending (the same {@code sh -c} shape M3 dispatch uses).
+ * rendered from the script library before sending (the same {@code sh -c} shape dispatch uses).
  * </ul>
  *
- * <p>Output is not discarded here any more (M14-4): {@link AgentServiceWorker} opens the service's log sink
+ * <p>Output is not discarded here any more: {@link AgentServiceWorker} opens the service's log sink
  * and pumps both streams into it, because a {@code redirectOutput(file)} cannot rotate a file the child still
  * holds open. {@code runAsUser} is refused by omission — the child runs as the agent's own user, and a root
- * agent is refused here (M14 decision Q13) rather than silently launching root children.
+ * agent is refused here rather than silently launching root children.
  */
 final class ServiceLaunchers {
 

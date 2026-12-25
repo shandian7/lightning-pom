@@ -1,4 +1,4 @@
-# T317 (M16-6): duplications that are structural parallelism, registered with a witness instead of removed.
+# clone-parallels: duplications that are structural parallelism, registered with a witness instead of removed.
 #
 # A duplication whose files are all inside one family below is exempt from the clone ratchet. The exemption is
 # not a silent pass: the family names its files, the witness names the test that proves they really are one

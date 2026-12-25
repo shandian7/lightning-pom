@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.function.Predicate;
 
 /**
- * The spool's answer to "what is on your disk that nobody is driving" (T162).
+ * The spool's answer to "what is on your disk that nobody is driving".
  *
  * <p>Implemented by the control plane's spool and asked once per pull entry, because this project does not
  * add a timer. The predicate is the ledger's half of the question: a leftover whose row has already ended is

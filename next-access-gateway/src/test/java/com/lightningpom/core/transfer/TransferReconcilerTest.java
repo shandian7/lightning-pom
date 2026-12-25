@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The heartbeat's reconcile: an agent that says it published a push closes a row its dead driver left
- * {@code IN_FLIGHT} (T158, {@code the public API contract}). The two shapes — bytes stopped halfway
+ * {@code IN_FLIGHT} ({@code the public API contract}). The two shapes — bytes stopped halfway
  * and file delivered but the platform was never told — stop looking alike, because only the delivered one is
  * reported and only a delivered one can be closed.
  *

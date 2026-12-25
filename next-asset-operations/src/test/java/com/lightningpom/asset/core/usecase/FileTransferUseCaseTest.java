@@ -441,7 +441,7 @@ class FileTransferUseCaseTest {
     }
 
     /**
-     * The wiring witness for T162: a pull entry is the only thing that asks the spool, so this asserts the
+     * The wiring witness: a pull entry is the only thing that asks the spool, so this asserts the
      * real use case answers a leftover the source reports. Without the call the event is simply absent, and
      * every reconciler unit test would still pass.
      */

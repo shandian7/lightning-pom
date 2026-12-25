@@ -4,7 +4,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The three SVN reasons M13b-4 promised, read off the client's own error codes (M13b-4).
+ * The three SVN reasons the poll defines, read off the client's own error codes.
  *
  * <p>The svn command line answers almost every failure with exit code 1, so the exit code alone cannot tell a
  * refused credential from an unreachable host. Its messages carry the APR error code ({@code svn: E170001:

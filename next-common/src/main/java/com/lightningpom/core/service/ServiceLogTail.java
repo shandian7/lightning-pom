@@ -1,7 +1,7 @@
 package com.lightningpom.core.service;
 
 /**
- * One bounded answer about a service's output (M14-4). The text is the newest lines the agent could read within
+ * One bounded answer about a service's output. The text is the newest lines the agent could read within
  * its byte budget; {@code truncated} says older lines exist beyond the answer, so the control plane never presents
  * a tail as the whole history.
  */

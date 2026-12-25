@@ -67,11 +67,12 @@ class JdbcLoginThrottleTckTest extends LoginThrottleTck {
                     .update(
                             "INSERT INTO login_failure (throttle_key, failed_at_epoch_millis) VALUES (?, ?)",
                             "guesser-" + i,
-                            T0.toEpochMilli());
+                            BASE_INSTANT.toEpochMilli());
         }
         assertEquals(50, rows());
 
-        Instant anHourAndASecondLater = T0.plus(LoginThrottle.ACCOUNT_WINDOW).plusSeconds(1);
+        Instant anHourAndASecondLater =
+                BASE_INSTANT.plus(LoginThrottle.ACCOUNT_WINDOW).plusSeconds(1);
         for (int i = 0; i < JdbcLoginThrottle.SWEEP_EVERY - 1; i++) {
             admit(throttle, "someone-real", anHourAndASecondLater.plusMillis(i));
         }

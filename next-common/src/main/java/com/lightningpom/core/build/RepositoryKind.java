@@ -2,7 +2,7 @@ package com.lightningpom.core.build;
 
 import java.util.Locale;
 
-/** The repository protocol a row names (M13b-1). The table keeps its historical name either way. */
+/** The repository protocol a row names. The table keeps its historical name either way. */
 public enum RepositoryKind {
     GIT,
     SVN;

@@ -18,7 +18,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * The control plane giving up on an upgrade that never finished (M15-10).
+ * The control plane giving up on an upgrade that never finished.
  *
  * <p>An attempt that stays applying forever reads as "in progress" to an operator whose machine is stuck,
  * so the control plane has to be the one that says the attempt failed. It does not roll the machine back:

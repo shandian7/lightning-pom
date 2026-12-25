@@ -85,7 +85,7 @@ jobs:
       # failure here rather than a stamp that stops matching.
       - run: pnpm install --frozen-lockfile
         working-directory: ui
-      # Biome lint + format check. T166 wired this into the Maven `-P standalone,ui-tests` gate as
+      # Biome lint + format check, wired into the Maven `-P standalone,ui-tests` gate as
       # the-console-is-checked, but this job only ran `pnpm test` and `pnpm build`, so a lint failure
       # was invisible on CI. Placed before the tests for the same reason the Maven gate puts it there:
       # a format or lint problem is cheaper to report than a test run.

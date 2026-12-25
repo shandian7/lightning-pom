@@ -138,7 +138,7 @@ describe('a tenant switch whose session re-read fails', () => {
 /**
  * The card has two ways in and they are not the same fact: the session itself can come back owing a change,
  * or a read made while the operator is working can be refused because an administrator moved the password.
- * T123 chose two sentences for them; these two cases hold that choice in the repository instead of only in the
+ * Two sentences were chosen for them; these two cases hold that choice in the repository instead of only in the
  * one-off browser scripts the round that wrote it left outside the build.
  */
 describe('the rotation card says which way the account came to owe a change', () => {

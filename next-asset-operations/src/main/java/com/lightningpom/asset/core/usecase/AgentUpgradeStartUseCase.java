@@ -29,7 +29,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Drives one prechecked upgrade: offer, push, wait for STAGED, then apply (M15-10). */
+/** Drives one prechecked upgrade: offer, push, wait for STAGED, then apply. */
 public final class AgentUpgradeStartUseCase {
 
     public static final Action ACTION = Action.REVOKE_AGENT;

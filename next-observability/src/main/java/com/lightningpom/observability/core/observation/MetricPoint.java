@@ -3,7 +3,7 @@ package com.lightningpom.observability.core.observation;
 import java.util.List;
 
 /**
- * One point in a machine's metric history: a raw sample or a 5-minute bucket (M13a).
+ * One point in a machine's metric history: a raw sample or a 5-minute bucket.
  *
  * <p>The timestamp is the sample instant or the bucket start. The metric list is ordered by
  * {@link AgentMetricKind}'s declaration order so two readers of the same window see the same shape. Raw points

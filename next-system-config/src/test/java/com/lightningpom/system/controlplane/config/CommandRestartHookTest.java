@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The deployment-side restart seam (T333). A hook that reports success for a command that did not run would
+ * The deployment-side restart seam. A hook that reports success for a command that did not run would
  * make the executor claim an upgrade that never came back, so each way this can fail has its own case.
  */
 class CommandRestartHookTest {

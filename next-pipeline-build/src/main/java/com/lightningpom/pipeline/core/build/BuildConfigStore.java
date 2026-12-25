@@ -18,7 +18,7 @@ public interface BuildConfigStore {
     List<BuildConfig> list(TenantId tenant);
 
     /**
-     * One page of configurations for a caller's row scope (D2). SELF means the configurations the
+     * One page of configurations for a caller's row scope. SELF means the configurations the
      * caller created ({@code created_by}); CUSTOM ids are configuration ids. The default slices
      * {@link #list} for adapters without a database.
      */

@@ -55,7 +55,7 @@ public final class ListTransfersUseCase {
                 .toList();
     }
 
-    /** One page of the same ledger (D2); the scope is pushed into the store so the total is the visible count. */
+    /** One page of the same ledger; the scope is pushed into the store so the total is the visible count. */
     public PageResult<TransferLedger.Transfer> page(
             Principal caller, TenantId tenant, AgentId agent, PageRequest request) {
         ResolvedScope scope =

@@ -6,7 +6,7 @@ import java.util.List;
 /**
  * Hands a session a running-command report the agent did not send, so a lost result can be provoked.
  *
- * <p>It exists for one class of evidence the production path cannot produce. Since {@code T100} the agent
+ * <p>It exists for one class of evidence the production path cannot produce. The agent
  * unregisters a command only after its result has been handed to the transport, so a real agent that reports
  * itself idle while the platform still awaits that command's answer is precisely the case where the result
  * went missing — and the only way to make the result go missing is to break the socket, which is a different

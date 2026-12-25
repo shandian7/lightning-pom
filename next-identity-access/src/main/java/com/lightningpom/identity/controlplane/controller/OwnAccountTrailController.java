@@ -14,15 +14,15 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>{@code /api/v1/audit*} answers a different question - the tenant's trail - and it asks
  * {@code READ_AUDIT} for it. That right is not what an account needs to learn who reset its password, and the
- * {@code T125} measurements found the loop this closes: an administrator's reset is recorded with its actor and
+ * read closes the loop: an administrator's reset is recorded with its actor and
  * its instant, while the reset account is refused that very read by the password-change guard - the same answer
  * the console uses to move them to the rotate card. The explanation of the move sat behind the move.
  *
  * <p>There is no parameter here to widen: the scope is the caller's own address on the chain, one action bound
  * to one id space in both directions - {@code user/<caller id>} matches every action except the two lifecycle
- * ones, {@code user/<caller login name>} matches only those ({@code T137}; the read-side binding is symmetric
- * since {@code T140}, and the spaces cannot collide because a login name whose shape is a canonical account id is
- * refused at creation, {@code T139}). That is also why no row carries a {@code target} - every one of them would
+ * ones, {@code user/<caller login name>} matches only those; the read-side binding is symmetric, and the spaces
+ * cannot collide because a login name whose shape is a canonical account id is refused at creation. That is also
+ * why no row carries a {@code target} - every one of them would
  * name the reader.
  */
 @RestController

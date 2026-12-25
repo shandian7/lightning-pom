@@ -14,7 +14,7 @@ public interface GitRepositoryStore {
     List<GitRepository> list(TenantId tenant);
 
     /**
-     * One page of repositories for a caller's row scope (D2). SELF means the rows the caller created
+     * One page of repositories for a caller's row scope. SELF means the rows the caller created
      * ({@code created_by}); CUSTOM ids are repository ids. The default slices {@link #list}.
      */
     default PageResult<GitRepository> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {

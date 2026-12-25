@@ -53,7 +53,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * The constant-service HTTP surface (M14-3): the eight routes, the offline-tolerant definition write, the
+ * The constant-service HTTP surface: the eight routes, the offline-tolerant definition write, the
  * live-machine requirement for actions, the name-echoed delete, and the runtime mirror folded into the read views.
  *
  * <p>The gateway is a recording stub because a successful action needs a machine that answers; the point here is

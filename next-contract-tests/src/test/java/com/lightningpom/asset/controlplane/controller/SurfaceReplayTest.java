@@ -102,8 +102,8 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * The recorded surface, replayed on the real split-service cluster.
  *
- * <p>{@code T319} (M16-8) opened the replay layer with single-step reads; {@code T320} (M16-9) widened it to
- * write flows. Every fixture is a <em>flow</em>: {@code {flow, domain, steps:[{method, path, body?, status,
+ * <p>The replay layer began with single-step reads and widened to write flows.
+ * Every fixture is a <em>flow</em>: {@code {flow, domain, steps:[{method, path, body?, status,
  * shape, capture?}]}}. A read is a flow of one GET step; a write flow is an ordered script that seeds state,
  * reads it back and tears it down. Each step records the status and the <em>shape</em> of its JSON body (the
  * {@code path:type} leaves), never its values: an id, a timestamp and an audit hash differ on every installation,

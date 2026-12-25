@@ -32,7 +32,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Runs a stored script through a public trigger (M15-4).
+ * Runs a stored script through a public trigger.
  *
  * <p>There is no Principal on this door. The token resolves to one row, and the row names the account that
  * created it; that account's <em>current</em> permissions are reloaded here, never the ones it held when the

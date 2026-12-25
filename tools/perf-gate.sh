@@ -36,12 +36,12 @@ scores = {
 
 if UPDATE:
     with open(BASELINE, "w", encoding="utf-8") as handle:
-        handle.write("# T318: the recorded perf baseline for the benchmarks in next-archtests' bench package.\n")
+        handle.write("# perf: the recorded perf baseline for the benchmarks in next-archtests' bench package.\n")
         handle.write("# Regenerate with tools/perf-gate.sh --update (it runs JMH and writes the scores).\n")
         handle.write("# benchmark\tscore\tunit\tmargin_percent\n")
         for name, (score, unit) in sorted(scores.items()):
             handle.write(f"{name}\t{score:.6f}\t{unit}\t30\n")
-    print(f"[T318-perf] recorded {len(scores)} benchmarks in {BASELINE}")
+    print(f"[perf] recorded {len(scores)} benchmarks in {BASELINE}")
     sys.exit(0)
 
 baseline = {}
@@ -66,7 +66,7 @@ for name, (score, unit) in sorted(scores.items()):
     slow = drift > margin
     verdict = "DISASTER" if disaster else ("SLOW" if slow else "OK")
     print(
-        f"[T318-perf] {name} score={score:.4f}{unit} baseline={base:.4f}{base_unit} "
+        f"[perf] {name} score={score:.4f}{unit} baseline={base:.4f}{base_unit} "
         f"drift={drift:+.1f}% margin={margin:.0f}% verdict={verdict}"
     )
     if disaster:
@@ -81,5 +81,5 @@ for name in baseline:
 if problems:
     print("FAIL: " + "; ".join(problems))
     sys.exit(1)
-print(f"[T318-perf] all {len(scores)} benchmarks within margin")
+print(f"[perf] all {len(scores)} benchmarks within margin")
 PY

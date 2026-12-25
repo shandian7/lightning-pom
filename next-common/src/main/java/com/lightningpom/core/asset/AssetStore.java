@@ -16,7 +16,7 @@ import java.util.UUID;
 public interface AssetStore {
 
     /**
-     * One page of the tenant's assets for a caller's row scope (D2). The JDBC adapter answers with
+     * One page of the tenant's assets for a caller's row scope. The JDBC adapter answers with
      * {@code COUNT(*)} and {@code LIMIT/OFFSET}; an adapter without a database uses
      * {@link com.lightningpom.core.page.PageSlices#of}. ASSET has no owner column, so SELF contributes
      * nothing.

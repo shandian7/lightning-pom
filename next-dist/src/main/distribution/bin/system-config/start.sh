@@ -27,7 +27,7 @@ if [ -z "$JAVA" ]; then
 fi
 
 JAR=""
-# Stable name first (T307): the release directory holds next-system-config.jar, and a version bump
+# Stable name first: the release directory holds next-system-config.jar, and a version bump
 # must not require editing this script. The glob is the flat-layout fallback for packages built
 # before releases/ - a name that does not match the packaged artifact is a package that cannot start.
 for candidate in "$RELEASE_HOME"/app/next-system-config.jar "$RELEASE_HOME"/app/next-system-config-*-exec.jar; do

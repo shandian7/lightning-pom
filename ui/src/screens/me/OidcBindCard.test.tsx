@@ -8,7 +8,7 @@ import { OidcBindCard } from './OidcBindCard';
 import * as bindFlow from './oidcBindFlow';
 
 /**
- * The explicit binding door (T208/T215). A deployment without OIDC never draws the card; with it, the start
+ * The explicit binding door. A deployment without OIDC never draws the card; with it, the start
  * is a CSRF-bearing POST whose answer is navigated to as a whole page, and the tab leaves a marker so the
  * callback's failure redirect can be told from a refused sign-in. A refused start navigates nowhere.
  */

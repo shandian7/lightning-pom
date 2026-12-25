@@ -26,7 +26,7 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class JdbcScriptTriggerStoreTest {
 
-    private static final Instant T0 = Instant.parse("2026-11-18T12:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-11-18T12:00:00Z");
 
     private static ScriptTrigger trigger(
             UUID id, TenantId tenant, UUID scriptId, String name, String token, Instant now) {
@@ -53,7 +53,7 @@ class JdbcScriptTriggerStoreTest {
             JdbcScriptTriggerStore store = new JdbcScriptTriggerStore(fixture.jdbc());
             UUID scriptId = UUID.randomUUID();
             ScriptTrigger created =
-                    trigger(UUID.randomUUID(), TenantId.STANDALONE, scriptId, "nightly", "st_abc123def", T0);
+                    trigger(UUID.randomUUID(), TenantId.STANDALONE, scriptId, "nightly", "st_abc123def", BASE_INSTANT);
             store.create(created);
 
             ScriptTrigger read =
@@ -77,15 +77,16 @@ class JdbcScriptTriggerStoreTest {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("triggers.db"))) {
             JdbcScriptTriggerStore store = new JdbcScriptTriggerStore(fixture.jdbc());
             UUID scriptId = UUID.randomUUID();
-            store.create(trigger(UUID.randomUUID(), TenantId.STANDALONE, scriptId, "same", "st_first", T0));
+            store.create(trigger(UUID.randomUUID(), TenantId.STANDALONE, scriptId, "same", "st_first", BASE_INSTANT));
 
             assertThrows(
                     ScriptTriggerNameTakenException.class,
-                    () -> store.create(
-                            trigger(UUID.randomUUID(), TenantId.STANDALONE, scriptId, "same", "st_second", T0)),
+                    () -> store.create(trigger(
+                            UUID.randomUUID(), TenantId.STANDALONE, scriptId, "same", "st_second", BASE_INSTANT)),
                     "a second trigger with the same name under one script has to be refused by the engine");
 
-            store.create(trigger(UUID.randomUUID(), TenantId.STANDALONE, UUID.randomUUID(), "same", "st_third", T0));
+            store.create(trigger(
+                    UUID.randomUUID(), TenantId.STANDALONE, UUID.randomUUID(), "same", "st_third", BASE_INSTANT));
             assertTrue(
                     store.find(
                                     TenantId.STANDALONE,
@@ -104,12 +105,18 @@ class JdbcScriptTriggerStoreTest {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("triggers.db"))) {
             JdbcScriptTriggerStore store = new JdbcScriptTriggerStore(fixture.jdbc());
             String token = "st_collision";
-            store.create(trigger(UUID.randomUUID(), TenantId.STANDALONE, UUID.randomUUID(), "one", token, T0));
+            store.create(
+                    trigger(UUID.randomUUID(), TenantId.STANDALONE, UUID.randomUUID(), "one", token, BASE_INSTANT));
 
             assertThrows(
                     ScriptTriggerNameTakenException.class,
                     () -> store.create(trigger(
-                            UUID.randomUUID(), new TenantId(UUID.randomUUID()), UUID.randomUUID(), "two", token, T0)),
+                            UUID.randomUUID(),
+                            new TenantId(UUID.randomUUID()),
+                            UUID.randomUUID(),
+                            "two",
+                            token,
+                            BASE_INSTANT)),
                     "the digest is the public address, so it cannot resolve to two rows in two tenants");
         }
     }
@@ -132,15 +139,16 @@ class JdbcScriptTriggerStoreTest {
                     null,
                     null,
                     null,
-                    T0,
+                    BASE_INSTANT,
                     "operator");
             store.create(created);
             String digest = ScriptTriggerTokens.digest(token);
 
-            assertTrue(store.claim(digest, T0), "the first use has no previous window");
-            assertFalse(store.claim(digest, T0.plusSeconds(30)), "half the interval is still inside it");
-            assertTrue(store.claim(digest, T0.plusSeconds(60)), "the window elapsed at exactly the interval");
-            assertFalse(store.claim(digest, T0.plusSeconds(90)), "and the new window started at the second use");
+            assertTrue(store.claim(digest, BASE_INSTANT), "the first use has no previous window");
+            assertFalse(store.claim(digest, BASE_INSTANT.plusSeconds(30)), "half the interval is still inside it");
+            assertTrue(store.claim(digest, BASE_INSTANT.plusSeconds(60)), "the window elapsed at exactly the interval");
+            assertFalse(
+                    store.claim(digest, BASE_INSTANT.plusSeconds(90)), "and the new window started at the second use");
         }
     }
 
@@ -150,15 +158,15 @@ class JdbcScriptTriggerStoreTest {
             JdbcScriptTriggerStore store = new JdbcScriptTriggerStore(fixture.jdbc());
             String revokedToken = "st_revoked";
             UUID revokedScript = UUID.randomUUID();
-            ScriptTrigger revoked =
-                    trigger(UUID.randomUUID(), TenantId.STANDALONE, revokedScript, "revoked", revokedToken, T0);
+            ScriptTrigger revoked = trigger(
+                    UUID.randomUUID(), TenantId.STANDALONE, revokedScript, "revoked", revokedToken, BASE_INSTANT);
             store.create(revoked);
-            assertTrue(store.revoke(TenantId.STANDALONE, revokedScript, revoked.id(), T0.plusSeconds(1)));
+            assertTrue(store.revoke(TenantId.STANDALONE, revokedScript, revoked.id(), BASE_INSTANT.plusSeconds(1)));
             assertFalse(
-                    store.claim(ScriptTriggerTokens.digest(revokedToken), T0.plusSeconds(120)),
+                    store.claim(ScriptTriggerTokens.digest(revokedToken), BASE_INSTANT.plusSeconds(120)),
                     "a closed door answers no claim, however long it has been idle");
             assertFalse(
-                    store.revoke(TenantId.STANDALONE, revokedScript, revoked.id(), T0.plusSeconds(2)),
+                    store.revoke(TenantId.STANDALONE, revokedScript, revoked.id(), BASE_INSTANT.plusSeconds(2)),
                     "the second close reports that this call was not the one that closed it");
 
             String expiredToken = "st_expired";
@@ -172,17 +180,17 @@ class JdbcScriptTriggerStoreTest {
                     AgentId.random(),
                     Map.of(),
                     0,
-                    T0.plusSeconds(10),
+                    BASE_INSTANT.plusSeconds(10),
                     null,
                     null,
-                    T0,
+                    BASE_INSTANT,
                     "operator");
             store.create(expired);
             assertFalse(
-                    store.claim(ScriptTriggerTokens.digest(expiredToken), T0.plusSeconds(11)),
+                    store.claim(ScriptTriggerTokens.digest(expiredToken), BASE_INSTANT.plusSeconds(11)),
                     "the expiry is compared to the moment of the claim, not to the creation");
             assertTrue(
-                    store.claim(ScriptTriggerTokens.digest(expiredToken), T0.plusSeconds(9)),
+                    store.claim(ScriptTriggerTokens.digest(expiredToken), BASE_INSTANT.plusSeconds(9)),
                     "before the expiry the same row is claimable");
         }
     }
@@ -192,13 +200,14 @@ class JdbcScriptTriggerStoreTest {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("triggers.db"))) {
             JdbcScriptTriggerStore store = new JdbcScriptTriggerStore(fixture.jdbc());
             UUID scriptId = UUID.randomUUID();
-            ScriptTrigger created = trigger(UUID.randomUUID(), TenantId.STANDALONE, scriptId, "mine", "st_tenant", T0);
+            ScriptTrigger created =
+                    trigger(UUID.randomUUID(), TenantId.STANDALONE, scriptId, "mine", "st_tenant", BASE_INSTANT);
             store.create(created);
             TenantId other = new TenantId(UUID.randomUUID());
 
             assertTrue(store.find(other, scriptId, created.id()).isEmpty());
             assertEquals(0, store.page(other, scriptId, PageRequest.of(1, 20)).total());
-            assertFalse(store.revoke(other, scriptId, created.id(), T0.plusSeconds(1)));
+            assertFalse(store.revoke(other, scriptId, created.id(), BASE_INSTANT.plusSeconds(1)));
             assertTrue(
                     store.find(TenantId.STANDALONE, scriptId, created.id())
                                     .orElseThrow()

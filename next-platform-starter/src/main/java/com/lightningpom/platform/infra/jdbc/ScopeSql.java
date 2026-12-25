@@ -8,7 +8,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 
 /**
- * The SQL predicate a {@link ResolvedScope} stands for (D2, 2026-11-15).
+ * The SQL predicate a {@link ResolvedScope} stands for.
  *
  * <p>The five shapes are: tenant-wide is no filter, SELF is the owner column, CUSTOM is the id set, the
  * two combine with {@code OR}, and an empty scope is {@code 1 = 0}. The query builder turns the value

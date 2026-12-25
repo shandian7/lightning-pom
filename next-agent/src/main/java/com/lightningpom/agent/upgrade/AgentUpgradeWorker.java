@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * The agent's side of self-upgrade (M15-10). It owns a private {@link FilePushReceiver} over a reserved
+ * The agent's side of self-upgrade. It owns a private {@link FilePushReceiver} over a reserved
  * {@code upgrade} root pointing at the staging directory — separate from the tenant file face, so an upgrade
  * package never lands in a root an operator exposed, never enters the transfer ledger, and never appears in the
  * heartbeat's completed-transfer list (that list reads the tenant receiver only).

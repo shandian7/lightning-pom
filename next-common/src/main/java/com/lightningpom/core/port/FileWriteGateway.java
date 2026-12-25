@@ -2,7 +2,7 @@ package com.lightningpom.core.port;
 
 import com.lightningpom.core.agent.AgentRecord;
 
-/** The agent's write face (M15-9): every action is explicit, bounded, and confined to the agent's roots. */
+/** The agent's write face: every action is explicit, bounded, and confined to the agent's roots. */
 public interface FileWriteGateway {
 
     String writeText(AgentRecord agent, String rootId, String path, String content);

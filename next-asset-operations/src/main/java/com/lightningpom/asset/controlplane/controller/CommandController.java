@@ -151,7 +151,7 @@ public class CommandController {
 
     /**
      * Asks that one command be stopped. 202 rather than 200 for the same reason a transfer cancel is 202: the
-     * answer is about an instruction, not about a process that has already gone. Since {@code T104} the body says
+     * answer is about an instruction, not about a process that has already gone; the body says
      * which of the two it is - {@code aborting} when this instance holds the session and sent the frame,
      * {@code recorded} when the instruction is filed and a future heartbeat of that machine is what will deliver
      * it. An id this instance is not driving stopped being a 409 for exactly that reason: there is now a row to

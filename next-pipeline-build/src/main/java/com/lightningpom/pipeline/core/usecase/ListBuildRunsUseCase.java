@@ -49,7 +49,7 @@ public final class ListBuildRunsUseCase {
         return runs.recent(tenant, configId, limit);
     }
 
-    /** One page of the same history (D2); the configuration's row scope gates the whole page. */
+    /** One page of the same history; the configuration's row scope gates the whole page. */
     public PageResult<BuildRun> page(Principal caller, TenantId tenant, UUID configId, PageRequest request) {
         RoleBasedAuthorizer.require(caller, Action.READ_BUILDS, tenant);
         var config = configs.find(tenant, configId)

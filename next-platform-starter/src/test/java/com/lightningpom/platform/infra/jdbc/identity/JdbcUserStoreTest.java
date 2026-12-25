@@ -96,7 +96,7 @@ class JdbcUserStoreTest {
     }
 
     /**
-     * The mirror statement, pinned on a real engine for the one fact that makes {@code T8g} survive a rescue:
+     * The mirror statement, pinned on a real engine for the one fact that lets this survive a rescue:
      * an administrator-chosen secret arrives <em>marked as owing a change</em>. Both halves are read back — the
      * account row and the roster projection — because the flag is only a policy while somebody can observe it,
      * and because the roster is what an owner actually looks at.
@@ -133,7 +133,7 @@ class JdbcUserStoreTest {
     }
 
     /**
-     * The narrow half of {@code T8j}'s storage contract: a status write that also touched the credential or the
+     * The narrow half of that storage contract: a status write that also touched the credential or the
      * rotation flag would be invisible in the Java model (both are separate columns) and visible only here.
      * Suspension also does not delete membership rows, which is why the guard in the next test has to be about
      * who can still sign in rather than about how many rows exist.
@@ -570,7 +570,7 @@ class JdbcUserStoreTest {
     /**
      * The other direction of the same rule: a peer that has been suspended stops protecting the tenant the
      * moment its status changes, so the guard reads the status and not only the existence of a role row. This
-     * is the pairing {@code T8l} makes reachable — an operator can now suspend first and then try to revoke the
+     * is the pairing this makes reachable — an operator can now suspend first and then try to revoke the
      * one owner who is left, which is exactly the sequence that must not succeed.
      */
     @Test

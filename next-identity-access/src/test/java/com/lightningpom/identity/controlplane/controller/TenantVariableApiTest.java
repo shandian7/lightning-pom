@@ -52,7 +52,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * Tenant variables over HTTP (M15-5): OWNER writes, the list never carries a value, and a bad name is a 400
+ * Tenant variables over HTTP: OWNER writes, the list never carries a value, and a bad name is a 400
  * rather than a constraint violation surfacing as a 500.
  */
 @AutoConfigureMockMvc

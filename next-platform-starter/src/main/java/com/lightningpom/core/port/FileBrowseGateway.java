@@ -5,7 +5,7 @@ import com.lightningpom.protocol.FileEntry;
 import java.util.List;
 
 /**
- * Read-only browsing of a managed machine's exposed file roots (M15-6).
+ * Read-only browsing of a managed machine's exposed file roots.
  *
  * <p>The port is deliberately separate from {@link FilePullGateway}: a pull moves a whole file through the
  * verified spool, while a browse returns a snapshot of names or a bounded text preview. Sharing one port

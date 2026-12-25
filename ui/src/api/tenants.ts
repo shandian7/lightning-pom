@@ -513,7 +513,7 @@ export async function resetMemberPassword(
 }
 
 /**
- * The repair half of the binding door (T215), OWNER only: removes the account's binding under one issuer
+ * The repair half of the binding door, OWNER only: removes the account's binding under one issuer
  * and ends every session it holds in every tenant - a wrong binding was also a working way in. The local
  * password stays. The issuer travels in the body because it is a URL; an account with no binding under it
  * answers 400, and so does an id that is not this tenant's to touch.

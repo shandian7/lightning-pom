@@ -30,7 +30,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** The platform administrator's fleet views (M15-10): the picker and the ledger history across tenants. */
+/** The platform administrator's fleet views: the picker and the ledger history across tenants. */
 class FleetViewsUseCasesTest {
 
     private final Instant now = Instant.parse("2026-11-19T00:00:00Z");
@@ -112,7 +112,7 @@ class FleetViewsUseCasesTest {
     }
 
     /**
-     * T311: the ledger history could not be narrowed to one machine, so an attempt could not be followed
+     * The ledger history could not be narrowed to one machine, so an attempt could not be followed
      * across tenants by the machine it was for.
      */
     @Test
@@ -130,7 +130,7 @@ class FleetViewsUseCasesTest {
                 "only the machine's own attempts");
     }
 
-    /** T311: the fleet picker answered with the first few hundred machines and no way to ask for the rest. */
+    /** The fleet picker answered with the first few hundred machines and no way to ask for the rest. */
     @Test
     void thePickerIsAPageOverTheWholeFleet() {
         ListFleetAgentsUseCase useCase = new ListFleetAgentsUseCase(agents, tenants, admins);

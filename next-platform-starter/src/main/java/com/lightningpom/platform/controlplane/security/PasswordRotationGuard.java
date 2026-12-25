@@ -14,7 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Stops an account whose password is still the one somebody else typed from doing anything but change it.
  *
- * <p>{@code T8d} let an administrator choose a new account's first secret; without this, that secret would be
+ * <p>An administrator can choose a new account's first secret; without this, that secret would be
  * permanent and every such account would keep a password a third party knows for life. A session is enough to
  * get here — the point of refusing everything else is not to hide anything from the person who signed in, it is
  * to make "keep using the password your administrator set" not an option.
@@ -43,11 +43,11 @@ public final class PasswordRotationGuard implements HandlerInterceptor {
             "/api/v1/csrf",
             "/api/v1/login",
             "/api/v1/logout",
-            // T126: the trail about this account, which is how an operator learns who moved the password. It
+            // The trail about this account, which is how an operator learns who moved the password. It
             // names no other account because the scope is the caller's own id, so refusing it here would only
             // hide the explanation of the refusal that sent them to this screen.
             "/api/v1/me/events",
-            // D1: the permission snapshot the shell needs before it can even draw the password screen; it
+            // The permission snapshot the shell needs before it can even draw the password screen; it
             // names only the caller, so it is as safe here as the own trail above.
             "/api/v1/me/permissions",
             "/api/v1/agent/enrollment",

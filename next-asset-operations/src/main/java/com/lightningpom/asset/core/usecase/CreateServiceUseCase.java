@@ -25,7 +25,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Records one constant service and tells its agent (M14-3). The control plane is the truth: the row is stored
+ * Records one constant service and tells its agent. The control plane is the truth: the row is stored
  * and audited first, and the definition frame is delivered best-effort — an offline agent keeps the row for the
  * reconcile on its next connect rather than failing the write. The environment is sealed before anything is
  * stored; the frame carries the opened values to the agent alone.

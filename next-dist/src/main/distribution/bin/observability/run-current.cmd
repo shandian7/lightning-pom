@@ -1,5 +1,5 @@
 @echo off
-rem WinSW launch wrapper (T333). The upgrade executor maintains `current` as a TEXT version pointer, so the
+rem WinSW launch wrapper. The upgrade executor maintains `current` as a TEXT version pointer, so the
 rem service must resolve it at launch instead of assuming current\app is a junction. This wrapper does exactly
 rem that and then runs java in the foreground, keeping WinSW in charge of the process (stop, restart, onfailure).
 setlocal

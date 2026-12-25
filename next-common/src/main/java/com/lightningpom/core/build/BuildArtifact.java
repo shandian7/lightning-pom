@@ -8,7 +8,7 @@ package com.lightningpom.core.build;
  * so the facts it needs must survive on the machine, and the artifact root is where they already live.
  *
  * <p>The size is there because a release has to know how much room its rollback backups will take before it
- * starts moving bytes (M12-4). It is not an optimisation: the control plane refuses a release whose
+ * starts moving bytes. It is not an optimisation: the control plane refuses a release whose
  * backups would not fit, and it cannot compute that without knowing what it is about to ship. A manifest
  * written before the size was part of the format carries {@link #UNKNOWN_SIZE} instead, and a release that
  * reads one falls back to measuring the backups as it takes them.

@@ -45,7 +45,7 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 /**
- * The platform half of the service gateways (M14-3): which frame is sent, how the agent's ack is read, and what a
+ * The platform half of the service gateways: which frame is sent, how the agent's ack is read, and what a
  * refusal or a closed socket means. A session built on a transport this test reads is the only way to see the
  * frame that was (or was not) sent.
  */

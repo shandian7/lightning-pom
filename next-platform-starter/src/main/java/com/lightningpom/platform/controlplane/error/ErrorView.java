@@ -12,7 +12,7 @@ package com.lightningpom.platform.controlplane.error;
  *
  * <p>Two sites carry the protocol's own code ({@code CommandAbortRefusedException} and
  * {@code FileTransferRejectedException}) rather than inventing one, because the agent already named the
- * refusal and flattening it into a handler-local label would lose the distinction {@code T11m} measured.
+ * refusal and flattening it into a handler-local label would lose the distinction.
  *
  * <p>It is a top-level type rather than a record nested in the advice because the filter chain writes the
  * same document: the guards in {@code com.lightningpom.controlplane.security} answer a request before any

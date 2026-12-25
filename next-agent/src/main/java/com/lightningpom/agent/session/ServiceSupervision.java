@@ -3,8 +3,8 @@ package com.lightningpom.agent.session;
 import java.util.Objects;
 
 /**
- * The supervisor's restart timing (M14-2). The production ladder and window are the values ROADMAP §6 / M14
- * decision 3 and 4 pinned: back off 1s/5s/30s/2m/10m between failure restarts, and a sliding 10-minute window in
+ * The supervisor's restart timing. The production ladder and window are fixed: back off 1s/5s/30s/2m/10m
+ * between failure restarts, and a sliding 10-minute window in
  * which 5 crashes stop the service in {@code FAILED}. They live in one record so a test can witness the mechanism
  * with scaled constants while a separate assertion pins these production numbers.
  */

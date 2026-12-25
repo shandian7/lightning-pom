@@ -43,7 +43,7 @@ public final class AgentSessionClient implements AutoCloseable {
      * What this build calls itself in HELLO and in an enrollment request. One answer, because an agent
      * that enrolls as one version and announces as another is an operator's mystery, not a feature.
      *
-     * <p>The answer is read from the installation this process runs from rather than baked in (T311). A
+     * <p>The answer is read from the installation this process runs from rather than baked in. A
      * hard-coded version made every upgrade unsatisfiable: the precheck refuses a package that is not
      * newer than the running agent, so a machine announcing a fixed {@code 1.0.0} could only be offered
      * something above it, and the success verdict compares the offered version with the announced one
@@ -183,7 +183,7 @@ public final class AgentSessionClient implements AutoCloseable {
     }
 
     /**
-     * The service log door: a store rooted in the agent's data directory is what makes M14-4's tails real. A
+     * The service log door: a store rooted in the agent's data directory is what makes the log tails real. A
      * client built without one keeps working and drops service output, which is what every older test wants.
      */
     public AgentSessionClient(
@@ -210,7 +210,7 @@ public final class AgentSessionClient implements AutoCloseable {
     }
 
     /**
-     * The durable service cache (M15-2): a state store rooted in the agent's data directory. A client built
+     * The durable service cache: a state store rooted in the agent's data directory. A client built
      * without one keeps the in-memory cache only, which is what every older test wants.
      */
     public AgentSessionClient(
@@ -382,7 +382,7 @@ public final class AgentSessionClient implements AutoCloseable {
     }
 
     /**
-     * The self-upgrade door (M15-10): a non-null config carries the local anchor and the helper's restart shape.
+     * The self-upgrade door: a non-null config carries the local anchor and the helper's restart shape.
      * The daemon builds it from settings; every other caller passes null and never advertises {@code agent.upgrade}.
      */
     public AgentSessionClient(

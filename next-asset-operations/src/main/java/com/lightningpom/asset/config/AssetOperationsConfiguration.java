@@ -156,7 +156,7 @@ public class AssetOperationsConfiguration {
     }
 
     /**
-     * The public doors into stored scripts (M15-4). Shared in both deliveries for the same reason as the
+     * The public doors into stored scripts. Shared in both deliveries for the same reason as the
      * library itself: a token minted on one instance has to be redeemable on the next request, whichever
      * instance serves it.
      */
@@ -190,7 +190,7 @@ public class AssetOperationsConfiguration {
         return new JdbcTerminalTicketStore(jdbc);
     }
 
-    /** The constant-service definitions (M14): the control plane's truth, and what the reconcile re-delivers. */
+    /** The constant-service definitions: the control plane's truth, and what the reconcile re-delivers. */
     @Bean
     ServiceDefinitionStore serviceDefinitionStore(JdbcTemplate jdbc) {
         return new JdbcServiceDefinitionStore(jdbc);
@@ -354,7 +354,7 @@ public class AssetOperationsConfiguration {
     }
 
     /**
-     * The pull half of the orphan question (T162): the spool knows a published file and an expired partial,
+     * The pull half of the orphan question: the spool knows a published file and an expired partial,
      * the ledger knows whose chain the row belongs to, and a pull entry is the only moment this project is
      * willing to look.
      */

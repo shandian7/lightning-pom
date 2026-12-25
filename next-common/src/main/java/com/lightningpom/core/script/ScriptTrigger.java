@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * One public door into a stored script (M15-4).
+ * One public door into a stored script.
  *
  * <p>The row holds the <em>digest</em> of the token and a short prefix for display. The plaintext is returned
  * once, when the trigger is created, and is never stored: a reader of this table - including whoever can read

@@ -76,7 +76,7 @@ class CsrfSurfaceTest {
             // Phase-two pipeline webhook: the caller proves the delivery with the hook's HMAC secret and
             // never holds an operator session, so there is no session CSRF token to present.
             "POST /api/v1/pipeline-hooks/{hookId}",
-            // M15-4: a CI job holding a bearer token minted for one script and one machine. A CSRF token is a
+            // A CI job holding a bearer token minted for one script and one machine. A CSRF token is a
             // session's answer to a cross-site write; this caller never had a session to carry one.
             "POST /api/v1/script-triggers/run",
             // P2#17: a CI job holding a bearer token minted for one build config. Same reason as the script
@@ -123,7 +123,7 @@ class CsrfSurfaceTest {
     @Test
     void theScanSeesTheWholeWriteSurface() throws Exception {
         List<String> guarded = guardedWrites();
-        System.out.println("[T15-csrf] writes=" + allWrites().size() + " guarded=" + guarded.size() + " exempt="
+        System.out.println("[csrf-surface] writes=" + allWrites().size() + " guarded=" + guarded.size() + " exempt="
                 + EXEMPT.size() + " firstGuardedSample=" + guarded.getFirst());
         assertTrue(
                 guarded.size() >= GUARDED_WRITES_FLOOR,

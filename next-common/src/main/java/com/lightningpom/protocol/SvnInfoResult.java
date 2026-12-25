@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /**
  * What one SVN revision poll answers: the revision the URL currently resolves to, or the platform reason
- * code that stopped the poll (M13b-4).
+ * code that stopped the poll.
  *
  * <p>Exactly one of the two fields is set. A reason code is the same vocabulary a build end uses
  * ({@code SVN_AUTH_FAILED}, {@code SVN_FORBIDDEN}, {@code SVN_UNAVAILABLE}, {@code SVN_FAILED}), so a timer

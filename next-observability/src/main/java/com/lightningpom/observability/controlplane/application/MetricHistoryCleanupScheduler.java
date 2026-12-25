@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 import org.springframework.scheduling.annotation.Scheduled;
 
 /**
- * The daily cleanup of the metric history (M13a-2).
+ * The daily cleanup of the metric history.
  *
  * <p>Every control-plane instance runs the scan; the one-row lease makes only one of them do the work. The
  * claim also requires the last completed cleanup to be at least a day old, so a ten-minute scan still means

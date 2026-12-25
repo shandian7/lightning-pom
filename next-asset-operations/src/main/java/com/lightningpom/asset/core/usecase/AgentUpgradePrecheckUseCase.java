@@ -30,7 +30,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Checks a signed package before any byte moves (M15-10). */
+/** Checks a signed package before any byte moves. */
 public final class AgentUpgradePrecheckUseCase {
 
     public static final Action ACTION = Action.REVOKE_AGENT;

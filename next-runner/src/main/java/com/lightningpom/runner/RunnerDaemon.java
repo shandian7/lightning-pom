@@ -24,8 +24,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * The build runner's whole job: hold one identity, keep one outbound session open, answer its heartbeat,
  * run the one build the control plane opens, and come back with backoff when the session ends. The
- * build-session frames (M7-4) are served by the {@link SystemBuildDaemon} this daemon wires into the
- * session; the artifact tree that tree leaves behind is exposed as a serve-only file root (M7-8), so a
+ * build-session frames are served by the {@link SystemBuildDaemon} this daemon wires into the
+ * session; the artifact tree that tree leaves behind is exposed as a serve-only file root, so a
  * release can pull it after the session that built it is long gone.
  *
  * <p>Reconnecting is not a re-enrollment, exactly as with the agent: identity is the key pair in the data

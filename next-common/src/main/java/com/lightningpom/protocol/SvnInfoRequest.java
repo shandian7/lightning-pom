@@ -1,7 +1,7 @@
 package com.lightningpom.protocol;
 
 /**
- * Asks one runner for the revision an SVN URL currently answers (M13b-4).
+ * Asks one runner for the revision an SVN URL currently answers.
  *
  * <p>It is the cron poll's whole request: no workspace, no command, no artifacts. The control plane
  * compares the answer with the revision the last successful run built and starts an SVN build only when the

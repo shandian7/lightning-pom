@@ -214,7 +214,7 @@ class AgentSessionWireTest {
     }
 
     /**
-     * The reconcile half is advertised exactly when this agent can receive files (T158): the control plane
+     * The reconcile half is advertised exactly when this agent can receive files: the control plane
      * gates its heartbeat reconcile on the capability, so an agent that forgot to announce it would publish
      * files whose rows nobody ever closes, and an agent with no roots must not promise a report it cannot send.
      */

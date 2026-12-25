@@ -12,7 +12,7 @@ import com.lightningpom.core.variable.TenantVariableStore;
 import java.time.Instant;
 
 /**
- * Removes one tenant variable (M15-5).
+ * Removes one tenant variable.
  *
  * <p>The answer says whether this call removed the row, so a console can tell "deleted" from "already gone"
  * without a second read. The audit row is written either way: a delete of a name that no longer exists is still

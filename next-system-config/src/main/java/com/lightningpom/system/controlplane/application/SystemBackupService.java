@@ -228,7 +228,8 @@ public final class SystemBackupService {
             return dump;
         }
         throw new SystemBackupUnsupportedException(
-                "this build can snapshot SQLite; MySQL backups are an operator-run dump in the M11 runbook");
+                "this build can snapshot SQLite; MySQL backups are an operator-run dump documented in the"
+                        + " backup/restore runbook");
     }
 
     private String databaseName() {

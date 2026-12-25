@@ -60,7 +60,7 @@ public record BuildEnd(
         this(requestId, exitCode, failed, logTruncated, commitSha, null, skipped);
     }
 
-    /** The pre-skip shape every caller before M7-7 used: an outcome with no commit and nothing skipped. */
+    /** The pre-skip shape every older caller used: an outcome with no commit and nothing skipped. */
     public BuildEnd(String requestId, Integer exitCode, String failed, boolean logTruncated) {
         this(requestId, exitCode, failed, logTruncated, null, null, false);
     }

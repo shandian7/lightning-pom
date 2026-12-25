@@ -9,7 +9,7 @@ import java.util.List;
  * <p>{@code configId} and {@code buildNo} name the workspace on the runner machine
  * ({@code build/<configId>/<buildNo>/source}); both become path segments, so the frame refuses anything that
  * is not a plain UUID and a positive number before a runner ever sees them. The control plane mints the
- * build number when it queues the build (M7-5); the runner never invents one.
+ * build number when it queues the build; the runner never invents one.
  *
  * <p>{@code auth} is absent for a public repository. When present it is opened from the repository row's
  * envelope on the control plane and travels like {@link DockerPullAuth}: one frame, redacted toString, never
@@ -23,15 +23,15 @@ import java.util.List;
  * <p>{@code expectedCommit} is the commit the last successful run of this configuration built, sent only when
  * the configuration asks to skip unchanged heads. The runner compares it with the HEAD it just cloned and
  * answers {@link BuildEnd} with {@code skipped} instead of running the command; null means "build whatever
- * the branch points at", the only shape every caller before M7-7 used.
+ * the branch points at", the only shape older callers used.
  *
  * <p>{@code artifactPaths} is what the configuration promised a release can collect: paths relative to the
  * cloned workspace. After a successful build the runner copies each file and packs each directory as a
  * {@code .tar.gz} into its artifact root, so this frame is what makes a later release possible. An empty list
- * is the shape every caller before M7-8 used and means "collect nothing".
+ * is the shape older callers used and means "collect nothing".
  *
  * <p>{@code retentionDays} is how long the runner keeps this configuration's workspaces and artifacts.
- * Zero means "do not prune", the pre-M7-8 shape; a real configuration always sends 1 to 365.
+ * Zero means "do not prune", the older shape; a real configuration always sends 1 to 365.
  */
 public record BuildOpen(
         String requestId,
@@ -59,7 +59,7 @@ public record BuildOpen(
         this(requestId, configId, buildNo, repositoryUrl, branch, auth, buildCommand, timeoutMillis, null);
     }
 
-    /** The skip shape without artifacts: the M7-7 caller. */
+    /** The skip shape without artifacts: a caller that skips but collects nothing. */
     public BuildOpen(
             String requestId,
             String configId,
@@ -128,7 +128,7 @@ public record BuildOpen(
 
     /**
      * The artifact list every caller shares, shell and container alike: relative, traversal-free paths, no
-     * more than eight. Empty is the pre-M7-8 shape, not a configuration a real build sends.
+     * more than eight. Empty is the older shape, not a configuration a real build sends.
      */
     static List<String> artifacts(List<String> paths) {
         if (paths == null) {
@@ -151,7 +151,7 @@ public record BuildOpen(
         return List.copyOf(paths);
     }
 
-    /** Zero is the pre-M7-8 shape; a real configuration sends the 1..365 it stored. */
+    /** Zero is the older shape; a real configuration sends the 1..365 it stored. */
     static int retention(int days) {
         if (days != 0 && (days < 1 || days > MAX_RETENTION_DAYS)) {
             throw new IllegalArgumentException(

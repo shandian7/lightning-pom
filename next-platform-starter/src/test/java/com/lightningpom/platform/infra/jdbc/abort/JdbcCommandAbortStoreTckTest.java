@@ -46,13 +46,13 @@ class JdbcCommandAbortStoreTckTest extends CommandAbortStoreTck {
         CommandAbortStore driving = new JdbcCommandAbortStore(fixture.jdbc());
         String id = command();
 
-        assertTrue(filing.request(TENANT, AGENT, id, "asked elsewhere", T0));
+        assertTrue(filing.request(TENANT, AGENT, id, "asked elsewhere", BASE_INSTANT));
         assertEquals(
                 "asked elsewhere",
                 driving.find(TENANT, id).orElseThrow().reason(),
                 "the driver reads what the other instance wrote without the two sharing anything");
 
-        assertTrue(driving.markDelivered(TENANT, id, T0.plusSeconds(10)));
+        assertTrue(driving.markDelivered(TENANT, id, BASE_INSTANT.plusSeconds(10)));
         assertEquals(
                 CommandAbortStore.InstructionState.DELIVERED,
                 filing.find(TENANT, id).orElseThrow().state(),

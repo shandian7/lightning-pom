@@ -4,7 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * What the dispatcher needs to build the upgrade worker (M15-10), threaded from the daemon through the session
+ * What the dispatcher needs to build the upgrade worker, threaded from the daemon through the session
  * client and lifecycle. Null means this agent was started without self-upgrade configured; the worker is then
  * absent and {@code agent.upgrade} is not advertised.
  *

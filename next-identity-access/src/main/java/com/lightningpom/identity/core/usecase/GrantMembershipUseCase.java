@@ -39,7 +39,7 @@ import java.util.UUID;
  * person changes who is able to act on this tenant's machines afterwards, which is exactly the kind of fact an
  * audit reader is entitled to find in order.
  *
- * <p>Since {@code T205} the grant also ends the person's sessions in this tenant. A session carries the roles
+ * <p>The grant also ends the person's sessions in this tenant. A session carries the roles
  * it was opened with, so a grant that left it alone would not take effect until the person signed in again -
  * the same delay the revoke side has always had. Both directions now say what they mean: after this call, the
  * next login builds the new role set, and the old session cannot be used in the meantime.

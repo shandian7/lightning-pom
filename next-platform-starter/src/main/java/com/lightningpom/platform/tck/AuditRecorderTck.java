@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
  */
 public abstract class AuditRecorderTck {
 
-    protected static final Instant T0 = Instant.parse("2026-11-20T00:00:00Z");
+    protected static final Instant BASE_INSTANT = Instant.parse("2026-11-20T00:00:00Z");
     protected static final TenantId TENANT = TenantId.STANDALONE;
     protected static final TenantId OTHER = new TenantId(UUID.randomUUID());
 
@@ -35,9 +35,9 @@ public abstract class AuditRecorderTck {
     @Test
     void appendAllocatesAContiguousPerTenantSequenceStartingAtOne() {
         AuditRecorder store = freshStore();
-        store.append(event(TENANT, "agent.register", T0));
-        store.append(event(TENANT, "agent.revoke", T0.plusSeconds(1)));
-        store.append(event(TENANT, "command.batch.dispatch", T0.plusSeconds(2)));
+        store.append(event(TENANT, "agent.register", BASE_INSTANT));
+        store.append(event(TENANT, "agent.revoke", BASE_INSTANT.plusSeconds(1)));
+        store.append(event(TENANT, "command.batch.dispatch", BASE_INSTANT.plusSeconds(2)));
 
         List<AuditChainEntry> chain = store.chainAfter(TENANT, 0, 10);
         assertEquals(
@@ -49,9 +49,9 @@ public abstract class AuditRecorderTck {
     @Test
     void chainBeforeReadsTheTailNewestFirst() {
         AuditRecorder store = freshStore();
-        store.append(event(TENANT, "agent.register", T0));
-        store.append(event(TENANT, "agent.revoke", T0.plusSeconds(1)));
-        store.append(event(TENANT, "command.batch.dispatch", T0.plusSeconds(2)));
+        store.append(event(TENANT, "agent.register", BASE_INSTANT));
+        store.append(event(TENANT, "agent.revoke", BASE_INSTANT.plusSeconds(1)));
+        store.append(event(TENANT, "command.batch.dispatch", BASE_INSTANT.plusSeconds(2)));
 
         List<AuditChainEntry> tail = store.chainBefore(TENANT, Long.MAX_VALUE, 10);
         assertEquals(
@@ -65,7 +65,7 @@ public abstract class AuditRecorderTck {
             "agent.register", "agent.revoke", "command.batch.dispatch", "command.batch.cancel", "script.trigger"
         };
         for (int i = 0; i < actions.length; i++) {
-            store.append(event(TENANT, actions[i], T0.plusSeconds(i + 1)));
+            store.append(event(TENANT, actions[i], BASE_INSTANT.plusSeconds(i + 1)));
         }
         List<AuditChainEntry> page = store.chainAfter(TENANT, 2, 2);
         assertEquals(List.of(3L, 4L), page.stream().map(AuditChainEntry::seq).toList());
@@ -74,9 +74,9 @@ public abstract class AuditRecorderTck {
     @Test
     void oneTenantsChainIsInvisibleToAnotherAndSequencesAreIndependent() {
         AuditRecorder store = freshStore();
-        store.append(event(TENANT, "agent.register", T0));
-        store.append(event(TENANT, "agent.revoke", T0.plusSeconds(1)));
-        store.append(event(OTHER, "command.batch.dispatch", T0.plusSeconds(2)));
+        store.append(event(TENANT, "agent.register", BASE_INSTANT));
+        store.append(event(TENANT, "agent.revoke", BASE_INSTANT.plusSeconds(1)));
+        store.append(event(OTHER, "command.batch.dispatch", BASE_INSTANT.plusSeconds(2)));
 
         List<AuditChainEntry> mine = store.chainAfter(TENANT, 0, 10);
         assertEquals(2, mine.size());
@@ -92,8 +92,8 @@ public abstract class AuditRecorderTck {
     @Test
     void theEntryCarriesTheEventAndALinkToItsPredecessor() {
         AuditRecorder store = freshStore();
-        store.append(event(TENANT, "agent.register", T0));
-        store.append(event(TENANT, "agent.revoke", T0.plusSeconds(1)));
+        store.append(event(TENANT, "agent.register", BASE_INSTANT));
+        store.append(event(TENANT, "agent.revoke", BASE_INSTANT.plusSeconds(1)));
 
         List<AuditChainEntry> chain = store.chainAfter(TENANT, 0, 10);
         AuditChainEntry second = chain.get(1);

@@ -32,7 +32,7 @@ const CHART_METRICS = [
 ] as const;
 
 /**
- * The machine panel's history tab (M13a-4).
+ * The machine panel's history tab.
  *
  * <p>It asks the control plane for 5-minute buckets over one of four windows and draws one line per resource.
  * Empty is a real answer: a window with no samples says so and draws nothing, rather than inventing a flat

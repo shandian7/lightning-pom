@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The public door into a stored script (M15-4). It has no session: the caller proves itself with the trigger's
+ * The public door into a stored script. It has no session: the caller proves itself with the trigger's
  * own token, and the row that token resolves to names the script, the machine and the fixed parameters.
  *
  * <p>The route body carries nothing. A caller cannot choose a target or a variable, so a leaked token can start

@@ -92,8 +92,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Every column that declares a width, and what keeps a write inside it.
  *
- * <p>{@code T35} and {@code T36} fixed three columns by naming a bound in code and comparing it with the
- * declaration, and {@code T36} then surveyed the whole schema by hand and wrote the result into the handoff as
+ * <p>Two earlier passes fixed three columns by naming a bound in code and comparing it with the
+ * declaration, and the second then surveyed the whole schema by hand and wrote the result into the handoff as
  * prose: forty bounded columns, exactly one dialect divergence. A sentence like that goes wrong the day someone
  * adds a column, and it carries no citation to fail against. This class makes the survey itself the input: the
  * columns are enumerated from the migrations, and the only hand-written part is the reason each one is safe.
@@ -101,7 +101,7 @@ import org.junit.jupiter.api.Test;
  * <p>Two of those reasons are measured rather than asserted, which is the part worth defending: the digest
  * columns are proven by running the digest functions, and the three CHECK-constrained vocabularies are compared
  * against the Java enums whose names are written into them. A fourth — {@code file_transfer.state} — is
- * registered as deliberately unchecked, and {@code T32} owns that claim.
+ * registered as deliberately unchecked, and the companion width rule owns that claim.
  *
  * <p>What this does <em>not</em> do is re-compare the numeric bounds with the declarations: that lives in
  * {@link RowTextWidthInventoryTest}, and the reasons below name it, so the same number is never kept in two
@@ -407,7 +407,7 @@ class BoundedColumnInventoryTest {
         out.put("script_run.status", "enum|ScriptRunStatus, checked against the column and its CHECK");
         out.put(
                 "script_trigger.tenant_id",
-                "uuid|the tenant id every tenant-scoped row carries; written by the M15-4 trigger store");
+                "uuid|the tenant id every tenant-scoped row carries; written by the trigger store");
         out.put("build_trigger.tenant_id", "uuid|the tenant id every tenant-scoped row carries; P2#17 trigger store");
         out.put("build_trigger.id", "uuid|the trigger id minted by CreateBuildTriggerUseCase");
         out.put(
@@ -450,7 +450,7 @@ class BoundedColumnInventoryTest {
                 "bound|at most 200 characters; the catalogue row a platform administrator maintains");
         out.put("ai_model.display_name", "bound|validated model display name, at most 200 characters");
         out.put("ai_tenant_model.default_type", "bound|AiModelType when is_default=1, NULL otherwise; V154 CHECK");
-        out.put("tenant_variable.tenant_id", "uuid|the tenant the variable belongs to (M15-5)");
+        out.put("tenant_variable.tenant_id", "uuid|the tenant the variable belongs to");
         out.put(
                 "tenant_variable.var_key",
                 "bound|TenantVariable.MAX_KEY_CHARS, refused by the record constructor before the row is written");
@@ -808,14 +808,14 @@ class BoundedColumnInventoryTest {
                         + " written; null when the operator did not configure one");
         out.put(
                 "service_definition.tenant_id",
-                "uuid|the tenant id every control-plane row carries; written by the M14-3 service store");
-        out.put("service_definition.id", "uuid|the service id minted by the control-plane service store in M14-3");
+                "uuid|the tenant id every control-plane row carries; written by the service store");
+        out.put("service_definition.id", "uuid|the service id minted by the control-plane service store");
         out.put(
                 "service_definition.agent_id",
-                "uuid|the agent id the definition targets, parsed before the row is written in M14-3");
+                "uuid|the agent id the definition targets, parsed before the row is written in the service store");
         out.put(
                 "service_definition.name",
-                "bound|ServiceDefinitionPayload.MAX_NAME_CHARS, refused by the frame and to be refused by the M14-3 write");
+                "bound|ServiceDefinitionPayload.MAX_NAME_CHARS, refused by the frame and to be refused by the service store write");
         out.put(
                 "service_definition.run_mode",
                 "enum|ServiceRunMode, parsed by the frame and V93's CHECK; JAR/FILE/SCRIPT");
@@ -833,7 +833,7 @@ class BoundedColumnInventoryTest {
                 "bound|ServiceDefinitionPayload.MAX_COMMAND_CHARS, refused by the frame before the row exists");
         out.put(
                 "service_definition.script_id",
-                "uuid|the script row a SCRIPT definition names, validated by the frame and the M14-3 store");
+                "uuid|the script row a SCRIPT definition names, validated by the frame and the service store");
         out.put(
                 "service_definition.working_directory",
                 "bound|ServiceDefinitionPayload.MAX_WORKING_DIRECTORY_CHARS, refused by the frame before the row exists");
@@ -858,11 +858,13 @@ class BoundedColumnInventoryTest {
                 "bound|ServiceRuntimeReport.MAX_LAST_ERROR_CHARS, refused by the frame before the row exists");
         out.put(
                 "service_definition.created_by",
-                "uuid|the caller id M14-3 records, a UUID string like every other created_by");
+                "uuid|the caller id the service store records, a UUID string like every other created_by");
         out.put(
                 "service_definition.updated_by",
-                "uuid|the caller id M14-3 records, a UUID string like every other updated_by");
-        out.put("service_runtime.tenant_id", "uuid|the tenant id every runtime mirror row carries; written by M14-3");
+                "uuid|the caller id the service store records, a UUID string like every other updated_by");
+        out.put(
+                "service_runtime.tenant_id",
+                "uuid|the tenant id every runtime mirror row carries; written by the service store");
         out.put(
                 "service_runtime.service_id",
                 "uuid|the service id the report names, parsed by ServiceRuntimeReport before it reaches the row");
@@ -1845,7 +1847,7 @@ class BoundedColumnInventoryTest {
     }
 
     /**
-     * The {@code T36} survey said "one divergence between the dialects" in prose. Here it is as a claim: the two
+     * The hand survey said "one divergence between the dialects" in prose. Here it is as a claim: the two
      * engines declare the same columns, and exactly one of them disagrees about a width - which is also why the
      * clipping has to happen in code rather than being left to whichever engine happens to be underneath.
      */
@@ -1862,8 +1864,7 @@ class BoundedColumnInventoryTest {
                 diverging.add(column + "{mysql=" + mysql.get(column) + ", sqlite=" + sqlite.get(column) + "}");
             }
         }
-        System.out.println(
-                "[T38-parity] mysql=" + mysql.size() + " sqlite=" + sqlite.size() + " diverging=" + diverging);
+        System.out.println("[parity] mysql=" + mysql.size() + " sqlite=" + sqlite.size() + " diverging=" + diverging);
         assertEquals(
                 1,
                 diverging.size(),
@@ -2067,7 +2068,7 @@ class BoundedColumnInventoryTest {
                                 + " different rows for one Java value");
             }
         }
-        System.out.println("[T38-checks] constrained=" + checked.keySet());
+        System.out.println("[checks] constrained=" + checked.keySet());
 
         Map<String, Set<String>> expected = new TreeMap<>();
         expected.put("agent.kind", names(SubjectKind.values()));
@@ -2206,8 +2207,8 @@ class BoundedColumnInventoryTest {
                 checked.keySet(),
                 "the set of CHECK-constrained columns moved."
                         + " Since V43 the audit vocabulary is no longer one of them - it lives in audit_action and is"
-                        + " held there by a foreign key instead - and since T97 the two ledger columns belong to the"
-                        + " engine, so T32's story about a row that can only be read back by throwing stays closed;"
+                        + " held there by a foreign key instead - and since that dialect convergence the two ledger columns belong to the"
+                        + " engine, so the width rule's story about a row that can only be read back by throwing stays closed;"
                         + " if one of these stops being constrained, that story comes back and has to be re-told"
                         + " rather than assumed. This class is the only thing comparing the two dialects' lists: "
                         + checked.keySet());
@@ -2235,13 +2236,13 @@ class BoundedColumnInventoryTest {
                     unguarded.add(entry.getKey() + " (" + entry.getValue() + ")");
                 }
             }
-            System.out.println("[T98-enums] dialect=" + dialect + " enumTagged=" + tagged + " constrained="
-                    + checked.size() + " unguarded=" + unguarded);
+            System.out.println("[enums] dialect=" + dialect + " enumTagged=" + tagged + " constrained=" + checked.size()
+                    + " unguarded=" + unguarded);
             assertTrue(
                     unguarded.isEmpty(),
                     "these columns are described in this very file as holding a Java enum,"
                             + " and neither engine refuses a value outside it: " + unguarded
-                            + "\nthat is the shape T97 closed for file_transfer.state and file_transfer.direction - the"
+                            + "\nthat is the shape that dialect convergence closed for file_transfer.state and file_transfer.direction - the"
                             + " reason text said enum, the schema did not, and the only thing that met an"
                             + " out-of-domain row was the reader throwing");
         }
@@ -2252,7 +2253,7 @@ class BoundedColumnInventoryTest {
      * or a CHECK over something free-form. Both are worth a red, because the first means the account stopped
      * being complete and the second means the engine now refuses rows the code does not know it refuses.
      *
-     * <p>There is no second family allowed any more. {@code T182} accepted the audit vocabulary as a
+     * <p>There is no second family allowed any more. An earlier decision accepted the audit vocabulary as a
      * {@code verb|}-tagged exception; V43 moved that list into the {@code audit_action} reference table, so
      * every CHECK-constrained column left in the schema is a Java enum and nothing is excused here. A new
      * {@code verb|} row would therefore be a CHECK over free-form text, which is the decision this test asks
@@ -2282,7 +2283,7 @@ class BoundedColumnInventoryTest {
         Map<String, String> scanned = scan();
         List<String> families = new ArrayList<>();
         REASONS.values().forEach(reason -> families.add(reason.substring(0, reason.indexOf('|'))));
-        System.out.println("[T38-columns] columns=" + scanned.size() + " reasons=" + REASONS.size() + " families="
+        System.out.println("[columns] columns=" + scanned.size() + " reasons=" + REASONS.size() + " families="
                 + new LinkedHashSet<>(families));
 
         assertTrue(

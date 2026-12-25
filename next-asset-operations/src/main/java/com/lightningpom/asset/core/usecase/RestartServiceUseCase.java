@@ -15,7 +15,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Restarts one service's process (M14-3). This is the manual clear of the crash window: a service the agent
+ * Restarts one service's process. This is the manual clear of the crash window: a service the agent
  * stopped in FAILED comes back because the operator asked, and the agent zeroes its window on a manual restart.
  */
 public final class RestartServiceUseCase {

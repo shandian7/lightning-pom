@@ -158,12 +158,12 @@ public final class PushFileUseCase {
             // transfer. The ledger's javadoc and this delivery's docs have long said that a row older than the
             // window is no longer evidence — but nothing ever called `collect`, so an abandoned `IN_FLIGHT` row
             // sat in the table forever, keeping its phantom stall count and growing the list an operator reads.
-            // No timer: this is the same reasoning `T7.6d` recorded for the upload spool, and the cost of being
+            // No timer: this is the same reasoning that applies to the upload spool, and the cost of being
             // late is bounded by the same window the transfer itself already agreed to.
             //
             // It runs before the new row is written, in the same unit of work, so the retirement and the
             // claim about a new transfer either both stand or neither does. And it is safe to run here only
-            // because of `T10d`: a transfer that is genuinely moving keeps its own age fresh, so the rows this
+            // because a transfer that is genuinely moving keeps its own age fresh, so the rows this
             // deletes are the ones nobody has reported on in `keep` — not a slow one still in flight.
             ledger.collect(now, keep);
             ledger.opened(Transfer.beginning(

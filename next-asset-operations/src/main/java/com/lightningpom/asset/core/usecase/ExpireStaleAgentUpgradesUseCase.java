@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.function.Consumer;
 
 /**
- * Gives up on the upgrades that never finished (M15-10).
+ * Gives up on the upgrades that never finished.
  *
  * <p>An upgrade that has been applied is not finished until the agent comes back on the new version. The
  * helper may have rolled back, the agent may have crashed on the way up, and the machine may simply never

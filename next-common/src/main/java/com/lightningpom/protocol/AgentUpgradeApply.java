@@ -1,7 +1,7 @@
 package com.lightningpom.protocol;
 
 /**
- * Frame 85: the control plane tells the agent to install the package it already staged and verified (M15-10).
+ * Frame 85: the control plane tells the agent to install the package it already staged and verified.
  * The second phase is deliberate: a bad signature or a cancel stops at STAGED without touching the running
  * agent, and only this frame crosses the point of no return. The agent writes the helper, answers, and exits.
  */

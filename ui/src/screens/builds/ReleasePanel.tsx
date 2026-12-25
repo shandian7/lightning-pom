@@ -4,7 +4,7 @@ import { ReleaseDialogs } from './ReleaseDialogs';
 import { useReleasePanel } from './useReleasePanel';
 
 /**
- * One configuration's release batches, as the config page's 发布 tab (M8-4).
+ * One configuration's release batches, as the config page's 发布 tab.
  *
  * <p>The batch and its targets, "copy this release" (a prefilled form), "release again" (the same request,
  * confirmed), "retry the failed machines only" (a new batch over the failed subset) and "roll back to the

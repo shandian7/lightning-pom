@@ -1,4 +1,4 @@
-# T312 (M16-1): every place in the main source tree that acquires an operating-system resource,
+# lifecycle: every place in the main source tree that acquires an operating-system resource,
 # and the release that answers for it. Read by ResourceLifecycleInventoryTest, which scans the same
 # tree with the grammar below and refuses a row that no longer describes it (counts and shapes both),
 # an acquisition that no row claims, and a release anchor that is not in the file it names.
@@ -14,7 +14,7 @@
 #           ttl:<anchor>         a bounded claim: the window is written in the same statement
 #           detached:<anchor>    the child must outlive us; no release is owed here
 #           task                 a bounded task that ends with the stream/session it serves
-#           gap:<reason>         no release witness yet - printed as the T313 list
+#           gap:<reason>         no release witness yet - printed as the gap list
 #   note    why the release is enough, or what the gap is; prose, not read by any assertion
 db	next-platform-starter/src/main/java/com/lightningpom/platform/infra/jdbc/DatabaseVendor.java	.getConnection()	try	reads the product name through one short connection; try-with-resources returns it to the pool before anything else runs.
 db	next-platform-starter/src/main/java/com/lightningpom/platform/infra/jdbc/FlywayMigrator.java	.getConnection()	try	the migration connection is a try-with-resources resource, so a failed migration still returns it to the pool.

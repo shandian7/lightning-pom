@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 /**
  * The timing the upgrade attempt is watched by, for every service that watches one.
  *
- * <p>The observation window (M15-10) is one number with two readers: the scheduler that gives an attempt
+ * <p>The observation window is one number with two readers: the scheduler that gives an attempt
  * up on, and the gateway that sees the machine report arrive on the socket. An attempt that has been
  * applying longer than this is given up on - the platform records the failure and does not roll the
  * machine back, because a version that is broken and a network that is jittering look the same from here.

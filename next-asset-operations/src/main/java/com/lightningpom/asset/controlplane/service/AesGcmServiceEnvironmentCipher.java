@@ -10,7 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * A service's environment in the shared envelope (M14-3). The map is encoded as {@code E1:} followed by
+ * A service's environment in the shared envelope. The map is encoded as {@code E1:} followed by
  * {@code base64(key),base64(value)} entries joined by semicolons. Neither separator is in the base64 alphabet,
  * so a value may contain any character the payload allows (newlines, {@code =}, semicolons) without inventing a
  * second escaping rule. The nonce, tag and key version live in {@link AesGcmBox}, the same envelope every other

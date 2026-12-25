@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The other dialect inventories ({@code BoundedColumnInventoryTest}, {@code RowTextWidthInventoryTest},
  * {@code ConstraintIndexInventoryTest}) parse the step-by-step migration history of MySQL and SQLite. The
- * PostgreSQL dialect deliberately ships one terminal-state baseline instead (plan D, D2.2), so those
+ * PostgreSQL dialect deliberately ships one terminal-state baseline instead, so those
  * scanners do not apply to it and this class carries the equivalent claims for its own shape: no MySQL
  * spelling survived the translation, every table still declares a key, the set of unbounded text columns
  * is exactly the one MySQL declared unbounded, and the seed rows the other dialects insert across their

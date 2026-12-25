@@ -1170,7 +1170,7 @@ public class FileApiTest {
      * ever called it, which made every "a row that old is no longer evidence" sentence a promise nothing kept.
      * This is that promise at the layer an operator reads, on the delivery's own SQLite: a row past the window
      * leaves the list once anybody starts a transfer, and a row inside it does not. Nothing sweeps when nobody
-     * transfers, which is the same deliberate choice the upload spool made in {@code T7.6d}.
+     * transfers, which is the same deliberate choice the upload spool made.
      */
     @Test
     void anAbandonedRowLeavesTheListWhenTheNextTransferStarts() throws Exception {

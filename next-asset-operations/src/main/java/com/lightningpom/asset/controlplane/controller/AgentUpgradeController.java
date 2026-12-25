@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Signed agent upgrades (M15-10): precheck, start, and the read faces over the ledger. */
+/** Signed agent upgrades: precheck, start, and the read faces over the ledger. */
 @RestController
 @RequestMapping("/api/v1")
 public class AgentUpgradeController {
@@ -85,7 +85,7 @@ public class AgentUpgradeController {
     }
 
     /**
-     * The platform administrator's history across every tenant (M15-10). An {@code agentId} narrows it to
+     * The platform administrator's history across every tenant. An {@code agentId} narrows it to
      * one machine wherever that machine lives, which is what makes an attempt followable across tenants.
      */
     @GetMapping("/ops/upgrades")

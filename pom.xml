@@ -30,9 +30,9 @@
         <!--
           Byte reproducibility is a delivery promise, so the archive entry timestamp is declared here
           rather than left to the build clock. This root POM has no parent: Spring Boot is imported as
-          a BOM and a BOM does not carry properties, so nothing upstream supplies a value. T165
-          measured identical tar.gz bytes across two clean builds in two directories with this value;
-          T168 measured that clearing this property makes VERSION carry the build time instead.
+          a BOM and a BOM does not carry properties, so nothing upstream supplies a value. With this
+          value the archive bytes are identical across two clean builds in two directories; clearing it
+          makes VERSION carry the build time instead.
         -->
         <project.build.outputTimestamp>1980-02-01T00:00:00Z</project.build.outputTimestamp>
 
@@ -55,7 +55,7 @@
         <sshd.version>2.21.0</sshd.version>
         <commons-compress.version>1.28.0</commons-compress.version>
         <!--
-          The Docker engine client the agent speaks to its own machine with (M6 decision 1B). The four
+          The Docker engine client the agent speaks to its own machine with. The four
           coordinates are pinned together because docker-java publishes them as one release; the three
           entries after them are transitive versions Spring Boot's BOM does not manage, so they need an
           owner here or `dependencyConvergence`/`requireUpperBoundDeps` would red on the first build.
@@ -104,7 +104,7 @@
           coverage claim (assembly-only, SPI skeletons, test-only suites) states that in its own pom
           instead, and the CoverageFloorInventoryTest holds every module to one of the two answers.
           Floors are per path: each path's floor is calibrated from that path's own reading, two
-          points under it - standalone readings from T130, cluster readings from T138, the cluster
+          points under it - standalone and cluster readings, the cluster
           value living in each module's cluster profile - so ordinary drift does not red the gate
           but a hole does.
         -->
@@ -543,7 +543,7 @@
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <executions>
                     <!--
-                      M9 (2026-11-12): the *Test classes that existed when this gate landed stay where they
+                      The *Test classes that existed when this gate landed stay where they
                       are and keep running under surefire with their JUnit tags; renaming them would have
                       been a mechanical migration with no coverage gain. The count is deliberately not
                       repeated here - it was 172 on the day this was written and every new test moves it,

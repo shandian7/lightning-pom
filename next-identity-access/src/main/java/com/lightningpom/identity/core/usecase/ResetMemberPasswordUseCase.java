@@ -26,14 +26,14 @@ import java.util.UUID;
 /**
  * Lets an administrator put a working password back on somebody else's account.
  *
- * <p>{@code T8d} and {@code T8g} together made this route necessary rather than merely convenient: an
+ * <p>This route is necessary rather than merely convenient: an
  * administrator can create a person and can force that person to replace the password they were given, but
  * nothing in the delivery could help the person who then forgets the replacement. The only way out was to
  * create a second account, which leaves the first one holding an agent's audit trail and nobody able to log
  * into it. Every product that ever shipped an "unlock account" button shipped it because of that shape.
  *
  * <p><b>The reset does not clear the change-requirement — it sets it.</b> This is the one difference between
- * this and the route a person uses on themselves, and it is the whole reason {@code T8g} survives being
+ * this and the route a person uses on themselves, and it is the whole reason the change-requirement survives being
  * rescued: a reset that produced a settled credential would hand the account a secret a third party knows and
  * mark it as no longer needing anything. The person being rescued therefore arrives at the same door they
  * arrived at when they were created: sign in with what the administrator typed, replace it, then work.
@@ -55,7 +55,7 @@ import java.util.UUID;
  * lifting somebody else's suspension is a different decision with its own name (it is the next thing on the
  * list, and it needs the same reach check).
  *
- * <p><b>Every session of the target ends.</b> Since {@code T209} the reset deletes every session row the
+ * <p><b>Every session of the target ends.</b> The reset deletes every session row the
  * account holds, in every tenant, in the same transaction. A reset hands out a secret a third party knows and
  * then marks the account as still owing a rotation; leaving any old browser alive would let the person kept
  * signed in as the account the operator just took over. This is the same shape
@@ -63,7 +63,7 @@ import java.util.UUID;
  * "from the next request", not "the in-flight request is interrupted".
  *
  * <p>Where the record goes: the account is global, the audit chain is not, so the event lands in the chain of
- * the tenant the caller was standing in. Same limitation {@code T8f} named for a self-change, and the reason
+ * the tenant the caller was standing in. Same limitation named for a self-change, and the reason
  * this is a separate action name rather than {@code identity.password.change}: an operator reading the chain
  * has to be able to tell "they changed it" from "I changed it for them".
  */

@@ -22,7 +22,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Clears one service's log files (M14-4). Clearing destroys evidence, so it needs the service name echoed back
+ * Clears one service's log files. Clearing destroys evidence, so it needs the service name echoed back
  * (the same dangerous-write confirm the definition delete uses) and it is audited with the file count - the
  * output itself never enters the chain, but the act of wiping it does.
  *

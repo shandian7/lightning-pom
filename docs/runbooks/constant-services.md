@@ -1,12 +1,12 @@
 # Runbook：常驻服务/进程
 
-**适用**：平台管理员 / OWNER / OPERATOR；M14。
+**适用**：平台管理员 / OWNER / OPERATOR。
 
-常驻服务是 agent 本机的一个裸进程：定义存控制面，agent 内存与磁盘各缓存一份并监督；不是容器编排，也不做跨机调度。容器仍走机器面板的 Docker 页。M15 起可给服务配 TCP/HTTP 健康探针；连续失败越过阈值后，`ON_FAILURE`/`ALWAYS` 会按重启策略重启，`NEVER` 只标记不健康。
+常驻服务是 agent 本机的一个裸进程：定义存控制面，agent 内存与磁盘各缓存一份并监督；不是容器编排，也不做跨机调度。容器仍走机器面板的 Docker 页。可给服务配 TCP/HTTP 健康探针；连续失败越过阈值后，`ON_FAILURE`/`ALWAYS` 会按重启策略重启，`NEVER` 只标记不健康。
 
 ## 1. 前置条件
 
-- agent 必须以**非 root** 用户运行；M14-2 起，root agent 不接收服务启动（本片明确不做 runAsUser 降权）。
+- agent 必须以**非 root** 用户运行；root agent 不接收服务启动（明确不做 runAsUser 降权）。
 - agent 广告 `process.run` 才接收服务定义；`process.runAs` 未实现，控制面不会把它当作可用能力。
 - 日志目录与工作目录由 agent 本机用户可写；`FileRoots` 是配置边界，不是沙箱。
 - 权限：读服务复用 `READ_AGENTS`（OBSERVER 可读）；写/启停/重启/删除/清空日志需要 `MANAGE_SERVICES`（OWNER + OPERATOR）。

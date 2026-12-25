@@ -609,7 +609,7 @@ class AgentDockerWireTest {
     }
 
     /**
-     * One stream per agent (T210). The second open has to be refused, not queued: a queued drawer would start
+     * One stream per agent. The second open has to be refused, not queued: a queued drawer would start
      * only after the first closes, which is not what its operator asked for. BUSY is its own reason because the
      * next step is "close the stream you have", not "the engine is unavailable".
      */

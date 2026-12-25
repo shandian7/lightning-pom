@@ -6,7 +6,7 @@ import { t } from '../../i18n/i18n';
 import { fileTableColumns } from './fileTableColumns';
 
 /**
- * The directory table (M2, 2026-11-12): presentational, so the screen owns the reads and the writes and
+ * The directory table: presentational, so the screen owns the reads and the writes and
  * this file owns only how a row is drawn and which button calls which callback.
  */
 export function FileTable(props: {

@@ -1,7 +1,7 @@
 package com.lightningpom.core.script;
 
 /**
- * The trigger is valid but its minimum interval has not elapsed (M15-4).
+ * The trigger is valid but its minimum interval has not elapsed.
  *
  * <p>This is a different answer from {@link ScriptTriggerRejectedException}: the caller holds a live
  * credential and may try again, so 429 with the interval is actionable where 401 would send them looking for a

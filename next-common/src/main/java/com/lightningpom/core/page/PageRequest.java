@@ -1,7 +1,7 @@
 package com.lightningpom.core.page;
 
 /**
- * One page of a database-backed list (D2, 2026-11-15).
+ * One page of a database-backed list.
  *
  * <p>The console asks for a page by number, not by offset: an operator who has just deleted a row
  * should not skip a row because the offset they were holding moved. {@code current} is therefore

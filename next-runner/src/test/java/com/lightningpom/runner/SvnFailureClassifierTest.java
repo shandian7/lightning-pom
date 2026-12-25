@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The svn client answers "1" for almost every failure; the code inside its message is the only fact that
  * separates a refused credential from a forbidden path or an unreachable host. These tests pin the three
- * mappings the build end and the poll's answer promised (M13b-4).
+ * mappings the build end and the poll's answer promised.
  */
 class SvnFailureClassifierTest {
 

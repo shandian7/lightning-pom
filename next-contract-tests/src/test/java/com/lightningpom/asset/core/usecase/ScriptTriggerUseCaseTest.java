@@ -72,7 +72,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * The four trigger use cases (M15-4), asked about the boundary the public door exists to draw: a token can
+ * The four trigger use cases, asked about the boundary the public door exists to draw: a token can
  * start one script on one machine with the parameters frozen at creation, and nothing else.
  *
  * <p>The stores are doubles; the run path is the real {@link RunScriptUseCase} behind an inline executor and a
@@ -81,7 +81,7 @@ import org.junit.jupiter.api.Test;
  */
 class ScriptTriggerUseCaseTest {
 
-    private static final Instant T0 = Instant.parse("2026-11-18T09:00:00Z");
+    private static final Instant BASE_INSTANT = Instant.parse("2026-11-18T09:00:00Z");
     private static final TenantId TENANT = TenantId.STANDALONE;
     private static final AgentId AGENT = AgentId.random();
     private static final String OPERATOR = UUID.randomUUID().toString();
@@ -159,7 +159,7 @@ class ScriptTriggerUseCaseTest {
                 () -> fixture.listTriggers.page(observer, script.id(), PageRequest.of(1, 20)));
         assertThrows(
                 AuthorizationException.class,
-                () -> fixture.closeTrigger.revoke(observer, script.id(), UUID.randomUUID(), T0));
+                () -> fixture.closeTrigger.revoke(observer, script.id(), UUID.randomUUID(), BASE_INSTANT));
         assertEquals(0, fixture.triggers.rows.size());
     }
 
@@ -183,7 +183,7 @@ class ScriptTriggerUseCaseTest {
         Script script = fixture.scripts.put("deploy", "printf '%s\\n' ${env}");
         var created = fixture.newTrigger(fixture.operator(), script.id(), "ci", AGENT, Map.of("env", "prod"), 60, null);
 
-        var triggered = fixture.triggerRunner.run(created.token(), T0.plusSeconds(5));
+        var triggered = fixture.triggerRunner.run(created.token(), BASE_INSTANT.plusSeconds(5));
 
         assertEquals(script.id(), triggered.scriptId());
         assertEquals(AGENT, triggered.agentId());
@@ -222,7 +222,7 @@ class ScriptTriggerUseCaseTest {
                 audit.unitOfWork(),
                 new AuditGapCounter());
 
-        triggerRunner.run(created.token(), T0.plusSeconds(5));
+        triggerRunner.run(created.token(), BASE_INSTANT.plusSeconds(5));
 
         // The recorder refuses an append made outside a transaction, so this line only holds if the
         // trigger booked it inside one: outside, the sequence number could advance without the hash
@@ -238,8 +238,8 @@ class ScriptTriggerUseCaseTest {
         Fixture fixture = new Fixture();
         fixture.scripts.put("deploy");
 
-        assertThrows(ScriptTriggerRejectedException.class, () -> fixture.triggerRunner.run("st_unknown", T0));
-        assertThrows(ScriptTriggerRejectedException.class, () -> fixture.triggerRunner.run(null, T0));
+        assertThrows(ScriptTriggerRejectedException.class, () -> fixture.triggerRunner.run("st_unknown", BASE_INSTANT));
+        assertThrows(ScriptTriggerRejectedException.class, () -> fixture.triggerRunner.run(null, BASE_INSTANT));
     }
 
     /**
@@ -255,10 +255,10 @@ class ScriptTriggerUseCaseTest {
 
         assertThrows(
                 ScriptTriggerRejectedException.class,
-                () -> fixture.triggerRunner.run(created.token(), T0.plusSeconds(1)));
+                () -> fixture.triggerRunner.run(created.token(), BASE_INSTANT.plusSeconds(1)));
 
         fixture.scripts.create(script);
-        var accepted = fixture.triggerRunner.run(created.token(), T0.plusSeconds(2));
+        var accepted = fixture.triggerRunner.run(created.token(), BASE_INSTANT.plusSeconds(2));
         assertEquals(script.id(), accepted.scriptId(), "the refused attempt must not have spent the window");
     }
 
@@ -268,17 +268,17 @@ class ScriptTriggerUseCaseTest {
         Script script = fixture.scripts.put("deploy");
         var revoked = fixture.newTrigger(fixture.operator(), script.id(), "closed", AGENT, Map.of(), 60, null);
         fixture.closeTrigger.revoke(
-                fixture.operator(), script.id(), revoked.trigger().id(), T0.plusSeconds(1));
+                fixture.operator(), script.id(), revoked.trigger().id(), BASE_INSTANT.plusSeconds(1));
 
         assertThrows(
                 ScriptTriggerRejectedException.class,
-                () -> fixture.triggerRunner.run(revoked.token(), T0.plusSeconds(2)));
+                () -> fixture.triggerRunner.run(revoked.token(), BASE_INSTANT.plusSeconds(2)));
 
-        var expired =
-                fixture.newTrigger(fixture.operator(), script.id(), "old", AGENT, Map.of(), 60, T0.plusSeconds(10));
+        var expired = fixture.newTrigger(
+                fixture.operator(), script.id(), "old", AGENT, Map.of(), 60, BASE_INSTANT.plusSeconds(10));
         assertThrows(
                 ScriptTriggerRejectedException.class,
-                () -> fixture.triggerRunner.run(expired.token(), T0.plusSeconds(11)));
+                () -> fixture.triggerRunner.run(expired.token(), BASE_INSTANT.plusSeconds(11)));
         assertEquals(0, fixture.gateway.calls, "a refused door dispatches nothing");
     }
 
@@ -291,7 +291,7 @@ class ScriptTriggerUseCaseTest {
 
         assertThrows(
                 ScriptTriggerForbiddenException.class,
-                () -> fixture.triggerRunner.run(created.token(), T0.plusSeconds(1)));
+                () -> fixture.triggerRunner.run(created.token(), BASE_INSTANT.plusSeconds(1)));
         assertEquals(0, fixture.gateway.calls);
     }
 
@@ -301,10 +301,10 @@ class ScriptTriggerUseCaseTest {
         Script script = fixture.scripts.put("deploy");
         var created = fixture.newTrigger(fixture.operator(), script.id(), "ci", AGENT, Map.of(), 60, null);
 
-        fixture.triggerRunner.run(created.token(), T0);
+        fixture.triggerRunner.run(created.token(), BASE_INSTANT);
         ScriptTriggerThrottledException throttled = assertThrows(
                 ScriptTriggerThrottledException.class,
-                () -> fixture.triggerRunner.run(created.token(), T0.plusSeconds(30)));
+                () -> fixture.triggerRunner.run(created.token(), BASE_INSTANT.plusSeconds(30)));
         assertEquals(60, throttled.minIntervalSeconds());
         assertEquals(1, fixture.gateway.calls, "the throttled call reached no machine");
     }
@@ -322,7 +322,7 @@ class ScriptTriggerUseCaseTest {
                 () -> fixture.listTriggers.page(stranger, script.id(), PageRequest.of(1, 20)));
         assertThrows(
                 ScriptTriggerNotFoundException.class,
-                () -> fixture.closeTrigger.revoke(fixture.operator(), script.id(), UUID.randomUUID(), T0));
+                () -> fixture.closeTrigger.revoke(fixture.operator(), script.id(), UUID.randomUUID(), BASE_INSTANT));
         assertTrue(
                 fixture.triggers.rows.get(created.trigger().id()).revokedAt() == null,
                 "the failed revoke must not have written the row");
@@ -376,12 +376,13 @@ class ScriptTriggerUseCaseTest {
                 Map<String, String> variables,
                 Integer interval,
                 Instant expiresAt) {
-            return mint.create(caller, scriptId, name, agent, variables, interval, expiresAt, T0);
+            return mint.create(caller, scriptId, name, agent, variables, interval, expiresAt, BASE_INSTANT);
         }
     }
 
     private static AgentStore agents() {
-        AgentRecord record = new AgentRecord(AGENT, TENANT, "edge-1", "public-key", "0.0.1", T0, T0, null);
+        AgentRecord record =
+                new AgentRecord(AGENT, TENANT, "edge-1", "public-key", "0.0.1", BASE_INSTANT, BASE_INSTANT, null);
         return (AgentStore) Proxy.newProxyInstance(
                 AgentStore.class.getClassLoader(), new Class<?>[] {AgentStore.class}, (proxy, method, args) -> {
                     return switch (method.getName()) {
@@ -430,7 +431,17 @@ class ScriptTriggerUseCaseTest {
 
         Script put(String name, String body) {
             Script script = new Script(
-                    UUID.randomUUID(), TENANT, name, "", body, "", T0, OPERATOR, T0, OPERATOR, ScriptKind.SHELL);
+                    UUID.randomUUID(),
+                    TENANT,
+                    name,
+                    "",
+                    body,
+                    "",
+                    BASE_INSTANT,
+                    OPERATOR,
+                    BASE_INSTANT,
+                    OPERATOR,
+                    ScriptKind.SHELL);
             rows.put(script.id(), script);
             return script;
         }

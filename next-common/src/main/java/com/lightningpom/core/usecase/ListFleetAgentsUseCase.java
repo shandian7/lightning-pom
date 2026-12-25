@@ -12,7 +12,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * The platform administrator's whole-fleet machine view (M15-10): the names and versions the system
+ * The platform administrator's whole-fleet machine view: the names and versions the system
  * page's upgrade card picks from, across every tenant.
  *
  * <p>Each per-tenant read is scoped and the sweep is the tenant roster, not an unscoped statement, so

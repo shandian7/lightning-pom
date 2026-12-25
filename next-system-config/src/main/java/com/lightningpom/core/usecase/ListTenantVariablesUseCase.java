@@ -9,7 +9,7 @@ import com.lightningpom.core.variable.TenantVariable;
 import com.lightningpom.core.variable.TenantVariableStore;
 
 /**
- * The tenant's variable set, as the console may see it (M15-5).
+ * The tenant's variable set, as the console may see it.
  *
  * <p>One page of names, never a value: a secret's plaintext has no read path at all, and a plaintext row is
  * still withheld because the page exists to manage names rather than to display configuration. Granting this to

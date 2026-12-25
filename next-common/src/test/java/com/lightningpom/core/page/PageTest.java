@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** The page arithmetic D2 puts on the wire: one-based pages, exact totals, zero pages when empty. */
+/** The page arithmetic put on the wire: one-based pages, exact totals, zero pages when empty. */
 class PageTest {
 
     @Test

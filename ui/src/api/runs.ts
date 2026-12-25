@@ -1,5 +1,5 @@
 /**
- * The asynchronous run shape shared by the command and script routes (roadmap D4). A start answers 202 with
+ * The asynchronous run shape shared by the command and script routes. A start answers 202 with
  * the run id; the run row is polled with `after` so a dropped connection resumes instead of replaying. The
  * row carries the command channel's digest summary, never argv or output text.
  */

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stable outer restart entry point (T333): stop the running release, then start the one the text `current`
+# Stable outer restart entry point: stop the running release, then start the one the text `current`
 # pointer names. Both edges go through the outer start.sh/stop.sh, which already follow current, so this script
 # never hard-codes a version and stays correct across an upgrade's pointer swap.
 #

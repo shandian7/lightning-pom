@@ -288,7 +288,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
         this.upgradeReports = reports;
     }
 
-    /** M14-3's sender seam: the two control-plane frames are named here so the discriminator has both ends. */
+    /** The sender seam: the two control-plane frames are named here so the discriminator has both ends. */
     void sendServiceDefinition(AgentSession session, ServiceDefinitionFrame frame) {
         session.send(MsgType.SERVICE_DEFINITION, frame);
     }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stable outer entry point (T308): follow the current release pointer.
+# Stable outer entry point: follow the current release pointer.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 if [ -x "$ROOT/current/bin/stop.sh" ]; then

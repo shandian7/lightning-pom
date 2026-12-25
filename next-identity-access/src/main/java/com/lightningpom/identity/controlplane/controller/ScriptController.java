@@ -164,7 +164,7 @@ public class ScriptController {
     }
 
     /**
-     * Mints one public door into this script (M15-4). The plaintext token is in the answer and nowhere else:
+     * Mints one public door into this script. The plaintext token is in the answer and nowhere else:
      * the row keeps its SHA-256 and an eight-character prefix, so a later read cannot reproduce it. The target
      * and the variables are fixed here rather than per request, which is what keeps the public route from
      * becoming an arbitrary command channel.

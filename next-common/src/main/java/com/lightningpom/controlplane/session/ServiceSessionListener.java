@@ -5,7 +5,7 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.protocol.ServiceRuntimeReport;
 
 /**
- * The service-domain hooks the session handler calls (M14-3). Kept as an injectable listener with a no-op default
+ * The service-domain hooks the session handler calls. Kept as an injectable listener with a no-op default
  * so the handshake path stays constructible without the service use cases (the way {@code MetricHistoryStore}
  * has a disabled default): a deployment wires the real listener, and a test that never sets it simply does not
  * reconcile or mirror. {@link #authenticated} must not block the socket reader — re-delivering definitions waits

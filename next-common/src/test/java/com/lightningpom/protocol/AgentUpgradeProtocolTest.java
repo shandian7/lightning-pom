@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-/** The five self-upgrade frames (M15-10): bounded ids, a bare package name, fixed key/signature widths. */
+/** The five self-upgrade frames: bounded ids, a bare package name, fixed key/signature widths. */
 class AgentUpgradeProtocolTest {
 
     private static final String UPGRADE = "11111111-2222-3333-4444-555555555555";

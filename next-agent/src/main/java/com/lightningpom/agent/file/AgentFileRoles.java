@@ -72,7 +72,7 @@ public record AgentFileRoles(
     }
 
     /**
-     * The pushes this agent has published, for the heartbeat to carry to the control plane (T158). Only the
+     * The pushes this agent has published, for the heartbeat to carry to the control plane. Only the
      * receive role tracks them: a pull's completion is the platform's own fact, not the agent's.
      */
     public List<String> completedTransferIds() {

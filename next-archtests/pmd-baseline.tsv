@@ -49,7 +49,7 @@
 3	CognitiveComplexity	next-agent/src/main/java/com/lightningpom/agent/session/AgentDockerWorker.java
 1	CognitiveComplexity	next-agent/src/main/java/com/lightningpom/agent/session/ServiceLaunchers.java
 1	CognitiveComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiCatalogResolver.java
-1	CognitiveComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiCatalogService.java
+1	CognitiveComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiCatalogViews.java
 1	CognitiveComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiChatStreamService.java
 1	CognitiveComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiToolLoop.java
 3	CognitiveComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/OpenAiCompatibleAiClient.java
@@ -153,7 +153,7 @@
 2	CyclomaticComplexity	next-agent/src/main/java/com/lightningpom/agent/session/AgentFrameDispatcher.java
 2	CyclomaticComplexity	next-agent/src/main/java/com/lightningpom/agent/session/AgentServiceWorker.java
 1	CyclomaticComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiCatalogResolver.java
-4	CyclomaticComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiCatalogService.java
+2	CyclomaticComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiCatalogValidation.java
 1	CyclomaticComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiChatStreamService.java
 1	CyclomaticComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiToolChatService.java
 1	CyclomaticComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiToolLoop.java

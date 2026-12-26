@@ -9,7 +9,6 @@
 767	next-agent/src/main/java/com/lightningpom/agent/session/AgentServiceWorker.java
 508	next-agent/src/main/java/com/lightningpom/agent/session/AgentSessionClient.java
 482	next-agent/src/main/java/com/lightningpom/agent/session/AgentSessionLifecycle.java
-599	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiCatalogService.java
 547	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/terminal/TerminalWebSocketHandler.java
 650	next-asset-operations/src/main/java/com/lightningpom/asset/core/usecase/RunScriptUseCase.java
 981	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/application/BuildReleaseRunner.java

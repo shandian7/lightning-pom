@@ -35,14 +35,8 @@ import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.core.variable.TenantVariableResolver;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /** Authorization, validation, audit and tenant-merged views for the AI catalog. */
@@ -58,12 +52,10 @@ public final class AiCatalogService {
     public static final String CREDENTIAL_DELETE = "ai.credential.delete";
     public static final String MODEL_PREFERENCE = "ai.model.preference";
 
-    private static final Set<String> TYPES = Set.of("CHAT", "EMBEDDING");
-    private static final Set<String> CAPABILITIES = TYPES;
-
     private final AiCatalogStore store;
     private final AiProviderKeyCipher cipher;
-    private final AiProperties properties;
+    private final AiCatalogViews views;
+    private final AiCatalogValidation validation;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final Clock clock;
@@ -78,7 +70,8 @@ public final class AiCatalogService {
             Clock clock) {
         this.store = store;
         this.cipher = cipher;
-        this.properties = properties;
+        this.views = new AiCatalogViews(store, properties);
+        this.validation = new AiCatalogValidation(store, properties);
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.clock = clock;
@@ -100,81 +93,16 @@ public final class AiCatalogService {
 
     public List<ProviderView> providers(Principal caller) {
         requireRead(caller);
-        // Only the platform administrator maintains the catalogue and therefore needs to see disabled
-        // providers. A tenant manager still reads the catalog through the enabled-only view; otherwise an
-        // OWNER would see a provider the product has already withdrawn from every tenant.
-        boolean platformAdmin = isPlatformAdmin();
-        Map<UUID, Boolean> credentials = new HashMap<>();
-        for (Credential credential : store.listCredentials(caller.tenant())) {
-            credentials.put(credential.providerId(), true);
-        }
-        Map<UUID, Integer> selected = new HashMap<>();
-        Map<UUID, UUID> providerByModel = new HashMap<>();
-        for (Model model : store.listModels(null, null)) {
-            providerByModel.put(model.id(), model.providerId());
-        }
-        for (Preference preference : store.listPreferences(caller.tenant())) {
-            if (preference.enabled()) {
-                UUID providerId = providerByModel.get(preference.modelId());
-                if (providerId != null) {
-                    selected.merge(providerId, 1, Integer::sum);
-                }
-            }
-        }
-        return store.listProviders().stream()
-                .filter(provider -> platformAdmin || provider.enabled())
-                .sorted(Comparator.comparingInt(Provider::sortOrder).thenComparing(Provider::providerCode))
-                .map(provider -> new ProviderView(
-                        provider.id(),
-                        provider.providerCode(),
-                        provider.name(),
-                        provider.logoKey(),
-                        provider.baseUrl(),
-                        provider.capabilities(),
-                        provider.sortOrder(),
-                        provider.enabled(),
-                        credentials.containsKey(provider.id()),
-                        selected.getOrDefault(provider.id(), 0),
-                        provider.createdAt().toEpochMilli(),
-                        provider.updatedAt().toEpochMilli()))
-                .toList();
+        return views.providers(caller, isPlatformAdmin());
     }
 
     public ProviderView providerView(Principal caller, Provider provider) {
-        boolean hasCredential =
-                store.findCredential(caller.tenant(), provider.id()).isPresent();
-        int selected = 0;
-        Map<UUID, UUID> models = new HashMap<>();
-        for (Model model : store.listModels(provider.id(), null)) {
-            models.put(model.id(), provider.id());
-        }
-        for (Preference preference : store.listPreferences(caller.tenant())) {
-            if (preference.enabled() && models.containsKey(preference.modelId())) {
-                selected++;
-            }
-        }
-        return providerView(provider, hasCredential, selected);
-    }
-
-    private static ProviderView providerView(Provider provider, boolean hasCredential, int selected) {
-        return new ProviderView(
-                provider.id(),
-                provider.providerCode(),
-                provider.name(),
-                provider.logoKey(),
-                provider.baseUrl(),
-                provider.capabilities(),
-                provider.sortOrder(),
-                provider.enabled(),
-                hasCredential,
-                selected,
-                provider.createdAt().toEpochMilli(),
-                provider.updatedAt().toEpochMilli());
+        return views.providerView(caller, provider);
     }
 
     public Provider createProvider(Principal caller, Provider input) {
         requirePlatformAdmin(caller);
-        validateProvider(input, true);
+        validation.validateProvider(input, true);
         Instant now = clock.instant();
         Provider provider = new Provider(
                 UUID.randomUUID(),
@@ -199,7 +127,7 @@ public final class AiCatalogService {
     public Provider updateProvider(Principal caller, UUID id, Provider input) {
         requirePlatformAdmin(caller);
         Provider previous = store.findProvider(id).orElseThrow(() -> new AiCatalogException("no such AI provider"));
-        validateProvider(input, false);
+        validation.validateProvider(input, false);
         for (String capability : previous.capabilities()) {
             if (!input.capabilities().contains(capability)
                     && !store.listModels(id, capability).isEmpty()) {
@@ -247,7 +175,7 @@ public final class AiCatalogService {
     public void sortProviders(Principal caller, List<UUID> ids) {
         requirePlatformAdmin(caller);
         List<Provider> all = store.listProviders();
-        validateIds(ids, all.stream().map(Provider::id).toList(), "provider");
+        AiCatalogValidation.validateIds(ids, all.stream().map(Provider::id).toList(), "provider");
         store.updateProviderSort(ids);
         audit(
                 caller,
@@ -261,108 +189,18 @@ public final class AiCatalogService {
         if (providerId != null && store.findProvider(providerId).isEmpty()) {
             throw new AiCatalogException("no such AI provider");
         }
-        boolean manager = canManageTenant(caller) || isPlatformAdmin();
-        Map<UUID, Preference> preferences = new HashMap<>();
-        for (Preference preference : store.listPreferences(caller.tenant())) {
-            preferences.put(preference.modelId(), preference);
-        }
-        Map<UUID, Boolean> credentials = new HashMap<>();
-        for (Credential credential : store.listCredentials(caller.tenant())) {
-            credentials.put(credential.providerId(), true);
-        }
-        Map<UUID, Provider> providers = new HashMap<>();
-        for (Provider provider : store.listProviders()) {
-            providers.put(provider.id(), provider);
-        }
-        List<ModelView> out = new ArrayList<>();
-        for (Model model : store.listModels(providerId, normalizeType(type))) {
-            Provider provider = providers.get(model.providerId());
-            if (provider == null) {
-                continue;
-            }
-            Preference preference = preferences.get(model.id());
-            boolean hasKey = credentials.containsKey(provider.id());
-            boolean tenantEnabled = preference != null && preference.enabled();
-            boolean usable = isUsable(model, provider, preference, hasKey);
-            if (!isPlatformAdmin() && (!provider.enabled() || !model.enabled())) {
-                continue;
-            }
-            if (!manager && (!usable || !"CHAT".equals(model.modelType()))) {
-                continue;
-            }
-            out.add(modelView(model, provider, preference, hasKey, tenantEnabled, usable));
-        }
-        out.sort(Comparator.comparingInt((ModelView view) -> providers
-                        .getOrDefault(
-                                view.providerId(),
-                                new Provider(
-                                        null,
-                                        "",
-                                        "",
-                                        null,
-                                        "",
-                                        List.of(),
-                                        Integer.MAX_VALUE,
-                                        false,
-                                        Instant.EPOCH,
-                                        Instant.EPOCH))
-                        .sortOrder())
-                .thenComparingInt(ModelView::sortOrder)
-                .thenComparing(ModelView::modelName));
-        return List.copyOf(out);
+        boolean platformAdmin = isPlatformAdmin();
+        boolean manager = canManageTenant(caller) || platformAdmin;
+        return views.models(caller, providerId, type, platformAdmin, manager);
     }
 
     public ModelView modelView(Principal caller, Model model) {
-        Provider provider =
-                store.findProvider(model.providerId()).orElseThrow(() -> new AiCatalogException("no such AI provider"));
-        Preference preference =
-                store.findPreference(caller.tenant(), model.id()).orElse(null);
-        boolean hasCredential =
-                store.findCredential(caller.tenant(), provider.id()).isPresent();
-        boolean tenantEnabled = preference != null && preference.enabled();
-        boolean usable = isUsable(model, provider, preference, hasCredential);
-        return modelView(model, provider, preference, hasCredential, tenantEnabled, usable);
-    }
-
-    private boolean isUsable(Model model, Provider provider, Preference preference, boolean hasKey) {
-        return model.enabled()
-                && provider.enabled()
-                && preference != null
-                && preference.enabled()
-                && hasKey
-                && properties.isValidBaseUrl(provider.baseUrl());
-    }
-
-    private static ModelView modelView(
-            Model model,
-            Provider provider,
-            Preference preference,
-            boolean hasKey,
-            boolean tenantEnabled,
-            boolean usable) {
-        return new ModelView(
-                model.id(),
-                provider.id(),
-                provider.providerCode(),
-                provider.name(),
-                provider.enabled(),
-                model.modelType(),
-                model.modelName(),
-                model.displayName(),
-                model.defaultParams(),
-                model.extData(),
-                model.sortOrder(),
-                model.enabled(),
-                tenantEnabled,
-                preference != null && preference.defaultModel(),
-                preference == null ? Map.of() : preference.paramsOverride(),
-                hasKey,
-                usable);
+        return views.modelView(caller, model);
     }
 
     public Model createModel(Principal caller, Model input) {
         requirePlatformAdmin(caller);
-        validateModel(input);
+        validation.validateModel(input);
         Instant now = clock.instant();
         Model model = new Model(
                 UUID.randomUUID(),
@@ -391,7 +229,7 @@ public final class AiCatalogService {
     public Model updateModel(Principal caller, UUID id, Model input) {
         requirePlatformAdmin(caller);
         Model previous = store.findModel(id).orElseThrow(() -> new AiCatalogException("no such AI model"));
-        validateModel(input);
+        validation.validateModel(input);
         if (!previous.providerId().equals(input.providerId())
                 || !previous.modelType().equals(input.modelType())) {
             throw new IllegalArgumentException("providerId and modelType cannot be changed after creation");
@@ -436,14 +274,14 @@ public final class AiCatalogService {
             throw new IllegalArgumentException("providerId is required when sorting models");
         }
         List<Model> all = store.listModels(providerId, null);
-        validateIds(ids, all.stream().map(Model::id).toList(), "model");
+        AiCatalogValidation.validateIds(ids, all.stream().map(Model::id).toList(), "model");
         store.updateModelSort(ids);
         audit(caller, MODEL_UPDATE, AuditTargets.AI_MODEL, AuditDetails.of("count", ids.size(), "result", "sorted"));
     }
 
     public void putCredential(Principal caller, UUID providerId, String apiKey) {
         requireTenantManager(caller);
-        requireProvider(providerId);
+        validation.requireProvider(providerId);
         if (apiKey == null || apiKey.isBlank() || apiKey.length() > 2048) {
             throw new IllegalArgumentException("apiKey is required and at most 2048 characters");
         }
@@ -501,86 +339,6 @@ public final class AiCatalogService {
                 .filter(view -> view.id().equals(modelId))
                 .findFirst()
                 .orElseThrow(() -> new AiCatalogException("no such AI model"));
-    }
-
-    private void validateProvider(Provider input, boolean create) {
-        if (input == null) {
-            throw new IllegalArgumentException("a provider body is required");
-        }
-        String code = input.providerCode();
-        if (code == null || !code.matches("[a-z0-9][a-z0-9_-]{0,63}")) {
-            throw new IllegalArgumentException("providerCode must be 1-64 lowercase letters, digits, _ or -");
-        }
-        if (input.name() == null || input.name().isBlank() || input.name().length() > 128) {
-            throw new IllegalArgumentException("provider name is required and at most 128 characters");
-        }
-        if (input.logoKey() != null && input.logoKey().length() > 200) {
-            throw new IllegalArgumentException("logoKey is at most 200 characters");
-        }
-        String baseUrl = input.baseUrl();
-        if (baseUrl == null || baseUrl.isBlank() || baseUrl.length() > 500) {
-            throw new IllegalArgumentException("baseUrl is required and at most 500 characters");
-        }
-        if (!properties.isValidBaseUrl(baseUrl)) {
-            throw new IllegalArgumentException("baseUrl must be an absolute URI with a host");
-        }
-        if (input.capabilities() == null
-                || input.capabilities().isEmpty()
-                || !CAPABILITIES.containsAll(input.capabilities())
-                || new HashSet<>(input.capabilities()).size()
-                        != input.capabilities().size()) {
-            throw new IllegalArgumentException("capabilities must be a non-empty unique subset of CHAT, EMBEDDING");
-        }
-        if (create && input.id() != null) {
-            throw new IllegalArgumentException("provider id is assigned by the server");
-        }
-    }
-
-    private void validateModel(Model input) {
-        if (input == null || input.providerId() == null) {
-            throw new IllegalArgumentException("providerId is required");
-        }
-        Provider provider = requireProvider(input.providerId());
-        if (!TYPES.contains(input.modelType())) {
-            throw new IllegalArgumentException("modelType must be CHAT or EMBEDDING");
-        }
-        if (!provider.capabilities().contains(input.modelType())) {
-            throw new IllegalArgumentException("the provider does not declare capability " + input.modelType());
-        }
-        if (input.modelName() == null
-                || input.modelName().isBlank()
-                || input.modelName().length() > 200) {
-            throw new IllegalArgumentException("modelName is required and at most 200 characters");
-        }
-        if (input.displayName() == null
-                || input.displayName().isBlank()
-                || input.displayName().length() > 200) {
-            throw new IllegalArgumentException("displayName is required and at most 200 characters");
-        }
-    }
-
-    private Provider requireProvider(UUID id) {
-        return store.findProvider(id).orElseThrow(() -> new AiCatalogException("no such AI provider"));
-    }
-
-    private static String normalizeType(String type) {
-        if (type == null || type.isBlank()) {
-            return null;
-        }
-        String normalized = type.trim().toUpperCase(Locale.ROOT);
-        if (!TYPES.contains(normalized)) {
-            throw new IllegalArgumentException("type must be CHAT or EMBEDDING");
-        }
-        return normalized;
-    }
-
-    private static void validateIds(List<UUID> ids, List<UUID> all, String family) {
-        if (ids == null
-                || ids.size() != all.size()
-                || new HashSet<>(ids).size() != ids.size()
-                || !new HashSet<>(ids).equals(new HashSet<>(all))) {
-            throw new IllegalArgumentException("ids must contain every " + family + " exactly once");
-        }
     }
 
     private void requireRead(Principal caller) {

@@ -12,6 +12,13 @@ name: security
 
 on:
   workflow_dispatch:
+  pull_request:
+    # Rebuilding the whole image on every PR is expensive; scan when the image or its gate changes.
+    paths:
+      - Dockerfile
+      - tools/image-scan.sh
+      - tools/maven-settings.xml
+      - .github/workflows/security.yml
   schedule:
     # Thursday 04:00 UTC, offset from the MySQL job so the two weekly sweeps do not queue together.
     - cron: "0 4 * * 4"
@@ -19,6 +26,9 @@ on:
 jobs:
   dependency-check:
     name: OWASP dependency-check (fail on CVSS >= 7)
+    # The push gate in build.yml already runs this on every push/PR; the scheduled job refreshes the
+    # NVD cache that setup-java carries into those gates.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -43,4 +53,19 @@ jobs:
         with:
           name: dependency-check-report
           path: target/dependency-check-report.html
+          if-no-files-found: ignore
+
+  image-scan:
+    name: container image OS vulnerabilities (fail on HIGH/CRITICAL)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: build and scan the shipped image
+        run: bash tools/image-scan.sh
+      - name: upload scan report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-scan-report
+          path: work/image-scan/trivy.json
           if-no-files-found: ignore

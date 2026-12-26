@@ -35,31 +35,19 @@ import com.lightningpom.core.system.UpgradeJobStore;
 import com.lightningpom.core.system.UpgradeStage;
 import com.lightningpom.system.controlplane.application.UpgradeJobService.JobView;
 import com.lightningpom.system.core.system.UpgradePackage;
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.PublicKey;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.Enumeration;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.jar.JarEntry;
-import java.util.jar.JarFile;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * The platform's own upgrade executor (upgrade centre P2) - the one component that touches a running control
@@ -80,13 +68,6 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
     private static final System.Logger LOG = System.getLogger(PlatformUpgradeExecutor.class.getName());
     private static final Pattern VERSIONED_JAR = Pattern.compile("next-control-plane-(.+?)(?:-exec)?\\.jar");
     private static final String VERSION_FALLBACK = "dev";
-    private static final String STAGING = "run/upgrade-staging";
-    private static final String RESULT = "run/upgrade-result.json";
-    private static final String CURRENT = "current";
-    /** A digest sidecar is one short line; anything larger is not one and must not be read into a string. */
-    private static final long MAX_DIGEST_BYTES = 4096;
-
-    private static final Pattern SHA256_HEX = Pattern.compile("[0-9a-fA-F]{64}");
 
     private final ReleaseChannel channel;
     private final ReleasePackageStore packages;
@@ -95,7 +76,7 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
     private final BackupHook backup;
     private final boolean requireBackup;
     private final PublicKey trust;
-    private final Path installRoot;
+    private final PlatformUpgradeInstallation installation;
     private final Duration healthWindow;
     /**
      * The install driver, carrying the request MDC into the worker through the shared executor. One permit:
@@ -144,7 +125,7 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
         this.backup = backup;
         this.requireBackup = requireBackup;
         this.trust = trust;
-        this.installRoot = installRoot;
+        this.installation = new PlatformUpgradeInstallation(installRoot, clock);
         this.healthWindow = healthWindow;
         this.clock = clock;
         this.audit = audit;
@@ -257,17 +238,18 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
         boolean targetCreated = false;
         boolean swapped = false;
         try {
-            Path staging = contained(installRoot.resolve(STAGING).resolve(job.id()));
-            Path archive = contained(staging.resolve(release.packageName()));
-            target = contained(installRoot.resolve("releases").resolve(release.version()));
+            Path staging = installation.staging(job.id());
+            Path archive = installation.archive(staging, release.packageName());
+            target = installation.target(release.version());
             jobs.advance(uuid(job), UpgradeStage.DOWNLOADING, 20, "downloading " + release.packageName());
             Files.createDirectories(staging);
             packages.download(release.downloadUrl(), archive);
-            Path signature = contained(staging.resolve(release.packageName() + ".sig"));
-            downloadSignature(release, signature);
+            Path signature = installation.signature(staging, release.packageName());
+            PlatformUpgradePackageCheck.downloadSignature(packages, release, signature);
 
             jobs.advance(uuid(job), UpgradeStage.VERIFYING, 55, "verifying signature");
-            String expectedDigest = expectedDigest(release, staging);
+            String expectedDigest =
+                    PlatformUpgradePackageCheck.expectedDigest(packages, release, staging, installation);
             if (!expectedDigest.isEmpty() && !UpgradePackage.sha256(archive).equalsIgnoreCase(expectedDigest)) {
                 throw new IllegalStateException("sha256 mismatch");
             }
@@ -282,11 +264,11 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
             targetCreated = true;
             packages.unpack(archive, target);
 
-            if (isDowngrade(job, release)) {
+            if (PlatformUpgradeSchemaCheck.isDowngrade(job, release)) {
                 // Forced downgrades only: the old binary meets a database whose newest migration it has never
                 // seen. Comparing inventories is the cheapest honest check - an empty staged inventory means
                 // we cannot vouch for compatibility and the swap must not happen.
-                requireSchemaCompatibleForDowngrade(target);
+                PlatformUpgradeSchemaCheck.requireSchemaCompatibleForDowngrade(target);
             }
 
             // The backup is the last thing before the pointer moves, and it is why the rollback past this point
@@ -296,10 +278,10 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
             String backupNote = takeBackup(release);
 
             jobs.advance(uuid(job), UpgradeStage.SWAPPING, 85, backupNote + "; switching the current pointer");
-            String previous = readCurrent();
-            writeCurrent(release.version());
+            String previous = installation.readCurrent();
+            installation.writeCurrent(release.version());
             swapped = true;
-            writeResult(job, previous, backupNote);
+            installation.writeResult(job, previous, backupNote);
 
             jobs.advance(uuid(job), UpgradeStage.HEALTH_CHECK, 95, "waiting for the new process");
             if (!restart.restart("upgrade " + release.version())) {
@@ -367,13 +349,13 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
     private void rollback(JobView job, Path target, boolean targetCreated, boolean swapped, String why) {
         try {
             if (swapped) {
-                String previous = readResultPreviousPointer();
+                String previous = installation.readResultPreviousPointer();
                 if (previous != null && !previous.isBlank()) {
-                    writeCurrent(previous);
+                    installation.writeCurrent(previous);
                 }
             }
             if (targetCreated) {
-                deleteTree(target);
+                PlatformUpgradeInstallation.deleteTree(target);
             }
             if (swapped) {
                 restart.restart("rollback of " + job.id());
@@ -394,205 +376,8 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
         }
     }
 
-    private void downloadSignature(ReleaseInfo release, Path target) {
-        // Every channel keeps the signature beside the package as `<packageName>.sig`.
-        packages.download(release.downloadUrl() + ".sig", target);
-    }
-
-    /**
-     * The digest the package claims. The local directory computes it while listing, so its metadata always
-     * carries one; a remote channel (Gitee's release JSON has no sha256 field) does not, and the release then
-     * publishes the same value as {@code <packageName>.sha256} beside the signature.
-     *
-     * <p>A missing sidecar is not a failure - the Ed25519 signature is the mandatory check - but a malformed
-     * one is: silently ignoring it would turn a corrupted publication into a skipped check.
-     */
-    private String expectedDigest(ReleaseInfo release, Path staging) throws IOException {
-        String declared = release.sha256() == null ? "" : release.sha256().trim();
-        if (!declared.isEmpty()) {
-            return declared;
-        }
-        Path sidecar = contained(staging.resolve(release.packageName() + ".sha256"));
-        if (!packages.downloadIfPresent(release.downloadUrl() + ".sha256", sidecar)) {
-            return "";
-        }
-        if (!Files.isRegularFile(sidecar) || Files.size(sidecar) > MAX_DIGEST_BYTES) {
-            throw new IllegalStateException("the package's .sha256 is not a bounded digest file");
-        }
-        String text = Files.readString(sidecar).trim();
-        String digest = text.isEmpty() ? "" : text.split("\\s+", 2)[0];
-        if (!SHA256_HEX.matcher(digest).matches()) {
-            throw new IllegalStateException("the package's .sha256 does not carry a SHA-256 digest");
-        }
-        return digest;
-    }
-
     private String currentVersion() {
         return InstalledVersion.current(PlatformUpgradeExecutor.class, VERSIONED_JAR, VERSION_FALLBACK);
-    }
-
-    private static boolean isDowngrade(JobView job, ReleaseInfo release) {
-        return AgentVersions.isValid(job.fromVersion())
-                && AgentVersions.isValid(release.version())
-                && AgentVersions.compare(release.version(), job.fromVersion()) < 0;
-    }
-
-    /**
-     * The forced-downgrade schema check: the staged package must carry its own migration inventory, and its
-     * per-dialect ceiling must not sit below the running build's. An absent inventory refuses rather than
-     * assumes - "the old binary never had this migration" is exactly the failure the check exists for.
-     */
-    private void requireSchemaCompatibleForDowngrade(Path target) throws IOException {
-        Map<String, Integer> staged = migrationCeiling(target);
-        if (staged.isEmpty()) {
-            throw new IllegalStateException(
-                    "the release package carries no db/migration inventory; refusing a downgrade whose schema"
-                            + " compatibility cannot be checked");
-        }
-        List<String> refusals = new ArrayList<>();
-        for (Map.Entry<String, Integer> entry : runningMigrationCeiling().entrySet()) {
-            Integer targetMax = staged.get(entry.getKey());
-            if (targetMax == null || targetMax < entry.getValue()) {
-                refusals.add(entry.getKey() + ": running V" + entry.getValue() + " vs staged "
-                        + (targetMax == null ? "absent" : "V" + targetMax));
-            }
-        }
-        if (!refusals.isEmpty()) {
-            throw new IllegalStateException("schema compatibility refused for this downgrade: " + refusals);
-        }
-    }
-
-    private static final Pattern MIGRATION_FILE = Pattern.compile("db/migration/(sqlite|mysql|postgresql)/V(\\d+)__");
-
-    private static Map<String, Integer> migrationCeiling(Path root) throws IOException {
-        Map<String, Integer> ceilings = new HashMap<>();
-        try (Stream<Path> files = Files.walk(root)) {
-            for (Path file : files.filter(Files::isRegularFile).toList()) {
-                Matcher matcher = MIGRATION_FILE.matcher(file.toString().replace('\\', '/'));
-                if (matcher.find()) {
-                    ceilings.merge(matcher.group(1), Integer.parseInt(matcher.group(2)), Math::max);
-                }
-            }
-        }
-        return ceilings;
-    }
-
-    private static Map<String, Integer> runningMigrationCeiling() {
-        Map<String, Integer> ceilings = new HashMap<>();
-        String classpath = System.getProperty("java.class.path", "");
-        for (String entry : classpath.split(Pattern.quote(File.pathSeparator))) {
-            if (entry.isBlank()) {
-                continue;
-            }
-            Path path = Path.of(entry);
-            if (Files.isDirectory(path)) {
-                Path migrations = path.resolve("db/migration");
-                if (Files.isDirectory(migrations)) {
-                    try {
-                        ceilings.putAll(migrationCeiling(migrations));
-                    } catch (IOException bestEffortFailure) {
-                        // an unreadable directory proves nothing; skip it
-
-                        System.getLogger(PlatformUpgradeExecutor.class.getName())
-                                .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-                    }
-                }
-            } else if (entry.endsWith(".jar")) {
-                try (JarFile jar = new JarFile(path.toFile())) {
-                    Enumeration<JarEntry> entries = jar.entries();
-                    while (entries.hasMoreElements()) {
-                        Matcher matcher =
-                                MIGRATION_FILE.matcher(entries.nextElement().getName());
-                        if (matcher.find()) {
-                            ceilings.merge(matcher.group(1), Integer.parseInt(matcher.group(2)), Math::max);
-                        }
-                    }
-                } catch (IOException bestEffortFailure) {
-                    // an unreadable jar proves nothing; skip it
-
-                    System.getLogger(PlatformUpgradeExecutor.class.getName())
-                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-                }
-            }
-        }
-        return ceilings;
-    }
-
-    private String readCurrent() {
-        try {
-            Path pointer = installRoot.resolve(CURRENT);
-            return Files.isRegularFile(pointer) ? Files.readString(pointer).trim() : "";
-        } catch (IOException _) {
-            return "";
-        }
-    }
-
-    private void writeCurrent(String version) throws IOException {
-        Path pointer = installRoot.resolve(CURRENT);
-        Files.createDirectories(pointer.getParent());
-        Path temp = pointer.resolveSibling(CURRENT + ".tmp");
-        Files.writeString(temp, version + "\n");
-        Files.move(temp, pointer, StandardCopyOption.ATOMIC_MOVE);
-    }
-
-    /**
-     * Writes what the process that comes back needs: which job this was, what the pointer said before, and which
-     * backup the upgrade was taken against. The backup travels with the result because the finished job is where
-     * an operator looks when something goes wrong later - "the new process is up" alone does not tell them which
-     * dump to restore.
-     */
-    private void writeResult(JobView job, String previous, String backupNote) throws IOException {
-        Path file = installRoot.resolve(RESULT);
-        Files.createDirectories(file.getParent());
-        Files.writeString(
-                file,
-                "{\"id\":\"" + job.id() + "\",\"from\":\"" + job.fromVersion() + "\",\"to\":\"" + job.toVersion()
-                        + "\",\"previous\":\"" + previous + "\",\"backup\":\"" + escape(backupNote)
-                        + "\",\"at\":\"" + clock.instant() + "\"}");
-    }
-
-    /** The backup note is deployment text (a path a command printed), so it cannot break the result document. */
-    private static String escape(String text) {
-        return text.replace("\\", "\\\\").replace("\"", "\\\"");
-    }
-
-    private String readResultPreviousPointer() {
-        try {
-            String body = Files.readString(installRoot.resolve(RESULT));
-            Matcher matcher =
-                    Pattern.compile("\"previous\"\\s*:\\s*\"([^\"]*)\"").matcher(body);
-            return matcher.find() ? matcher.group(1) : null;
-        } catch (IOException _) {
-            return null;
-        }
-    }
-
-    /**
-     * Confines a path built out of release metadata to the installation. The version and the package name
-     * arrive from the release source, and the version grammar accepts an arbitrary qualifier, so neither is a
-     * safe path component on its own - {@code 1.0.0-../../../../x} parses as a version and climbs out of
-     * {@code releases/}. {@link ReleaseFetcher}'s unpack already refuses an entry that escapes its
-     * destination; this is the same guard on the destination itself.
-     */
-    private Path contained(Path candidate) {
-        Path root = installRoot.toAbsolutePath().normalize();
-        Path resolved = candidate.toAbsolutePath().normalize();
-        if (!resolved.startsWith(root)) {
-            throw new IllegalStateException("the release source named a path outside the installation");
-        }
-        return resolved;
-    }
-
-    /** Removes an unpacked release. A directory is not deleted by {@code deleteIfExists}, which is why this walks. */
-    private static void deleteTree(Path root) throws IOException {
-        if (!Files.exists(root)) {
-            return;
-        }
-        try (Stream<Path> tree = Files.walk(root)) {
-            for (Path path : tree.sorted(Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(path);
-            }
-        }
     }
 
     private static UUID uuid(JobView job) {

@@ -136,7 +136,7 @@
 1	CognitiveComplexity	next-runtime-io/src/main/java/com/lightningpom/core/system/InstalledVersion.java
 1	CognitiveComplexity	next-runtime-io/src/main/java/com/lightningpom/session/transfer/PartialTransfer.java
 1	CognitiveComplexity	next-service-clients/src/main/java/com/lightningpom/client/execution/RemoteDockerGateway.java
-1	CognitiveComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/PlatformUpgradeExecutor.java
+1	CognitiveComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/PlatformUpgradeSchemaCheck.java
 1	CognitiveComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/SystemSettingsService.java
 1	CognitiveComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/upgrade/ReleaseFetcher.java
 1	CyclomaticComplexity	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/application/AgentSessionTaskDispatcher.java
@@ -250,7 +250,7 @@
 1	CyclomaticComplexity	next-runner/src/main/java/com/lightningpom/runner/SvnFailureClassifier.java
 1	CyclomaticComplexity	next-runner/src/main/java/com/lightningpom/runner/SystemBuildDaemon.java
 2	CyclomaticComplexity	next-runtime-io/src/main/java/com/lightningpom/session/transfer/PartialTransfer.java
-2	CyclomaticComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/PlatformUpgradeExecutor.java
+1	CyclomaticComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/PlatformUpgradeExecutor.java
 1	CyclomaticComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/SystemSettingsService.java
 1	CyclomaticComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/upgrade/ReleaseFetcher.java
 1	EmptyCatchBlock	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/GatewayTerminalBridge.java

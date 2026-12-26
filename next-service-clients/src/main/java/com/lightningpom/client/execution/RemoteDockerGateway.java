@@ -18,20 +18,16 @@ package com.lightningpom.client.execution;
 
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.docker.DockerRegistryCredentials;
-import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.DockerExec;
 import com.lightningpom.core.port.DockerExecListener;
 import com.lightningpom.core.port.DockerGateway;
 import com.lightningpom.core.port.DockerListing;
 import com.lightningpom.core.port.DockerLogListener;
 import com.lightningpom.core.port.DockerLogStream;
-import com.lightningpom.core.port.DockerRejectedException;
 import com.lightningpom.core.port.DockerSwarmGateway;
 import com.lightningpom.protocol.DockerContainerAction;
 import com.lightningpom.protocol.DockerContainersResult;
-import com.lightningpom.protocol.DockerExecStream;
 import com.lightningpom.protocol.DockerImagesResult;
-import com.lightningpom.protocol.DockerLogCloseReason;
 import com.lightningpom.protocol.DockerNetworksResult;
 import com.lightningpom.protocol.DockerPullProgress;
 import com.lightningpom.protocol.DockerVolumesResult;
@@ -42,31 +38,14 @@ import com.lightningpom.protocol.SwarmServiceAction;
 import com.lightningpom.protocol.SwarmServiceSpec;
 import com.lightningpom.protocol.SwarmServicesResult;
 import com.lightningpom.protocol.SwarmTasksResult;
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Docker, Swarm and interactive exec, reached over the access gateway's internal doors.
@@ -78,20 +57,14 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class RemoteDockerGateway implements DockerGateway, DockerSwarmGateway {
 
-    private static final String SERVICE = "access-gateway";
-    private static final JsonMapper JSON = JsonMapper.builder().build();
-
     private final RestClient http;
     private final String baseUrl;
-    private final HttpClient streams;
+    private final RemoteDockerStreaming streaming;
 
     public RemoteDockerGateway(RestClient.Builder builder, String baseUrl) {
         this.baseUrl = trimTrailingSlash(baseUrl);
         this.http = builder.baseUrl(this.baseUrl).build();
-        this.streams = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(Duration.ofSeconds(10))
-                .build();
+        this.streaming = new RemoteDockerStreaming(this.baseUrl);
     }
 
     // ------------------------------- Docker -------------------------------
@@ -155,43 +128,17 @@ public final class RemoteDockerGateway implements DockerGateway, DockerSwarmGate
             String registryHost,
             DockerRegistryCredentials credentials,
             Consumer<DockerPullProgress> progress) {
-        String operation = "DockerGateway.pull";
-        HttpResponse<InputStream> response = sendStreaming(
-                operation,
-                eventStreamRequest(
-                        "/internal/docker-gateway/pull",
-                        new PullRequest(ref(agent), image, registryHost, credentials)));
-        if (response.statusCode() != 200) {
-            throw ExecutionErrorDecoder.dockerStatus(operation, response.statusCode(), readAll(response.body()));
-        }
-        boolean[] finished = {false};
-        try (BufferedReader reader = reader(response.body())) {
-            parseEvents(reader, (event, data) -> {
-                switch (event == null ? "" : event) {
-                    case "progress" -> progress.accept(JSON.readValue(data, DockerPullProgress.class));
-                    case "done" -> finished[0] = true;
-                    case "failed" ->
-                        throw new DockerRejectedException(
-                                DockerRejectedException.Reason.FAILED,
-                                JSON.readValue(data, Failure.class).reason());
-                    default -> {
-                        // An unknown event is a newer gateway's addition; ignoring it keeps the pull usable.
-                    }
-                }
-            });
-        } catch (IOException closed) {
-            throw new IllegalStateException(SERVICE + " closed the pull stream for " + operation, closed);
-        }
-        if (!finished[0]) {
-            throw new DockerRejectedException(
-                    DockerRejectedException.Reason.FAILED, "the pull stream ended before it finished");
-        }
+        streaming.pull(
+                "DockerGateway.pull",
+                "/internal/docker-gateway/pull",
+                new PullRequest(ref(agent), image, registryHost, credentials),
+                progress);
     }
 
     @Override
     public DockerLogStream openLogs(
             AgentRecord agent, String containerId, int tail, boolean follow, DockerLogListener listener) {
-        return openLogStream(
+        return streaming.openLogStream(
                 "DockerGateway.openLogs",
                 "/internal/docker-gateway/open-logs",
                 new OpenLogsRequest(ref(agent), containerId, tail, follow),
@@ -201,20 +148,9 @@ public final class RemoteDockerGateway implements DockerGateway, DockerSwarmGate
     @Override
     public DockerExec openExec(
             AgentRecord agent, String containerId, List<String> command, String user, DockerExecListener listener) {
-        URI uri = URI.create(webSocketBase() + "/internal/docker-exec");
-        RemoteExec exec = new RemoteExec(listener);
-        try {
-            WebSocket socket = streams.newWebSocketBuilder()
-                    .connectTimeout(Duration.ofSeconds(10))
-                    .buildAsync(uri, exec)
-                    .get(15, TimeUnit.SECONDS);
-            exec.attach(socket, new ClientFrame("open", ref(agent), containerId, command, user, null));
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new AgentUnreachableException(SERVICE + " was interrupted opening docker exec", interrupted);
-        } catch (ExecutionException | TimeoutException failure) {
-            throw new IllegalStateException(SERVICE + " could not open the docker exec bridge", failure);
-        }
+        RemoteDockerExec exec = new RemoteDockerExec(listener);
+        WebSocket socket = streaming.openWebSocket("/internal/docker-exec", exec);
+        exec.attach(socket, new ClientFrame("open", ref(agent), containerId, command, user, null));
         return exec;
     }
 
@@ -287,7 +223,7 @@ public final class RemoteDockerGateway implements DockerGateway, DockerSwarmGate
             int tail,
             boolean follow,
             DockerLogListener listener) {
-        return openLogStream(
+        return streaming.openLogStream(
                 "DockerSwarmGateway.openLogs",
                 "/internal/swarm-gateway/open-logs",
                 new OpenSwarmLogsRequest(ref(agent), target, targetId, tail, follow),
@@ -328,128 +264,6 @@ public final class RemoteDockerGateway implements DockerGateway, DockerSwarmGate
         }
     }
 
-    private HttpRequest eventStreamRequest(String path, Object body) {
-        return HttpRequest.newBuilder(URI.create(baseUrl + path))
-                .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                .header("Accept", MediaType.TEXT_EVENT_STREAM_VALUE)
-                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
-                .build();
-    }
-
-    private HttpResponse<InputStream> sendStreaming(String operation, HttpRequest request) {
-        try {
-            return streams.send(request, HttpResponse.BodyHandlers.ofInputStream());
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(SERVICE + " was interrupted for " + operation, interrupted);
-        } catch (IOException failure) {
-            throw new IllegalStateException(SERVICE + " could not be reached for " + operation, failure);
-        }
-    }
-
-    private DockerLogStream openLogStream(String operation, String path, Object body, DockerLogListener listener) {
-        HttpResponse<InputStream> response = sendStreaming(operation, eventStreamRequest(path, body));
-        if (response.statusCode() != 200) {
-            throw ExecutionErrorDecoder.dockerStatus(operation, response.statusCode(), readAll(response.body()));
-        }
-        InputStream input = response.body();
-        AtomicBoolean finished = new AtomicBoolean(false);
-        AtomicBoolean closed = new AtomicBoolean(false);
-        Thread.ofVirtual().name("docker-log-", 0).start(() -> {
-            try (BufferedReader reader = reader(input)) {
-                parseEvents(reader, (event, data) -> {
-                    switch (event == null ? "" : event) {
-                        case "chunk" -> {
-                            if (!closed.get()) {
-                                listener.chunk(JSON.readValue(data, Chunk.class).text());
-                            }
-                        }
-                        case "closed" -> {
-                            if (finished.compareAndSet(false, true) && !closed.get()) {
-                                listener.closed(DockerLogCloseReason.valueOf(
-                                        JSON.readValue(data, Closed.class).reason()));
-                            }
-                        }
-                        case "failed" -> {
-                            if (finished.compareAndSet(false, true) && !closed.get()) {
-                                listener.failed(
-                                        JSON.readValue(data, Failure.class).reason());
-                            }
-                        }
-                        default -> {
-                            // Unknown events are ignored so a newer gateway stays compatible.
-                        }
-                    }
-                });
-            } catch (IOException | RuntimeException lost) {
-                if (finished.compareAndSet(false, true) && !closed.get()) {
-                    listener.failed("STREAM_CLOSED");
-                }
-            }
-        });
-        return new DockerLogStream() {
-            @Override
-            public void close() {
-                if (!finished.compareAndSet(false, true)) {
-                    return;
-                }
-                closed.set(true);
-                try {
-                    input.close();
-                } catch (IOException ignored) {
-                    // The stream may already have ended on its own.
-                }
-            }
-        };
-    }
-
-    private static BufferedReader reader(InputStream input) {
-        return new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
-    }
-
-    private static void parseEvents(BufferedReader reader, EventSink sink) throws IOException {
-        String event = null;
-        StringBuilder data = new StringBuilder();
-        String line;
-        while ((line = reader.readLine()) != null) {
-            if (line.isEmpty()) {
-                if (data.length() > 0) {
-                    sink.on(event, data.toString());
-                    event = null;
-                    data.setLength(0);
-                }
-            } else if (line.startsWith("event:")) {
-                event = line.substring("event:".length()).trim();
-            } else if (line.startsWith("data:")) {
-                if (data.length() > 0) {
-                    data.append('\n');
-                }
-                data.append(line.substring("data:".length()).stripLeading());
-            }
-        }
-        if (data.length() > 0) {
-            sink.on(event, data.toString());
-        }
-    }
-
-    private static String readAll(InputStream input) {
-        try (InputStream body = input) {
-            return new String(body.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException unreadable) {
-            return "";
-        }
-    }
-
-    private String webSocketBase() {
-        if (baseUrl.startsWith("https://")) {
-            return "wss://" + baseUrl.substring("https://".length());
-        }
-        if (baseUrl.startsWith("http://")) {
-            return "ws://" + baseUrl.substring("http://".length());
-        }
-        return baseUrl;
-    }
-
     private static AgentRef ref(AgentRecord agent) {
         return new AgentRef(agent.tenant().toString(), agent.id().toString());
     }
@@ -461,133 +275,6 @@ public final class RemoteDockerGateway implements DockerGateway, DockerSwarmGate
     @Override
     public String toString() {
         return "RemoteDockerGateway[" + baseUrl + "]";
-    }
-
-    @FunctionalInterface
-    private interface EventSink {
-        void on(String event, String data);
-    }
-
-    /** The duplex WebSocket bridge for one interactive exec session. */
-    private static final class RemoteExec extends DockerExec implements WebSocket.Listener {
-
-        private final DockerExecListener listener;
-        private final AtomicReference<WebSocket> socket = new AtomicReference<>();
-        private final AtomicBoolean finished = new AtomicBoolean(false);
-        private final AtomicBoolean closed = new AtomicBoolean(false);
-        private final StringBuilder partial = new StringBuilder();
-
-        private RemoteExec(DockerExecListener listener) {
-            this.listener = listener;
-        }
-
-        private void attach(WebSocket transport, ClientFrame open) {
-            socket.set(transport);
-            if (closed.get()) {
-                transport.abort();
-                return;
-            }
-            transport.sendText(JSON.writeValueAsString(open), true).whenComplete((ignored, failure) -> {
-                if (failure != null && finished.compareAndSet(false, true)) {
-                    listener.failed("OPEN_FAILED");
-                }
-            });
-        }
-
-        @Override
-        public void input(String text) {
-            send(new ClientFrame("input", null, null, null, null, text));
-        }
-
-        @Override
-        public void closeInput() {
-            send(new ClientFrame("closeInput", null, null, null, null, null));
-        }
-
-        @Override
-        public void close() {
-            if (!closed.compareAndSet(false, true)) {
-                return;
-            }
-            WebSocket transport = socket.get();
-            if (transport == null) {
-                return;
-            }
-            if (finished.get()) {
-                transport.abort();
-                return;
-            }
-            transport
-                    .sendText(JSON.writeValueAsString(new ClientFrame("cancel", null, null, null, null, null)), true)
-                    .orTimeout(1, TimeUnit.SECONDS)
-                    .whenComplete((ignored, failure) -> transport.abort());
-        }
-
-        private void send(ClientFrame frame) {
-            WebSocket transport = socket.get();
-            if (transport != null && !closed.get() && !finished.get()) {
-                transport.sendText(JSON.writeValueAsString(frame), true);
-            }
-        }
-
-        @Override
-        public void onOpen(WebSocket webSocket) {
-            webSocket.request(1);
-        }
-
-        @Override
-        public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
-            partial.append(data);
-            if (last) {
-                String text = partial.toString();
-                partial.setLength(0);
-                receive(text);
-            }
-            webSocket.request(1);
-            return null;
-        }
-
-        private void receive(String text) {
-            ExecFrame frame = JSON.readValue(text, ExecFrame.class);
-            switch (frame.type() == null ? "" : frame.type()) {
-                case "opened" -> {
-                    // The gateway accepted the open frame; output follows.
-                }
-                case "output" -> {
-                    if (!finished.get()) {
-                        listener.output(DockerExecStream.valueOf(frame.stream()), frame.text());
-                    }
-                }
-                case "exit" -> {
-                    if (finished.compareAndSet(false, true) && !closed.get() && frame.exitCode() != null) {
-                        listener.exit(frame.exitCode());
-                    }
-                }
-                case "failed" -> {
-                    if (finished.compareAndSet(false, true) && !closed.get()) {
-                        listener.failed(frame.reason());
-                    }
-                }
-                default -> {
-                    // Unknown frames are ignored so a newer gateway stays compatible.
-                }
-            }
-        }
-
-        @Override
-        public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
-            if (finished.compareAndSet(false, true) && !closed.get()) {
-                listener.failed("SESSION_CLOSED");
-            }
-            return null;
-        }
-
-        @Override
-        public void onError(WebSocket webSocket, Throwable error) {
-            if (finished.compareAndSet(false, true) && !closed.get()) {
-                listener.failed("TRANSPORT_ERROR");
-            }
-        }
     }
 
     /** One agent named by tenant and id, the shape the gateway's internal doors resolve. */

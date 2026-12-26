@@ -19,19 +19,15 @@ package com.lightningpom.session.transfer;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.BitSet;
-import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 
@@ -55,8 +51,6 @@ import java.util.Set;
  * in the exposed tree is visible to whoever reads that tree.
  */
 public final class PartialTransfer implements AutoCloseable {
-
-    private static final String STATE_VERSION = "lightningpom-partial-1";
 
     /**
      * How many blocks may arrive between two sidecar writes.
@@ -93,29 +87,19 @@ public final class PartialTransfer implements AutoCloseable {
     /** Successful sidecar writes, exposed to the test that pins the checkpoint policy. */
     private int sidecarWrites;
 
-    private PartialTransfer(
-            Path workspace,
-            String transferId,
-            Path target,
-            long sizeBytes,
-            String fileSha256,
-            int chunkBytes,
-            Instant expiresAt,
-            boolean replaceExisting,
-            FileChannel channel,
-            BitSet received) {
-        this.transferId = transferId;
+    PartialTransfer(Path workspace, Path target, PartialTransferSidecar.State state, FileChannel channel) {
+        this.transferId = state.transferId();
         this.target = target;
-        this.sizeBytes = sizeBytes;
-        this.fileSha256 = fileSha256;
-        this.chunkBytes = chunkBytes;
-        this.expiresAt = expiresAt;
-        this.replaceExisting = replaceExisting;
+        this.sizeBytes = state.sizeBytes();
+        this.fileSha256 = state.fileSha256();
+        this.chunkBytes = state.chunkBytes();
+        this.expiresAt = state.expiresAt();
+        this.replaceExisting = state.replaceExisting();
         this.channel = channel;
-        this.received = received;
-        this.partial = workspace.resolve(transferId + ".partial");
-        this.sidecar = workspace.resolve(transferId + ".meta");
-        this.blockCount = (int) ((sizeBytes + chunkBytes - 1) / chunkBytes);
+        this.received = state.received();
+        this.partial = workspace.resolve(state.transferId() + ".partial");
+        this.sidecar = workspace.resolve(state.transferId() + ".meta");
+        this.blockCount = (int) ((state.sizeBytes() + state.chunkBytes() - 1) / state.chunkBytes());
     }
 
     /**
@@ -132,34 +116,8 @@ public final class PartialTransfer implements AutoCloseable {
             Instant expiresAt,
             boolean replaceExisting)
             throws IOException {
-        Files.createDirectories(workspace);
-        Path partial = workspace.resolve(transferId + ".partial");
-        if (Files.exists(partial)) {
-            throw new FileRejectedException("a partial file is already open for transfer " + transferId);
-        }
-        requireValid(transferId, sizeBytes, fileSha256, chunkBytes, expiresAt);
-
-        FileChannel channel = FileChannel.open(partial, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-        PartialTransfer transfer = new PartialTransfer(
-                workspace,
-                transferId,
-                target,
-                sizeBytes,
-                fileSha256,
-                chunkBytes,
-                expiresAt,
-                replaceExisting,
-                channel,
-                new BitSet());
-        try {
-            channel.truncate(sizeBytes);
-            transfer.writeSidecar();
-        } catch (IOException | RuntimeException e) {
-            transfer.close();
-            Files.deleteIfExists(partial);
-            throw e;
-        }
-        return transfer;
+        return PartialTransferFactory.start(
+                workspace, transferId, target, sizeBytes, fileSha256, chunkBytes, expiresAt, replaceExisting);
     }
 
     /**
@@ -177,45 +135,13 @@ public final class PartialTransfer implements AutoCloseable {
             Instant expiresAt,
             boolean replaceExisting)
             throws IOException {
-        Path sidecar = workspace.resolve(transferId + ".meta");
-        if (!Files.isRegularFile(sidecar)) {
-            throw new FileRejectedException("nothing to resume for transfer " + transferId);
-        }
-        Sidecar state = Sidecar.read(sidecar);
-        if (!state.matches(transferId, target, sizeBytes, fileSha256, chunkBytes)) {
-            throw new FileRejectedException("transfer " + transferId + " already exists here carrying a"
-                    + " different file; its id cannot be reused for other bytes");
-        }
-        // The sidecar is the authority on this transfer's own terms. The caller's expiresAt and
-        // replaceExisting are untrusted inputs on a resume: accepting them would let a peer extend its
-        // deadline indefinitely or turn a create-only transfer into one that overwrites the target.
-        // requireValid also refuses a sidecar whose original deadline has already passed.
-        requireValid(transferId, sizeBytes, fileSha256, chunkBytes, state.expiresAt());
-        Path partial = workspace.resolve(transferId + ".partial");
-        if (!Files.isRegularFile(partial)) {
-            throw new FileRejectedException("the partial file behind transfer " + transferId + " is gone");
-        }
-        FileChannel channel = FileChannel.open(partial, StandardOpenOption.WRITE);
-        return new PartialTransfer(
-                workspace,
-                transferId,
-                target,
-                sizeBytes,
-                fileSha256,
-                chunkBytes,
-                state.expiresAt(),
-                state.replaceExisting(),
-                channel,
-                state.received());
+        return PartialTransferFactory.resume(
+                workspace, transferId, target, sizeBytes, fileSha256, chunkBytes, expiresAt, replaceExisting);
     }
 
     /**
      * The single entry point a receiver needs: resume if this id is already under way here, start if it is
      * not.
-     *
-     * <p>Decided by asking the disk instead of by catching a failure from the other branch. A fallback that
-     * swallows "this id carries a different file" and then reports "already open" would turn the one
-     * rejection a peer most needs to hear into a confusing one.
      */
     public static PartialTransfer open(
             Path workspace,
@@ -227,10 +153,8 @@ public final class PartialTransfer implements AutoCloseable {
             Instant expiresAt,
             boolean replaceExisting)
             throws IOException {
-        if (Files.isRegularFile(workspace.resolve(transferId + ".meta"))) {
-            return resume(workspace, transferId, target, sizeBytes, fileSha256, chunkBytes, expiresAt, replaceExisting);
-        }
-        return start(workspace, transferId, target, sizeBytes, fileSha256, chunkBytes, expiresAt, replaceExisting);
+        return PartialTransferFactory.open(
+                workspace, transferId, target, sizeBytes, fileSha256, chunkBytes, expiresAt, replaceExisting);
     }
 
     public String transferId() {
@@ -247,13 +171,7 @@ public final class PartialTransfer implements AutoCloseable {
 
     /** Indices still missing, as the answer to a peer that asks what it should send again. */
     public List<Integer> missingBlocks() {
-        List<Integer> missing = new ArrayList<>();
-        for (int index = 0; index < blockCount; index++) {
-            if (!received.get(index)) {
-                missing.add(index);
-            }
-        }
-        return missing;
+        return PartialTransferProgress.missingBlocks(received, blockCount);
     }
 
     /**
@@ -263,11 +181,7 @@ public final class PartialTransfer implements AutoCloseable {
      * the peer keeps 2 and sends 3 again at its leisure rather than being told the hole was filled.
      */
     public int contiguousThrough() {
-        int through = -1;
-        while (received.get(through + 1)) {
-            through++;
-        }
-        return through;
+        return PartialTransferProgress.contiguousThrough(received);
     }
 
     /**
@@ -276,13 +190,7 @@ public final class PartialTransfer implements AutoCloseable {
      * arrived is worse than no ack at all.
      */
     public long bytesReceived() {
-        long bytes = 0;
-        for (int index = 0; index < blockCount; index++) {
-            if (received.get(index)) {
-                bytes += index == blockCount - 1 ? sizeBytes - (long) index * chunkBytes : chunkBytes;
-            }
-        }
-        return bytes;
+        return PartialTransferProgress.bytesReceived(received, blockCount, sizeBytes, chunkBytes);
     }
 
     /**
@@ -398,28 +306,18 @@ public final class PartialTransfer implements AutoCloseable {
         Files.deleteIfExists(sidecar);
     }
 
-    private void writeSidecar() throws IOException {
-        String body = String.join(
-                        "\n",
-                        STATE_VERSION,
+    void writeSidecar() throws IOException {
+        PartialTransferSidecar.write(
+                sidecar,
+                new PartialTransferSidecar.State(
                         transferId,
                         target.toString(),
-                        Long.toString(sizeBytes),
+                        sizeBytes,
                         fileSha256,
-                        Integer.toString(chunkBytes),
-                        Long.toString(expiresAt.getEpochSecond()),
-                        Boolean.toString(replaceExisting),
-                        HexFormat.of().withUpperCase().formatHex(toBytes(received)))
-                + "\n";
-        Path tmp = sidecar.resolveSibling(sidecar.getFileName() + ".writing");
-        Files.writeString(
-                tmp,
-                body,
-                StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE,
-                StandardOpenOption.TRUNCATE_EXISTING,
-                StandardOpenOption.WRITE);
-        Files.move(tmp, sidecar, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                        chunkBytes,
+                        expiresAt,
+                        replaceExisting,
+                        received));
         sidecarWrites++;
     }
 
@@ -429,50 +327,6 @@ public final class PartialTransfer implements AutoCloseable {
      */
     int sidecarWriteCount() {
         return sidecarWrites;
-    }
-
-    private static void requireValid(
-            String transferId, long sizeBytes, String fileSha256, int chunkBytes, Instant expiresAt) {
-        if (transferId == null || !transferId.matches("[0-9a-fA-F-]{1,64}")) {
-            throw new FileRejectedException("transfer id must be hex or a uuid, not '" + transferId + "'");
-        }
-        if (sizeBytes <= 0) {
-            throw new FileRejectedException("a transfer must declare a positive size");
-        }
-        if (chunkBytes < MIN_CHUNK_BYTES) {
-            throw new FileRejectedException("chunk size must be at least " + MIN_CHUNK_BYTES + " bytes, got "
-                    + chunkBytes + ": smaller blocks turn one file into a per-block acknowledgement and bitmap"
-                    + " update, and the receiver refuses the geometry before the transfer starts");
-        }
-        if (fileSha256 == null || !fileSha256.matches("[0-9a-fA-F]{64}")) {
-            throw new FileRejectedException("the file digest must be 64 hex characters");
-        }
-        if (expiresAt == null || expiresAt.isBefore(Instant.now().minusSeconds(1))) {
-            throw new FileRejectedException("the transfer must expire in the future");
-        }
-    }
-
-    private static byte[] toBytes(BitSet bits) {
-        long[] words = bits.toLongArray();
-        byte[] out = new byte[words.length * 8];
-        for (int index = 0; index < words.length; index++) {
-            for (int byteIndex = 0; byteIndex < 8; byteIndex++) {
-                out[index * 8 + byteIndex] = (byte) (words[index] >>> (8 * byteIndex));
-            }
-        }
-        return out;
-    }
-
-    private static BitSet fromBytes(byte[] value) {
-        long[] words = new long[value.length / 8];
-        for (int index = 0; index < words.length; index++) {
-            long word = 0;
-            for (int byteIndex = 0; byteIndex < 8; byteIndex++) {
-                word |= (value[index * 8 + byteIndex] & 0xFFL) << (8 * byteIndex);
-            }
-            words[index] = word;
-        }
-        return BitSet.valueOf(words);
     }
 
     /**
@@ -490,157 +344,22 @@ public final class PartialTransfer implements AutoCloseable {
      * Deletes transfer files whose deadline has passed, and files whose sidecar never landed, returning how
      * many went. Ids in {@code keep} are never touched — a live file handle must not be pulled out from under
      * a transfer in progress.
-     *
-     * <p>Expiry is the peer's own promise ({@code expiresAt} arrives with the open), so that half is a
-     * janitor working to a deadline somebody else agreed to, not a guess.
-     *
-     * <p>The other half is a state a crash can leave: a partial with no sidecar at all (killed before the
-     * first sidecar rename) and the {@code .meta.writing} temp of that same rename. Neither can ever be
-     * resumed — {@link #resume} refuses without a sidecar — and the partial blocks its id for every later
-     * transfer, so both are garbage rather than somebody's resumable work. They are taken once they are older
-     * than {@link #ORPHAN_GRACE}, which keeps this from racing a {@link #start} between two syscalls.
      */
     public static int collect(Path workspace, Instant now, Set<String> keep) {
-        if (!Files.isDirectory(workspace)) {
-            return 0;
-        }
-        int discarded = 0;
-        try (var entries = Files.list(workspace)) {
-            for (Path entry : entries.filter(
-                            path -> path.getFileName().toString().endsWith(".meta"))
-                    .toList()) {
-                String transferId = entry.getFileName().toString().replaceFirst("\\.meta$", "");
-                if (keep.contains(transferId)) {
-                    continue;
-                }
-                try {
-                    Sidecar state = Sidecar.read(entry);
-                    if (state.expiresAt().isBefore(now)) {
-                        Files.deleteIfExists(entry);
-                        Files.deleteIfExists(workspace.resolve(state.transferId() + ".partial"));
-                        Files.deleteIfExists(workspace.resolve(state.transferId() + ".meta.writing"));
-                        discarded++;
-                    }
-                } catch (IOException | RuntimeException bestEffortFailure) {
-                    // A sidecar we cannot read is not something to delete on a hunch; leave it and let the
-                    // next run report it.
-
-                    System.getLogger(PartialTransfer.class.getName())
-                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-                }
-            }
-        } catch (IOException _) {
-            return discarded;
-        }
-        Instant cutoff = now.minus(ORPHAN_GRACE);
-        try (var entries = Files.list(workspace)) {
-            for (Path entry : entries.toList()) {
-                String name = entry.getFileName().toString();
-                String transferId;
-                if (name.endsWith(".partial")) {
-                    transferId = name.substring(0, name.length() - ".partial".length());
-                } else if (name.endsWith(".meta.writing")) {
-                    transferId = name.substring(0, name.length() - ".meta.writing".length());
-                } else {
-                    continue;
-                }
-                if (keep.contains(transferId) || Files.exists(workspace.resolve(transferId + ".meta"))) {
-                    continue;
-                }
-                try {
-                    if (Instant.ofEpochMilli(Files.getLastModifiedTime(entry).toMillis())
-                            .isBefore(cutoff)) {
-                        Files.deleteIfExists(entry);
-                        discarded++;
-                    }
-                } catch (IOException bestEffortFailure) {
-                    // Somebody else got there first, or the filesystem disagreed; a stale leftover is not a
-                    // reason to fail the transfer that asked for this sweep.
-
-                    System.getLogger(PartialTransfer.class.getName())
-                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-                }
-            }
-        } catch (IOException _) {
-            return discarded;
-        }
-        return discarded;
+        return PartialTransferCollector.collect(workspace, now, keep);
     }
 
     /**
      * The ids whose sidecar says their own deadline has passed, without deleting anything.
-     *
-     * <p>Exists for the spool reconciler: a driver that died before the file was whole leaves nothing but a
-     * sidecar and a partial, and its deadline is the only statement about when that attempt ended. The
-     * collector deletes these; this reader lets somebody close the ledger row first.
      */
     public static Set<String> expiredTransferIds(Path workspace, Instant now) {
-        if (!Files.isDirectory(workspace)) {
-            return Set.of();
-        }
-        Set<String> expired = new HashSet<>();
-        try (var entries = Files.list(workspace)) {
-            for (Path entry : entries.filter(
-                            path -> path.getFileName().toString().endsWith(".meta"))
-                    .toList()) {
-                try {
-                    Sidecar state = Sidecar.read(entry);
-                    if (state.expiresAt().isBefore(now)) {
-                        expired.add(state.transferId());
-                    }
-                } catch (IOException | RuntimeException bestEffortFailure) {
-                    // An unreadable sidecar is not evidence either way; collect leaves it for a human, and so
-                    // does this reader.
-
-                    System.getLogger(PartialTransfer.class.getName())
-                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-                }
-            }
-        } catch (IOException _) {
-            return expired;
-        }
-        return expired;
+        return PartialTransferCollector.expiredTransferIds(workspace, now);
     }
 
     /**
      * The workspace holding half-received files. Kept away from the exposed roots on purpose.
      */
     public static Path workspaceUnder(Path dataDirectory) {
-        return dataDirectory.resolve("file-partials");
-    }
-
-    private record Sidecar(
-            String transferId,
-            String target,
-            long sizeBytes,
-            String fileSha256,
-            int chunkBytes,
-            Instant expiresAt,
-            boolean replaceExisting,
-            BitSet received) {
-
-        boolean matches(String otherId, Path otherTarget, long otherSize, String otherDigest, int otherChunks) {
-            return transferId.equals(otherId)
-                    && target.equals(otherTarget.toString())
-                    && sizeBytes == otherSize
-                    && fileSha256.equalsIgnoreCase(otherDigest)
-                    && chunkBytes == otherChunks;
-        }
-
-        static Sidecar read(Path sidecar) throws IOException {
-            List<String> lines = Files.readAllLines(sidecar, StandardCharsets.UTF_8);
-            if (lines.size() != 9 || !STATE_VERSION.equals(lines.getFirst())) {
-                throw new IOException("sidecar " + sidecar + " is not a " + STATE_VERSION + " record");
-            }
-            return new Sidecar(
-                    lines.get(1),
-                    lines.get(2),
-                    Long.parseLong(lines.get(3)),
-                    lines.get(4),
-                    Integer.parseInt(lines.get(5)),
-                    Instant.ofEpochSecond(Long.parseLong(lines.get(6))),
-                    Boolean.parseBoolean(lines.get(7)),
-                    fromBytes(HexFormat.of().withUpperCase().parseHex(lines.get(8))));
-        }
+        return PartialTransferCollector.workspaceUnder(dataDirectory);
     }
 }

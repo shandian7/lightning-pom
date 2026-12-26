@@ -24,5 +24,3 @@
 648	next-platform-starter/src/main/java/com/lightningpom/platform/infra/jdbc/identity/JdbcUserStore.java
 631	next-platform-starter/src/main/java/com/lightningpom/platform/tck/TransferLedgerTck.java
 810	next-runner/src/main/java/com/lightningpom/runner/SystemBuildDaemon.java
-630	next-runtime-io/src/main/java/com/lightningpom/session/transfer/PartialTransfer.java
-616	next-service-clients/src/main/java/com/lightningpom/client/execution/RemoteDockerGateway.java

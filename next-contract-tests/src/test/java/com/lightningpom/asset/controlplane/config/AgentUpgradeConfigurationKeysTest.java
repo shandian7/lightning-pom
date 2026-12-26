@@ -19,7 +19,6 @@ package com.lightningpom.asset.controlplane.config;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lightningpom.asset.config.AssetOperationsConfiguration;
 import com.lightningpom.core.port.AgentUpgradePackageSource;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -45,7 +44,7 @@ class AgentUpgradeConfigurationKeysTest {
     @Test
     void theKeysAreTheOnesTheRunbookNames() {
         String configuration = read(
-                "next-asset-operations/src/main/java/com/lightningpom/asset/config/AssetOperationsConfiguration.java");
+                "next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/config/AgentUpgradeConfiguration.java");
         String timing = read(
                 "next-platform-starter/src/main/java/com/lightningpom/platform/config/AgentUpgradeTimingConfiguration.java");
 
@@ -78,7 +77,7 @@ class AgentUpgradeConfigurationKeysTest {
     @Test
     void thePackageSourceIsWiredFromThoseKeys() {
         AgentUpgradePackageSource source =
-                new AssetOperationsConfiguration().agentUpgradePackages(null, null, "", "1.0.0", "");
+                new AgentUpgradeConfiguration().agentUpgradePackages(null, null, "", "1.0.0", "");
 
         assertEquals("1.0.0", source.minVersion());
     }

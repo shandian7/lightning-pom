@@ -16,7 +16,30 @@
  */
 package com.lightningpom.asset.controlplane.config;
 
+import com.lightningpom.asset.client.UpgradeJobService;
+import com.lightningpom.asset.controlplane.application.AgentUpgradeObserver;
+import com.lightningpom.asset.core.agent.AgentUpgradeStore;
+import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.port.AgentUpgradeReports;
+import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.system.UpgradeJobStore;
+import java.time.Clock;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
-public class AgentUpgradeObserverConfiguration {}
+public class AgentUpgradeObserverConfiguration {
+
+    @Bean
+    AgentUpgradeReports agentUpgradeReports(
+            AgentStore agents,
+            AgentUpgradeStore upgrades,
+            UpgradeJobStore jobs,
+            UpgradeJobService jobService,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            Clock clock) {
+        return new AgentUpgradeObserver(agents::findById, upgrades, jobs, jobService, audit, unitOfWork, clock);
+    }
+}

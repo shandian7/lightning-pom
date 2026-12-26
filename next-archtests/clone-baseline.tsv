@@ -122,7 +122,7 @@
 1	next-contract-tests/src/test/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineExecutorChainTest.java|next-pipeline-build/src/test/java/com/lightningpom/pipeline/core/pipeline/PipelineGraphPlannerTest.java
 1	next-contract-tests/src/test/java/com/lightningpom/pipeline/core/usecase/StartBuildReleaseUseCaseTest.java|next-pipeline-build/src/test/java/com/lightningpom/pipeline/core/usecase/FinishBuildReleaseUseCaseTest.java
 1	next-contract-tests/src/test/java/com/lightningpom/pipeline/core/usecase/StartBuildReleaseUseCaseTest.java|next-pipeline-build/src/test/java/com/lightningpom/pipeline/core/usecase/ListBuildReleasesUseCaseTest.java
-1	next-identity-access/src/main/java/com/lightningpom/identity/config/IdentityAccessConfiguration.java|next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/config/PipelineConfiguration.java
+1	next-identity-access/src/main/java/com/lightningpom/identity/config/IdentityTenantConfiguration.java|next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/config/PipelineConfiguration.java
 1	next-identity-access/src/test/java/com/lightningpom/identity/controlplane/TenantMembershipOnMysqlTest.java
 1	next-identity-access/src/test/java/com/lightningpom/identity/controlplane/TenantMembershipOnMysqlTest.java|next-identity-access/src/test/java/com/lightningpom/identity/controlplane/controller/TenantApiTest.java
 1	next-identity-access/src/test/java/com/lightningpom/identity/controlplane/controller/MfaApiTest.java|next-identity-access/src/test/java/com/lightningpom/identity/controlplane/controller/MfaOptionalApiTest.java

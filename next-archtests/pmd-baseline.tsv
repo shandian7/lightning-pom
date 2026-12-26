@@ -257,9 +257,11 @@
 1	EmptyCatchBlock	next-access-gateway/src/main/java/com/lightningpom/gateway/internal/DockerExecInternalWebSocketHandler.java
 1	EmptyCatchBlock	next-identity-access/src/main/java/com/lightningpom/identity/internal/IdentityReadInternalController.java
 1	EmptyCatchBlock	next-service-clients/src/main/java/com/lightningpom/client/execution/ExecutionErrorDecoder.java
-3	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/config/AccessGatewayConfiguration.java
+1	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/config/AccessGatewayConfiguration.java
+1	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/config/GatewayFileTransferConfiguration.java
 1	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/config/GatewaySecurityConfiguration.java
 2	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/application/AgentSessionTaskDispatcher.java
+1	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/config/ClusterAgentSessionConfiguration.java
 2	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/AgentSessionHandler.java
 1	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/ClusteredCommandGateway.java
 1	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/LocalAgentSessionRegistry.java

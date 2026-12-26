@@ -1,6 +1,5 @@
 # Main-source files above 400 lines measured by SourceSizeInventoryTest. Only shrink.
 # lines	path
-435	next-access-gateway/src/main/java/com/lightningpom/gateway/config/AccessGatewayConfiguration.java
 955	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/AgentSession.java
 591	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/WebSocketDockerGateway.java
 858	next-agent/src/main/java/com/lightningpom/agent/docker/LocalDockerDaemon.java

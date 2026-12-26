@@ -218,10 +218,10 @@
         </dependency>
     </dependencies>
     <properties>
-        <!-- Coverage floor for this bundle. Measured 66.52% on the standalone reactor at
-             the 2026-12-20 real-engines batch; the floor is that reading minus two points,
+        <!-- Coverage floor for this bundle. Measured 73.89% on the standalone reactor at
+             the 2026-12-26 tech-debt cleanup batch; the floor is that reading minus two points,
              truncated to two decimals, so ordinary drift does not red the gate but a hole does. -->
-        <jacoco.bundle.line.minimum>0.64</jacoco.bundle.line.minimum>
+        <jacoco.bundle.line.minimum>0.71</jacoco.bundle.line.minimum>
         <server.port>18087</server.port>
     </properties>
     <build>

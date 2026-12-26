@@ -21,6 +21,7 @@ import com.lightningpom.core.security.PermissionResolver;
 import com.lightningpom.gateway.routing.GatewayProxyFilter;
 import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
 import com.lightningpom.platform.controlplane.config.SpaShellConfiguration;
+import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.platform.controlplane.security.InternalServiceTokenFilter;
 import com.lightningpom.platform.controlplane.security.MetricsScrapeTokenFilter;
 import com.lightningpom.platform.controlplane.security.OperatorSessionFilter;
@@ -72,7 +73,8 @@ public class GatewaySecurityConfiguration {
             GatewayProxyFilter proxy,
             @Value("${lightningpom.metrics.token:}") String metricsToken,
             @Value("${lightningpom.internal.token:}") String internalToken,
-            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken)
+            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken,
+            ControlPlaneMetrics observation)
             throws Exception {
         RequestMatcher agentSession = PathPatternRequestMatcher.pathPattern(SessionPaths.AGENT_SESSION);
         RequestMatcher agentEnrollment =
@@ -81,7 +83,8 @@ public class GatewaySecurityConfiguration {
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, SessionPaths.RUNNER_ENROLLMENT);
 
         http.addFilterBefore(
-                        new InternalServiceTokenFilter(internalToken, previousInternalToken, errorContract),
+                        new InternalServiceTokenFilter(
+                                internalToken, previousInternalToken, errorContract, observation),
                         AuthorizationFilter.class)
                 .addFilterBefore(new MetricsScrapeTokenFilter(metricsToken), AuthorizationFilter.class)
                 // Before AuthorizationFilter on purpose, as in identity: a revoked session may still carry a CSRF
@@ -97,7 +100,11 @@ public class GatewaySecurityConfiguration {
                         // The process's own read side. The probe has to answer a monitor that has no
                         // session, so the health read is the one anonymous management route; everything
                         // else under /actuator/ needs a signed-in operator.
-                        .requestMatchers(HttpMethod.GET, "/actuator/health")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/actuator/health",
+                                "/actuator/health/liveness",
+                                "/actuator/health/readiness")
                         .permitAll()
                         .requestMatchers("/actuator", "/actuator/**")
                         .authenticated()

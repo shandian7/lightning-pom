@@ -22,6 +22,7 @@ import com.lightningpom.core.credential.CredentialKeyring;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.security.PermissionResolver;
 import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
+import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.platform.controlplane.security.InternalServiceTokenFilter;
 import com.lightningpom.platform.controlplane.security.PermissionBindingFilter;
 import java.time.Clock;
@@ -71,15 +72,21 @@ public class AiKnowledgeSecurityConfiguration {
             CredentialKeyring keyring,
             Clock clock,
             @Value("${lightningpom.internal.token:}") String internalToken,
-            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken)
+            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken,
+            ControlPlaneMetrics observation)
             throws Exception {
         http.addFilterBefore(
-                        new InternalServiceTokenFilter(internalToken, previousInternalToken, errorContract),
+                        new InternalServiceTokenFilter(
+                                internalToken, previousInternalToken, errorContract, observation),
                         AuthorizationFilter.class)
                 .addFilterBefore(new McpTokenFilter(mcpClients, keyring, clock, permissions), AuthorizationFilter.class)
                 .securityContext(context -> context.securityContextRepository(contextRepository))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
-                .authorizeHttpRequests(registry -> registry.requestMatchers(HttpMethod.GET, "/actuator/health")
+                .authorizeHttpRequests(registry -> registry.requestMatchers(
+                                HttpMethod.GET,
+                                "/actuator/health",
+                                "/actuator/health/liveness",
+                                "/actuator/health/readiness")
                         .permitAll()
                         // Another service's door: the calling service's authority travels in headers, not a cookie.
                         .requestMatchers("/internal/**")

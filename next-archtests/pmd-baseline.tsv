@@ -257,7 +257,6 @@
 1	CyclomaticComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/upgrade/ReleaseFetcher.java
 1	EmptyCatchBlock	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/GatewayTerminalBridge.java
 1	EmptyCatchBlock	next-access-gateway/src/main/java/com/lightningpom/gateway/internal/DockerExecInternalWebSocketHandler.java
-1	EmptyCatchBlock	next-access-gateway/src/main/java/com/lightningpom/gateway/internal/InternalSse.java
 1	EmptyCatchBlock	next-identity-access/src/main/java/com/lightningpom/identity/internal/IdentityReadInternalController.java
 1	EmptyCatchBlock	next-service-clients/src/main/java/com/lightningpom/client/execution/ExecutionErrorDecoder.java
 3	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/config/AccessGatewayConfiguration.java

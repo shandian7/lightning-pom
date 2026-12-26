@@ -128,6 +128,12 @@ public final class ControlPlaneMetrics {
     /** Sessions that have sent at least one sample, so a dashboard can tell "zero" from "nobody reported". */
     public static final String AGENT_METRICS_SAMPLES = "lightningpom.agent.metrics.samples";
 
+    /** Internal /internal/** door checks, tagged by whether the peer presented an accepted token (P1-9). */
+    public static final String INTERNAL_CALLS = "lightningpom.internal.calls";
+
+    /** Server-sent event writes, tagged by whether the reader was still connected (P1-9). */
+    public static final String SSE_STREAMS = "lightningpom.sse.streams";
+
     private static final String DIRECTION = "direction";
 
     /** The two directions a transfer can move in; the tag value is the lower-case name. */
@@ -151,6 +157,10 @@ public final class ControlPlaneMetrics {
     private final Counter pullFailed;
     private final Counter alertScanPasses;
     private final Counter alertScanTenants;
+    private final Counter internalAccepted;
+    private final Counter internalRejected;
+    private final Counter sseSent;
+    private final Counter sseInterrupted;
     private final ConcurrentHashMap<String, Counter> anchorVerdicts = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Counter> ignoredFrames = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Counter> schedulerFailures = new ConcurrentHashMap<>();
@@ -185,6 +195,10 @@ public final class ControlPlaneMetrics {
         this.alertScanTenants = Counter.builder(ALERT_SCAN_TENANTS)
                 .description("tenants claimed by alert scans")
                 .register(registry);
+        this.internalAccepted = internalCounter("accepted", "internal calls with an accepted service token");
+        this.internalRejected = internalCounter("rejected", "internal calls refused at the service-token door");
+        this.sseSent = sseCounter("sent", "server-sent events written to a live reader");
+        this.sseInterrupted = sseCounter("interrupted", "server-sent events whose reader had already gone");
         // The gauge holds the counter object, not the value: a scrape reads the number the drivers moved,
         // and the object lives as long as this process does.
         Gauge.builder(TRANSFER_IN_FLIGHT, pushesInFlight, AtomicInteger::get)
@@ -248,6 +262,30 @@ public final class ControlPlaneMetrics {
      */
     public static ControlPlaneMetrics unrecorded() {
         return new ControlPlaneMetrics(new SimpleMeterRegistry());
+    }
+
+    /** One internal /internal/** call, accepted or refused at the service-token door. */
+    public void internalCall(boolean accepted) {
+        (accepted ? internalAccepted : internalRejected).increment();
+    }
+
+    /** One server-sent event write, or one whose reader had already disconnected. */
+    public void sseStream(boolean delivered) {
+        (delivered ? sseSent : sseInterrupted).increment();
+    }
+
+    private Counter internalCounter(String outcome, String description) {
+        return Counter.builder(INTERNAL_CALLS)
+                .tag("outcome", outcome)
+                .description(description)
+                .register(registry);
+    }
+
+    private Counter sseCounter(String outcome, String description) {
+        return Counter.builder(SSE_STREAMS)
+                .tag("outcome", outcome)
+                .description(description)
+                .register(registry);
     }
 
     /** One completed scan pass and the tenants it claimed. */

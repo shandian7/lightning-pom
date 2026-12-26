@@ -1,0 +1,85 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# Prometheus rule group for the LightningPom SLOs (P1-9).
+#
+# Load this file into Prometheus via rule_files, and scrape each control-plane service's
+# /actuator/prometheus endpoint with `Authorization: Bearer <lightningpom.metrics.token>`.
+# Counter names are the Prometheus rendering of the Micrometer meters defined in
+# ControlPlaneMetrics, PipelineMetrics and Spring Boot's HikariCP instrumentation.
+# Thresholds are starting points for a single-box or small cluster deployment; tune them
+# against the measured baselines before wiring a pager.
+groups:
+  - name: lightningpom-slo
+    interval: 30s
+    rules:
+      - alert: LightningPomServiceDown
+        expr: up{job=~"lightningpom.*"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "LightningPom service {{ $labels.job }} is not scrapeable"
+          description: "The target has been down for two minutes; check the liveness probe and process logs."
+
+      - alert: LightningPomInternalCallErrorRate
+        expr: >-
+          sum(rate(lightningpom_internal_calls_total{outcome="rejected"}[5m]))
+          / clamp_min(sum(rate(lightningpom_internal_calls_total[5m])), 1e-9) > 0.02
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Internal service-token rejections above 2%"
+          description: "A peer may be using a stale token or an unauthorised caller is probing /internal/**."
+
+      - alert: LightningPomPipelineOutboxLagHigh
+        expr: >-
+          histogram_quantile(0.95,
+            sum(rate(pipeline_chain_dispatch_latency_seconds_bucket[5m])) by (le)) > 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pipeline chain outbox dispatch p95 latency above 5s"
+          description: "Chain events are waiting behind the scheduler or the database; inspect the outbox backlog."
+
+      - alert: LightningPomDbLockWaitHigh
+        expr: >-
+          sum(rate(hikaricp_connections_acquire_seconds_sum[5m]))
+          / clamp_min(sum(rate(hikaricp_connections_acquire_seconds_count[5m])), 1e-9) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Connection acquisition p95 exceeds 1s"
+          description: "SQLite busy_timeout or MySQL row-lock contention is throttling writes; see capacity-planning.md."
+
+      - alert: LightningPomSseInterruptRateHigh
+        expr: >-
+          sum(rate(lightningpom_sse_streams_total{outcome="interrupted"}[5m]))
+          / clamp_min(sum(rate(lightningpom_sse_streams_total[5m])), 1e-9) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SSE writes to disconnected readers above 10%"
+          description: "A stream consumer is dropping connections; check gateway proxies and idle timeouts."
+
+      - alert: LightningPomSchedulerFailures
+        expr: increase(lightningpom_scheduler_failures_total[15m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A scheduled sweep threw an exception"
+          description: "The error tag names the exception type; a failing datasource is distinct from a code defect."
+
+      - alert: LightningPomAuditGaps
+        expr: lightningpom_audit_gaps > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Audit rows were lost in this process"
+          description: "The audit hash chain may have a gap; follow docs/runbooks/audit-anchoring.md."

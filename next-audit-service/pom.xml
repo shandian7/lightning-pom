@@ -149,6 +149,23 @@
             <artifactId>micrometer-registry-prometheus</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- P1-9 distributed tracing: Micrometer Observation bridged to OpenTelemetry. No exporter is
+             configured by default; setting MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT enables OTLP export. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-micrometer-tracing-opentelemetry</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-tracing-bridge-otel</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-exporter-otlp</artifactId>
+            <scope>runtime</scope>
+        </dependency>
         <!-- Runtime JDBC: the connection pool and the three dialects' drivers are loaded by name at run time,
              so no bytecode here compiles against them. The split had these at test scope, which left a packaged
              service unable to start ("snakeyaml was not found" / no DataSource). -->

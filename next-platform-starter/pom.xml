@@ -132,17 +132,15 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- DeploymentWarningsConfigurationTest names logback's own types (ListAppender, Level), so
-             the provider is declared here rather than inherited through the starter. -->
+        <!-- JsonLogEncoder (P1-9 structured JSON logs) lives on the main classpath; tests also name
+             logback's own types (ListAppender, Level), so the provider is declared here. -->
         <dependency>
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-classic</artifactId>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-core</artifactId>
-            <scope>test</scope>
         </dependency>
         <!-- The JDBC adapter tests moved here with next-infra-jdbc. Their fixtures open real
              connections, so the driver and pool dependencies move with them. -->

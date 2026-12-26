@@ -136,6 +136,10 @@ class ControlPlaneMetricsTest {
         metrics.transferStarted(ControlPlaneMetrics.TransferDirection.PUSH);
         metrics.transferFinished(ControlPlaneMetrics.TransferDirection.PULL, true);
         metrics.alertScan(1);
+        metrics.internalCall(true);
+        metrics.internalCall(false);
+        metrics.sseStream(true);
+        metrics.sseStream(false);
 
         Map<String, Set<String>> expected = new HashMap<>();
         expected.put(ControlPlaneMetrics.COMMAND_DISPATCH, Set.of());
@@ -154,6 +158,8 @@ class ControlPlaneMetricsTest {
         expected.put(ControlPlaneMetrics.AUDIT_ANCHOR_VERDICT, Set.of("verdict"));
         expected.put(ControlPlaneMetrics.AUDIT_ANCHOR_AGE, Set.of());
         expected.put(ControlPlaneMetrics.AUDIT_ANCHOR_DISABLED, Set.of());
+        expected.put(ControlPlaneMetrics.INTERNAL_CALLS, Set.of("outcome"));
+        expected.put(ControlPlaneMetrics.SSE_STREAMS, Set.of("outcome"));
         Set<String> forbidden = Set.of("tenant", "tenant_id", "user", "user_id", "agent", "agent_id");
         List<String> violations = new ArrayList<>();
         for (var meter : registry.getMeters()) {
@@ -197,6 +203,43 @@ class ControlPlaneMetricsTest {
                 1.0,
                 registry.get(ControlPlaneMetrics.SCHEDULER_FAILURES)
                         .tag("error", "IllegalStateException")
+                        .counter()
+                        .count());
+    }
+
+    @Test
+    void internalDoorAndSseOutcomesAreCountedWithBoundedLabels() {
+        ControlPlaneMetrics metrics = new ControlPlaneMetrics(registry);
+
+        metrics.internalCall(true);
+        metrics.internalCall(true);
+        metrics.internalCall(false);
+        metrics.sseStream(true);
+        metrics.sseStream(false);
+        metrics.sseStream(false);
+
+        assertEquals(
+                2.0,
+                registry.get(ControlPlaneMetrics.INTERNAL_CALLS)
+                        .tag("outcome", "accepted")
+                        .counter()
+                        .count());
+        assertEquals(
+                1.0,
+                registry.get(ControlPlaneMetrics.INTERNAL_CALLS)
+                        .tag("outcome", "rejected")
+                        .counter()
+                        .count());
+        assertEquals(
+                1.0,
+                registry.get(ControlPlaneMetrics.SSE_STREAMS)
+                        .tag("outcome", "sent")
+                        .counter()
+                        .count());
+        assertEquals(
+                2.0,
+                registry.get(ControlPlaneMetrics.SSE_STREAMS)
+                        .tag("outcome", "interrupted")
                         .counter()
                         .count());
     }

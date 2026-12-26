@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
+<!--
+  Opt-in structured JSON logging (P1-9): set LOGGING_CONFIG=classpath:logback-json-spring.xml to emit
+  newline-delimited JSON on both console and the rolling file. The correlation fields (requestId,
+  traceId, spanId, tenantId, runId, ...) come from MDC; the encoder keeps them on a fixed allowlist.
+  The default logback-spring.xml stays text so local terminals and log assertions remain readable.
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <springProperty scope="context" name="LOG_FILE" source="logging.file.name"
+                    defaultValue="${java.io.tmpdir}/lightningpom.log"/>
+    <springProperty scope="context" name="MAX_FILE_SIZE"
+                    source="logging.logback.rollingpolicy.max-file-size" defaultValue="10MB"/>
+    <springProperty scope="context" name="MAX_HISTORY"
+                    source="logging.logback.rollingpolicy.max-history" defaultValue="30"/>
+    <springProperty scope="context" name="TOTAL_SIZE_CAP"
+                    source="logging.logback.rollingpolicy.total-size-cap" defaultValue="1GB"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="com.lightningpom.platform.controlplane.observation.JsonLogEncoder"/>
+    </appender>
+
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_FILE}</file>
+        <encoder class="com.lightningpom.platform.controlplane.observation.JsonLogEncoder"/>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_FILE}.%d{yyyy-MM-dd}.%i.gz</fileNamePattern>
+            <maxFileSize>${MAX_FILE_SIZE}</maxFileSize>
+            <maxHistory>${MAX_HISTORY}</maxHistory>
+            <totalSizeCap>${TOTAL_SIZE_CAP}</totalSizeCap>
+        </rollingPolicy>
+    </appender>
+
+    <root level="${LOG_LEVEL:-INFO}">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+    </root>
+
+    <logger name="com.lightningpom" level="${LIGHTNINGPOM_LOG_LEVEL:-INFO}"/>
+</configuration>

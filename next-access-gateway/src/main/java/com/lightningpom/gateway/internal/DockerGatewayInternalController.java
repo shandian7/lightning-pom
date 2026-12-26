@@ -24,6 +24,7 @@ import com.lightningpom.core.port.DockerListing;
 import com.lightningpom.core.port.DockerLogListener;
 import com.lightningpom.core.port.DockerLogStream;
 import com.lightningpom.core.port.DockerSwarmGateway;
+import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.protocol.DockerContainerAction;
 import com.lightningpom.protocol.DockerContainersResult;
 import com.lightningpom.protocol.DockerImagesResult;
@@ -63,11 +64,14 @@ public class DockerGatewayInternalController {
     private final DockerGateway docker;
     private final DockerSwarmGateway swarm;
     private final AgentStore agents;
+    private final ControlPlaneMetrics metrics;
 
-    public DockerGatewayInternalController(DockerGateway docker, DockerSwarmGateway swarm, AgentStore agents) {
+    public DockerGatewayInternalController(
+            DockerGateway docker, DockerSwarmGateway swarm, AgentStore agents, ControlPlaneMetrics metrics) {
         this.docker = docker;
         this.swarm = swarm;
         this.agents = agents;
+        this.metrics = metrics;
     }
 
     /** One page of containers. */
@@ -120,11 +124,11 @@ public class DockerGatewayInternalController {
                         request.image(),
                         request.registryHost(),
                         request.credentials(),
-                        progress -> InternalSse.send(emitter, "progress", progress));
-                InternalSse.send(emitter, "done", new Done());
+                        progress -> InternalSse.send(metrics, emitter, "progress", progress));
+                InternalSse.send(metrics, emitter, "done", new Done());
                 emitter.complete();
             } catch (RuntimeException refused) {
-                InternalSse.send(emitter, "failed", new Failure(refused.getMessage()));
+                InternalSse.send(metrics, emitter, "failed", new Failure(refused.getMessage()));
                 emitter.complete();
             }
         });
@@ -154,18 +158,18 @@ public class DockerGatewayInternalController {
                 agent, request.containerId(), request.tail(), request.follow(), new DockerLogListener() {
                     @Override
                     public void chunk(String text) {
-                        InternalSse.send(emitter, "chunk", new Chunk(text));
+                        InternalSse.send(metrics, emitter, "chunk", new Chunk(text));
                     }
 
                     @Override
                     public void closed(DockerLogCloseReason reason) {
-                        InternalSse.send(emitter, "closed", new Closed(reason.name()));
+                        InternalSse.send(metrics, emitter, "closed", new Closed(reason.name()));
                         finish.run();
                     }
 
                     @Override
                     public void failed(String reason) {
-                        InternalSse.send(emitter, "failed", new Failure(reason));
+                        InternalSse.send(metrics, emitter, "failed", new Failure(reason));
                         finish.run();
                     }
                 });
@@ -245,18 +249,18 @@ public class DockerGatewayInternalController {
                 agent, request.target(), request.targetId(), request.tail(), request.follow(), new DockerLogListener() {
                     @Override
                     public void chunk(String text) {
-                        InternalSse.send(emitter, "chunk", new Chunk(text));
+                        InternalSse.send(metrics, emitter, "chunk", new Chunk(text));
                     }
 
                     @Override
                     public void closed(DockerLogCloseReason reason) {
-                        InternalSse.send(emitter, "closed", new Closed(reason.name()));
+                        InternalSse.send(metrics, emitter, "closed", new Closed(reason.name()));
                         finish.run();
                     }
 
                     @Override
                     public void failed(String reason) {
-                        InternalSse.send(emitter, "failed", new Failure(reason));
+                        InternalSse.send(metrics, emitter, "failed", new Failure(reason));
                         finish.run();
                     }
                 });

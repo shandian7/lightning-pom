@@ -19,6 +19,7 @@ package com.lightningpom.asset.config;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.security.PermissionResolver;
 import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
+import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.platform.controlplane.security.InternalServiceTokenFilter;
 import com.lightningpom.platform.controlplane.security.PermissionBindingFilter;
 import org.springframework.beans.factory.annotation.Value;
@@ -58,14 +59,20 @@ public class AssetSecurityConfiguration {
             PermissionResolver permissions,
             TenantStore tenants,
             @Value("${lightningpom.internal.token:}") String internalToken,
-            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken)
+            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken,
+            ControlPlaneMetrics observation)
             throws Exception {
         http.addFilterBefore(
-                        new InternalServiceTokenFilter(internalToken, previousInternalToken, errorContract),
+                        new InternalServiceTokenFilter(
+                                internalToken, previousInternalToken, errorContract, observation),
                         AuthorizationFilter.class)
                 .securityContext(context -> context.securityContextRepository(contextRepository))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
-                .authorizeHttpRequests(registry -> registry.requestMatchers(HttpMethod.GET, "/actuator/health")
+                .authorizeHttpRequests(registry -> registry.requestMatchers(
+                                HttpMethod.GET,
+                                "/actuator/health",
+                                "/actuator/health/liveness",
+                                "/actuator/health/readiness")
                         .permitAll()
                         .requestMatchers("/internal/**")
                         .permitAll()

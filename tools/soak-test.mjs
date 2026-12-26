@@ -21,8 +21,8 @@
  *   node tools/soak-test.mjs --login admin --password '...' --duration 300 --concurrency 4
  *
  * Every option has an environment fallback so the workflow can keep the credentials out of the
- * command line. The exit code is the gate: request errors above --max-error-rate or a p95 above
- * --max-p95-ms fails the run.
+ * command line. The exit code is the gate: request errors above --max-error-rate, a p95 above
+ * --max-p95-ms, or a p99 above --max-p99-ms fails the run.
  */
 
 const FLAGS = new Set(['help']);
@@ -35,6 +35,7 @@ const OPTIONS = {
   'think-ms': { env: 'LIGHTNINGPOM_SOAK_THINK_MS', fallback: '50' },
   'request-timeout-ms': { env: 'LIGHTNINGPOM_SOAK_REQUEST_TIMEOUT_MS', fallback: '10000' },
   'max-p95-ms': { env: 'LIGHTNINGPOM_SOAK_MAX_P95_MS', fallback: '1500' },
+  'max-p99-ms': { env: 'LIGHTNINGPOM_SOAK_MAX_P99_MS', fallback: '3000' },
   'max-error-rate': { env: 'LIGHTNINGPOM_SOAK_MAX_ERROR_RATE', fallback: '0.01' },
 };
 
@@ -53,6 +54,7 @@ const config = {
   thinkMs: nonNegativeNumber(args['think-ms'], 'think-ms'),
   requestTimeoutMs: positiveNumber(args['request-timeout-ms'], 'request-timeout-ms'),
   maxP95Ms: positiveNumber(args['max-p95-ms'], 'max-p95-ms'),
+  maxP99Ms: positiveNumber(args['max-p99-ms'], 'max-p99-ms'),
   maxErrorRate: rate(args['max-error-rate'], 'max-error-rate'),
 };
 
@@ -122,6 +124,10 @@ if (errorRate > config.maxErrorRate) {
 }
 if (p95 > config.maxP95Ms) {
   console.error(`soak: p95 ${p95.toFixed(1)}ms exceeds ${config.maxP95Ms}ms`);
+  failed = true;
+}
+if (p99 > config.maxP99Ms) {
+  console.error(`soak: p99 ${p99.toFixed(1)}ms exceeds ${config.maxP99Ms}ms`);
   failed = true;
 }
 process.exit(failed ? 1 : 0);

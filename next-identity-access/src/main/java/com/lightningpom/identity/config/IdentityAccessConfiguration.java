@@ -114,6 +114,7 @@ import com.lightningpom.identity.infra.standalone.throttle.InMemoryLoginThrottle
 import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
 import com.lightningpom.platform.controlplane.config.SpaShellConfiguration;
 import com.lightningpom.platform.controlplane.config.StartupPhases;
+import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.platform.controlplane.security.AccountSecurityPolicy;
 import com.lightningpom.platform.controlplane.security.InternalServiceTokenFilter;
 import com.lightningpom.platform.controlplane.security.MetricsScrapeTokenFilter;
@@ -709,7 +710,8 @@ public class IdentityAccessConfiguration {
             @Value("${lightningpom.metrics.token:}") String metricsToken,
             Clock clock,
             @Value("${lightningpom.internal.token:}") String internalToken,
-            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken)
+            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken,
+            ControlPlaneMetrics observation)
             throws Exception {
         RequestMatcher agentSession = PathPatternRequestMatcher.pathPattern(SessionPaths.AGENT_SESSION);
         // A never-enrolled machine has no session for a CSRF token and nothing to forge: its code is spent once.
@@ -719,11 +721,9 @@ public class IdentityAccessConfiguration {
         RequestMatcher runnerEnrollment =
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, SessionPaths.RUNNER_ENROLLMENT);
 
-        // Before AuthorizationFilter on purpose: the login, logout and CSRF endpoints have already been served
-        // by the earlier filters, so a browser whose session was evicted can still sign in again. The filter
-        // clears the context and continues; the existing entry point turns the protected request into the
-        // project's 401 body. Constructed here rather than declared as a bean: a Filter bean would also be
-        // registered in the servlet container's own chain, and OncePerRequestFilter would then skip this one.
+        // Before AuthorizationFilter so login/logout/CSRF still work after session eviction; constructed here
+        // rather than as a bean so the servlet container does not register it twice. The entry point turns
+        // the protected request into the project's 401 body.
         // It takes the account-state store because one statement now answers the liveness check and the two
         // account gates behind it; the guards read that attached answer instead of issuing their own reads.
         OperatorSessionFilter sessionFilter = new OperatorSessionFilter(sessions, accountStates, clock);
@@ -731,7 +731,8 @@ public class IdentityAccessConfiguration {
         PermissionContextFilter permissionContextFilter = new PermissionContextFilter(permissions, tenants);
 
         http.addFilterBefore(
-                        new InternalServiceTokenFilter(internalToken, previousInternalToken, errorContract),
+                        new InternalServiceTokenFilter(
+                                internalToken, previousInternalToken, errorContract, observation),
                         AuthorizationFilter.class)
                 .addFilterBefore(new RequestIdFilter(), SecurityContextHolderFilter.class)
                 .addFilterBefore(new MetricsScrapeTokenFilter(metricsToken), AuthorizationFilter.class)
@@ -740,20 +741,19 @@ public class IdentityAccessConfiguration {
                 .securityContext(context -> context.securityContextRepository(contextRepository))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .authorizeHttpRequests(registry -> registry
-                        // The process's own read side. The probe has to answer a monitor that has no session,
-                        // so the health read is the one anonymous management route; everything else under
-                        // /actuator/ needs a signed-in operator (the exposure itself is narrowed to health
-                        // and metrics in application.yml, so this is a second lock rather than the only one).
-                        // These two rules must stay before SHELL_MATCHER: that matcher permits every GET
-                        // outside /api/, which would otherwise open the whole actuator surface.
-                        .requestMatchers(HttpMethod.GET, "/actuator/health")
+                        // The probe answers a monitor with no session; everything else under /actuator/
+                        // needs an operator (exposure is narrowed to health/metrics in application.yml).
+                        // These rules must stay before SHELL_MATCHER, which permits every GET outside /api/.
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/actuator/health",
+                                "/actuator/health/liveness",
+                                "/actuator/health/readiness")
                         .permitAll()
                         .requestMatchers("/actuator", "/actuator/**")
                         .authenticated()
-                        // The interface shell and its bundle: a user has to be able to load the page that
-                        // asks them to sign in. The rule is "GET, and not under /api/", which is what keeps
-                        // every API answer behind the authentication that already governs it - the shell
-                        // never opens a route, it only serves the frontend's own paths.
+                        // The shell and its bundle load before sign-in; SHELL_MATCHER is "GET, not /api/",
+                        // so it never opens an API route.
                         .requestMatchers(SpaShellConfiguration.SHELL_MATCHER)
                         .permitAll()
                         .requestMatchers(agentSession)

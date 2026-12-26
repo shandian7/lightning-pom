@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
+import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
@@ -115,6 +117,28 @@ class InternalServiceTokenFilterTest {
         InternalServiceTokenFilter filter = new InternalServiceTokenFilter("", "old-secret", errors);
         assertFalse(reaches(filter, ""));
         assertTrue(reaches(filter, "old-secret"));
+    }
+
+    @Test
+    void theDoorPublishesAcceptedAndRejectedCounts() throws Exception {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        ControlPlaneMetrics metrics = new ControlPlaneMetrics(registry);
+        InternalServiceTokenFilter filter = new InternalServiceTokenFilter("shared-secret", null, errors, metrics);
+        assertTrue(reaches(filter, "shared-secret"));
+        assertFalse(reaches(filter, "wrong-secret"));
+
+        assertEquals(
+                1.0,
+                registry.get(ControlPlaneMetrics.INTERNAL_CALLS)
+                        .tag("outcome", "accepted")
+                        .counter()
+                        .count());
+        assertEquals(
+                1.0,
+                registry.get(ControlPlaneMetrics.INTERNAL_CALLS)
+                        .tag("outcome", "rejected")
+                        .counter()
+                        .count());
     }
 
     private boolean reaches(InternalServiceTokenFilter filter, String header) throws Exception {

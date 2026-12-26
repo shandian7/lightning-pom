@@ -209,7 +209,6 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
             failAll(
                     batch,
                     work,
-                    log,
                     BuildRelease.INTERNAL,
                     "the release could not be scheduled; this instance is shutting down");
         }
@@ -239,7 +238,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
                 .map(row -> new TargetRun(finish, row, log, clock))
                 .toList();
         try {
-            BuildConfig config = configs.find(tenant, batch.configId())
+            configs.find(tenant, batch.configId())
                     .orElseThrow(() -> new BuildConfigNotFoundException(
                             "no build configuration " + batch.configId() + " in this tenant"));
             BuildRun run = runs.find(tenant, batch.runId())
@@ -254,7 +253,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
 
             sweepExpiredBackups(tenant, clock.instant());
             List<BuildArtifact> artifacts = readManifest(batch, caller, run, log);
-            checkBackupBudget(batch, artifacts, work.size(), log);
+            checkBackupBudget(artifacts, work.size());
             for (TargetRun target : work) {
                 // The start time is evidence, not a gate: a row that is already terminal still has its own
                 // failure and must not be rewritten by this driver.
@@ -280,15 +279,15 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
                     target.succeed();
                 }
             }
-            finishBatch(batch, work);
+            finishBatch(batch);
         } catch (ReleaseFailure failed) {
-            failAll(batch, work, log, failed.code, failed.getMessage());
+            failAll(batch, work, failed.code, failed.getMessage());
         } catch (RuntimeException unexpected) {
             LOG.log(
                     System.Logger.Level.ERROR,
                     "build release " + batch.id() + " of run " + batch.runId() + " failed unexpectedly",
                     unexpected);
-            failAll(batch, work, log, BuildRelease.INTERNAL, bounded(unexpected));
+            failAll(batch, work, BuildRelease.INTERNAL, bounded(unexpected));
         }
     }
 
@@ -361,7 +360,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
                         BuildReleaseStepKind.PULL,
                         BuildReleaseStepStatus.FAILED,
                         failed.code + ": " + failed.getMessage());
-                failAll(batch, active, log, failed.code, failed.getMessage());
+                failAll(batch, active, failed.code, failed.getMessage());
                 return;
             }
             log.shared(
@@ -586,8 +585,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
      * <p>A manifest that carries no byte counts cannot produce this estimate. Such a release is measured as
      * it goes instead, and the check still happens - it simply happens per file rather than up front.
      */
-    private void checkBackupBudget(
-            BuildReleaseBatch batch, List<BuildArtifact> artifacts, int targetCount, StepLog log) {
+    private void checkBackupBudget(List<BuildArtifact> artifacts, int targetCount) {
         long total = 0L;
         long largest = 0L;
         for (BuildArtifact artifact : artifacts) {
@@ -647,7 +645,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
         });
     }
 
-    private void finishBatch(BuildReleaseBatch batch, List<TargetRun> targets) {
+    private void finishBatch(BuildReleaseBatch batch) {
         List<BuildRelease> current = releases.targets(batch.tenant(), batch.id());
         int succeeded = 0;
         int failed = 0;
@@ -704,7 +702,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
      * could not start. Targets that already have a terminal keep it - the same compare-and-set the store uses.
      * Only a row this call actually ended gets a finish step, so a second failure cannot append a second one.
      */
-    private void failAll(BuildReleaseBatch batch, List<TargetRun> targets, StepLog log, String code, String detail) {
+    private void failAll(BuildReleaseBatch batch, List<TargetRun> targets, String code, String detail) {
         for (TargetRun target : targets) {
             target.fail(code, detail);
         }

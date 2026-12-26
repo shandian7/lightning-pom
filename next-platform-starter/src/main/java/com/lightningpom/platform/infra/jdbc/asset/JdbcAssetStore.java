@@ -47,8 +47,6 @@ public class JdbcAssetStore implements AssetStore {
 
     private static final String SELECT_ONE = "SELECT " + COLUMNS + " FROM asset WHERE tenant_id = ? AND id = ?";
 
-    private static final String SELECT_ALL = "SELECT " + COLUMNS + " FROM asset WHERE tenant_id = ? ORDER BY name";
-
     private static final PagedQuery.ScopedTable PAGE = new PagedQuery.ScopedTable("asset", COLUMNS, null);
 
     @Override

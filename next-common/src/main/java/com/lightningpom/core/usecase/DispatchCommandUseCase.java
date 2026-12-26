@@ -167,7 +167,7 @@ public final class DispatchCommandUseCase {
             }
         }
 
-        recordOutcome(tenant, caller, id, spec.commandId(), result, describe(spec, result, auditSubject), now);
+        recordOutcome(tenant, caller, id, spec.commandId(), describe(spec, result, auditSubject), now);
         return result;
     }
 
@@ -176,13 +176,7 @@ public final class DispatchCommandUseCase {
      * second place to forget the gap counter, and it would move the module past its visible-catch ceiling.
      */
     private void recordOutcome(
-            TenantId tenant,
-            Principal caller,
-            AgentId id,
-            String commandId,
-            CommandResult result,
-            String detail,
-            Instant now) {
+            TenantId tenant, Principal caller, AgentId id, String commandId, String detail, Instant now) {
         String checkedDetail = AuditDetails.checked(detail);
         try {
             unitOfWork.run(() -> {

@@ -126,7 +126,6 @@ public class PipelineCancellationDispatcher {
         if (run.cancelRequestedAt() == null) {
             return;
         }
-        TenantId tenant = TenantId.parse(run.tenantId().toString());
         for (PipelineStageRun stage : store.stages(run.tenantId(), run.id())) {
             if ((stage.status() != PipelineStageStatus.RUNNING
                             && stage.status() != PipelineStageStatus.ABNORMAL

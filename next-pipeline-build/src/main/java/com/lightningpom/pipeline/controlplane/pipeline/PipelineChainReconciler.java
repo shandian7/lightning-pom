@@ -209,7 +209,7 @@ public class PipelineChainReconciler {
                 MDC.MDCCloseable grant = MDC.putCloseable(
                         "grantId",
                         declared.grantId() == null ? "" : declared.grantId().toString())) {
-            Decision decision = unitOfWork.run(() -> dispatch(event, token, declared, edge, idempotencyKey, now));
+            Decision decision = unitOfWork.run(() -> dispatch(event, token, idempotencyKey, now));
             if (decision.state() == PipelineChainEvent.State.STARTED) {
                 metrics.chainEvent(decision.state(), null);
             } else if (decision.state() == PipelineChainEvent.State.SKIPPED) {
@@ -280,13 +280,7 @@ public class PipelineChainReconciler {
         return new ResolvedEdge(outbound.counterpartyTenantId(), null);
     }
 
-    private Decision dispatch(
-            PipelineChainEvent event,
-            String token,
-            PipelineChainTrigger declared,
-            ResolvedEdge precheck,
-            String idempotencyKey,
-            Instant now) {
+    private Decision dispatch(PipelineChainEvent event, String token, String idempotencyKey, Instant now) {
         PipelineChainTrigger chain =
                 chains.find(event.tenantId(), event.chainTriggerId()).orElse(null);
         if (chain == null || !chain.enabled()) {

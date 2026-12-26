@@ -72,7 +72,7 @@ public class WebSocketFileDeleteGateway implements FileDeleteGateway {
             session.send(
                     MsgType.FILE_DELETE_REQUEST,
                     new FileDeleteRequest(transferId, delete.rootId(), delete.relativePath()));
-            FileDeleteResult result = await(session, replies, transferId);
+            FileDeleteResult result = await(replies, transferId);
             if (!result.succeeded()) {
                 throw new FileTransferRejectedException(
                         result.code(), "agent " + agent.name() + " refused to delete the file: " + result.detail());
@@ -92,7 +92,7 @@ public class WebSocketFileDeleteGateway implements FileDeleteGateway {
      * the queue, and a marker nobody reads is a caller told "the machine is slow" about a machine that is
      * gone.
      */
-    private FileDeleteResult await(AgentSession session, BlockingQueue<TransferFrame> replies, String transferId)
+    private FileDeleteResult await(BlockingQueue<TransferFrame> replies, String transferId)
             throws InterruptedException {
         long deadline = System.nanoTime() + REPLY_TIMEOUT.toNanos();
         while (true) {

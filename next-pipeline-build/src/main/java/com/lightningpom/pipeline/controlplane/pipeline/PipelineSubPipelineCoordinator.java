@@ -219,7 +219,7 @@ final class PipelineSubPipelineCoordinator {
                     host.expressionTimeout());
             PipelineStartResult started =
                     launchSubRun(run, stage, call, resolved, targetDefinitionId, depth, parameters);
-            boolean cached = linkSubRun(run, stage, started, resolved.crossTenant());
+            linkSubRun(run, stage, started, resolved.crossTenant());
             logs.write(
                     run,
                     stage,

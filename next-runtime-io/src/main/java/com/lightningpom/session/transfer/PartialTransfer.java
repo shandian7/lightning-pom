@@ -78,7 +78,6 @@ public final class PartialTransfer implements AutoCloseable {
      */
     public static final int MIN_CHUNK_BYTES = 4096;
 
-    private final Path workspace;
     private final String transferId;
     private final Path target;
     private final long sizeBytes;
@@ -105,7 +104,6 @@ public final class PartialTransfer implements AutoCloseable {
             boolean replaceExisting,
             FileChannel channel,
             BitSet received) {
-        this.workspace = workspace;
         this.transferId = transferId;
         this.target = target;
         this.sizeBytes = sizeBytes;

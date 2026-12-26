@@ -17,7 +17,6 @@
 package com.lightningpom.gateway.controlplane.session;
 
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.RunningCommandStore;
@@ -71,7 +70,6 @@ final class AgentHeartbeatDriver {
             handler.transferReconciler.reconcile(
                     session.agent().tenant(), session.agent().id(), beat.completedTransfers(), Instant.now());
         }
-        AgentRecord agent = session.agent();
         AgentSessionRegistry.Route route = session.route();
         Instant now = Instant.now();
         boolean alive;

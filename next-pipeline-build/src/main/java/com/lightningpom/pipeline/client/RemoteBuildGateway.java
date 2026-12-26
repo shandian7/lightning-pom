@@ -74,19 +74,19 @@ final class RemoteBuildGateway implements BuildGateway {
 
     @Override
     public void open(AgentRecord runner, BuildOpen request, BuildListener listener) {
-        watch(runner, request.requestId(), () -> post("/open", runner, request, Opened.class));
+        watch(request.requestId(), () -> post("/open", runner, request, Opened.class));
         listen(request.requestId(), listener);
     }
 
     @Override
     public void openDocker(AgentRecord runner, DockerBuildOpen request, BuildListener listener) {
-        watch(runner, request.requestId(), () -> post("/open-docker", runner, request, Opened.class));
+        watch(request.requestId(), () -> post("/open-docker", runner, request, Opened.class));
         listen(request.requestId(), listener);
     }
 
     @Override
     public void openSvn(AgentRecord runner, SvnBuildOpen request, BuildListener listener) {
-        watch(runner, request.requestId(), () -> post("/open-svn", runner, request, Opened.class));
+        watch(request.requestId(), () -> post("/open-svn", runner, request, Opened.class));
         listen(request.requestId(), listener);
     }
 
@@ -141,7 +141,7 @@ final class RemoteBuildGateway implements BuildGateway {
     }
 
     /** Opens the run on the peer; the request id doubles as the run id, as it does over the socket. */
-    private void watch(AgentRecord runner, String requestId, java.util.function.Supplier<Object> opened) {
+    private void watch(String requestId, java.util.function.Supplier<Object> opened) {
         Object answer = call("openBuild", opened);
         if (answer == null) {
             throw new IllegalStateException(SERVICE + " did not open build " + requestId);

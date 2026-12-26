@@ -30,12 +30,15 @@ public class AgentPolicyUnsupportedException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     public AgentPolicyUnsupportedException(String agentName) {
-        super("agent " + agentName + " does not advertise the exec.policy capability; upgrade it to a release"
-                + " that declares local execution roots under an enforcing policy");
+        this(agentName, false);
     }
 
     private AgentPolicyUnsupportedException(String message, boolean carried) {
-        super(message);
+        super(
+                carried
+                        ? message
+                        : "agent " + message + " does not advertise the exec.policy capability; upgrade it to a release"
+                                + " that declares local execution roots under an enforcing policy");
     }
 
     /** The same refusal with the owner service's own sentence, for a call that crossed a service boundary. */

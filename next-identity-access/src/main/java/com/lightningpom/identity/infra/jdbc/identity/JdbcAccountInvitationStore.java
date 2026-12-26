@@ -60,10 +60,6 @@ public class JdbcAccountInvitationStore implements AccountInvitationStore {
     private static final String SELECT_BY_ID =
             "SELECT " + COLUMNS + " FROM account_invitation WHERE id = ? AND tenant_id = ?";
 
-    private static final String SELECT_PENDING_IN_TENANT = "SELECT " + COLUMNS + " FROM account_invitation"
-            + " WHERE tenant_id = ? AND accepted_at_epoch_millis IS NULL AND revoked_at_epoch_millis IS NULL"
-            + " ORDER BY created_at_epoch_millis DESC, id";
-
     private static final String REVOKE = "UPDATE account_invitation SET revoked_at_epoch_millis = ?"
             + " WHERE id = ? AND tenant_id = ? AND accepted_at_epoch_millis IS NULL"
             + " AND revoked_at_epoch_millis IS NULL";

@@ -358,7 +358,7 @@
                                     <arg>--should-stop=ifError=FLOW</arg>
                                     <arg>-Xlint:deprecation</arg>
                                     <arg>-Xlint:unchecked</arg>
-                                    <arg>-Xplugin:ErrorProne -XepDisableAllChecks -Xep:EmptyCatch:ERROR -Xep:CatchAndPrintStackTrace:ERROR -Xep:EqualsIncompatibleType:ERROR -Xep:StreamResourceLeak:ERROR -Xep:MissingOverride:ERROR</arg>
+                                    <arg>-Xplugin:ErrorProne -XepDisableAllChecks -Xep:EmptyCatch:ERROR -Xep:CatchAndPrintStackTrace:ERROR -Xep:EqualsIncompatibleType:ERROR -Xep:StreamResourceLeak:ERROR -Xep:MissingOverride:ERROR -Xep:UnusedVariable:ERROR</arg>
                                 </compilerArgs>
                             </configuration>
                         </execution>

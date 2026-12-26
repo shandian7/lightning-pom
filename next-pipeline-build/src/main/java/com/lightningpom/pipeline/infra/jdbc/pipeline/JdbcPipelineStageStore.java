@@ -47,12 +47,10 @@ import tools.jackson.databind.ObjectMapper;
 final class JdbcPipelineStageStore {
 
     private final JdbcTemplate jdbc;
-    private final DatabaseVendor vendor;
     private final ObjectMapper mapper;
 
     JdbcPipelineStageStore(JdbcTemplate jdbc, DatabaseVendor vendor, ObjectMapper mapper) {
         this.jdbc = jdbc;
-        this.vendor = vendor;
         this.mapper = mapper;
     }
 

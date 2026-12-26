@@ -56,7 +56,6 @@ public final class GiteeReleaseChannel implements ReleaseChannel {
     private static final long MAX_BODY_BYTES = 1024 * 1024;
 
     private final String api;
-    private final HttpClient http;
     private final RetryingHttpClient retrying;
     private final ObjectMapper json;
     private final String repo;
@@ -83,7 +82,6 @@ public final class GiteeReleaseChannel implements ReleaseChannel {
      */
     GiteeReleaseChannel(String api, HttpClient http, String repo, Duration timeout, String token, int perPage) {
         this.api = api;
-        this.http = http;
         this.retrying = new RetryingHttpClient(http);
         this.json = new ObjectMapper();
         this.repo = repo;

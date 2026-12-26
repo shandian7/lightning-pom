@@ -63,7 +63,6 @@ public final class AgentUpgradeObserver implements AgentUpgradeReports {
     private static final Set<AgentUpgradeStatus> TERMINAL =
             EnumSet.of(AgentUpgradeStatus.SUCCEEDED, AgentUpgradeStatus.FAILED, AgentUpgradeStatus.ROLLED_BACK);
 
-    private final AgentStoreLookup agents;
     private final AgentUpgradeStore upgrades;
     private final UpgradeJobStore jobs;
     private final UpgradeJobService jobService;
@@ -83,7 +82,6 @@ public final class AgentUpgradeObserver implements AgentUpgradeReports {
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             Clock clock) {
-        this.agents = agents;
         this.upgrades = upgrades;
         this.jobs = jobs;
         this.jobService = jobService;

@@ -55,17 +55,13 @@ public class JdbcPipelineStore implements PipelineStore {
     // The late acknowledgement: the run is already terminal, so no status changes - only the machine's answer
     // is attached to the stage row and the token has to match the one a stop frame actually carried.
 
-    private final JdbcTemplate jdbc;
-
-    private final DatabaseVendor vendor;
     private final JdbcPipelineDefinitionsStore definitions;
+
     private final JdbcPipelineArtifactNotificationStore artifacts;
     private final JdbcPipelineStageStore stages;
     private final JdbcPipelineRunStore runs;
 
     public JdbcPipelineStore(JdbcTemplate jdbc, DatabaseVendor vendor, PlatformTransactionManager transactionManager) {
-        this.jdbc = jdbc;
-        this.vendor = vendor;
         this.definitions = new JdbcPipelineDefinitionsStore(jdbc);
         this.artifacts = new JdbcPipelineArtifactNotificationStore(jdbc, MAPPER);
         this.stages = new JdbcPipelineStageStore(jdbc, vendor, MAPPER);

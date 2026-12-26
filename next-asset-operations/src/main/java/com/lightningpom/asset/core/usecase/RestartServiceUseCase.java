@@ -36,8 +36,6 @@ import java.util.UUID;
  */
 public final class RestartServiceUseCase {
 
-    private static final System.Logger LOG = System.getLogger(RestartServiceUseCase.class.getName());
-
     public static final Action ACTION = Action.MANAGE_SERVICES;
 
     public static final String VERB = "service.restart";

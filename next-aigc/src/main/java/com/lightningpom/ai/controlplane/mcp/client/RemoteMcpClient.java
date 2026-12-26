@@ -115,7 +115,7 @@ public final class RemoteMcpClient implements AutoCloseable {
         params.put("protocolVersion", PREFERRED_PROTOCOL);
         params.put("capabilities", Map.of());
         params.put("clientInfo", Map.of("name", "lightningpom", "version", CLIENT_VERSION));
-        JsonNode result = request(id, "initialize", params, null, properties.initializeTimeout(), true);
+        JsonNode result = request(id, "initialize", params, null, properties.initializeTimeout());
         String negotiated = result.path("protocolVersion").asString("");
         if (!SUPPORTED.contains(negotiated)) {
             throw new McpTransportException(McpTransportException.Category.PROTOCOL_UNSUPPORTED);
@@ -129,7 +129,7 @@ public final class RemoteMcpClient implements AutoCloseable {
 
     private void notifyInitialized() {
         long id = transport.nextRequestId();
-        request(id, "notifications/initialized", Map.of(), null, properties.requestTimeout(), true);
+        request(id, "notifications/initialized", Map.of(), null, properties.requestTimeout());
     }
 
     /** Lists every cursor page and enforces the 200-tool ceiling across the whole catalogue. */
@@ -163,7 +163,7 @@ public final class RemoteMcpClient implements AutoCloseable {
                 params.put("cursor", cursor);
             }
             JsonNode result =
-                    request(transport.nextRequestId(), "tools/list", params, null, responses.timeoutForRequest(), true);
+                    request(transport.nextRequestId(), "tools/list", params, null, responses.timeoutForRequest());
             JsonNode page = result.get("tools");
             if (page == null || !page.isArray()) {
                 throw new McpTransportException(McpTransportException.Category.PROTOCOL);
@@ -214,8 +214,7 @@ public final class RemoteMcpClient implements AutoCloseable {
         call.attach(Thread.currentThread());
         call.onCancelNotify(() -> sendCancelledNotification(call));
         try {
-            JsonNode result =
-                    request(call.id(), call.method(), call.params(), call, responses.timeoutForRequest(), false);
+            JsonNode result = request(call.id(), call.method(), call.params(), call, responses.timeoutForRequest());
             if (call.cancelled()) {
                 throw new McpTransportException(McpTransportException.Category.CANCELLED);
             }
@@ -234,12 +233,7 @@ public final class RemoteMcpClient implements AutoCloseable {
     }
 
     private JsonNode request(
-            long id,
-            String method,
-            Map<String, Object> params,
-            RemoteMcpCall owner,
-            Duration timeout,
-            boolean requestResponse) {
+            long id, String method, Map<String, Object> params, RemoteMcpCall owner, Duration timeout) {
         ensureOpen();
         boolean notification = method.startsWith("notifications/");
         Map<String, Object> body = new LinkedHashMap<>();

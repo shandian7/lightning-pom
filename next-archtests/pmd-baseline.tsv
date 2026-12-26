@@ -164,7 +164,6 @@
 1	CyclomaticComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/kb/KbIngestSupport.java
 1	CyclomaticComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/kb/KbService.java
 1	CyclomaticComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/kb/OpenAiCompatibleKbEmbedder.java
-1	CyclomaticComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/JdbcMcpToolGateway.java
 1	CyclomaticComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/McpConfirmation.java
 1	CyclomaticComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/McpServerService.java
 1	CyclomaticComplexity	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/McpToolSchemaPolicy.java

@@ -67,28 +67,13 @@ import org.springframework.stereotype.Component;
 public class PipelineExecutor implements ApplicationRunner {
 
     private static final Logger LOG = LoggerFactory.getLogger(PipelineExecutor.class);
-    private final PipelineStore store;
-    private final UnitOfWork unitOfWork;
-    private final Clock clock;
-    private final PipelineLeaseManager leases;
     final PipelineStageRows rows;
     final PipelineRunVerdictService verdict;
     final PipelineRunFinalizer finalizer;
-    private final PipelineCancelPlanner cancelPlanner;
     final PipelineStageLauncher launcher;
     final PipelineStageFinisher finisher;
-    private final PipelineCancelApplier cancelApplier;
-    private final RunAdmissionCoordinator admissionCoordinator;
-    private final RunSnapshotLoader snapshotLoader;
-    private final RunCancelConverger cancelConverger;
     final PipelineTickDriver tickDriver;
-    private final PipelineLogSink logs;
-    private final PipelineMetrics metrics;
-    private final PipelineCancellationDispatcher cancellations;
-    private final PipelineValidator validator;
-    private final PipelineNotificationDispatcher notifications;
     private final PipelineStagePlanner planner;
-    private final PipelineScriptFanoutDriver scriptFanouts;
     final PipelineStageDispatcher stageDispatcher;
     final PipelineGraphInstanceManager graphInstances;
     final PipelineSubPipelineCoordinator subPipelines;
@@ -179,13 +164,6 @@ public class PipelineExecutor implements ApplicationRunner {
             AlertChannelCipher channelCipher,
             AlertChannelSender channelSender,
             AuditRecorder audit) {
-        this.store = store;
-        this.unitOfWork = unitOfWork;
-        this.clock = clock;
-        this.logs = logs;
-        this.metrics = metrics;
-        this.cancellations = cancellations;
-        this.validator = validator;
         PipelineExecutorWiring.Collaborators wiring = PipelineExecutorWiring.create(
                 this,
                 store,
@@ -217,10 +195,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 audit);
         PipelineExecutorWiring.DispatchCollaborators dispatch = wiring.dispatch();
         this.rows = dispatch.rows();
-        this.leases = dispatch.leases();
         this.planner = dispatch.planner();
-        this.scriptFanouts = dispatch.scriptFanouts();
-        this.notifications = dispatch.notifications();
         this.stageDispatcher = dispatch.stageDispatcher();
         PipelineExecutorWiring.GraphCollaborators graph = wiring.graph();
         this.graphInstances = graph.graphInstances();
@@ -228,14 +203,9 @@ public class PipelineExecutor implements ApplicationRunner {
         this.graphScheduler = graph.graphScheduler();
         this.verdict = graph.verdict();
         this.finalizer = graph.finalizer();
-        this.cancelPlanner = graph.cancelPlanner();
         this.launcher = graph.launcher();
         this.finisher = graph.finisher();
-        this.cancelApplier = graph.cancelApplier();
         PipelineExecutorWiring.LifecycleCollaborators lifecycle = wiring.lifecycle();
-        this.admissionCoordinator = lifecycle.admissionCoordinator();
-        this.snapshotLoader = lifecycle.snapshotLoader();
-        this.cancelConverger = lifecycle.cancelConverger();
         this.tickDriver = lifecycle.tickDriver();
     }
 

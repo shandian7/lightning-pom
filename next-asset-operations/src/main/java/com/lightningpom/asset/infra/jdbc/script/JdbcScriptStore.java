@@ -55,8 +55,6 @@ public class JdbcScriptStore implements ScriptStore {
 
     private static final String SELECT_BY_NAME = "SELECT " + COLUMNS + " FROM script WHERE tenant_id = ? AND name = ?";
 
-    private static final String SELECT_ALL = "SELECT " + COLUMNS + " FROM script WHERE tenant_id = ? ORDER BY name";
-
     private static final PagedQuery.ScopedTable PAGE = new PagedQuery.ScopedTable("script", COLUMNS, "created_by");
 
     @Override

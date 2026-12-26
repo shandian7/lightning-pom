@@ -25,8 +25,6 @@ import com.lightningpom.core.script.ScriptTriggerRejectedException;
 import com.lightningpom.core.script.ScriptTriggerThrottledException;
 import com.lightningpom.core.usecase.ScriptConcurrentUpdateException;
 import com.lightningpom.platform.controlplane.error.ErrorView;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,8 +40,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 @Order(0)
 public class ScriptExceptionHandler {
-
-    private static final Logger log = LoggerFactory.getLogger(ScriptExceptionHandler.class);
 
     @ExceptionHandler(ScriptNameTakenException.class)
     ResponseEntity<ErrorView> scriptNameTaken(ScriptNameTakenException e) {

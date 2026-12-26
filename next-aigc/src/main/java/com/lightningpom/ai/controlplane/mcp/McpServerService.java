@@ -83,7 +83,7 @@ public final class McpServerService {
         requireManage(caller);
         Instant now = clock.instant();
         UUID id = UUID.randomUUID();
-        ValidatedDraft valid = validate(draft, null);
+        ValidatedDraft valid = validate(draft);
         McpServer server = new McpServer(
                 caller.tenant(),
                 id,
@@ -113,7 +113,7 @@ public final class McpServerService {
     public McpServer update(Principal caller, UUID id, ServerDraft draft) {
         requireManage(caller);
         McpServer old = find(caller, id);
-        ValidatedDraft valid = validate(draft, old);
+        ValidatedDraft valid = validate(draft);
         McpServer updated = new McpServer(
                 old.tenant(),
                 old.id(),
@@ -286,7 +286,7 @@ public final class McpServerService {
         RoleBasedAuthorizer.require(caller, Action.USE_EXTERNAL_MCP, caller.tenant());
     }
 
-    private ValidatedDraft validate(ServerDraft draft, McpServer old) {
+    private ValidatedDraft validate(ServerDraft draft) {
         if (draft == null) {
             throw new IllegalArgumentException("a server body is required");
         }

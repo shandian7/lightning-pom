@@ -60,7 +60,6 @@ public final class PipelineCronScheduler {
     private final Clock clock;
     private final Duration misfireGrace;
     private final ControlPlaneMetrics metrics;
-    private final String owner = UUID.randomUUID().toString();
 
     public PipelineCronScheduler(
             PipelineTriggerStore triggers,

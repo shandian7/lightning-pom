@@ -174,7 +174,7 @@ final class AgentHandshakeDriver {
             lifecycle.reject(transport, ErrorCode.INVALID_REQUEST, "no handshake in progress");
             return;
         }
-        if (!verifyAnswer(transport, session, frame)) {
+        if (!verifyAnswer(session, frame)) {
             return;
         }
         if (!activateSession(transport, session)) {
@@ -190,7 +190,7 @@ final class AgentHandshakeDriver {
     }
 
     /** Takes the single-use nonce and verifies the session-bound signature; a failure rejects the session. */
-    private boolean verifyAnswer(WebSocketSession transport, AgentSession session, DecodedFrame frame) {
+    private boolean verifyAnswer(AgentSession session, DecodedFrame frame) {
         OpaqueBytes nonce = session.takeOutstandingNonce();
         if (nonce == null) {
             if (session.isAuthenticated()) {

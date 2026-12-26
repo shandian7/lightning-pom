@@ -195,7 +195,6 @@ public final class CommandBatchDispatcher {
             }
             dispatch(
                     batch,
-                    now,
                     () -> batches.renewLease(batch.id(), owner, clock.instant().plus(LEASE)));
             batches.renewLease(batch.id(), owner, until);
         }
@@ -221,7 +220,7 @@ public final class CommandBatchDispatcher {
         }
     }
 
-    private void dispatch(CommandBatch batch, Instant now, Runnable heartbeat) {
+    private void dispatch(CommandBatch batch, Runnable heartbeat) {
         int active = batches.activeCount(batch.id());
         int slots = batch.concurrency() - active;
         if (slots <= 0) {

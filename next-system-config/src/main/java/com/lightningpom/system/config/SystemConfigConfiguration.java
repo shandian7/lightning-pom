@@ -42,7 +42,6 @@ import com.lightningpom.system.controlplane.application.SystemSettingsService;
 import com.lightningpom.system.controlplane.application.UpdateCheckService;
 import com.lightningpom.system.controlplane.application.UpgradeJobService;
 import com.lightningpom.system.controlplane.application.UpgradeOutcomeReporter;
-import com.lightningpom.system.controlplane.config.UpdateConfiguration;
 import com.lightningpom.system.controlplane.upgrade.GiteeReleaseChannel;
 import com.lightningpom.system.controlplane.upgrade.LocalReleaseChannel;
 import com.lightningpom.system.controlplane.upgrade.ReleaseFetcher;
@@ -64,8 +63,6 @@ import java.net.http.HttpClient;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -104,8 +101,6 @@ public class SystemConfigConfiguration {
     PlatformDatabase platformDatabase(JdbcTemplate jdbc) {
         return new JdbcPlatformDatabase(jdbc);
     }
-
-    private static final Logger log = LoggerFactory.getLogger(UpdateConfiguration.class);
 
     @Bean
     ReleaseChannel releaseChannel(

@@ -112,7 +112,6 @@ public final class JdbcMcpToolGateway implements McpToolGateway {
         }
         long started = System.nanoTime();
         String status = "OK";
-        String errorCategory = null;
         try (McpClientProvider.Lease lease = provider.acquire(caller, server)) {
             RemoteMcpClient client = lease.client();
             Map<String, Object> arguments = McpJson.read(argumentsJson, Map.class);
@@ -124,9 +123,6 @@ public final class JdbcMcpToolGateway implements McpToolGateway {
             }
             McpToolResult result = client.callTool(call);
             status = run.cancelled() ? "CANCELLED" : result.error() ? "ERROR" : "OK";
-            if (result.error()) {
-                errorCategory = result.rpcErrorCode() == null ? "TOOL_ERROR" : result.rpcErrorCode();
-            }
             return new McpToolObservation(
                     result.text(),
                     McpSensitiveData.maskExcerpt(result.excerptMasked(), 2_000),
@@ -138,7 +134,6 @@ public final class JdbcMcpToolGateway implements McpToolGateway {
                 | IllegalArgumentException
                 | JacksonException failure) {
             status = failure instanceof AiStreamCancelledException ? "CANCELLED" : "ERROR";
-            errorCategory = failure.getClass().getSimpleName();
             if ("CANCELLED".equals(status)) {
                 throw failure;
             }
@@ -150,7 +145,7 @@ public final class JdbcMcpToolGateway implements McpToolGateway {
                     millis(started));
         } finally {
             metrics.toolCall(server.id(), status);
-            audit(caller, server, current, run.runId(), callIndex, status, errorCategory, started);
+            audit(caller, server, current, run.runId(), callIndex, status, started);
         }
     }
 
@@ -161,7 +156,6 @@ public final class JdbcMcpToolGateway implements McpToolGateway {
             String runId,
             int callIndex,
             String status,
-            String errorCategory,
             long started) {
         String details = AuditDetails.of(
                 "serverId",

@@ -75,8 +75,6 @@ public final class PullFileUseCase {
      * the transfer itself was given, so the deployment has one knob, not two.
      */
     private final Duration keep;
-    /** Owned here so the audit-gap rule reads this class the way it reads the other gateway-backed use cases. */
-    private final AuditGapCounter auditGaps;
 
     public PullFileUseCase(
             AgentStore agents,
@@ -102,7 +100,6 @@ public final class PullFileUseCase {
             AuditGapCounter auditGaps) {
         this.agents = agents;
         this.transfers = transfers;
-        this.auditGaps = Objects.requireNonNull(auditGaps, "auditGaps");
         this.recorder = new TransferRecorder(audit, unitOfWork, auditGaps);
         this.ledger = ledger;
         this.leftovers = Objects.requireNonNull(leftovers, "leftovers");

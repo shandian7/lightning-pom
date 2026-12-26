@@ -47,9 +47,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping(path = "/api/v1/agents/{agentId}/transfers", produces = MediaType.APPLICATION_JSON_VALUE)
 public class TransferController {
 
-    private static final int DEFAULT_LIMIT = 50;
-    private static final int MAX_LIMIT = ListTransfersUseCase.MAX_PAGE;
-
     private final ListTransfersUseCase listTransfers;
     private final CancelTransferUseCase cancelTransfer;
 

@@ -2,7 +2,7 @@
 # PipelineStoreFacadeInventoryTest. Only shrink; regenerate with
 # -Dlightningpom.pipelinefacade.write=true.
 # path
-next-pipeline-build/src/main/java/com/lightningpom/pipeline/config/PipelineBuildConfiguration.java
+next-pipeline-build/src/main/java/com/lightningpom/pipeline/config/PipelineExecutionConfiguration.java
 next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineCancelApplier.java
 next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineCancellationAudit.java
 next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineCancellationDispatcher.java

@@ -326,7 +326,9 @@
 2	ExcessiveParameterList	next-pipeline-build/src/main/java/com/lightningpom/core/usecase/CreateGitRepositoryUseCase.java
 1	ExcessiveParameterList	next-pipeline-build/src/main/java/com/lightningpom/pipeline/client/RemoteReleaseFilePusher.java
 1	ExcessiveParameterList	next-pipeline-build/src/main/java/com/lightningpom/pipeline/client/RunScriptUseCase.java
-6	ExcessiveParameterList	next-pipeline-build/src/main/java/com/lightningpom/pipeline/config/PipelineBuildConfiguration.java
+2	ExcessiveParameterList	next-pipeline-build/src/main/java/com/lightningpom/pipeline/config/PipelineBuildConfiguration.java
+2	ExcessiveParameterList	next-pipeline-build/src/main/java/com/lightningpom/pipeline/config/PipelineExecutionConfiguration.java
+2	ExcessiveParameterList	next-pipeline-build/src/main/java/com/lightningpom/pipeline/config/PipelineReleaseConfiguration.java
 2	ExcessiveParameterList	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/application/BuildCronScheduler.java
 1	ExcessiveParameterList	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/application/BuildReleaseRollbackRunner.java
 1	ExcessiveParameterList	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/application/BuildReleaseRunner.java
@@ -384,6 +386,4 @@
 1	ExcessiveParameterList	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/PlatformUpgradeExecutor.java
 1	TooManyMethods	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/AgentSession.java
 1	TooManyMethods	next-asset-operations/src/main/java/com/lightningpom/asset/config/AssetOperationsConfiguration.java
-1	TooManyMethods	next-identity-access/src/main/java/com/lightningpom/identity/config/IdentityAccessConfiguration.java
-1	TooManyMethods	next-pipeline-build/src/main/java/com/lightningpom/pipeline/config/PipelineBuildConfiguration.java
 1	TooManyMethods	next-pipeline-build/src/main/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineStore.java

@@ -14,8 +14,6 @@
 837	next-asset-operations/src/main/java/com/lightningpom/asset/config/AssetOperationsConfiguration.java
 547	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/terminal/TerminalWebSocketHandler.java
 650	next-asset-operations/src/main/java/com/lightningpom/asset/core/usecase/RunScriptUseCase.java
-887	next-identity-access/src/main/java/com/lightningpom/identity/config/IdentityAccessConfiguration.java
-807	next-pipeline-build/src/main/java/com/lightningpom/pipeline/config/PipelineBuildConfiguration.java
 981	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/application/BuildReleaseRunner.java
 532	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineChainReconciler.java
 637	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineReconciler.java

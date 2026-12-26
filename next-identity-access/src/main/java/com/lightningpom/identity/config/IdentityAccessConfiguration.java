@@ -16,89 +16,23 @@
  */
 package com.lightningpom.identity.config;
 
-import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.credential.CredentialRotationStore;
 import com.lightningpom.core.identity.AccountInvitationStore;
 import com.lightningpom.core.identity.MfaStore;
 import com.lightningpom.core.identity.SessionAccountStateStore;
 import com.lightningpom.core.identity.TenantStore;
-import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.invite.CrossTenantInviteStore;
-import com.lightningpom.core.pipeline.PipelineFeatures;
-import com.lightningpom.core.port.AgentSessionCloser;
 import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.core.port.OidcIdentityStore;
 import com.lightningpom.core.port.SessionRegistry;
-import com.lightningpom.core.port.UnitOfWork;
-import com.lightningpom.core.saga.SagaCoordinator;
-import com.lightningpom.core.security.MfaSecretCipher;
-import com.lightningpom.core.security.PasswordHasher;
 import com.lightningpom.core.security.PermissionResolver;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.RbacBootstrapStore;
 import com.lightningpom.core.security.ResourceDirectory;
 import com.lightningpom.core.security.RoleStore;
 import com.lightningpom.core.security.RoleWriteStore;
-import com.lightningpom.core.terminal.TerminalSessionCloser;
-import com.lightningpom.identity.client.PipelineClient;
-import com.lightningpom.identity.client.PipelineShareClient;
-import com.lightningpom.identity.controlplane.config.LoginTenantProperties;
-import com.lightningpom.identity.controlplane.config.MfaConfiguration;
-import com.lightningpom.identity.controlplane.config.OidcConfiguration;
-import com.lightningpom.identity.controlplane.config.RbacBootstrapRunner;
-import com.lightningpom.identity.controlplane.config.TenantSelfServeProperties;
-import com.lightningpom.identity.controlplane.oidc.OidcProviderClient;
-import com.lightningpom.identity.controlplane.oidc.OidcSettings;
-import com.lightningpom.identity.controlplane.oidc.OidcTokenVerifier;
-import com.lightningpom.identity.controlplane.security.AesGcmMfaSecretCipher;
-import com.lightningpom.identity.controlplane.security.Argon2PasswordHasher;
-import com.lightningpom.identity.controlplane.security.BootstrapAdminRunner;
-import com.lightningpom.identity.controlplane.security.MfaCodeAttemptGuard;
-import com.lightningpom.identity.controlplane.security.OperatorAuthenticationProvider;
-import com.lightningpom.identity.controlplane.security.OperatorSessionEstablisher;
 import com.lightningpom.identity.controlplane.security.OperatorSessionLogoutHandler;
 import com.lightningpom.identity.controlplane.security.PermissionContextFilter;
-import com.lightningpom.identity.controlplane.security.TenantSelfServePolicy;
-import com.lightningpom.identity.core.identity.AcceptInvitationUseCase;
-import com.lightningpom.identity.core.identity.BootstrapAdminAccount;
-import com.lightningpom.identity.core.identity.LocalAuthentication;
-import com.lightningpom.identity.core.identity.OperatorDisplayNameUseCase;
-import com.lightningpom.identity.core.identity.ResolveOidcLoginUseCase;
-import com.lightningpom.identity.core.identity.UserDirectory;
-import com.lightningpom.identity.core.usecase.AwaitingPasswordChangeUseCase;
-import com.lightningpom.identity.core.usecase.BindOidcIdentityUseCase;
-import com.lightningpom.identity.core.usecase.ChangePasswordUseCase;
-import com.lightningpom.identity.core.usecase.CreateInvitationUseCase;
-import com.lightningpom.identity.core.usecase.CreatePlatformTenantUseCase;
-import com.lightningpom.identity.core.usecase.CreateTenantUseCase;
-import com.lightningpom.identity.core.usecase.CreateUserUseCase;
-import com.lightningpom.identity.core.usecase.DisableMfaUseCase;
-import com.lightningpom.identity.core.usecase.EvictOperatorSessionUseCase;
-import com.lightningpom.identity.core.usecase.GrantMembershipUseCase;
-import com.lightningpom.identity.core.usecase.ListFormerTenantMembersUseCase;
-import com.lightningpom.identity.core.usecase.ListInvitationsUseCase;
-import com.lightningpom.identity.core.usecase.ListMenusUseCase;
-import com.lightningpom.identity.core.usecase.ListOperatorSessionsUseCase;
-import com.lightningpom.identity.core.usecase.ListOwnTenantsUseCase;
-import com.lightningpom.identity.core.usecase.ListRolesUseCase;
-import com.lightningpom.identity.core.usecase.ListTenantMembersUseCase;
-import com.lightningpom.identity.core.usecase.ManageCrossTenantInvitesUseCase;
-import com.lightningpom.identity.core.usecase.ManagePlatformAdminsUseCase;
-import com.lightningpom.identity.core.usecase.ManageRolesUseCase;
-import com.lightningpom.identity.core.usecase.MfaStatusUseCase;
-import com.lightningpom.identity.core.usecase.RbacBootstrap;
-import com.lightningpom.identity.core.usecase.ReadMemberRolesUseCase;
-import com.lightningpom.identity.core.usecase.ReadOwnAccountTrailUseCase;
-import com.lightningpom.identity.core.usecase.RecordOperatorLoginUseCase;
-import com.lightningpom.identity.core.usecase.ResetMemberMfaUseCase;
-import com.lightningpom.identity.core.usecase.ResetMemberPasswordUseCase;
-import com.lightningpom.identity.core.usecase.RevokeInvitationUseCase;
-import com.lightningpom.identity.core.usecase.RevokeMembershipUseCase;
-import com.lightningpom.identity.core.usecase.SelectTenantUseCase;
-import com.lightningpom.identity.core.usecase.SetAccountStatusUseCase;
-import com.lightningpom.identity.core.usecase.SetTenantStatusUseCase;
-import com.lightningpom.identity.core.usecase.VerifyMfaLoginUseCase;
-import com.lightningpom.identity.core.usecase.ViewPermissionsUseCase;
 import com.lightningpom.identity.infra.jdbc.credential.JdbcCredentialRotationStore;
 import com.lightningpom.identity.infra.jdbc.identity.JdbcAccountInvitationStore;
 import com.lightningpom.identity.infra.jdbc.identity.JdbcMfaStore;
@@ -113,7 +47,6 @@ import com.lightningpom.identity.infra.jdbc.invite.JdbcCrossTenantInviteStore;
 import com.lightningpom.identity.infra.standalone.throttle.InMemoryLoginThrottle;
 import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
 import com.lightningpom.platform.controlplane.config.SpaShellConfiguration;
-import com.lightningpom.platform.controlplane.config.StartupPhases;
 import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.platform.controlplane.security.AccountSecurityPolicy;
 import com.lightningpom.platform.controlplane.security.InternalServiceTokenFilter;
@@ -126,21 +59,13 @@ import com.lightningpom.platform.controlplane.security.RequestIdFilter;
 import com.lightningpom.platform.infra.jdbc.rbac.JdbcPlatformAdminStore;
 import com.lightningpom.session.SessionPaths;
 import java.time.Clock;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.annotation.Order;
-import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
@@ -154,7 +79,6 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({LoginTenantProperties.class, TenantSelfServeProperties.class})
 public class IdentityAccessConfiguration {
 
     @Bean
@@ -248,448 +172,6 @@ public class IdentityAccessConfiguration {
     @ConditionalOnMissingBean(LoginThrottle.class)
     LoginThrottle inMemoryLoginThrottle() {
         return new InMemoryLoginThrottle();
-    }
-
-    private static final Logger oidcLog = LoggerFactory.getLogger(OidcConfiguration.class);
-
-    @Bean
-    OidcSettings oidcSettings(
-            @Value("${lightningpom.oidc.issuer:}") String issuer,
-            @Value("${lightningpom.oidc.client-id:}") String clientId,
-            @Value("${lightningpom.oidc.client-secret:}") String clientSecret,
-            @Value("${lightningpom.oidc.redirect-uri:}") String redirectUri,
-            @Value("${lightningpom.oidc.display-name:SSO}") String displayName,
-            @Value("${lightningpom.oidc.scopes:openid profile email}") String scopes) {
-        OidcSettings settings = new OidcSettings(issuer, clientId, clientSecret, redirectUri, displayName, scopes);
-        if (settings.halfConfigured()) {
-            oidcLog.error(
-                    "OIDC stays disabled: issuer, client-id and redirect-uri must all be set ({}). "
-                            + "Password sign-in is unaffected.",
-                    settings.describe());
-        } else if (settings.enabled()) {
-            oidcLog.info("OIDC sign-in is enabled for issuer '{}' ({})", settings.issuer(), settings.describe());
-        }
-        return settings;
-    }
-
-    @Bean
-    OidcProviderClient oidcProviderClient(OidcSettings settings) {
-        return new OidcProviderClient(settings);
-    }
-
-    @Bean
-    OidcTokenVerifier oidcTokenVerifier(OidcSettings settings, OidcProviderClient provider) {
-        return new OidcTokenVerifier(settings, provider);
-    }
-
-    @Bean
-    ResolveOidcLoginUseCase resolveOidcLoginUseCase(
-            UserStore users,
-            TenantStore tenants,
-            OidcIdentityStore identities,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork) {
-        return new ResolveOidcLoginUseCase(users, tenants, identities, audit, unitOfWork);
-    }
-
-    /**
-     * The explicit binding door. It shares the identity store and the chain with the sign-in path so a binding
-     * written by either route is the same row and the same verb; the session registry is here because removing a
-     * contested binding has to end what that binding already opened.
-     */
-    @Bean
-    BindOidcIdentityUseCase bindOidcIdentityUseCase(
-            UserStore users,
-            OidcIdentityStore identities,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            SessionRegistry sessions) {
-        return new BindOidcIdentityUseCase(users, identities, audit, unitOfWork, sessions);
-    }
-
-    @Bean
-    PasswordHasher passwordHasher() {
-        return new Argon2PasswordHasher();
-    }
-
-    @Bean
-    LocalAuthentication localAuthentication(UserStore users, PasswordHasher hasher, TenantStore tenants) {
-        return new LocalAuthentication(users, hasher, tenants);
-    }
-
-    @Bean
-    BootstrapAdminAccount bootstrapAdminAccount(
-            UserStore users, PasswordHasher hasher, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new BootstrapAdminAccount(users, hasher, audit, unitOfWork);
-    }
-
-    @Bean
-    BootstrapAdminRunner bootstrapAdminRunner(BootstrapAdminAccount bootstrap, Environment environment, Clock clock) {
-        return new BootstrapAdminRunner(bootstrap, environment, clock);
-    }
-
-    /**
-     * The tenant a session stands in is chosen by the person who owns it, and both halves of that are use
-     * cases rather than controller code: what the memberships are, and whether entering a tenant is allowed,
-     * are questions the core answers with the caller's own identity in hand.
-     */
-    @Bean
-    ListOwnTenantsUseCase listOwnTenantsUseCase(UserStore users, TenantStore tenants) {
-        return new ListOwnTenantsUseCase(users, tenants);
-    }
-
-    @Bean
-    SelectTenantUseCase selectTenantUseCase(
-            UserStore users, TenantStore tenants, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new SelectTenantUseCase(users, tenants, audit, unitOfWork);
-    }
-
-    @Bean
-    RbacBootstrap rbacBootstrap(RbacBootstrapStore store) {
-        return new RbacBootstrap(store);
-    }
-
-    @Bean
-    ViewPermissionsUseCase viewPermissionsUseCase(PermissionResolver resolver) {
-        return new ViewPermissionsUseCase(resolver);
-    }
-
-    @Bean
-    ListRolesUseCase listRolesUseCase(RoleStore roles) {
-        return new ListRolesUseCase(roles);
-    }
-
-    @Bean
-    ListMenusUseCase listMenusUseCase() {
-        return new ListMenusUseCase();
-    }
-
-    @Bean
-    CreatePlatformTenantUseCase createPlatformTenantUseCase(
-            TenantStore tenants,
-            UserStore users,
-            RbacBootstrap rbacBootstrap,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            PlatformAdminStore admins) {
-        return new CreatePlatformTenantUseCase(tenants, users, rbacBootstrap, audit, unitOfWork, admins);
-    }
-
-    @Bean
-    SetTenantStatusUseCase setTenantStatusUseCase(
-            TenantStore tenants,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            PlatformAdminStore admins,
-            TerminalSessionCloser terminals,
-            SessionRegistry sessions,
-            AgentSessionCloser agentSessions) {
-        return new SetTenantStatusUseCase(tenants, audit, unitOfWork, admins, terminals, sessions, agentSessions);
-    }
-
-    /** Self-service tenant creation: the switch and ceiling the rail's create door obeys; the platform
-     *  channel founds tenants without either limit. */
-    @Bean
-    TenantSelfServePolicy tenantSelfServePolicy(TenantSelfServeProperties properties, TenantStore tenants) {
-        return new TenantSelfServePolicy(properties, tenants);
-    }
-
-    @Bean
-    ManagePlatformAdminsUseCase managePlatformAdminsUseCase(
-            PlatformAdminStore admins, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new ManagePlatformAdminsUseCase(admins, audit, unitOfWork);
-    }
-
-    @Bean
-    ReadMemberRolesUseCase readMemberRolesUseCase(RoleStore roles, UserStore users) {
-        return new ReadMemberRolesUseCase(roles, users);
-    }
-
-    @Bean
-    ManageRolesUseCase manageRolesUseCase(
-            RoleWriteStore roles,
-            RoleStore definitions,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            SessionRegistry sessions,
-            ResourceDirectory resources) {
-        return new ManageRolesUseCase(roles, definitions, audit, unitOfWork, sessions, resources);
-    }
-
-    @Bean
-    @ConditionalOnProperty(name = "lightningpom.rbac.bootstrap", havingValue = "true", matchIfMissing = true)
-    @Order(StartupPhases.SEED_RBAC)
-    ApplicationRunner rbacBootstrapRunner(RbacBootstrap bootstrap, Clock clock) {
-        return new RbacBootstrapRunner(bootstrap, clock);
-    }
-
-    @Bean
-    CreateTenantUseCase createTenantUseCase(
-            TenantStore tenants,
-            UserStore users,
-            RbacBootstrap rbacBootstrap,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork) {
-        return new CreateTenantUseCase(tenants, users, rbacBootstrap, audit, unitOfWork);
-    }
-
-    @Bean
-    GrantMembershipUseCase grantMembershipUseCase(
-            UserStore users, AuditRecorder audit, UnitOfWork unitOfWork, SessionRegistry sessions) {
-        return new GrantMembershipUseCase(users, audit, unitOfWork, sessions);
-    }
-
-    /**
-     * Provisioning is wired here, not folded into {@code grantMembershipUseCase}: granting a role presupposes
-     * the person, and the two have different invariants to say out loud — one cannot leave a tenant with no
-     * owner, the other cannot create somebody who cannot sign in.
-     */
-    @Bean
-    AwaitingPasswordChangeUseCase awaitingPasswordChangeUseCase(UserStore users) {
-        return new AwaitingPasswordChangeUseCase(users);
-    }
-
-    /** The readable name behind a UUID principal, for the surfaces that greet the operator. */
-    @Bean
-    OperatorDisplayNameUseCase operatorDisplayNameUseCase(UserStore users) {
-        return new OperatorDisplayNameUseCase(users);
-    }
-
-    /** The same question for a whole page of rows, in one read rather than one per row. */
-    @Bean
-    UserDirectory userDirectory(UserStore users) {
-        return new UserDirectory(users);
-    }
-
-    @Bean
-    ChangePasswordUseCase changePasswordUseCase(
-            UserStore users,
-            PasswordHasher hasher,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            SessionRegistry sessions) {
-        return new ChangePasswordUseCase(users, hasher, audit, unitOfWork, sessions);
-    }
-
-    @Bean
-    ListTenantMembersUseCase listTenantMembersUseCase(UserStore users) {
-        return new ListTenantMembersUseCase(users);
-    }
-
-    /**
-     * The recovery lookup, wired with the same page size and cap as {@code VerifyAuditChainUseCase} rather than
-     * new numbers: both walk a tenant's chain, and two different ceilings on the same walk would be two answers
-     * to "how much of the trail did you read".
-     */
-    @Bean
-    ListFormerTenantMembersUseCase listFormerTenantMembersUseCase(UserStore users, AuditRecorder audit) {
-        return new ListFormerTenantMembersUseCase(users, audit, 500, 50_000);
-    }
-
-    /**
-     * The self-scoped read: same page size and walked cap as the former-members walk,
-     * because both answer "what does the trail show" over one tenant's chain, and both say so with
-     * {@code complete}. It reads from the newest end and keeps at most 50 own rows - the
-     * bound the signed-in screen chose for rendering, moved to the read so there is one bound
-     * and not two.
-     */
-    @Bean
-    ReadOwnAccountTrailUseCase readOwnAccountTrailUseCase(AuditRecorder audit, UserStore users) {
-        return new ReadOwnAccountTrailUseCase(audit, users, 500, 50_000, 50);
-    }
-
-    @Bean
-    CreateUserUseCase createUserUseCase(
-            UserStore users, PasswordHasher hasher, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new CreateUserUseCase(users, hasher, audit, unitOfWork);
-    }
-
-    /**
-     * The invitation routes, wired next to the account creation they replace for most new people. The accepting
-     * use case takes no {@code Principal} on purpose - it is the one identity write reachable before anybody is
-     * signed in - so it is wired here rather than anywhere that assumes a caller.
-     */
-    @Bean
-    CreateInvitationUseCase createInvitationUseCase(
-            UserStore users, AccountInvitationStore invitations, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new CreateInvitationUseCase(users, invitations, audit, unitOfWork);
-    }
-
-    @Bean
-    ListInvitationsUseCase listInvitationsUseCase(AccountInvitationStore invitations) {
-        return new ListInvitationsUseCase(invitations);
-    }
-
-    @Bean
-    RevokeInvitationUseCase revokeInvitationUseCase(
-            AccountInvitationStore invitations, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new RevokeInvitationUseCase(invitations, audit, unitOfWork);
-    }
-
-    @Bean
-    AcceptInvitationUseCase acceptInvitationUseCase(
-            UserStore users,
-            AccountInvitationStore invitations,
-            TenantStore tenants,
-            PasswordHasher hasher,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork) {
-        return new AcceptInvitationUseCase(users, invitations, tenants, hasher, audit, unitOfWork);
-    }
-
-    /**
-     * Wired next to the route that creates accounts, and deliberately <em>not</em> added to
-     * {@code PasswordRotationGuard}'s allow-list. Handing out passwords is not something an account whose own
-     * secret is still somebody else's should be able to do: the gate is the reason the reset exists, so an
-     * exempt reset would let an unrotated administrator widen the exact state it is supposed to close.
-     */
-    @Bean
-    ResetMemberPasswordUseCase resetMemberPasswordUseCase(
-            UserStore users,
-            PasswordHasher hasher,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            SessionRegistry sessions,
-            PlatformAdminStore admins) {
-        return new ResetMemberPasswordUseCase(users, hasher, audit, unitOfWork, sessions, admins);
-    }
-
-    /**
-     * The other route that reaches past the caller's own account, wired with the same two dependencies and for
-     * the same reason: no hashing here, because a status write must not touch the credential — see the use case
-     * on why reinstating is not a way to walk somebody through the rotation gate.
-     */
-    @Bean
-    SetAccountStatusUseCase setAccountStatusUseCase(
-            UserStore users,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            SessionRegistry sessions,
-            PlatformAdminStore admins) {
-        return new SetAccountStatusUseCase(users, audit, unitOfWork, sessions, admins);
-    }
-
-    /**
-     * The other half of "who holds what here", wired separately because the two directions state different
-     * invariants: adding cannot shrink a membership, removing cannot empty a tenant of owners.
-     */
-    @Bean
-    RevokeMembershipUseCase revokeMembershipUseCase(
-            UserStore users, AuditRecorder audit, UnitOfWork unitOfWork, SessionRegistry sessions) {
-        return new RevokeMembershipUseCase(users, audit, unitOfWork, sessions);
-    }
-
-    @Bean
-    RecordOperatorLoginUseCase recordOperatorLoginUseCase(
-            AuditRecorder audit, UnitOfWork unitOfWork, SessionRegistry sessions) {
-        return new RecordOperatorLoginUseCase(audit, unitOfWork, sessions);
-    }
-
-    /**
-     * The online roster and the one write that ends a row. Both are OWNER-only through the action table; the
-     * list is the same kind of read as the member roster, and eviction is the write half of the same judgement.
-     */
-    @Bean
-    ListOperatorSessionsUseCase listOperatorSessionsUseCase(SessionRegistry sessions) {
-        return new ListOperatorSessionsUseCase(sessions);
-    }
-
-    @Bean
-    EvictOperatorSessionUseCase evictOperatorSessionUseCase(
-            SessionRegistry sessions, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new EvictOperatorSessionUseCase(sessions, audit, unitOfWork);
-    }
-
-    private static final Logger mfaLog = LoggerFactory.getLogger(MfaConfiguration.class);
-
-    @Bean
-    MfaSecretCipher mfaSecretCipher(@Value("${lightningpom.mfa.key:}") String base64Key) {
-        AesGcmMfaSecretCipher cipher = new AesGcmMfaSecretCipher(base64Key);
-        if (!cipher.available()) {
-            mfaLog.error(
-                    "MFA is not usable on this deployment: {}. Sign-in for an account without a second factor"
-                            + " still works, but enrollment and every enrolled account will be refused with"
-                            + " MFA_UNAVAILABLE until the key is set.",
-                    cipher.problem());
-        }
-        return cipher;
-    }
-
-    /**
-     * Enrollment is optional by default. A deployment may explicitly require OWNER/OPERATOR enrollment, but the
-     * default product policy challenges only accounts that enabled a confirmed factor themselves.
-     */
-    @Bean
-    MfaStatusUseCase mfaStatusUseCase(
-            MfaStore store, @Value("${lightningpom.mfa.enforce-required-roles:false}") boolean enforceRequiredRoles) {
-        if (enforceRequiredRoles) {
-            mfaLog.warn("MFA role enforcement is ENABLED (lightningpom.mfa.enforce-required-roles=true): OWNER and"
-                    + " OPERATOR accounts without a second factor will be confined to enrollment routes.");
-        }
-        return new MfaStatusUseCase(store, enforceRequiredRoles);
-    }
-
-    /**
-     * The two request-level account gates, fed by the same stores the usecases read. The guards themselves live in
-     * the platform starter now because the access gateway enforces the same two rules at the edge; identity keeps
-     * ownership of the policy's inputs.
-     */
-    @Bean
-    AccountSecurityPolicy accountSecurityPolicy(
-            UserStore users,
-            MfaStore store,
-            @Value("${lightningpom.mfa.enforce-required-roles:false}") boolean enforceRequiredRoles) {
-        return new AccountSecurityPolicy(enforceRequiredRoles, users, store);
-    }
-
-    @Bean
-    MfaCodeAttemptGuard mfaCodeAttemptGuard(LoginThrottle throttle, Clock clock) {
-        return new MfaCodeAttemptGuard(throttle, clock);
-    }
-
-    @Bean
-    DisableMfaUseCase disableMfaUseCase(
-            MfaStore store,
-            MfaSecretCipher cipher,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            SessionRegistry sessions,
-            UserStore users,
-            @Value("${lightningpom.mfa.enforce-required-roles:false}") boolean enforceRequiredRoles) {
-        return new DisableMfaUseCase(store, cipher, audit, unitOfWork, sessions, users, enforceRequiredRoles);
-    }
-
-    @Bean
-    ResetMemberMfaUseCase resetMemberMfaUseCase(
-            UserStore users,
-            MfaStore store,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            SessionRegistry sessions,
-            PlatformAdminStore admins) {
-        return new ResetMemberMfaUseCase(users, store, audit, unitOfWork, sessions, admins);
-    }
-
-    @Bean
-    VerifyMfaLoginUseCase verifyMfaLoginUseCase(MfaStore store, MfaSecretCipher cipher) {
-        return new VerifyMfaLoginUseCase(store, cipher);
-    }
-
-    @Bean
-    AuthenticationProvider operatorAuthenticationProvider(
-            LocalAuthentication local, LoginThrottle throttle, VerifyMfaLoginUseCase mfa, Clock clock) {
-        return new OperatorAuthenticationProvider(local, throttle, mfa, clock);
-    }
-
-    /**
-     * The one place password login and the OIDC callback turn a proved identity into a live session. Both routes
-     * used to be the only thing that knew these five steps, and two copies of "signed in" is how one of them
-     * eventually forgets the registry or the audit row.
-     */
-    @Bean
-    OperatorSessionEstablisher operatorSessionEstablisher(
-            SecurityContextRepository contextRepository, RecordOperatorLoginUseCase recordLogin, Clock clock) {
-        return new OperatorSessionEstablisher(contextRepository, recordLogin, clock);
     }
 
     /**
@@ -861,43 +343,5 @@ public class IdentityAccessConfiguration {
                 registry.addInterceptor(oidcMfaGuard).order(30);
             }
         };
-    }
-
-    /**
-     * The pipeline feature gates, read once from the same deployment properties the pipeline service uses.
-     * Cross-tenant invite redemption consults the same flags, so identity must see the same answers.
-     */
-    @Bean
-    PipelineFeatures pipelineFeatures(Environment environment) {
-        return new PipelineFeatures(
-                enabled(environment, "orchestration"),
-                enabled(environment, "dag"),
-                enabled(environment, "joins"),
-                enabled(environment, "conditions"),
-                enabled(environment, "matrix"),
-                enabled(environment, "loops"),
-                enabled(environment, "subpipelines"),
-                enabled(environment, "chains"),
-                enabled(environment, "cross-tenant"),
-                enabled(environment, "cross-tenant.templates"),
-                enabled(environment, "graph-editor"));
-    }
-
-    private static boolean enabled(Environment environment, String capability) {
-        return Boolean.parseBoolean(
-                environment.getProperty("lightningpom.pipeline." + capability + ".enabled", "false"));
-    }
-
-    /** Cross-tenant invites redeem through the pipeline service's internal doors, never its tables. */
-    @Bean
-    ManageCrossTenantInvitesUseCase manageCrossTenantInvitesUseCase(
-            CrossTenantInviteStore invites,
-            PipelineClient pipelines,
-            PipelineShareClient shares,
-            PipelineFeatures features,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            SagaCoordinator saga) {
-        return new ManageCrossTenantInvitesUseCase(invites, pipelines, shares, features, audit, unitOfWork, saga);
     }
 }

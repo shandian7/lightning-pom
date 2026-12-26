@@ -17,7 +17,6 @@
 637	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineReconciler.java
 534	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineStageDispatcher.java
 791	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineSubPipelineCoordinator.java
-409	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineJson.java
 615	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/usecase/ManagePipelinesUseCase.java
 973	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/usecase/RunPipelineUseCase.java
 703	next-pipeline-build/src/main/java/com/lightningpom/pipeline/infra/jdbc/pipeline/JdbcPipelineRunStore.java

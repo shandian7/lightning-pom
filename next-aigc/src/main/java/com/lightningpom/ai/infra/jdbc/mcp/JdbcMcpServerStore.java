@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -114,7 +115,7 @@ public final class JdbcMcpServerStore implements McpServerStore {
         args.add(tenant.toString());
         if (query != null && !query.isBlank()) {
             where.append(" AND LOWER(name) LIKE ?");
-            args.add("%" + query.trim().toLowerCase() + "%");
+            args.add("%" + query.trim().toLowerCase(Locale.ROOT) + "%");
         }
         if (enabled != null) {
             where.append(" AND enabled = ?");

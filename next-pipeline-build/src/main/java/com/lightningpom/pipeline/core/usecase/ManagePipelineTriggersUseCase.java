@@ -41,6 +41,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /** Configuration and secret rotation for tenant-scoped pipeline triggers. */
@@ -96,7 +97,7 @@ public final class ManagePipelineTriggersUseCase {
                 triggers.triggers(tenant.value(), definitionId).stream().anyMatch(trigger -> trigger.kind() == kind);
         if (exists) {
             throw new PipelineTriggerConflictException(
-                    "pipeline " + kind.name().toLowerCase() + " trigger already exists");
+                    "pipeline " + kind.name().toLowerCase(Locale.ROOT) + " trigger already exists");
         }
         int interval = minIntervalSeconds == null ? 0 : minIntervalSeconds;
         boolean on = enabled == null || enabled;

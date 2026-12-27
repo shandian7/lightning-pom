@@ -49,6 +49,7 @@ import com.lightningpom.pipeline.core.pipeline.PipelineTemplatePortable;
 import com.lightningpom.pipeline.core.pipeline.PipelineTemplateStore;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -293,8 +294,8 @@ public final class ManagePipelineTemplateSharesUseCase {
         return shares.shares(tenant.value(), Direction.INBOUND).stream()
                 .filter(share -> share.visibleAt(now))
                 .map(share -> access.requireTemplate(share.tenantId(), share.templateId()))
-                .filter(template ->
-                        filter.isEmpty() || template.name().toLowerCase().contains(filter.toLowerCase()))
+                .filter(template -> filter.isEmpty()
+                        || template.name().toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)))
                 .sorted((left, right) -> right.updatedAt().compareTo(left.updatedAt()))
                 .map(template -> new VisibleTemplate(
                         shares.findVisibleForGrantee(tenant.value(), template.id(), now)

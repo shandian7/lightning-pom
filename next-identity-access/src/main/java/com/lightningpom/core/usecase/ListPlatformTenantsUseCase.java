@@ -22,6 +22,7 @@ import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /** Platform metadata: the tenant registry, never a tenant's business rows. */
@@ -42,12 +43,12 @@ public final class ListPlatformTenantsUseCase {
      */
     public List<TenantRecord> list(Principal caller, String query) {
         requirePlatformAdmin(caller, admins);
-        String needle = query == null || query.isBlank() ? null : query.trim().toLowerCase();
+        String needle = query == null || query.isBlank() ? null : query.trim().toLowerCase(Locale.ROOT);
         return tenants.listAll().stream()
                 .filter(tenant -> needle == null
                         || (tenant.displayName() != null
-                                && tenant.displayName().toLowerCase().contains(needle))
-                        || tenant.id().toString().toLowerCase().contains(needle))
+                                && tenant.displayName().toLowerCase(Locale.ROOT).contains(needle))
+                        || tenant.id().toString().toLowerCase(Locale.ROOT).contains(needle))
                 .toList();
     }
 

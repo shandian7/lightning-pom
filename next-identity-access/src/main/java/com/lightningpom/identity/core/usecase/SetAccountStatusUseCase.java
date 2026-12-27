@@ -33,6 +33,7 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -159,8 +160,9 @@ public final class SetAccountStatusUseCase {
         UserAccount account =
                 users.findById(person).orElseThrow(() -> new IllegalArgumentException(UserStore.NOT_IN_THIS_TENANT));
         if (account.status() == wanted) {
-            throw new IllegalArgumentException("this account is already "
-                    + wanted.name().toLowerCase() + "; a request that changes nothing is not reported as a change");
+            throw new IllegalArgumentException(
+                    "this account is already " + wanted.name().toLowerCase(Locale.ROOT)
+                            + "; a request that changes nothing is not reported as a change");
         }
 
         String action = wanted == UserAccount.Status.DISABLED ? DISABLE_ACTION : ENABLE_ACTION;

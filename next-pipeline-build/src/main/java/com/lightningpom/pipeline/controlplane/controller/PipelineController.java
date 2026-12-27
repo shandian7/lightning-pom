@@ -38,6 +38,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ContentDisposition;
@@ -111,7 +112,7 @@ public class PipelineController {
         String text = readImport(file);
         String filename = file.getOriginalFilename() == null
                 ? ""
-                : file.getOriginalFilename().toLowerCase();
+                : file.getOriginalFilename().toLowerCase(Locale.ROOT);
         SavePipeline body;
         try {
             if (filename.endsWith(".yaml") || filename.endsWith(".yml")) {

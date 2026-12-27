@@ -16,6 +16,7 @@
  */
 package com.lightningpom.protocol;
 
+import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -52,7 +53,7 @@ public record SwarmLogOpen(String requestId, SwarmLogTarget target, String targe
     public static String requireTargetId(SwarmLogTarget target, String targetId) {
         if (targetId == null || !ID.matcher(targetId).matches()) {
             throw new IllegalArgumentException(
-                    "targetId is not a Swarm " + target.name().toLowerCase() + " id: " + targetId);
+                    "targetId is not a Swarm " + target.name().toLowerCase(Locale.ROOT) + " id: " + targetId);
         }
         return targetId;
     }

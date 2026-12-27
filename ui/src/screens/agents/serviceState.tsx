@@ -14,8 +14,14 @@ export function StateTags(props: { service: ConstantServiceView }) {
   const health = runtime.health ?? 'UNKNOWN';
   return (
     <Space size={4} wrap>
-      <Tag color={color}>{runtime.actualState}</Tag>
-      {health !== 'UNKNOWN' ? <Tag color={healthColor(health)}>{health}</Tag> : null}
+      <Tag {...(color === undefined ? {} : { color })}>{runtime.actualState}</Tag>
+      {health !== 'UNKNOWN' ? (
+        <Tag
+          {...(healthColor(health) === undefined ? {} : { color: healthColor(health) as string })}
+        >
+          {health}
+        </Tag>
+      ) : null}
       <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
         {runtime.desiredState}
       </Typography.Text>

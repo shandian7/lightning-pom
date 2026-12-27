@@ -172,7 +172,7 @@ export function McpServerToolsDrawer(props: {
             allowClear
             aria-label={t('mcp.tools.filterPresent')}
             placeholder={t('mcp.tools.filterPresent')}
-            value={presentFilter === null ? undefined : String(presentFilter)}
+            {...(presentFilter === null ? {} : { value: String(presentFilter) })}
             onChange={(value) => changePresent(value === undefined ? null : value === 'true')}
             style={{ minWidth: 170 }}
             options={[

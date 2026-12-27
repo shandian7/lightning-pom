@@ -54,9 +54,9 @@ export function App() {
   return (
     <ConfigProvider
       theme={{
-        algorithm,
+        ...(algorithm === undefined ? {} : { algorithm }),
         token: { borderRadius: 6, ...contrast.token },
-        components: contrast.components,
+        ...(contrast.components === undefined ? {} : { components: contrast.components }),
       }}
       locale={locale === 'zh' ? zhCN : enUS}
     >
@@ -186,7 +186,7 @@ function Console(props: {
           onSetLocale={props.onSetLocale}
           textScale={props.textScale}
           onSetTextScale={props.onSetTextScale}
-          onOpenMenu={screen.stage === 'signedIn' ? () => setNavOpen(true) : undefined}
+          {...(screen.stage === 'signedIn' ? { onOpenMenu: () => setNavOpen(true) } : {})}
         />
 
         {screen.stage === 'checking' ? (

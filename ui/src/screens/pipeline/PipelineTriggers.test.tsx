@@ -11,7 +11,7 @@ import { PermissionProvider } from '../../permissions/PermissionProvider';
 import { PERMISSIVE } from '../../test/permissions';
 import { PipelineTriggers } from './PipelineTriggers';
 
-const calls: { url: string; method: string; body?: string }[] = [];
+const calls: { url: string; method: string; body?: string | undefined }[] = [];
 const failure = vi.fn();
 const report: Reporter = () => failure;
 

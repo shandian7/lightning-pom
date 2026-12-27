@@ -50,10 +50,11 @@ export function storedValues(channel: AlertChannelView): ChannelValues {
 }
 
 /** The active channel shape is what the write sends; the other shape's hidden inputs are irrelevant. */
-export function submittedValues(
-  values: Partial<ChannelValues> | undefined,
-): Partial<ChannelValues> {
-  const common: Partial<ChannelValues> = {
+/** Optional write patch: an untouched field is explicitly allowed to be `undefined`. */
+export type ChannelPatch = { [K in keyof ChannelValues]?: ChannelValues[K] | undefined };
+
+export function submittedValues(values: Partial<ChannelValues> | undefined): ChannelPatch {
+  const common: ChannelPatch = {
     name: values?.name,
     kind: values?.kind,
     enabled: values?.enabled,

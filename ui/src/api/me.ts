@@ -109,7 +109,11 @@ export async function readOwnMfa(): Promise<MfaStatus | Failure> {
 }
 
 export async function beginMfaEnrollment(signal?: AbortSignal): Promise<MfaEnrollment | Failure> {
-  const response = await post('/api/v1/session/mfa/enroll', {}, { signal });
+  const response = await post(
+    '/api/v1/session/mfa/enroll',
+    {},
+    signal === undefined ? undefined : { signal },
+  );
   if (isFailure(response)) {
     return response;
   }

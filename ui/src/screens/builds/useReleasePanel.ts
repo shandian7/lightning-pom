@@ -24,7 +24,7 @@ import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
 import type { ReleasePrefill, ReleaseRun } from './ReleaseModal';
 
-export type ReleaseFormRequest = { run: ReleaseRun; initial?: ReleasePrefill };
+export type ReleaseFormRequest = { run: ReleaseRun; initial?: ReleasePrefill | undefined };
 
 /**
  * The release tab's reads, writes and modal state. Kept out of the component so the view only composes
@@ -274,8 +274,8 @@ export function useReleasePanel(configId: string, autoOpenBatchId?: string | nul
           path: target.targetPath,
           replaceExisting: target.replaceExisting,
         })),
-        preScriptId: batch.preScriptId ?? undefined,
-        postScriptId: batch.postScriptId ?? undefined,
+        ...(batch.preScriptId == null ? {} : { preScriptId: batch.preScriptId }),
+        ...(batch.postScriptId == null ? {} : { postScriptId: batch.postScriptId }),
       };
       setBusy(batch.id);
       const answer = await startBuildRelease(configId, batch.runId, request);

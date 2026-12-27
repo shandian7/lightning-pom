@@ -23,7 +23,7 @@ export function useGraphEditor(props: {
   stages: PipelineStageWrite[];
   onChange: (stages: PipelineStageWrite[]) => void;
   onInspect: (stageKey: string | null) => void;
-  onLoadTemplateStages?: (templateId: string) => Promise<PipelineStageWrite[]>;
+  onLoadTemplateStages?: ((templateId: string) => Promise<PipelineStageWrite[]>) | undefined;
 }) {
   const { stages, onChange, onInspect, onLoadTemplateStages } = props;
   const [nodes, setNodes] = useState<GraphNode[]>(() => layoutGraph(stages));

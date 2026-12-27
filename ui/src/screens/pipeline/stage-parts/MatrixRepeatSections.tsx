@@ -107,30 +107,26 @@ export function MatrixRepeatSections(props: { stage: PipelineStageWrite; patch: 
                   <JsonInput
                     label={t('pipelines.orchestration.matrixInclude')}
                     value={matrix.include ?? null}
-                    onChange={(value) =>
-                      patch({
-                        matrix: {
-                          ...matrix,
-                          include: Array.isArray(value)
-                            ? (value as Array<Record<string, unknown>>)
-                            : undefined,
-                        },
-                      })
-                    }
+                    onChange={(value) => {
+                      const next = { ...matrix };
+                      delete next.include;
+                      if (Array.isArray(value)) {
+                        next.include = value as Array<Record<string, unknown>>;
+                      }
+                      patch({ matrix: next });
+                    }}
                   />
                   <JsonInput
                     label={t('pipelines.orchestration.matrixExclude')}
                     value={matrix.exclude ?? null}
-                    onChange={(value) =>
-                      patch({
-                        matrix: {
-                          ...matrix,
-                          exclude: Array.isArray(value)
-                            ? (value as Array<Record<string, unknown>>)
-                            : undefined,
-                        },
-                      })
-                    }
+                    onChange={(value) => {
+                      const next = { ...matrix };
+                      delete next.exclude;
+                      if (Array.isArray(value)) {
+                        next.exclude = value as Array<Record<string, unknown>>;
+                      }
+                      patch({ matrix: next });
+                    }}
                   />
                 </Space>
               ),

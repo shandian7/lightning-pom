@@ -24,10 +24,10 @@ function Harness(props: {
   subject?: string | null;
 }) {
   const live = useLiveRefresh(props.read, {
-    active: props.active,
-    pollRead: props.pollRead,
-    pollMillis: props.pollMillis,
-    subject: props.subject,
+    ...(props.active === undefined ? {} : { active: props.active }),
+    ...(props.pollRead === undefined ? {} : { pollRead: props.pollRead }),
+    ...(props.pollMillis === undefined ? {} : { pollMillis: props.pollMillis }),
+    ...(props.subject === undefined ? {} : { subject: props.subject }),
   });
   return (
     <div>

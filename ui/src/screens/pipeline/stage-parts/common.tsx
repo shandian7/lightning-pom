@@ -7,7 +7,7 @@ import { t } from '../../../i18n/i18n';
 
 export function JsonMapInput(props: {
   label: string;
-  value?: Record<string, string>;
+  value?: Record<string, string> | undefined;
   onChange: (value: Record<string, string>) => void;
 }) {
   const incoming = useMemo(() => JSON.stringify(props.value ?? {}), [props.value]);
@@ -24,7 +24,7 @@ export function JsonMapInput(props: {
       <Typography.Text>{props.label}</Typography.Text>
       <Input.TextArea
         aria-label={props.label}
-        status={invalid ? 'error' : undefined}
+        {...(invalid ? { status: 'error' as const } : {})}
         value={text}
         onChange={(event) => {
           const raw = event.target.value;
@@ -72,7 +72,7 @@ export function JsonInput(props: {
       <Input.TextArea
         aria-label={props.label}
         value={text}
-        status={invalid ? 'error' : undefined}
+        {...(invalid ? { status: 'error' as const } : {})}
         onChange={(event) => {
           const raw = event.target.value;
           setText(raw);

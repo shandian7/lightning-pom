@@ -49,7 +49,7 @@ import { stageKindOptions } from './StageEditorFields';
 import type { References } from './PipelineEditorParts';
 import { cloneStagesForInsertion } from './graphModel';
 import { useHistoryState } from './useHistoryState';
-import { StageConfigError, newStage, normalizeConfig } from './stageConfigDefaults';
+import { StageConfigError, defaultTimeout, newStage, normalizeConfig } from './stageConfigDefaults';
 
 export interface PipelineEditorProps {
   initial: PipelineDefinitionView | null;
@@ -386,7 +386,7 @@ export function usePipelineEditor(props: PipelineEditorProps) {
               maxParallelInstances: draft.maxParallelInstances,
               defaultFailurePolicy: draft.defaultFailurePolicy,
               runTimeoutSeconds: draft.runTimeoutSeconds,
-              parameters,
+              ...(parameters === undefined ? {} : { parameters }),
               concurrency: concurrencyEnabled
                 ? (draft.concurrency ?? {
                     key: '',
@@ -407,7 +407,7 @@ export function usePipelineEditor(props: PipelineEditorProps) {
           timeoutSeconds:
             stage.kind === 'APPROVAL'
               ? (stage.config.approvalTimeoutSeconds ?? 3600)
-              : stage.timeoutSeconds,
+              : (stage.timeoutSeconds ?? defaultTimeout(stage.kind)),
         })),
       };
       setSaving(true);

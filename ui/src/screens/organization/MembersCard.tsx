@@ -114,7 +114,6 @@ export function MembersCard(props: { epoch: number }) {
           grantForm.setFieldsValue({
             mode: 'userId',
             userId: row.id,
-            loginName: undefined,
             roles: ['OBSERVER'],
           })
         }

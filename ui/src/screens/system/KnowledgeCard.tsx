@@ -68,7 +68,7 @@ export function KnowledgeCard() {
           aria-label={t('kb.context.dataset')}
           style={{ minWidth: 260 }}
           loading={kb.datasetsLoading}
-          value={kb.selected || undefined}
+          {...(kb.selected ? { value: kb.selected } : {})}
           onChange={kb.setSelected}
           options={kb.activeDatasets.map((dataset) => ({
             value: dataset.id,

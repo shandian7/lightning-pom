@@ -14,7 +14,7 @@ export interface EntityOption {
   /** The readable name: agent name, member display name, asset name, tenant display name. */
   label: string;
   /** Optional second line: login name, host, short id - readable context, not the primary handle. */
-  secondary?: string;
+  secondary?: string | undefined;
   disabled?: boolean;
 }
 
@@ -25,23 +25,23 @@ export type EntityFetcher = (
 ) => Promise<Page<EntityOption> | Failure>;
 
 export interface EntitySelectProps {
-  value?: string | string[];
-  onChange?: (value: string | string[]) => void;
-  mode?: 'multiple';
+  value?: string | string[] | undefined;
+  onChange?: ((value: string | string[]) => void) | undefined;
+  mode?: 'multiple' | undefined;
   fetch: EntityFetcher;
   placeholder: string;
   ariaLabel: string;
-  allowClear?: boolean;
-  disabled?: boolean;
+  allowClear?: boolean | undefined;
+  disabled?: boolean | undefined;
   /**
    * The selected entity when it is not on the first page - the editing case. Without it antd falls back
    * to rendering the raw id, which is the exact anti-pattern this selector exists to remove.
    */
-  initialOptions?: EntityOption[];
-  pageSize?: number;
-  maxTagCount?: number | 'responsive';
-  style?: CSSProperties;
-  className?: string;
+  initialOptions?: EntityOption[] | undefined;
+  pageSize?: number | undefined;
+  maxTagCount?: number | 'responsive' | undefined;
+  style?: CSSProperties | undefined;
+  className?: string | undefined;
 }
 
 function mergeOptions(
@@ -141,14 +141,14 @@ export function EntitySelect(props: EntitySelectProps): ReactNode {
 
   return (
     <Select
-      mode={props.mode}
-      value={props.value}
+      {...(props.mode === undefined ? {} : { mode: props.mode })}
+      {...(props.value === undefined ? {} : { value: props.value })}
       onChange={(next) => props.onChange?.(next as string | string[])}
       options={allOptions}
       placeholder={props.placeholder}
       aria-label={props.ariaLabel}
-      allowClear={props.allowClear}
-      disabled={props.disabled}
+      {...(props.allowClear === undefined ? {} : { allowClear: props.allowClear })}
+      {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
       showSearch
       filterOption={false}
       onSearch={handleSearch}
@@ -182,9 +182,11 @@ export function EntitySelect(props: EntitySelectProps): ReactNode {
         )
       }
       popupMatchSelectWidth={false}
-      maxTagCount={props.mode === 'multiple' ? props.maxTagCount : undefined}
+      {...(props.mode === 'multiple' && props.maxTagCount !== undefined
+        ? { maxTagCount: props.maxTagCount }
+        : {})}
       style={{ minWidth: 240, ...props.style }}
-      className={props.className}
+      {...(props.className === undefined ? {} : { className: props.className })}
     />
   );
 }

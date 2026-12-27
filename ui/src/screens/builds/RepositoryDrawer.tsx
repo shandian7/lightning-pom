@@ -3,7 +3,7 @@
 
 import { Button, Drawer, Form, Input, Radio, Select, Space } from 'antd';
 import { useEffect, useState } from 'react';
-import type { RepositoryKind, SvnDepth } from '../../api/api';
+import type { BuildRepositoryWrite, RepositoryKind, SvnDepth } from '../../api/api';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
 
@@ -161,29 +161,24 @@ export function RepositoryDrawer(props: {
 }
 
 /** The form's values as the write the API takes; an empty secret stays undefined so the old one survives. */
-export function repositoryWriteRequest(values: RepositoryForm): {
-  kind: RepositoryKind;
-  password?: string;
-  privateKey?: string;
-  svnUrl?: string;
-  svnUsername?: string;
-  svnTrustAnchor?: string;
-  svnDepth?: SvnDepth;
-  url?: string;
-  username?: string;
-} {
+export function repositoryWriteRequest(values: RepositoryForm): BuildRepositoryWrite {
   const kind = values.kind ?? 'GIT';
   return {
     kind,
-    password: values.password?.length ? values.password : undefined,
-    privateKey: values.privateKey?.length ? values.privateKey : undefined,
+    ...(values.password?.length ? { password: values.password } : {}),
+    ...(values.privateKey?.length ? { privateKey: values.privateKey } : {}),
     ...(kind === 'SVN'
       ? {
-          svnUrl: values.svnUrl,
-          svnUsername: values.svnUsername,
-          svnTrustAnchor: values.svnTrustAnchor?.trim() || undefined,
+          ...(values.svnUrl === undefined ? {} : { svnUrl: values.svnUrl }),
+          ...(values.svnUsername === undefined ? {} : { svnUsername: values.svnUsername }),
+          ...(values.svnTrustAnchor?.trim()
+            ? { svnTrustAnchor: values.svnTrustAnchor.trim() }
+            : {}),
           svnDepth: values.svnDepth ?? 'infinity',
         }
-      : { url: values.url, username: values.username }),
+      : {
+          ...(values.url === undefined ? {} : { url: values.url }),
+          ...(values.username === undefined ? {} : { username: values.username }),
+        }),
   };
 }

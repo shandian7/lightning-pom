@@ -43,14 +43,18 @@ describe('switching language', () => {
   });
 
   it('falls back to the Chinese sentence rather than the key name when the English catalog has a hole', () => {
-    const english = en as Record<MessageKey, string | undefined>;
+    const english = en as Partial<Record<MessageKey, string>>;
     const original = english['failure.credentials'];
     try {
       delete english['failure.credentials'];
       setLocale('en');
       expect(t('failure.credentials')).toBe('口令不对，或这个会话没有登录');
     } finally {
-      english['failure.credentials'] = original;
+      if (original === undefined) {
+        delete english['failure.credentials'];
+      } else {
+        english['failure.credentials'] = original;
+      }
       setLocale('zh');
     }
   });

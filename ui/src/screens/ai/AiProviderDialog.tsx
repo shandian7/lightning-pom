@@ -60,13 +60,11 @@ export function AiProviderDialog(props: {
         form={form}
         layout="vertical"
         preserve={false}
-        initialValues={
-          editor === null
-            ? newProviderValues(sortedCount)
-            : editor
-              ? providerFormValues(editor)
-              : undefined
-        }
+        {...(editor === null
+          ? { initialValues: newProviderValues(sortedCount) }
+          : editor
+            ? { initialValues: providerFormValues(editor) }
+            : {})}
       >
         {editor === null ? (
           <Form.Item name="presetCode" label={t('ai.models.providerPreset')}>

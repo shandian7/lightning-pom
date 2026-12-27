@@ -188,7 +188,7 @@ export function Chart(props: {
               rowKey="_key"
               size="small"
               pagination={false}
-              columns={props.data.columns}
+              {...(props.data.columns === undefined ? {} : { columns: props.data.columns })}
               dataSource={props.data.rows.map((row, index) => ({ _key: index, ...row }))}
               scroll={{ x: 'max-content' }}
             />

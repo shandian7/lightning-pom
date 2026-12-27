@@ -20,7 +20,7 @@ export type GraphEdge = {
   id: string;
   from: string;
   to: string;
-  when?: string;
+  when?: string | undefined;
 };
 
 export type GraphValidationIssue = {

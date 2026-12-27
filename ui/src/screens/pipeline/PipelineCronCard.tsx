@@ -19,7 +19,7 @@ export function PipelineCronCard(props: { model: PipelineTriggersModel }) {
             <Input
               id="cron-expression"
               value={model.cronExpression}
-              status={model.cronError ? 'error' : undefined}
+              {...(model.cronError ? { status: 'error' as const } : {})}
               onChange={(event) => {
                 model.setCronExpression(event.target.value);
                 model.setCronError(null);

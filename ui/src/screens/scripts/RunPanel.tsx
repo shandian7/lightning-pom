@@ -42,7 +42,7 @@ export function RunPanel(props: { script: ScriptView; onRan: () => void }) {
             aria-label={t('scripts.pickAgent')}
             style={{ width: '100%' }}
             value={agentId ?? undefined}
-            onChange={(value) => run.setAgentId(value)}
+            onChange={(value) => run.setAgentId(value ?? null)}
             loading={agents === null}
             placeholder={t('scripts.pickAgent')}
             options={(agents ?? []).map((agent) => ({

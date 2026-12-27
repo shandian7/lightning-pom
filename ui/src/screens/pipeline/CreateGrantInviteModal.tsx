@@ -34,8 +34,9 @@ export function CreateGrantInviteModal(props: { onClose: () => void; onDone: () 
       resourceId: definitionId,
       offeredSide,
       maxUses,
-      expiresAtEpochMillis:
-        expiresInHours == null ? undefined : Date.now() + expiresInHours * 60 * 60 * 1000,
+      ...(expiresInHours == null
+        ? {}
+        : { expiresAtEpochMillis: Date.now() + expiresInHours * 60 * 60 * 1000 }),
     });
     setBusy(false);
     if (isFailure(answer)) {

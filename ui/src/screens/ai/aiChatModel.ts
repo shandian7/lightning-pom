@@ -17,11 +17,11 @@ export type MessageStatus = 'streaming' | 'done' | 'stopped' | 'error';
 export type ChatMessage = AiMessage & {
   id: number;
   status: MessageStatus;
-  modelLabel?: string;
-  structured?: boolean;
-  mcpTools?: McpToolTraceEvent[];
-  kbSources?: KbSourceEvent[];
-  kbTrace?: KbTraceEvent[];
+  modelLabel?: string | undefined;
+  structured?: boolean | undefined;
+  mcpTools?: McpToolTraceEvent[] | undefined;
+  kbSources?: KbSourceEvent[] | undefined;
+  kbTrace?: KbTraceEvent[] | undefined;
 };
 
 export function shouldEscalateChat(failure: Failure): boolean {

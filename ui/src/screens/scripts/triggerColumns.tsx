@@ -16,7 +16,7 @@ function StateTag(props: { state: ScriptTriggerState }) {
     EXPIRED: t('scripts.triggers.state.expired'),
     REVOKED: t('scripts.triggers.state.revoked'),
   }[props.state];
-  return <Tag color={colour}>{label}</Tag>;
+  return <Tag {...(colour === undefined ? {} : { color: colour })}>{label}</Tag>;
 }
 
 export function triggerColumns(params: {

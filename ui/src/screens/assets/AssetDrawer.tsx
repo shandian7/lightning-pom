@@ -19,7 +19,7 @@ export function assetWriteRequest(values: AssetForm): AssetWrite {
     host: values.host,
     port: values.port,
     username: values.username,
-    remark: values.remark,
+    ...(values.remark === undefined ? {} : { remark: values.remark }),
   };
   if (values.authMode === 'PASSWORD') {
     if (values.password) {
@@ -27,7 +27,9 @@ export function assetWriteRequest(values: AssetForm): AssetWrite {
     }
   } else if (values.privateKey) {
     request.privateKey = values.privateKey;
-    request.passphrase = values.passphrase;
+    if (values.passphrase !== undefined) {
+      request.passphrase = values.passphrase;
+    }
   }
   return request;
 }
@@ -57,7 +59,7 @@ export function AssetDrawer(props: {
         host: editing.host,
         port: editing.port,
         username: editing.username,
-        remark: editing.remark ?? undefined,
+        ...(editing.remark == null ? {} : { remark: editing.remark }),
         authMode: editing.authType,
       });
     }

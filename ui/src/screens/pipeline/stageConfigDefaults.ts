@@ -12,7 +12,7 @@ export function newStage(): PipelineStageWrite {
     kind: 'BUILD',
     positionIndex: 0,
     configVersion: 1,
-    config: { buildConfigId: undefined },
+    config: { buildConfigId: null },
     failurePolicy: 'STOP',
     runIf: 'ON_SUCCESS',
     timeoutSeconds: 2100,
@@ -25,16 +25,16 @@ export function configForKind(
   kind: PipelineStageKind,
   references: References,
 ): PipelineStageConfig {
-  if (kind === 'BUILD') return { buildConfigId: references.builds[0]?.id };
+  if (kind === 'BUILD') return { buildConfigId: references.builds[0]?.id ?? null };
   if (kind === 'SCRIPT')
     return {
-      scriptId: references.scripts[0]?.id,
-      agentId: references.agents[0]?.id,
+      scriptId: references.scripts[0]?.id ?? null,
+      agentId: references.agents[0]?.id ?? null,
       variables: {},
       secretRefs: {},
       environment: {},
     };
-  if (kind === 'RELEASE') return { upstreamStageKey: undefined, targets: [] };
+  if (kind === 'RELEASE') return { upstreamStageKey: null, targets: [] };
   if (kind === 'PIPELINE') return {};
   if (kind === 'APPROVAL') {
     return {
@@ -44,7 +44,7 @@ export function configForKind(
     };
   }
   return {
-    channelId: references.channels[0]?.id,
+    channelId: references.channels[0]?.id ?? null,
     templateId: 'PIPELINE_RUN_RESULT',
     variables: {},
   };

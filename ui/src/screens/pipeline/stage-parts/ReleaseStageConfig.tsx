@@ -49,7 +49,8 @@ export function ReleaseStageConfig(props: {
         }))}
         onChange={(upstreamStageKeys: string[]) =>
           updateConfig(index, {
-            upstreamStageKey: upstreamStageKeys.length === 1 ? upstreamStageKeys[0] : null,
+            upstreamStageKey:
+              (upstreamStageKeys.length === 1 ? upstreamStageKeys[0] : null) ?? null,
             upstreamStageKeys: upstreamStageKeys.length > 1 ? upstreamStageKeys : [],
           })
         }
@@ -63,7 +64,7 @@ export function ReleaseStageConfig(props: {
             <Select
               aria-label={t('pipelines.targetUpstream')}
               placeholder={t('pipelines.targetUpstream')}
-              value={target.upstreamStageKey}
+              value={target.upstreamStageKey ?? undefined}
               options={(stage.config.upstreamStageKeys?.length
                 ? stage.config.upstreamStageKeys
                 : stage.config.upstreamStageKey
@@ -73,7 +74,9 @@ export function ReleaseStageConfig(props: {
               onChange={(upstreamStageKey) =>
                 updateConfig(index, {
                   targets: targets.map((row, i) =>
-                    i === targetIndex ? { ...row, upstreamStageKey } : row,
+                    i === targetIndex
+                      ? { ...row, upstreamStageKey: upstreamStageKey ?? null }
+                      : row,
                   ),
                 })
               }

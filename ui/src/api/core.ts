@@ -28,7 +28,7 @@ export interface Failure {
   /** One sentence for the operator: the contract's own words when it supplied one, otherwise a catalog key. */
   message: Sentence;
   /** Our sentence underneath it, chosen by the machine code - the line in the operator's own language. */
-  detail?: Sentence;
+  detail?: Sentence | undefined;
 }
 
 /**
@@ -141,7 +141,11 @@ export async function call(
         ? deadline
         : AbortSignal.any([caller, deadline]);
   try {
-    return await fetch(path, { credentials: 'same-origin', ...init, signal });
+    return await fetch(path, {
+      credentials: 'same-origin',
+      ...init,
+      ...(signal === undefined ? {} : { signal }),
+    });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'TimeoutError') {
       return {
@@ -532,7 +536,7 @@ export function classify(response: Response, answer: Answered): Failure {
     // The contract's own words when it had any - ours are not a translation of them and do not replace them.
     message: answer.text.length > 0 ? { text: answer.text } : ours,
     // Only when the title is already someone else's sentence: two identical lines tell the operator nothing.
-    detail: answer.text.length > 0 ? ours : undefined,
+    ...(answer.text.length > 0 ? { detail: ours } : {}),
   };
 }
 
@@ -572,8 +576,8 @@ export async function write(
     {
       method,
       headers: { 'Content-Type': 'application/json', [key.headerName]: key.token },
-      body: payload === undefined ? undefined : JSON.stringify(payload),
-      signal: options?.signal,
+      ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+      ...(options?.signal === undefined ? {} : { signal: options.signal }),
     },
     options,
   );

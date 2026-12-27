@@ -12,8 +12,8 @@ export const RECENT_LIMIT = 8;
 
 export type ReleaseForm = {
   targets: ReleaseTargetForm[];
-  preScriptId?: string;
-  postScriptId?: string;
+  preScriptId?: string | undefined;
+  postScriptId?: string | undefined;
 };
 
 export type RecentTarget = {
@@ -35,7 +35,7 @@ export type ReleasePrefill = {
 };
 
 /** What the release form needs from the run: its id, and the number the title shows when known. */
-export type ReleaseRun = { id: string; buildNo?: number };
+export type ReleaseRun = { id: string; buildNo?: number | undefined };
 
 export function readStored<T>(key: string): T | null {
   try {

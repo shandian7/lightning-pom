@@ -40,7 +40,7 @@ export function McpServerToolbar(props: {
         allowClear
         aria-label={t('mcp.servers.filterEnabled')}
         placeholder={t('mcp.servers.filterEnabled')}
-        value={props.enabledFilter === null ? undefined : String(props.enabledFilter)}
+        {...(props.enabledFilter === null ? {} : { value: String(props.enabledFilter) })}
         style={{ minWidth: 150 }}
         onChange={(value) => props.onEnabledFilter(value === undefined ? null : value === 'true')}
         options={[

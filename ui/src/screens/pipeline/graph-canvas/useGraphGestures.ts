@@ -55,10 +55,10 @@ export type GraphGestureHandlers = {
 export function useGraphGestures(props: {
   nodes: CanvasNode[];
   selected: Set<string>;
-  readOnly?: boolean;
-  onSelect?: (ids: string[]) => void;
-  onMove?: (positions: Record<string, GraphPoint>) => void;
-  onConnect?: (from: string, to: string) => void;
+  readOnly?: boolean | undefined;
+  onSelect?: ((ids: string[]) => void) | undefined;
+  onMove?: ((positions: Record<string, GraphPoint>) => void) | undefined;
+  onConnect?: ((from: string, to: string) => void) | undefined;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const dragRef = useRef<DragState | null>(null);

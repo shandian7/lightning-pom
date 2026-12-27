@@ -112,7 +112,7 @@ const STAGE = {
   claimToken: null,
   claimExpiresAtEpochMillis: null,
 };
-const calls: { url: string; method: string; body?: string }[] = [];
+const calls: { url: string; method: string; body?: string | undefined }[] = [];
 let answer: (url: string, init?: RequestInit) => Promise<Response>;
 // useSessionMachine caches one failure writer per owner for the life of the shell. A fresh vi.fn on
 // every `report(owner)` call made effects that depend on that writer reread forever in this harness.

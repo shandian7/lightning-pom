@@ -14,16 +14,16 @@ import {
 import { EntitySelect, type EntityFetcher, type EntityOption } from './EntitySelect';
 
 export interface DomainSelectProps {
-  value?: string | string[];
-  onChange?: (value: string | string[]) => void;
-  mode?: 'multiple';
+  value?: string | string[] | undefined;
+  onChange?: ((value: string | string[]) => void) | undefined;
+  mode?: 'multiple' | undefined;
   placeholder: string;
   ariaLabel: string;
-  allowClear?: boolean;
-  disabled?: boolean;
-  initialOptions?: EntityOption[];
-  style?: CSSProperties;
-  className?: string;
+  allowClear?: boolean | undefined;
+  disabled?: boolean | undefined;
+  initialOptions?: EntityOption[] | undefined;
+  style?: CSSProperties | undefined;
+  className?: string | undefined;
 }
 
 function filterOptions(records: EntityOption[], query: string): EntityOption[] {

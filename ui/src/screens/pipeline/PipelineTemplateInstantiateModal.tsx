@@ -18,7 +18,7 @@ export function PipelineTemplateInstantiateModal(props: { panel: PipelineTemplat
       okButtonProps={{
         disabled:
           panel.instanceName.trim().length === 0 ||
-          (panel.instantiating?.shared && !panel.instantiatingPortable),
+          Boolean(panel.instantiating?.shared && !panel.instantiatingPortable),
       }}
       onCancel={panel.closeInstantiate}
     >
@@ -46,7 +46,9 @@ export function PipelineTemplateInstantiateModal(props: { panel: PipelineTemplat
                     <BindingSlotSelect
                       slot={slot}
                       catalog={panel.bindingCatalog}
-                      value={panel.bindingValues[slot.placeholder] || undefined}
+                      {...(panel.bindingValues[slot.placeholder]
+                        ? { value: panel.bindingValues[slot.placeholder] }
+                        : {})}
                       onChange={(value) =>
                         panel.setBindingValues((values) => ({
                           ...values,

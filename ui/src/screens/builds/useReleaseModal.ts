@@ -232,8 +232,8 @@ export function useReleaseModal(configId: string, runId: string, initial?: Relea
           path: target.path,
           replaceExisting: target.replaceExisting === true,
         })),
-        preScriptId: values.preScriptId,
-        postScriptId: values.postScriptId,
+        ...(values.preScriptId === undefined ? {} : { preScriptId: values.preScriptId }),
+        ...(values.postScriptId === undefined ? {} : { postScriptId: values.postScriptId }),
       };
       setSubmitting(true);
       const answer = await startBuildRelease(configId, runId, request);

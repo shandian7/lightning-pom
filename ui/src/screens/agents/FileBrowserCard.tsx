@@ -54,7 +54,7 @@ export function FileBrowserCard(props: { agent: Agent }) {
             value={rootId ?? undefined}
             placeholder={t('files.root')}
             options={roots.map((root) => ({ value: root.name, label: root.name }))}
-            onChange={(value) => files.setRootId(value)}
+            onChange={(value) => files.setRootId(value ?? null)}
           />
           <Button
             size="small"

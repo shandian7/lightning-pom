@@ -42,8 +42,8 @@ export function ClusterDialog(props: {
       action === 'init'
         ? await initSwarm(props.agent.id, {
             confirmInit: values.confirm === true,
-            listenAddr: values.listenAddr?.trim() || undefined,
-            advertiseAddr: values.advertiseAddr?.trim() || undefined,
+            ...(values.listenAddr?.trim() ? { listenAddr: values.listenAddr.trim() } : {}),
+            ...(values.advertiseAddr?.trim() ? { advertiseAddr: values.advertiseAddr.trim() } : {}),
             force: values.force === true,
           })
         : action === 'join'
@@ -51,8 +51,10 @@ export function ClusterDialog(props: {
               confirmJoin: values.confirm === true,
               remoteAddrs: lines(values.remoteAddrs),
               joinToken: (values.joinToken ?? '').trim(),
-              listenAddr: values.listenAddr?.trim() || undefined,
-              advertiseAddr: values.advertiseAddr?.trim() || undefined,
+              ...(values.listenAddr?.trim() ? { listenAddr: values.listenAddr.trim() } : {}),
+              ...(values.advertiseAddr?.trim()
+                ? { advertiseAddr: values.advertiseAddr.trim() }
+                : {}),
             })
           : await leaveSwarm(
               props.agent.id,

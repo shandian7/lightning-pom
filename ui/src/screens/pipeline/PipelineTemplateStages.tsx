@@ -158,7 +158,7 @@ export function PipelineTemplateEditorDialog(props: {
       }
       open
       width={1200}
-      style={style}
+      {...(style === undefined ? {} : { style })}
       onOk={() => void save()}
       onCancel={requestClose}
       confirmLoading={busy}

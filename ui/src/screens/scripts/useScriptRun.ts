@@ -100,8 +100,8 @@ export function useScriptRun(script: ScriptView, onRan: () => void) {
       setExecuting(true);
       const answer = await runScript(script.id, {
         agentId,
-        variables: Object.keys(variables.values).length > 0 ? variables.values : undefined,
-        secretRefs: Object.keys(secretRefs).length > 0 ? secretRefs : undefined,
+        ...(Object.keys(variables.values).length > 0 ? { variables: variables.values } : {}),
+        ...(Object.keys(secretRefs).length > 0 ? { secretRefs } : {}),
         timeoutMillis: values.timeoutMillis,
       });
       setExecuting(false);

@@ -13,7 +13,7 @@ export const STANDALONE_TENANT_ID = '00000000-0000-0000-0000-000000000001';
 /** One display name for any tenant row, wherever it is listed. A stored name wins; the reserved id gets the
  *  standalone wording; anything else unnamed keeps the honest "unnamed" fallback. */
 export function tenantDisplayName(
-  tenant: { tenant: string; displayName?: string | null },
+  tenant: { tenant: string; displayName?: string | null | undefined },
   t: (key: MessageKey) => string,
 ): string {
   const stored = tenant.displayName?.trim();

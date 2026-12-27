@@ -165,7 +165,7 @@ export function ConsoleMenu(props: {
         // own theme only supplies structure. Following the console theme here would risk a second paint.
         theme="light"
         mode="inline"
-        inlineCollapsed={props.inlineCollapsed}
+        {...(props.inlineCollapsed === undefined ? {} : { inlineCollapsed: props.inlineCollapsed })}
         inlineIndent={12}
         selectedKeys={[props.selected]}
         onClick={({ key }) => props.onSelect(key as Tab)}

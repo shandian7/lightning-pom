@@ -31,7 +31,7 @@ export async function probeHealth(timeoutMillis = 3_000): Promise<boolean> {
     const response = await fetch(HEALTH_PATH, {
       credentials: 'same-origin',
       cache: 'no-store',
-      signal,
+      ...(signal === undefined ? {} : { signal }),
     });
     if (!response.ok) {
       return false;

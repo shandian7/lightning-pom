@@ -33,7 +33,7 @@ const SHARE = {
   createdAtEpochMillis: 1,
   updatedAtEpochMillis: 1,
 };
-const calls: { url: string; method: string; body?: string }[] = [];
+const calls: { url: string; method: string; body?: string | undefined }[] = [];
 let approvedByDefault = false;
 const report: Reporter = () => vi.fn();
 

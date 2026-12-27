@@ -48,7 +48,7 @@ export function SubPipelineOutputSections(props: {
               }))}
               onChange={(definitionId) =>
                 patch({
-                  pipeline: { ...subPipeline, definitionId, version: null },
+                  pipeline: { ...subPipeline, definitionId: definitionId ?? '', version: null },
                 })
               }
             />

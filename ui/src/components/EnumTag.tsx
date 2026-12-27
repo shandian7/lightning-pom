@@ -21,5 +21,9 @@ export function enumLabel(domain: string, value: string): string {
 }
 
 export function EnumTag(props: { domain: string; value: string; color?: string }): ReactNode {
-  return <Tag color={props.color}>{enumLabel(props.domain, props.value)}</Tag>;
+  return (
+    <Tag {...(props.color === undefined ? {} : { color: props.color })}>
+      {enumLabel(props.domain, props.value)}
+    </Tag>
+  );
 }

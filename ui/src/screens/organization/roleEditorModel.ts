@@ -9,7 +9,7 @@ export type EditorValues = {
   slug: string;
   menus: string[];
   actions: string[];
-  template: string;
+  template?: string | undefined;
 };
 
 export function snapshot(values: Partial<EditorValues> | undefined): EditorValues {

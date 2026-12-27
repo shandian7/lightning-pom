@@ -69,8 +69,9 @@ export function ShareTemplateModal(props: {
       inviteType: 'TEMPLATE_SHARE',
       resourceId: props.template.id,
       maxUses,
-      expiresAtEpochMillis:
-        expiresInHours == null ? undefined : Date.now() + expiresInHours * 60 * 60 * 1000,
+      ...(expiresInHours == null
+        ? {}
+        : { expiresAtEpochMillis: Date.now() + expiresInHours * 60 * 60 * 1000 }),
     });
     setBusy(false);
     if (isFailure(answer)) return inviteWrite.note(answer);
@@ -121,7 +122,7 @@ export function ShareTemplateModal(props: {
               value: tenant.tenantId,
               label: `${tenant.displayName} (${tenant.tenantId})`,
             }))}
-            onChange={(value) => setGranteeTenantId(value)}
+            onChange={(value) => setGranteeTenantId(value ?? '')}
             placeholder={t('pipelines.shares.grantee')}
             aria-label={t('pipelines.shares.grantee')}
           />

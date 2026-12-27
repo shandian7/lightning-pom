@@ -379,7 +379,7 @@ export async function streamAiChat(
         [csrf.headerName]: csrf.token,
       },
       body: JSON.stringify(body),
-      signal,
+      ...(signal === undefined ? {} : { signal }),
     });
   } catch (error) {
     return streamFailure(error, {

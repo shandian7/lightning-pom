@@ -77,6 +77,14 @@ The MySQL and PostgreSQL store TCK subclasses (`Mysql*TckTest`, `Postgres*TckTes
 aside unless their engine properties name a server. Their claim is owned by the real-engine
 gate rather than either delivery profile: that skip is the design, not a gap.
 
+Module-level JaCoCo floors are backed by per-package floors for the core security,
+authorization, identity/RBAC, MCP and orchestration packages, recorded in
+`next-archtests/package-coverage-floors.tsv` (15 rows, reading minus two points truncated to
+two decimals; standalone and cluster readings agreed on 2026-12-27).
+`PackageCoverageFloorInventoryTest` validates the derivation and package existence on every
+run and, when a module's `target/site/jacoco/jacoco.csv` exists (as it does in `verify`),
+fails if any listed package drops below its floor or vanishes from the report.
+
 ## Real-engine gates
 
 The default gate skips live MySQL, live PostgreSQL, live Nacos and real-browser cases

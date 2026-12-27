@@ -44,6 +44,10 @@ asset-credential.key
 # Pinned CI tools (gitleaks) downloaded by tools/install-gitleaks.sh; they are not source.
 tools/.tools/
 
+# Build-time UI bundle visualizer report (ui/scripts/bundle-report.ts); uploaded as a CI artifact,
+# not committed. The committed part is the route budget baseline in ui/scripts/.
+ui/reports/
+
 # Local screenshots and assistant tool state: never part of the delivery.
 .screenshots/
 .meituan-catpaw/

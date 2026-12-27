@@ -110,6 +110,17 @@ jobs:
       # .workflow/build.yml, and compared by CiCommandListInventoryTest.
       - run: pnpm check:bundle
         working-directory: ui
+      # `pnpm build` writes the zero-dependency chunk/route visualizer under ui/reports (ignored by
+      # git, so the slot diff below stays clean). Upload it so a bundle regression can be inspected
+      # without rebuilding locally; the committed gate is `pnpm check:route-budgets` inside `pnpm check`.
+      - name: Upload UI bundle visualizer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ui-bundle-visualizer
+          path: |
+            ui/reports/bundle-visualizer.html
+            ui/reports/bundle-report.json
+          if-no-files-found: error
       # The UI slot is a committed file (vite.config.ts writes ui-src.stamp). A build that rewrites a
       # tracked file means the deliverable in the tree is stale; fail here instead of shipping a bundle
       # that disagrees with its own stamp.

@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { writeBundleReport } from './scripts/bundle-report.js';
 
 const backend = process.env.LIGHTNINGPOM_BACKEND ?? 'http://127.0.0.1:18081';
 
@@ -80,7 +81,7 @@ function writeSourceStamp(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), writeSourceStamp()],
+  plugins: [react(), writeSourceStamp(), writeBundleReport()],
   build: {
     // Decided 2026-11-07: the frontend build is committed into the serving service's own resources so
     // it ships inside the executable jar, and the delivery assertion in next-archtests reads exactly that slot.

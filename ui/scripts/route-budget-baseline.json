@@ -1,0 +1,71 @@
+{
+  "measuredOn": "2026-12-27",
+  "method": "pnpm build -> ui/reports/bundle-report.json; entry plus lazy route chunk and its static import closure",
+  "headroom": "3% rounded up to the next 1,000 bytes",
+  "entry": {
+    "measuredBytes": 1668399,
+    "budgetBytes": 1719000
+  },
+  "routes": {
+    "Agents": {
+      "measuredBytes": 2445031,
+      "budgetBytes": 2519000
+    },
+    "ai/AiScreen": {
+      "measuredBytes": 1758787,
+      "budgetBytes": 1812000
+    },
+    "Alerts": {
+      "measuredBytes": 2319615,
+      "budgetBytes": 2390000
+    },
+    "Assets": {
+      "measuredBytes": 2358267,
+      "budgetBytes": 2430000
+    },
+    "Audit": {
+      "measuredBytes": 2286098,
+      "budgetBytes": 2355000
+    },
+    "Builds": {
+      "measuredBytes": 2357092,
+      "budgetBytes": 2428000
+    },
+    "Home": {
+      "measuredBytes": 1696887,
+      "budgetBytes": 1748000
+    },
+    "Kb": {
+      "measuredBytes": 1712765,
+      "budgetBytes": 1765000
+    },
+    "Mcp": {
+      "measuredBytes": 1749502,
+      "budgetBytes": 1802000
+    },
+    "Organization": {
+      "measuredBytes": 1751299,
+      "budgetBytes": 1804000
+    },
+    "Pipelines": {
+      "measuredBytes": 1953510,
+      "budgetBytes": 2013000
+    },
+    "Registries": {
+      "measuredBytes": 2250176,
+      "budgetBytes": 2318000
+    },
+    "Scripts": {
+      "measuredBytes": 2318888,
+      "budgetBytes": 2389000
+    },
+    "System": {
+      "measuredBytes": 1681801,
+      "budgetBytes": 1733000
+    },
+    "Upgrades": {
+      "measuredBytes": 1700554,
+      "budgetBytes": 1752000
+    }
+  }
+}

@@ -38,7 +38,7 @@ generated-contract shape check.
 | Authorization and audit | Action catalog, row-scope inventory, audit vocabulary checks, and the anchor comparison that catches a tail rewritten with its links recomputed |
 | Architecture | Package boundaries, port wiring, lifecycle and resource inventories; source-size ratchets for wide records (`record-shape-baseline.tsv`), oversized controllers (`controller-size-baseline.tsv`), main-source files above 400 lines (`source-size-baseline.tsv`) and empty catch blocks (`empty-catch-baseline.tsv`), all shrinking-only |
 | Documentation | Public API/roadmap/quality claims, repository-path references, runbook link integrity, every `LIGHTNINGPOM_*` key a runbook names existing in the shipped configuration surfaces, the baseline's computable numbers (console test files, bundle bytes and chunks, conditional classes), the roadmap's capability rows being backed by shipped routes, and its stated boundaries still holding |
-| Frontend | Biome, TypeScript, Vitest coverage, production build and chunk budgets |
+| Frontend | Biome, TypeScript, Vitest coverage, production build, chunk budgets and per-route first-paint budgets |
 | Secrets | Full-history and tracked-tree scans with SHA-256-pinned test-only exceptions |
 | Release evidence | CycloneDX SBOM, commit attestation and Ed25519 signatures; the release script verifies the directory it publishes |
 
@@ -52,7 +52,10 @@ generated-contract shape check.
 - Console bundle: 3,372,339 bytes across 61 chunks; largest chunk 412,369 bytes. The JS
   budget is 3,410,000 bytes, CSS budget 58,000 bytes and per-chunk ceiling 600 KiB in
   `BundleSizeInventoryTest`; `ui/scripts/check-bundle-size.mjs` enforces the same delivery
-  ceilings.
+  ceilings. On 2026-12-27, `ui/scripts/bundle-report.ts` added a build-time visualizer
+  (`ui/reports/`, uploaded as a CI artifact) and `ui/scripts/check-route-budgets.mjs`
+  enforces a separate first-paint ceiling for the shell entry and each of the 15 lazy routes,
+  with 3% headroom over the measured closures in `ui/scripts/route-budget-baseline.json`.
 - Real-engine inventory: 25 MySQL-conditional classes.
 - Release SBOM: 119 components, 105 with hashes; measured on 2026-12-02.
 - Static-analysis and code-health ratchets keep their own shrink-only TSV baselines beside

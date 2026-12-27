@@ -19,16 +19,12 @@ package com.lightningpom.pipeline.controlplane.pipeline;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.build.BuildReleaseBatch;
-import com.lightningpom.core.build.BuildReleaseBatchStatus;
 import com.lightningpom.core.build.BuildRun;
-import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.build.GitRepositoryStore;
-import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.port.BuildGateway;
 import com.lightningpom.core.port.CommandOutputSink;
 import com.lightningpom.core.port.UnitOfWork;
-import com.lightningpom.pipeline.client.CommandRun;
 import com.lightningpom.pipeline.client.CommandRunStore;
 import com.lightningpom.pipeline.client.RunScriptUseCase;
 import com.lightningpom.pipeline.client.ScriptStore;
@@ -47,10 +43,8 @@ import com.lightningpom.pipeline.core.pipeline.PipelineStore;
 import com.lightningpom.pipeline.core.pipeline.StageRefInvalidException;
 import com.lightningpom.pipeline.core.usecase.StartBuildReleaseUseCase;
 import com.lightningpom.pipeline.core.usecase.StartBuildRunUseCase;
-import com.lightningpom.protocol.BuildLogChunk;
 import com.lightningpom.protocol.BuildLogStream;
 import com.lightningpom.protocol.CommandResult;
-import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -108,18 +102,14 @@ final class PipelineStageDispatcher {
     private final Clock clock;
     private final PipelineExecutionIdentity identity;
     private final PipelineLogSink logs;
-    private final BuildRunStore buildRuns;
-    private final BuildGateway buildGateway;
     private final StartBuildRunUseCase startBuild;
     private final RunScriptUseCase startScript;
-    private final CommandRunStore commandRuns;
     private final StartBuildReleaseUseCase startRelease;
-    private final BuildReleaseStore releases;
     private final PipelineNotificationDispatcher notifications;
-    private final PipelineArtifactCollector artifactCollector;
     private final PipelineApprovalGate approvalGate;
     private final Host host;
     private final StageInputResolver inputs;
+    private final PipelineStageObserver observer;
 
     PipelineStageDispatcher(
             PipelineStore store,
@@ -148,18 +138,15 @@ final class PipelineStageDispatcher {
         this.clock = clock;
         this.identity = identity;
         this.logs = logs;
-        this.buildRuns = buildRuns;
-        this.buildGateway = buildGateway;
         this.startBuild = startBuild;
         this.startScript = startScript;
-        this.commandRuns = commandRuns;
         this.startRelease = startRelease;
-        this.releases = releases;
         this.notifications = notifications;
-        this.artifactCollector = artifactCollector;
         this.approvalGate = approvalGate;
         this.host = host;
         this.inputs = new StageInputResolver(store, store, buildConfigs, repositories, scripts, host);
+        this.observer = new PipelineStageObserver(
+                store, store, clock, logs, buildRuns, buildGateway, commandRuns, releases, artifactCollector, host);
     }
 
     void execute(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, Resolved resolved) {
@@ -379,172 +366,16 @@ final class PipelineStageDispatcher {
     }
 
     private void observeBuild(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {
-        if (stage.buildRunId() == null) {
-            return;
-        }
-        for (BuildLogChunk chunk : buildGateway.chunks(stage.buildRunId().toString(), stage.buildLogCursor(), 200)) {
-            if (chunk.sequence() <= stage.buildLogCursor()) {
-                continue;
-            }
-            logs.write(run, stage, chunk.stream(), chunk.text());
-            store.updateBuildLogCursor(
-                    run.tenantId(), stage.id(), run.fencingToken(), chunk.sequence(), clock.instant());
-            stage = withBuildCursor(stage, chunk.sequence());
-        }
-        BuildRun build = buildRuns
-                .find(TenantId.parse(run.tenantId().toString()), stage.buildRunId())
-                .orElse(null);
-        if (build == null || !build.isTerminal()) {
-            return;
-        }
-        if (build.status() == BuildRunStatus.UP_TO_DATE) {
-            host.finishStage(run, definition, stage, PipelineStageStatus.SKIPPED, null, null, "UP_TO_DATE");
-        } else if (build.status() == BuildRunStatus.CANCELLED) {
-            if (run.cancelRequestedAt() == null) {
-                host.finishStage(
-                        run, definition, stage, PipelineStageStatus.CANCELLED, null, null, "CANCELLED_BEFORE_START");
-            }
-        } else if (build.status() == BuildRunStatus.FAILED) {
-            host.finishStage(run, definition, stage, PipelineStageStatus.FAILED, build.failureReason(), null, null);
-        } else {
-            try {
-                artifactCollector.index(run, stage, build);
-                host.finishStage(run, definition, stage, PipelineStageStatus.SUCCEEDED, null, null, null);
-            } catch (RuntimeException | IOException e) {
-                host.finishStage(
-                        run,
-                        definition,
-                        stage,
-                        PipelineStageStatus.FAILED,
-                        "ARTIFACT_UNAVAILABLE",
-                        PipelineExecutor.bounded(e.getMessage()),
-                        null);
-            }
-        }
+        observer.observeBuild(run, definition, stage);
     }
 
     private void observeScript(
             PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, TenantId tenant) {
-        if (stage.commandRunId() == null) {
-            return;
-        }
-        CommandRun command = commandRuns.find(tenant, stage.commandRunId()).orElse(null);
-        if (command == null || !command.status().isTerminal()) {
-            return;
-        }
-        logs.write(
-                run,
-                stage,
-                BuildLogStream.STDOUT,
-                "command=" + command.commandId()
-                        + " stdoutBytes=" + command.stdoutBytes() + " stderrBytes=" + command.stderrBytes()
-                        + " exit=" + command.exitCode() + " status=" + command.status() + "\n");
-        if (command.status() == CommandRunStatus.SUCCEEDED) {
-            host.finishStage(run, definition, stage, PipelineStageStatus.SUCCEEDED, null, null, null);
-        } else if (command.status() == CommandRunStatus.ABORTED) {
-            if (run.cancelRequestedAt() == null) {
-                host.finishStage(
-                        run, definition, stage, PipelineStageStatus.CANCELLED, null, null, "CANCELLED_BEFORE_START");
-            }
-        } else {
-            host.finishStage(
-                    run,
-                    definition,
-                    stage,
-                    PipelineStageStatus.FAILED,
-                    command.status() == CommandRunStatus.TIMED_OUT ? "TIMEOUT" : command.failureReason(),
-                    null,
-                    null);
-        }
+        observer.observeScript(run, definition, stage, tenant);
     }
 
     private void observeRelease(
             PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, TenantId tenant) {
-        List<UUID> batchIds = store.releaseBatchIds(run.tenantId(), stage.id());
-        if (batchIds.isEmpty() && stage.releaseBatchId() != null) {
-            batchIds = List.of(stage.releaseBatchId());
-        }
-        if (batchIds.isEmpty()) {
-            return;
-        }
-        List<BuildReleaseBatch> batches = new ArrayList<>();
-        for (UUID batchId : batchIds) {
-            BuildReleaseBatch batch = releases.findBatch(tenant, batchId).orElse(null);
-            if (batch == null || !batch.status().isTerminal()) {
-                return;
-            }
-            batches.add(batch);
-        }
-        PipelineStageStatus status;
-        String failureReason = null;
-        String failureDetail = null;
-        if (batches.stream().anyMatch(batch -> batch.status() == BuildReleaseBatchStatus.FAILED)) {
-            status = PipelineStageStatus.FAILED;
-            BuildReleaseBatch failed = batches.stream()
-                    .filter(batch -> batch.status() == BuildReleaseBatchStatus.FAILED)
-                    .findFirst()
-                    .orElseThrow();
-            failureReason = failed.failureReason();
-            failureDetail = failed.failureDetail();
-        } else if (batches.stream().anyMatch(batch -> batch.status() == BuildReleaseBatchStatus.PARTIAL)) {
-            status = PipelineStageStatus.PARTIAL;
-        } else if (batches.stream().allMatch(batch -> batch.status() == BuildReleaseBatchStatus.CANCELLED)) {
-            status = PipelineStageStatus.CANCELLED;
-        } else if (batches.stream().anyMatch(batch -> batch.status() == BuildReleaseBatchStatus.CANCELLED)) {
-            status = PipelineStageStatus.CANCELLED;
-        } else {
-            status = PipelineStageStatus.SUCCEEDED;
-        }
-        for (BuildReleaseBatch batch : batches) {
-            logs.write(
-                    run,
-                    stage,
-                    BuildLogStream.STDOUT,
-                    "release=" + batch.id() + " status=" + batch.status() + " succeeded=" + batch.succeededCount()
-                            + " failed=" + batch.failedCount() + "\n");
-        }
-        host.finishStage(run, definition, stage, status, failureReason, failureDetail, null);
-    }
-
-    private PipelineStageRun withBuildCursor(PipelineStageRun stage, long cursor) {
-        return new PipelineStageRun(
-                stage.id(),
-                stage.tenantId(),
-                stage.runId(),
-                stage.stageDefinitionId(),
-                stage.stageKey(),
-                stage.attempt(),
-                stage.targetKey(),
-                stage.targetKind(),
-                stage.targetId(),
-                stage.status(),
-                stage.configVersion(),
-                stage.configJson(),
-                stage.resolvedConfigJson(),
-                stage.upstreamStageRunId(),
-                stage.buildRunId(),
-                stage.releaseBatchId(),
-                stage.scriptRunId(),
-                stage.commandRunId(),
-                stage.notificationDeliveryId(),
-                stage.runnerId(),
-                stage.logCursor(),
-                stage.logBytes(),
-                cursor,
-                stage.logTruncated(),
-                stage.artifactCount(),
-                stage.errorCode(),
-                stage.errorMessage(),
-                stage.reason(),
-                stage.timeoutDeadlineAt(),
-                stage.cancelRequestedAt(),
-                stage.cancelAckToken(),
-                stage.cancelAckAt(),
-                stage.cancelAckResult(),
-                stage.startedAt(),
-                stage.endedAt(),
-                stage.createdAt(),
-                stage.updatedAt(),
-                stage.execution());
+        observer.observeRelease(run, definition, stage, tenant);
     }
 }

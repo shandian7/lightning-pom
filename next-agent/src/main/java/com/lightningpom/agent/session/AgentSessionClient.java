@@ -32,39 +32,22 @@ import com.lightningpom.protocol.OpaqueBytes;
 import java.net.URI;
 import java.net.http.WebSocket;
 import java.security.PrivateKey;
-import java.time.Clock;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
- * Outbound agent session. The agent only ever dials out, so a machine behind NAT or a firewall needs
- * no inbound rule, and the control plane never holds an address it must reach.
- *
- * <p>Uses the JDK's own WebSocket client: the agent stays free of Spring and of any third party
- * runtime so it can ship as a self-contained image to machines we do not administer.
- *
- * <p>This class is the entry point and the public surface; the responsibilities live beside it.
- * {@link AgentSessionLifecycle} owns dialing, HELLO, the reconnect loop and the transport-fragment fence,
- * {@link AgentFrameSender} owns the outbound queue and its send deadline, {@link AgentFrameDispatcher} decodes
- * and routes inbound frames, and {@link AgentDockerWorker} answers the Docker face off the socket thread. The
- * constructors and method signatures here are the ones callers and tests were written against, which is the
- * point of keeping the facade thin.
+ * Outbound agent session over the JDK's own WebSocket client, so it ships as a self-contained image to
+ * machines we do not administer. This class is the public surface: {@link AgentSessionLifecycle} owns dialing
+ * and the reconnect loop, {@link AgentFrameSender} the outbound queue, {@link AgentFrameDispatcher} the routing.
  */
 public final class AgentSessionClient implements AutoCloseable {
 
     private static final System.Logger LOG = System.getLogger("lightningpom.agent.session");
 
     /**
-     * What this build calls itself in HELLO and in an enrollment request. One answer, because an agent
-     * that enrolls as one version and announces as another is an operator's mystery, not a feature.
-     *
-     * <p>The answer is read from the installation this process runs from rather than baked in. A
-     * hard-coded version made every upgrade unsatisfiable: the precheck refuses a package that is not
-     * newer than the running agent, so a machine announcing a fixed {@code 1.0.0} could only be offered
-     * something above it, and the success verdict compares the offered version with the announced one
-     * for equality - so it could never land either. This repository's delivery version at the time
-     * ({@code 0.0.1-SNAPSHOT}) was refused outright for the same reason.
+     * What this build calls itself in HELLO and in an enrollment request; read from the installation this
+     * process runs from, because a hard-coded version made every upgrade unsatisfiable.
      */
     public static String agentVersion() {
         return AgentVersion.current();
@@ -73,12 +56,20 @@ public final class AgentSessionClient implements AutoCloseable {
     private final AgentSessionLifecycle lifecycle;
 
     public AgentSessionClient(URI endpoint, String agentName, OpaqueBytes publicKey, PrivateKey privateKey) {
-        this(endpoint, agentName, publicKey, privateKey, AgentFileRoles.disabled(), (DockerDaemon) null);
+        this(endpoint, agentName, publicKey, privateKey, AgentFileRoles.disabled());
+    }
+
+    /** Execution-policy door with file access disabled. */
+    public AgentSessionClient(
+            URI endpoint, String agentName, OpaqueBytes publicKey, PrivateKey privateKey, ExecutionPolicy policy) {
+        this(AgentSessionSettings.observeOnly(
+                endpoint, agentName, publicKey, privateKey, AgentFileRoles.disabled(), policy));
     }
 
     public AgentSessionClient(
             URI endpoint, String agentName, OpaqueBytes publicKey, PrivateKey privateKey, AgentFileRoles files) {
-        this(endpoint, agentName, publicKey, privateKey, files, (DockerDaemon) null);
+        this(AgentSessionSettings.observeOnly(
+                endpoint, agentName, publicKey, privateKey, files, AgentSessionSettings.defaultPolicy()));
     }
 
     /**
@@ -88,51 +79,13 @@ public final class AgentSessionClient implements AutoCloseable {
      * wire - a peer cannot ask for the capability, and a machine that has not configured it must not claim it.
      */
     public AgentSessionClient(
-            URI endpoint, String agentName, OpaqueBytes publicKey, PrivateKey privateKey, ExecutionPolicy policy) {
-        this(
-                endpoint,
-                agentName,
-                publicKey,
-                privateKey,
-                AgentFileRoles.disabled(),
-                null,
-                null,
-                null,
-                ServiceLogStore.disabled(),
-                ServiceStateStore.disabled(),
-                null,
-                message -> LOG.log(System.Logger.Level.WARNING, message),
-                message -> LOG.log(System.Logger.Level.INFO, message),
-                policy);
-    }
-
-    /**
-     * The two doors a file-transfer client needs: the roots it may read and write, and the execution policy
-     * that decides where a command may run. No daemons exist, so nothing else is advertised - and a dispatch
-     * arrives only because this machine said it has roots and enforces them.
-     */
-    public AgentSessionClient(
             URI endpoint,
             String agentName,
             OpaqueBytes publicKey,
             PrivateKey privateKey,
             AgentFileRoles files,
             ExecutionPolicy policy) {
-        this(
-                endpoint,
-                agentName,
-                publicKey,
-                privateKey,
-                files,
-                null,
-                null,
-                null,
-                ServiceLogStore.disabled(),
-                ServiceStateStore.disabled(),
-                null,
-                message -> LOG.log(System.Logger.Level.WARNING, message),
-                message -> LOG.log(System.Logger.Level.INFO, message),
-                policy);
+        this(AgentSessionSettings.observeOnly(endpoint, agentName, publicKey, privateKey, files, policy));
     }
 
     /** A non-null daemon is the capability: the agent only advertises what it can actually ask. */
@@ -143,7 +96,16 @@ public final class AgentSessionClient implements AutoCloseable {
             PrivateKey privateKey,
             AgentFileRoles files,
             DockerDaemon docker) {
-        this(endpoint, agentName, publicKey, privateKey, files, docker, null);
+        this(AgentSessionSettings.withDaemons(
+                endpoint,
+                agentName,
+                publicKey,
+                privateKey,
+                files,
+                docker,
+                null,
+                null,
+                AgentSessionSettings.defaultPolicy()));
     }
 
     /**
@@ -158,7 +120,7 @@ public final class AgentSessionClient implements AutoCloseable {
             AgentFileRoles files,
             DockerDaemon docker,
             BuildDaemon build) {
-        this(
+        this(AgentSessionSettings.withDaemons(
                 endpoint,
                 agentName,
                 publicKey,
@@ -167,8 +129,7 @@ public final class AgentSessionClient implements AutoCloseable {
                 docker,
                 build,
                 null,
-                message -> LOG.log(System.Logger.Level.WARNING, message),
-                message -> LOG.log(System.Logger.Level.INFO, message));
+                AgentSessionSettings.defaultPolicy()));
     }
 
     /**
@@ -185,7 +146,7 @@ public final class AgentSessionClient implements AutoCloseable {
             DockerDaemon docker,
             BuildDaemon build,
             DockerSwarmDaemon swarm) {
-        this(
+        this(AgentSessionSettings.withDaemons(
                 endpoint,
                 agentName,
                 publicKey,
@@ -194,8 +155,7 @@ public final class AgentSessionClient implements AutoCloseable {
                 docker,
                 build,
                 swarm,
-                message -> LOG.log(System.Logger.Level.WARNING, message),
-                message -> LOG.log(System.Logger.Level.INFO, message));
+                AgentSessionSettings.defaultPolicy()));
     }
 
     /**
@@ -212,7 +172,7 @@ public final class AgentSessionClient implements AutoCloseable {
             BuildDaemon build,
             DockerSwarmDaemon swarm,
             ServiceLogStore serviceLogs) {
-        this(
+        this(AgentSessionSettings.withStores(
                 endpoint,
                 agentName,
                 publicKey,
@@ -222,7 +182,9 @@ public final class AgentSessionClient implements AutoCloseable {
                 build,
                 swarm,
                 serviceLogs,
-                ServiceStateStore.disabled());
+                ServiceStateStore.disabled(),
+                null,
+                AgentSessionSettings.defaultPolicy()));
     }
 
     /**
@@ -240,7 +202,7 @@ public final class AgentSessionClient implements AutoCloseable {
             DockerSwarmDaemon swarm,
             ServiceLogStore serviceLogs,
             ServiceStateStore serviceState) {
-        this(
+        this(AgentSessionSettings.withStores(
                 endpoint,
                 agentName,
                 publicKey,
@@ -252,14 +214,10 @@ public final class AgentSessionClient implements AutoCloseable {
                 serviceLogs,
                 serviceState,
                 null,
-                message -> LOG.log(System.Logger.Level.WARNING, message),
-                message -> LOG.log(System.Logger.Level.INFO, message));
+                AgentSessionSettings.defaultPolicy()));
     }
 
-    /**
-     * The two sinks are injectable so the notice's shape can be asserted without scraping a console.
-     * The previous two named overloads are kept for callers that want the old parameter order.
-     */
+    /** The two injectable sinks, with no daemons and no stores - the shape the oldest callers use. */
     public AgentSessionClient(
             URI endpoint,
             String agentName,
@@ -268,133 +226,15 @@ public final class AgentSessionClient implements AutoCloseable {
             AgentFileRoles files,
             Consumer<String> warningSink,
             Consumer<String> recoverySink) {
-        this(endpoint, agentName, publicKey, privateKey, files, null, null, null, warningSink, recoverySink);
-    }
-
-    private AgentSessionClient(
-            URI endpoint,
-            String agentName,
-            OpaqueBytes publicKey,
-            PrivateKey privateKey,
-            AgentFileRoles files,
-            DockerDaemon docker,
-            BuildDaemon build,
-            DockerSwarmDaemon swarm,
-            Consumer<String> warningSink,
-            Consumer<String> recoverySink) {
-        this(
+        this(AgentSessionSettings.withSinks(
                 endpoint,
                 agentName,
                 publicKey,
                 privateKey,
                 files,
-                docker,
-                build,
-                swarm,
-                ServiceLogStore.disabled(),
-                ServiceStateStore.disabled(),
-                null,
-                warningSink,
-                recoverySink);
-    }
-
-    private AgentSessionClient(
-            URI endpoint,
-            String agentName,
-            OpaqueBytes publicKey,
-            PrivateKey privateKey,
-            AgentFileRoles files,
-            DockerDaemon docker,
-            BuildDaemon build,
-            DockerSwarmDaemon swarm,
-            ServiceLogStore serviceLogs,
-            Consumer<String> warningSink,
-            Consumer<String> recoverySink) {
-        this(
-                endpoint,
-                agentName,
-                publicKey,
-                privateKey,
-                files,
-                docker,
-                build,
-                swarm,
-                serviceLogs,
-                ServiceStateStore.disabled(),
-                null,
-                warningSink,
-                recoverySink);
-    }
-
-    private AgentSessionClient(
-            URI endpoint,
-            String agentName,
-            OpaqueBytes publicKey,
-            PrivateKey privateKey,
-            AgentFileRoles files,
-            DockerDaemon docker,
-            BuildDaemon build,
-            DockerSwarmDaemon swarm,
-            ServiceLogStore serviceLogs,
-            ServiceStateStore serviceState,
-            UpgradeConfig upgradeConfig,
-            Consumer<String> warningSink,
-            Consumer<String> recoverySink) {
-        this(
-                endpoint,
-                agentName,
-                publicKey,
-                privateKey,
-                files,
-                docker,
-                build,
-                swarm,
-                serviceLogs,
-                serviceState,
-                upgradeConfig,
                 warningSink,
                 recoverySink,
-                com.lightningpom.agent.exec.ExecutionPolicy.shadowing(
-                        com.lightningpom.agent.exec.ExecRoots.disabled(),
-                        com.lightningpom.agent.exec.ExecutionEnvironment.baseline(),
-                        Clock.systemUTC().instant().plus(Duration.ofDays(30))));
-    }
-
-    /**
-     * The execution policy door: the daemon passes the policy built from its own local settings; every other
-     * caller keeps the observe-only default. No peer on the wire can reach this constructor, which is why the
-     * roots and the mode stay a decision this machine makes rather than one a session can negotiate.
-     */
-    public AgentSessionClient(
-            URI endpoint,
-            String agentName,
-            OpaqueBytes publicKey,
-            PrivateKey privateKey,
-            AgentFileRoles files,
-            DockerDaemon docker,
-            BuildDaemon build,
-            DockerSwarmDaemon swarm,
-            ServiceLogStore serviceLogs,
-            ServiceStateStore serviceState,
-            UpgradeConfig upgradeConfig,
-            Consumer<String> warningSink,
-            Consumer<String> recoverySink,
-            ExecutionPolicy policy) {
-        this.lifecycle = new AgentSessionLifecycle(
-                endpoint,
-                agentName,
-                publicKey,
-                privateKey,
-                files,
-                docker,
-                swarm,
-                build,
-                serviceLogs,
-                serviceState,
-                upgradeConfig,
-                Objects.requireNonNull(warningSink, "warningSink"),
-                Objects.requireNonNull(recoverySink, "recoverySink"),
-                Objects.requireNonNull(policy, "policy"));
+                AgentSessionSettings.defaultPolicy()));
     }
 
     /**
@@ -413,7 +253,7 @@ public final class AgentSessionClient implements AutoCloseable {
             ServiceLogStore serviceLogs,
             ServiceStateStore serviceState,
             UpgradeConfig upgradeConfig) {
-        this(
+        this(AgentSessionSettings.withStores(
                 endpoint,
                 agentName,
                 publicKey,
@@ -425,8 +265,7 @@ public final class AgentSessionClient implements AutoCloseable {
                 serviceLogs,
                 serviceState,
                 upgradeConfig,
-                message -> LOG.log(System.Logger.Level.WARNING, message),
-                message -> LOG.log(System.Logger.Level.INFO, message));
+                AgentSessionSettings.defaultPolicy()));
     }
 
     /**
@@ -447,7 +286,7 @@ public final class AgentSessionClient implements AutoCloseable {
             ServiceStateStore serviceState,
             UpgradeConfig upgradeConfig,
             ExecutionPolicy policy) {
-        this(
+        this(AgentSessionSettings.full(
                 endpoint,
                 agentName,
                 publicKey,
@@ -461,7 +300,58 @@ public final class AgentSessionClient implements AutoCloseable {
                 upgradeConfig,
                 message -> LOG.log(System.Logger.Level.WARNING, message),
                 message -> LOG.log(System.Logger.Level.INFO, message),
-                policy);
+                policy));
+    }
+
+    /** The full door: every capability plus both injectable sinks and the machine's own execution policy. */
+    public AgentSessionClient(
+            URI endpoint,
+            String agentName,
+            OpaqueBytes publicKey,
+            PrivateKey privateKey,
+            AgentFileRoles files,
+            DockerDaemon docker,
+            BuildDaemon build,
+            DockerSwarmDaemon swarm,
+            ServiceLogStore serviceLogs,
+            ServiceStateStore serviceState,
+            UpgradeConfig upgradeConfig,
+            Consumer<String> warningSink,
+            Consumer<String> recoverySink,
+            ExecutionPolicy policy) {
+        this(AgentSessionSettings.full(
+                endpoint,
+                agentName,
+                publicKey,
+                privateKey,
+                files,
+                docker,
+                build,
+                swarm,
+                serviceLogs,
+                serviceState,
+                upgradeConfig,
+                warningSink,
+                recoverySink,
+                policy));
+    }
+
+    private AgentSessionClient(AgentSessionSettings settings) {
+        this.lifecycle = new AgentSessionLifecycle(
+                settings.endpoint(),
+                settings.agentName(),
+                settings.publicKey(),
+                settings.privateKey(),
+                settings.files(),
+                settings.docker(),
+                settings.swarm(),
+                settings.build(),
+                settings.serviceLogs(),
+                settings.serviceState(),
+                settings.upgradeConfig(),
+                Objects.requireNonNull(settings.warningSink(), "warningSink"),
+                Objects.requireNonNull(settings.recoverySink(), "recoverySink"),
+                Objects.requireNonNull(settings.policy(), "policy"));
     }
 
     /**

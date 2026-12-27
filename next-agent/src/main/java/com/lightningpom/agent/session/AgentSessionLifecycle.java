@@ -38,7 +38,6 @@ import java.security.PrivateKey;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -81,13 +80,7 @@ final class AgentSessionLifecycle {
     private volatile WebSocket socket;
     private volatile CompletableFuture<HelloAck> ready = new CompletableFuture<>();
     private volatile CompletableFuture<Void> sessionEnd = new CompletableFuture<>();
-    private final StringBuilder fragment = new StringBuilder();
-
-    /**
-     * Serializes every touch of {@link #fragment}. Never held while the dispatcher runs, so it never nests inside
-     * the send lock. See the class note for the identity fence it pairs with.
-     */
-    private final Object fragmentLock = new Object();
+    private final AgentSessionFragments fragments;
 
     AgentSessionLifecycle(
             URI endpoint,
@@ -148,6 +141,7 @@ final class AgentSessionLifecycle {
         this.warningSink = warningSink;
         this.recoverySink = recoverySink;
         this.sender = new AgentFrameSender(this::currentSocket, this::handshakeAcknowledged);
+        this.fragments = new AgentSessionFragments(this::currentSocket);
         this.dispatcher = new AgentFrameDispatcher(
                 privateKey,
                 files,
@@ -175,44 +169,8 @@ final class AgentSessionLifecycle {
      * key pair, so the control plane resolves the same agent row on every attempt.
      */
     HelloAck connect(Duration attemptTimeout, int maxAttempts, ReconnectPolicy policy) {
-        RuntimeException lastFailure = null;
-        HandshakeFailureNotice notice =
-                new HandshakeFailureNotice(endpoint, policy.ceiling(), warningSink, recoverySink);
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            if (Thread.currentThread().isInterrupted()) {
-                throw new IllegalStateException("interrupted while opening the agent session", lastFailure);
-            }
-            HelloAck ack;
-            try {
-                ack = openOnce(attemptTimeout);
-            } catch (AgentSessionRejectedException rejected) {
-                throw rejected;
-            } catch (RuntimeException e) {
-                lastFailure = e;
-                if (attempt == maxAttempts) {
-                    break;
-                }
-                Duration delay = policy.nextDelay();
-                notice.failed(e, delay);
-                sleep(delay);
-                continue;
-            }
-            // Outside the guarded region on purpose: the catch means "retry", and a notice sink that throws
-            // must not discard a session the control plane has already acknowledged.
-            notice.succeeded();
-            policy.resetOnSuccess();
-            return ack;
-        }
-        throw new IllegalStateException("agent session failed to open after " + maxAttempts + " attempts", lastFailure);
-    }
-
-    private static void sleep(Duration delay) {
-        try {
-            Thread.sleep(delay);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("interrupted during reconnect backoff", e);
-        }
+        return AgentReconnect.connect(
+                endpoint, maxAttempts, policy, warningSink, recoverySink, () -> openOnce(attemptTimeout));
     }
 
     private HelloAck openOnce(Duration attemptTimeout) {
@@ -226,9 +184,7 @@ final class AgentSessionLifecycle {
         // clear the leftover partial under the lock that listener appends under: a stale tail must
         // neither corrupt the buffer mid-append nor ride along into the next session's first frame.
         socket = null;
-        synchronized (fragmentLock) {
-            fragment.setLength(0);
-        }
+        fragments.clear();
         if (previous != null) {
             // Dropping the field is not closing the socket: one that completed its upgrade but never
             // answered HELLO stays open and referenced by the HttpClient, so every attempt would leak one.
@@ -366,47 +322,8 @@ final class AgentSessionLifecycle {
      * working and never claims otherwise.
      */
     private List<String> capabilities() {
-        List<String> advertised = new ArrayList<>(
-                List.of("exec", "heartbeat", "command-abort", "running-commands", "stage-activity", "process.run"));
-        if (files.advertisesFiles()) {
-            advertised.add("files");
-            advertised.add("transfer-reconcile");
-        }
-        if (docker != null) {
-            advertised.add("docker");
-        }
-        if (swarm != null) {
-            // A second promise: this agent knows the Swarm frames, so a Swarm request is not sent into the
-            // quiet of an agent that would ignore the code and leave the operator waiting for a timeout.
-            // It says nothing about this machine being a Swarm manager - that is the engine's answer to give,
-            // and a worker answers SWARM_UNAVAILABLE.
-            advertised.add("docker.swarm");
-        }
-        if (build != null) {
-            advertised.add("build");
-            if (build.supportsDocker()) {
-                // A container build is a second promise: the machine can clone (build) and its engine answered
-                // the startup probe (build.docker). A runner without Docker keeps advertising build only.
-                advertised.add("build.docker");
-            }
-            if (build.supportsSvn()) {
-                // Same rule for the system svn client: the startup probe is the only evidence that build.svn
-                // is a promise and not a jar on the classpath.
-                advertised.add("build.svn");
-            }
-        }
-        if (dispatcher.advertisesUpgrade()) {
-            // A local anchor is configured and staging is writable: this machine can verify and install a
-            // signed package. An agent without the key never claims it, so an offer is refused at the open.
-            advertised.add("agent.upgrade");
-        }
-        if (dispatcher.advertisesExecPolicy()) {
-            // Local roots and an enforcing policy are both in place: the machine can be sent a root-scoped
-            // dispatch and will refuse anything outside what the operator declared. Until then the control
-            // plane refuses the dispatch by name rather than assuming a boundary the machine never stated.
-            advertised.add("exec.policy");
-        }
-        return List.copyOf(advertised);
+        return AgentSessionCapabilities.of(
+                files, docker, swarm, build, dispatcher.advertisesUpgrade(), dispatcher.advertisesExecPolicy());
     }
 
     private final class Adapter implements WebSocket.Listener {
@@ -438,16 +355,7 @@ final class AgentSessionLifecycle {
 
         @Override
         public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
-            String payload = null;
-            synchronized (fragmentLock) {
-                if (webSocket == socket) {
-                    fragment.append(data);
-                    if (last) {
-                        payload = fragment.toString();
-                        fragment.setLength(0);
-                    }
-                }
-            }
+            String payload = fragments.take(webSocket, data, last);
             if (payload != null) {
                 try {
                     dispatcher.handle(payload);

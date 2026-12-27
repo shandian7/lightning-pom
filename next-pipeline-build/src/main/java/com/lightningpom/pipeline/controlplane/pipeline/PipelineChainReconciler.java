@@ -27,34 +27,23 @@ import com.lightningpom.core.pipeline.PipelineFormatUnsupportedException;
 import com.lightningpom.core.pipeline.PipelineGrant;
 import com.lightningpom.core.pipeline.PipelineGrantStore;
 import com.lightningpom.core.pipeline.PipelineGrantValidator;
-import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.pipeline.core.pipeline.PipelineChainEvent;
-import com.lightningpom.pipeline.core.pipeline.PipelineChainInvalidException;
 import com.lightningpom.pipeline.core.pipeline.PipelineChainStore;
 import com.lightningpom.pipeline.core.pipeline.PipelineChainTrigger;
 import com.lightningpom.pipeline.core.pipeline.PipelineChainValidator;
 import com.lightningpom.pipeline.core.pipeline.PipelineConditionInvalidException;
-import com.lightningpom.pipeline.core.pipeline.PipelineDefinition;
 import com.lightningpom.pipeline.core.pipeline.PipelineDefinitionRevisionStore;
-import com.lightningpom.pipeline.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.pipeline.core.pipeline.PipelineDisabledException;
-import com.lightningpom.pipeline.core.pipeline.PipelineIdempotencyConflictException;
-import com.lightningpom.pipeline.core.pipeline.PipelineJson;
 import com.lightningpom.pipeline.core.pipeline.PipelineRun;
-import com.lightningpom.pipeline.core.pipeline.PipelineStartResult;
 import com.lightningpom.pipeline.core.pipeline.PipelineStore;
 import com.lightningpom.pipeline.core.pipeline.StageRefInvalidException;
 import com.lightningpom.pipeline.core.usecase.RunPipelineUseCase;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,13 +66,10 @@ public class PipelineChainReconciler {
     private static final Logger LOG = LoggerFactory.getLogger(PipelineChainReconciler.class);
     private static final int SCAN_LIMIT = 200;
     private static final int MAX_ATTEMPTS = 8;
-    private static final int MAX_QUEUED_RUNS = 100;
 
     private final PipelineChainStore chains;
     private final PipelineStore runs;
-    private final PipelineDefinitionRevisionStore revisions;
     private final PipelineGrantStore grants;
-    private final RunPipelineUseCase startRuns;
     private final PipelineFeatures features;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
@@ -92,8 +78,7 @@ public class PipelineChainReconciler {
     private final Duration claimLease;
     private final Duration retention;
     private final Duration eventTtl;
-    private final int maxChainDepth;
-    private final boolean deliveryFailureAffectsRun;
+    private final PipelineChainDispatchPlanner planner;
 
     public PipelineChainReconciler(
             PipelineChainStore chains,
@@ -114,9 +99,7 @@ public class PipelineChainReconciler {
                     boolean deliveryFailureAffectsRun) {
         this.chains = chains;
         this.runs = runs;
-        this.revisions = revisions;
         this.grants = grants;
-        this.startRuns = startRuns;
         this.features = features;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
@@ -128,8 +111,17 @@ public class PipelineChainReconciler {
         this.retention =
                 retention == null || retention.isZero() || retention.isNegative() ? Duration.ofDays(30) : retention;
         this.eventTtl = eventTtl == null || eventTtl.isZero() || eventTtl.isNegative() ? Duration.ofHours(1) : eventTtl;
-        this.maxChainDepth = maxChainDepth <= 0 ? PipelineChainValidator.MAX_CHAIN_DEPTH : maxChainDepth;
-        this.deliveryFailureAffectsRun = deliveryFailureAffectsRun;
+        this.planner = new PipelineChainDispatchPlanner(
+                chains,
+                runs,
+                runs,
+                revisions,
+                startRuns,
+                features,
+                metrics,
+                eventTtl,
+                maxChainDepth <= 0 ? PipelineChainValidator.MAX_CHAIN_DEPTH : maxChainDepth,
+                deliveryFailureAffectsRun);
     }
 
     @Scheduled(fixedDelayString = "${lightningpom.pipeline.chain-dispatch-millis:5000}")
@@ -174,20 +166,16 @@ public class PipelineChainReconciler {
     private void process(PipelineChainEvent event, String token, Instant now) {
         PipelineChainTrigger declared =
                 chains.find(event.tenantId(), event.chainTriggerId()).orElse(null);
-        if (declared == null || !declared.enabled()) {
+        if (declared == null) {
             skip(event, token, "CHAIN_DISABLED", now);
             return;
         }
-        if (!declared.onStatus().matches(event.upstreamStatus())
-                || !declared.downstreamDefinitionId().equals(event.downstreamDefinitionId())) {
-            skip(event, token, "CHAIN_STATUS_CHANGED", now);
+        String blocker = PipelineChainDispatchPlanner.chainBlockerReason(declared, event, now, eventTtl);
+        if (blocker != null) {
+            skip(event, token, blocker, now);
             return;
         }
-        if (!now.isBefore(event.createdAt().plus(eventTtl))) {
-            skip(event, token, "CHAIN_STALE", now);
-            return;
-        }
-        ResolvedEdge edge = resolveEdge(event, declared, now);
+        var edge = resolveEdge(event, declared, now);
         if (edge.blocker() != null) {
             skip(event, token, edge.blocker(), now);
             return;
@@ -209,7 +197,8 @@ public class PipelineChainReconciler {
                 MDC.MDCCloseable grant = MDC.putCloseable(
                         "grantId",
                         declared.grantId() == null ? "" : declared.grantId().toString())) {
-            Decision decision = unitOfWork.run(() -> dispatch(event, token, idempotencyKey, now));
+            PipelineChainDispatchPlanner.Decision decision = unitOfWork.run(
+                    () -> planner.decide(event, token, idempotencyKey, now, this::markStarted, this::resolveEdge));
             if (decision.state() == PipelineChainEvent.State.STARTED) {
                 metrics.chainEvent(decision.state(), null);
             } else if (decision.state() == PipelineChainEvent.State.SKIPPED) {
@@ -234,11 +223,10 @@ public class PipelineChainReconciler {
     /** The tenant the downstream run lives in, plus a grant blocker reason when the edge may not fire. */
     public static final String GRANT_EXPIRE = "pipeline.grant.expire";
 
-    private record ResolvedEdge(UUID downstreamTenantId, String blocker) {}
-
-    private ResolvedEdge resolveEdge(PipelineChainEvent event, PipelineChainTrigger chain, Instant now) {
+    private PipelineChainDispatchPlanner.ResolvedEdge resolveEdge(
+            PipelineChainEvent event, PipelineChainTrigger chain, Instant now) {
         if (chain.grantId() == null) {
-            return new ResolvedEdge(event.tenantId(), null);
+            return new PipelineChainDispatchPlanner.ResolvedEdge(event.tenantId(), null);
         }
         PipelineGrant outbound = grants.find(event.tenantId(), chain.grantId()).orElse(null);
         PipelineGrant inbound = outbound == null
@@ -275,164 +263,16 @@ public class PipelineChainReconciler {
                                 "outcome", "expired"),
                         now));
             }
-            return new ResolvedEdge(event.tenantId(), blocker);
+            return new PipelineChainDispatchPlanner.ResolvedEdge(event.tenantId(), blocker);
         }
-        return new ResolvedEdge(outbound.counterpartyTenantId(), null);
+        return new PipelineChainDispatchPlanner.ResolvedEdge(outbound.counterpartyTenantId(), null);
     }
 
-    private Decision dispatch(PipelineChainEvent event, String token, String idempotencyKey, Instant now) {
-        PipelineChainTrigger chain =
-                chains.find(event.tenantId(), event.chainTriggerId()).orElse(null);
-        if (chain == null || !chain.enabled()) {
-            return Decision.skip("CHAIN_DISABLED");
-        }
-        if (!chain.onStatus().matches(event.upstreamStatus())
-                || !chain.downstreamDefinitionId().equals(event.downstreamDefinitionId())) {
-            return Decision.skip("CHAIN_STATUS_CHANGED");
-        }
-        if (!now.isBefore(event.createdAt().plus(eventTtl))) {
-            return Decision.skip("CHAIN_STALE");
-        }
-        // The grant is re-checked inside the transaction: a revoke or expiry between claim and start
-        // must not let one extra run through.
-        ResolvedEdge edge = resolveEdge(event, chain, now);
-        if (edge.blocker() != null) {
-            return Decision.skip(edge.blocker());
-        }
-        if (!chains.lockDownstream(edge.downstreamTenantId(), event.downstreamDefinitionId())) {
-            return Decision.skip("PIPELINE_NOT_FOUND");
-        }
-        PipelineRun existing = runs.findRunByIdempotency(
-                        edge.downstreamTenantId(), event.downstreamDefinitionId(), idempotencyKey)
-                .orElse(null);
-        if (existing != null) {
-            return markStarted(event, token, existing.id(), now);
-        }
-        PipelineRun upstream =
-                runs.findRun(event.tenantId(), event.upstreamRunId()).orElse(null);
-        PipelineDefinition downstream = runs.findDefinition(edge.downstreamTenantId(), event.downstreamDefinitionId())
-                .orElse(null);
-        if (upstream == null || downstream == null) {
-            return Decision.skip("PIPELINE_NOT_FOUND");
-        }
-        if (!upstream.isTerminal() || !chain.onStatus().matches(upstream.status())) {
-            return Decision.skip("CHAIN_STATUS_CHANGED");
-        }
-        if (!downstream.enabled()) {
-            return Decision.skip("PIPELINE_DISABLED");
-        }
-        if (upstream.execution().chainDepth() + 1 > maxChainDepth) {
-            return Decision.skip("CHAIN_DEPTH_EXCEEDED");
-        }
-        if (lineageContains(upstream, downstream.id())) {
-            return Decision.skip("CHAIN_CYCLE");
-        }
-        PipelineDefinitionSnapshot upstreamSnapshot = PipelineChainPayloads.snapshot(upstream);
-        Map<String, Object> context = PipelineChainPayloads.context(upstream, now);
-        if (upstreamSnapshot == null || context == null) {
-            return Decision.skip("CHAIN_PAYLOAD_INVALID");
-        }
-        List<com.lightningpom.pipeline.core.pipeline.PipelineOutput> outputs = upstreamSnapshot.stages().stream()
-                .flatMap(stage -> stage.orchestration().outputs().stream())
-                .toList();
-        final Map<String, Object> parameters;
-        final PipelineDefinitionSnapshot downstreamSnapshot;
-        try {
-            downstreamSnapshot = chain.downstreamDefinitionVersion() == null
-                    ? PipelineDefinitionSnapshot.of(downstream, deliveryFailureAffectsRun)
-                    : revisions
-                            .findSnapshot(
-                                    edge.downstreamTenantId(), downstream.id(), chain.downstreamDefinitionVersion())
-                            .orElse(null);
-            if (downstreamSnapshot == null) {
-                return Decision.skip("PIPELINE_NOT_FOUND");
-            }
-        } catch (IllegalStateException _) {
-            return Decision.skip("PIPELINE_NOT_FOUND");
-        }
-        try {
-            features.requireDefinition(downstreamSnapshot.options().formatVersion());
-        } catch (PipelineDagDisabledException | PipelineFormatUnsupportedException _) {
-            return Decision.skip("CHAIN_DISABLED");
-        }
-        try {
-            if (!PipelineChainValidator.whenMatches(
-                    chain, upstreamSnapshot.options().parameters(), outputs, context)) {
-                return Decision.skip("CHAIN_STATUS_CHANGED");
-            }
-            parameters = PipelineChainValidator.resolveMapping(
-                    chain,
-                    upstreamSnapshot.options().parameters(),
-                    downstreamSnapshot.options(),
-                    downstream.id(),
-                    context);
-        } catch (PipelineConditionInvalidException | PipelineChainInvalidException | PipelineLimitExceededException _) {
-            return Decision.skip("CHAIN_PAYLOAD_INVALID");
-        }
-        boolean busy =
-                runs.activeRun(edge.downstreamTenantId(), downstream.id()).isPresent()
-                        || chains.queuedRunCount(edge.downstreamTenantId(), downstream.id()) > 0;
-        if (busy && chain.onBusy() == PipelineChainTrigger.OnBusy.SKIP) {
-            return Decision.skip("DOWNSTREAM_ACTIVE");
-        }
-        if (chains.queuedRunCount(edge.downstreamTenantId(), downstream.id()) >= MAX_QUEUED_RUNS) {
-            return Decision.skip("QUEUE_FULL");
-        }
-        if (busy && downstreamSnapshot.options().formatVersion() == 1) {
-            if (chains.queuedEventCount(event.tenantId(), downstream.id()) >= MAX_QUEUED_RUNS) {
-                return Decision.skip("QUEUE_FULL");
-            }
-            return chains.deferEvent(event.tenantId(), event.id(), token, now.plusSeconds(5), now)
-                    ? Decision.deferred()
-                    : Decision.retry();
-        }
-        try {
-            PipelineStartResult started = startRuns.startChain(
-                    com.lightningpom.core.TenantId.parse(
-                            edge.downstreamTenantId().toString()),
-                    downstream.id(),
-                    downstreamSnapshot,
-                    PipelineJson.writeSnapshot(downstreamSnapshot),
-                    parameters,
-                    5,
-                    idempotencyKey,
-                    chain.id(),
-                    upstream.id(),
-                    upstream.execution().rootRunId(),
-                    upstream.execution().chainDepth(),
-                    chain.queueTtlSeconds(),
-                    now);
-            metrics.chainDispatched(upstream.execution().chainDepth() + 1, Duration.between(event.createdAt(), now));
-            return markStarted(event, token, started.run().id(), now);
-        } catch (PipelineConflictException _) {
-            PipelineRun replayed = runs.findRunByIdempotency(edge.downstreamTenantId(), downstream.id(), idempotencyKey)
-                    .orElse(null);
-            if (replayed != null) {
-                return markStarted(event, token, replayed.id(), now);
-            }
-            if (chain.onBusy() == PipelineChainTrigger.OnBusy.QUEUE) {
-                if (downstreamSnapshot.options().formatVersion() == 1) {
-                    return chains.deferEvent(event.tenantId(), event.id(), token, now.plusSeconds(5), now)
-                            ? Decision.deferred()
-                            : Decision.retry();
-                }
-                return Decision.retry();
-            }
-            return Decision.skip("DOWNSTREAM_ACTIVE");
-        } catch (PipelineConditionInvalidException
-                | PipelineChainInvalidException
-                | PipelineLimitExceededException
-                | PipelineIdempotencyConflictException
-                | StageRefInvalidException _) {
-            metrics.expressionError();
-            return Decision.skip("CHAIN_PAYLOAD_INVALID");
-        }
-    }
-
-    private Decision markStarted(PipelineChainEvent event, String token, UUID downstreamRunId, Instant now) {
+    private PipelineChainDispatchPlanner.Decision markStarted(
+            PipelineChainEvent event, String token, UUID downstreamRunId, Instant now) {
         boolean updated = chains.startEvent(event.tenantId(), event.id(), token, downstreamRunId, now);
         if (!updated) {
-            return Decision.retry();
+            return PipelineChainDispatchPlanner.Decision.retry();
         }
         audit.append(AuditEvent.of(
                 com.lightningpom.core.TenantId.parse(event.tenantId().toString()),
@@ -445,7 +285,7 @@ public class PipelineChainReconciler {
                         "pipelineRunId", downstreamRunId.toString(),
                         "status", "STARTED"),
                 now));
-        return Decision.started(downstreamRunId);
+        return PipelineChainDispatchPlanner.Decision.started(downstreamRunId);
     }
 
     private void skip(PipelineChainEvent event, String token, String reason, Instant now) {
@@ -509,40 +349,7 @@ public class PipelineChainReconciler {
         chains.retryEvent(event.tenantId(), event.id(), token, attempts, now.plusSeconds(delaySeconds), now);
     }
 
-    private boolean lineageContains(PipelineRun upstream, UUID downstreamDefinitionId) {
-        Set<UUID> visited = new HashSet<>();
-        PipelineRun current = upstream;
-        while (current != null && visited.size() <= 64 && visited.add(current.id())) {
-            if (current.definitionId().equals(downstreamDefinitionId)) {
-                return true;
-            }
-            current = current.execution().parentRunId() == null
-                    ? null
-                    : runs.findRun(current.tenantId(), current.execution().parentRunId())
-                            .orElse(null);
-        }
-        return visited.size() > 64;
-    }
-
     private static String idempotencyKey(PipelineChainEvent event) {
         return "chain:" + event.id();
-    }
-
-    private record Decision(PipelineChainEvent.State state, String reason, UUID downstreamRunId, boolean shouldRetry) {
-        static Decision skip(String reason) {
-            return new Decision(PipelineChainEvent.State.SKIPPED, reason, null, false);
-        }
-
-        static Decision retry() {
-            return new Decision(PipelineChainEvent.State.CLAIMED, null, null, true);
-        }
-
-        static Decision deferred() {
-            return new Decision(PipelineChainEvent.State.PENDING, null, null, false);
-        }
-
-        static Decision started(UUID downstreamRunId) {
-            return new Decision(PipelineChainEvent.State.STARTED, null, downstreamRunId, false);
-        }
     }
 }

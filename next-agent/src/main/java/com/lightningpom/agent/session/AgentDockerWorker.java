@@ -16,45 +16,24 @@
  */
 package com.lightningpom.agent.session;
 
-import com.github.dockerjava.api.exception.BadRequestException;
-import com.github.dockerjava.api.exception.ConflictException;
-import com.github.dockerjava.api.exception.NotFoundException;
-import com.github.dockerjava.api.exception.UnauthorizedException;
-import com.lightningpom.core.docker.DockerRegistryCredentials;
 import com.lightningpom.core.port.DockerDaemon;
 import com.lightningpom.protocol.DockerActionRequest;
-import com.lightningpom.protocol.DockerActionResult;
-import com.lightningpom.protocol.DockerContainersResult;
 import com.lightningpom.protocol.DockerExecCancel;
 import com.lightningpom.protocol.DockerExecClose;
-import com.lightningpom.protocol.DockerExecExit;
 import com.lightningpom.protocol.DockerExecInput;
 import com.lightningpom.protocol.DockerExecOpen;
-import com.lightningpom.protocol.DockerExecOutput;
 import com.lightningpom.protocol.DockerFailure;
 import com.lightningpom.protocol.DockerImageRemoveRequest;
-import com.lightningpom.protocol.DockerImageRemoveResult;
-import com.lightningpom.protocol.DockerImagesResult;
 import com.lightningpom.protocol.DockerListRequest;
 import com.lightningpom.protocol.DockerLogCancel;
-import com.lightningpom.protocol.DockerLogClose;
-import com.lightningpom.protocol.DockerLogCloseReason;
 import com.lightningpom.protocol.DockerLogOpen;
-import com.lightningpom.protocol.DockerNetworksResult;
 import com.lightningpom.protocol.DockerPullCancel;
-import com.lightningpom.protocol.DockerPullProgress;
 import com.lightningpom.protocol.DockerPullRequest;
-import com.lightningpom.protocol.DockerPullResult;
-import com.lightningpom.protocol.DockerVolumesResult;
 import com.lightningpom.protocol.MsgType;
-import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -78,6 +57,7 @@ final class AgentDockerWorker {
     private final DockerDaemon docker;
     private final ExecutorService commands;
     private final AgentFrameSender sender;
+    private final DockerRequestAnswers requests;
 
     /**
      * Pulls the control plane has asked to stop, by its request id. The flag is polled by the engine callback's
@@ -92,7 +72,7 @@ final class AgentDockerWorker {
      * registered before its long task is submitted, so a second OPEN arriving immediately after the first sees
      * the first one even before the engine has answered.
      */
-    private final AtomicReference<ActiveLog> activeLog = new AtomicReference<>();
+    private final AtomicReference<ActiveLogState> activeLog = new AtomicReference<>();
 
     /**
      * The one interactive exec this agent may run. It is a second slot, not a share of the log slot: a log
@@ -100,7 +80,7 @@ final class AgentDockerWorker {
      * which both already serialize on. Like the log slot, the registration happens before the long task is
      * submitted, so two OPENs cannot both pass the check.
      */
-    private final AtomicReference<ActiveExec> activeExec = new AtomicReference<>();
+    private final AtomicReference<ActiveExecState> activeExec = new AtomicReference<>();
 
     /** Set before the command executor is stopped; no frame may be sent after the session is over. */
     private volatile boolean closing;
@@ -109,19 +89,20 @@ final class AgentDockerWorker {
         this.docker = docker;
         this.commands = commands;
         this.sender = sender;
+        this.requests = new DockerRequestAnswers(docker, sender, pullCancels);
     }
 
     /** Answers one Docker listing, including the answer that there is nothing to ask. */
     void list(DockerListRequest request) {
-        commands.submit(() -> answerList(request));
+        commands.submit(() -> requests.list(request));
     }
 
     void action(DockerActionRequest request) {
-        commands.submit(() -> act(request));
+        commands.submit(() -> requests.action(request));
     }
 
     void pull(DockerPullRequest request) {
-        commands.submit(() -> pullImage(request));
+        commands.submit(() -> requests.pull(request));
     }
 
     /** A cancellation names a transfer that may already be gone; stopping something absent is not an error. */
@@ -135,7 +116,7 @@ final class AgentDockerWorker {
     }
 
     void removeImage(DockerImageRemoveRequest request) {
-        commands.submit(() -> remove(request));
+        commands.submit(() -> requests.remove(request));
     }
 
     /**
@@ -149,10 +130,10 @@ final class AgentDockerWorker {
             return;
         }
         if (docker == null) {
-            reject(open.requestId(), NO_ENGINE);
+            reject(open.requestId(), DockerRequestAnswers.NO_ENGINE);
             return;
         }
-        ActiveLog stream = new ActiveLog(open.requestId());
+        ActiveLogState stream = new ActiveLogState(open.requestId());
         if (!activeLog.compareAndSet(null, stream)) {
             reject(open.requestId(), BUSY);
             return;
@@ -164,12 +145,13 @@ final class AgentDockerWorker {
             stream.cancelled.set(true);
             return;
         }
-        commands.submit(() -> streamLogs(open, stream));
+        commands.submit(() -> AgentDockerLogStream.streamLogs(
+                docker, sender, () -> closing, open, stream, () -> activeLog.compareAndSet(stream, null)));
     }
 
     /** A cancel names a stream; stopping one that already ended is not an error. */
     void cancelLog(DockerLogCancel cancel) {
-        ActiveLog stream = activeLog.get();
+        ActiveLogState stream = activeLog.get();
         if (stream != null && stream.requestId.equals(cancel.requestId())) {
             stream.cancelled.set(true);
         }
@@ -185,10 +167,10 @@ final class AgentDockerWorker {
             return;
         }
         if (docker == null) {
-            reject(open.requestId(), NO_ENGINE);
+            reject(open.requestId(), DockerRequestAnswers.NO_ENGINE);
             return;
         }
-        ActiveExec exec = new ActiveExec(open.requestId());
+        ActiveExecState exec = new ActiveExecState(open.requestId());
         if (!activeExec.compareAndSet(null, exec)) {
             reject(open.requestId(), BUSY);
             return;
@@ -213,45 +195,32 @@ final class AgentDockerWorker {
      * an explicit failure rather than a silent drop, so the operator sees why typing stopped working.
      */
     void inputExec(DockerExecInput input) {
-        ActiveExec exec = activeExec.get();
+        ActiveExecState exec = activeExec.get();
         if (exec == null || !exec.requestId.equals(input.requestId()) || exec.stdinClosed) {
             return;
         }
-        StdinCommand command = StdinCommand.input(input.text());
+        ActiveExecState.StdinCommand command = ActiveExecState.StdinCommand.input(input.text());
         if (!exec.offerStdin(command)) {
             exec.stdinFailure = new StdinBudgetExhaustedException();
-            stopExec(exec);
-        }
-    }
-
-    /**
-     * Typed so {@code dockerFailure} answers it as its own code instead of the engine-unavailable default -
-     * the engine is fine here; it is the queue that never drained. Capacity, not a failure: the caller's
-     * next step is the same one SLOW_CONSUMER's is.
-     */
-    private static final class StdinBudgetExhaustedException extends RuntimeException {
-
-        private StdinBudgetExhaustedException() {
-            super("the exec session's stdin budget (" + ActiveExec.STDIN_MAX_ITEMS + " writes, "
-                    + ActiveExec.STDIN_MAX_BYTES + " bytes queued) is exhausted; ending the session");
+            DockerExecFrames.stopExec(exec);
         }
     }
 
     /** Ends stdin, in queue order after any input already typed; the process itself keeps running. */
     void closeExec(DockerExecClose close) {
-        ActiveExec exec = activeExec.get();
+        ActiveExecState exec = activeExec.get();
         if (exec == null || !exec.requestId.equals(close.requestId())) {
             return;
         }
         exec.stdinClosed = true;
-        exec.stdin.offer(StdinCommand.end());
+        exec.stdin.offer(ActiveExecState.StdinCommand.end());
     }
 
     /** Stops one session; cancelling one that already ended is not an error. */
     void cancelExec(DockerExecCancel cancel) {
-        ActiveExec exec = activeExec.get();
+        ActiveExecState exec = activeExec.get();
         if (exec != null && exec.requestId.equals(cancel.requestId())) {
-            stopExec(exec);
+            DockerExecFrames.stopExec(exec);
         }
     }
 
@@ -260,17 +229,17 @@ final class AgentDockerWorker {
      * that opened the request is gone, and the replacement session never heard of the request id.
      */
     void sessionEnded() {
-        ActiveLog stream = activeLog.getAndSet(null);
+        ActiveLogState stream = activeLog.getAndSet(null);
         if (stream != null) {
             stream.ended = true;
             stream.cancelled.set(true);
         }
-        ActiveExec exec = activeExec.getAndSet(null);
+        ActiveExecState exec = activeExec.getAndSet(null);
         if (exec != null) {
             // No exit frame: the socket this request belonged to is gone, and the replacement session never
             // heard of the request id.
             exec.ended = true;
-            stopExec(exec);
+            DockerExecFrames.stopExec(exec);
         }
     }
 
@@ -284,147 +253,13 @@ final class AgentDockerWorker {
         sessionEnded();
     }
 
-    private void answerList(DockerListRequest request) {
-        if (docker == null) {
-            sender.send(MsgType.DOCKER_FAILED, new DockerFailure(request.requestId(), NO_ENGINE));
-            return;
-        }
-        try {
-            switch (request.resource()) {
-                case CONTAINERS -> {
-                    AgentFrameCap.Capped<DockerContainersResult.Container> capped =
-                            AgentFrameCap.capped(docker.containers());
-                    sender.send(
-                            MsgType.DOCKER_CONTAINERS_RESULT,
-                            new DockerContainersResult(request.requestId(), capped.items(), capped.truncated()));
-                }
-                case IMAGES -> {
-                    AgentFrameCap.Capped<DockerImagesResult.Image> capped = AgentFrameCap.capped(docker.images());
-                    sender.send(
-                            MsgType.DOCKER_IMAGES_RESULT,
-                            new DockerImagesResult(request.requestId(), capped.items(), capped.truncated()));
-                }
-                case NETWORKS -> {
-                    AgentFrameCap.Capped<DockerNetworksResult.Network> capped = AgentFrameCap.capped(docker.networks());
-                    sender.send(
-                            MsgType.DOCKER_NETWORKS_RESULT,
-                            new DockerNetworksResult(request.requestId(), capped.items(), capped.truncated()));
-                }
-                case VOLUMES -> {
-                    AgentFrameCap.Capped<DockerVolumesResult.Volume> capped = AgentFrameCap.capped(docker.volumes());
-                    sender.send(
-                            MsgType.DOCKER_VOLUMES_RESULT,
-                            new DockerVolumesResult(request.requestId(), capped.items(), capped.truncated()));
-                }
+    private void reject(String requestId, String reason) {
+        commands.submit(() -> {
+            if (closing) {
+                return;
             }
-        } catch (RuntimeException e) {
-            sender.send(MsgType.DOCKER_FAILED, dockerFailure(request.requestId(), e));
-        }
-    }
-
-    /** Carries out one container action and answers with the request id, or with the one failure sentence. */
-    private void act(DockerActionRequest request) {
-        if (docker == null) {
-            sender.send(MsgType.DOCKER_FAILED, new DockerFailure(request.requestId(), NO_ENGINE));
-            return;
-        }
-        try {
-            docker.perform(request.action(), request.containerId(), request.force());
-            sender.send(
-                    MsgType.DOCKER_ACTION_RESULT,
-                    new DockerActionResult(request.requestId(), request.action(), request.containerId()));
-        } catch (RuntimeException e) {
-            sender.send(MsgType.DOCKER_FAILED, dockerFailure(request.requestId(), e));
-        }
-    }
-
-    /**
-     * Pulls one image, reporting each throttled tick as its own frame. Progress is advisory: a tick that
-     * cannot be sent is swallowed so a broken progress bar cannot abort a download that is still working.
-     */
-    private void pullImage(DockerPullRequest request) {
-        if (docker == null) {
-            sender.send(MsgType.DOCKER_FAILED, new DockerFailure(request.requestId(), NO_ENGINE));
-            return;
-        }
-        AtomicBoolean cancelled = new AtomicBoolean(false);
-        pullCancels.put(request.requestId(), cancelled);
-        try {
-            var auth = request.auth();
-            docker.pullImage(
-                    request.image(),
-                    request.registryHost(),
-                    auth == null ? null : new DockerRegistryCredentials(auth.username(), auth.secret()),
-                    tick -> sender.sendQuietly(
-                            MsgType.DOCKER_PULL_PROGRESS,
-                            new DockerPullProgress(request.requestId(), tick.status(), tick.current(), tick.total())),
-                    cancelled::get);
-            sender.send(MsgType.DOCKER_PULL_RESULT, new DockerPullResult(request.requestId(), request.image()));
-        } catch (RuntimeException e) {
-            sender.send(MsgType.DOCKER_FAILED, dockerFailure(request.requestId(), e));
-        } finally {
-            pullCancels.remove(request.requestId());
-        }
-    }
-
-    /**
-     * Runs one stream to its end off the socket thread. The engine call blocks for as long as the operator keeps
-     * the drawer open; the command executor is one virtual thread per task, so this does not delay a heartbeat.
-     *
-     * <p>A cancel is answered with {@link DockerLogCloseReason#CANCELLED}, not with a failure frame: the control
-     * plane asked for it, and an engine that reports the closed connection as an error is describing the close we
-     * just performed. A real engine failure while the stream was live still travels as DOCKER_FAILED.
-     */
-    private void streamLogs(DockerLogOpen open, ActiveLog stream) {
-        if (closing || stream.ended) {
-            // The session ended between registration and this task starting. Opening the engine stream now would
-            // spend a socket to feed nobody; the slot is already gone from activeLog.
-            activeLog.compareAndSet(stream, null);
-            return;
-        }
-        try {
-            docker.logs(
-                    open.containerId(),
-                    open.tail(),
-                    open.follow(),
-                    chunk -> emit(open.requestId(), stream, chunk.text()),
-                    stream.cancelled::get);
-            endLog(open.requestId(), stream, stream.cancelled.get());
-        } catch (RuntimeException e) {
-            if (stream.cancelled.get() || closing) {
-                endLog(open.requestId(), stream, true);
-            } else if (!stream.sendFailed && !stream.ended) {
-                sender.send(MsgType.DOCKER_FAILED, dockerFailure(open.requestId(), e));
-            }
-        } finally {
-            activeLog.compareAndSet(stream, null);
-        }
-    }
-
-    private void emit(String requestId, ActiveLog stream, String text) {
-        LogChunkSplitter.emit(
-                sender,
-                MsgType.DOCKER_LOG_CHUNK,
-                requestId,
-                stream.sequence,
-                text,
-                () -> closing || stream.ended || stream.cancelled.get(),
-                () -> stream.sendFailed = true);
-    }
-
-    /** Sends the one frame that ends a stream, unless the session is gone or the send path already failed. */
-    private void endLog(String requestId, ActiveLog stream, boolean cancelled) {
-        if (closing || stream.sendFailed || stream.ended) {
-            return;
-        }
-        try {
-            sender.send(
-                    MsgType.DOCKER_LOG_CLOSE,
-                    new DockerLogClose(
-                            requestId, cancelled ? DockerLogCloseReason.CANCELLED : DockerLogCloseReason.COMPLETED));
-        } catch (RuntimeException e) {
-            LOG.log(System.Logger.Level.DEBUG, () -> "could not send the close of log stream " + requestId);
-        }
+            sender.send(MsgType.DOCKER_FAILED, new DockerFailure(requestId, reason));
+        });
     }
 
     /**
@@ -435,7 +270,7 @@ final class AgentDockerWorker {
      * follow it. A cancellation still ends with EXIT - the process was stopped, which is an outcome - while a
      * real engine failure travels as DOCKER_FAILED. A send path that already failed owns no further frames.
      */
-    private void runExec(DockerExecOpen open, ActiveExec exec) {
+    private void runExec(DockerExecOpen open, ActiveExecState exec) {
         if (closing || exec.ended) {
             activeExec.compareAndSet(exec, null);
             return;
@@ -447,7 +282,7 @@ final class AgentDockerWorker {
                     open.containerId(),
                     open.user(),
                     open.command(),
-                    output -> emitExec(open.requestId(), exec, output),
+                    output -> DockerExecFrames.emitExec(sender, () -> closing, open.requestId(), exec, output),
                     exec::reportExit,
                     exec.cancelled::get);
             exec.session = session;
@@ -455,30 +290,30 @@ final class AgentDockerWorker {
                 // A cancel that arrived between the open call and this assignment could not reach the
                 // session - there was no session to cancel - so the flag it set is the only record. Start
                 // the session anyway and the process runs on nobody can stop.
-                stopExec(exec);
+                DockerExecFrames.stopExec(exec);
                 return;
             }
             pump = Thread.ofVirtual()
                     .name("docker-exec-stdin-" + open.requestId(), 0)
-                    .start(() -> pumpStdin(exec));
+                    .start(() -> DockerExecFrames.pumpStdin(exec));
             exec.stdinPump = pump;
             session.start();
             if (exec.stdinFailure != null) {
-                sendFailure(open.requestId(), exec, exec.stdinFailure);
+                DockerExecFrames.sendFailure(sender, () -> closing, open.requestId(), exec, exec.stdinFailure);
             } else {
-                sendExit(open.requestId(), exec);
+                DockerExecFrames.sendExit(sender, () -> closing, open.requestId(), exec);
             }
         } catch (RuntimeException e) {
             if (exec.ended || closing || exec.sendFailed) {
                 return;
             }
             if (exec.stdinFailure != null) {
-                sendFailure(open.requestId(), exec, exec.stdinFailure);
+                DockerExecFrames.sendFailure(sender, () -> closing, open.requestId(), exec, exec.stdinFailure);
             } else if (exec.cancelled.get()) {
                 // A daemon that reports the closed attach as an error is describing the stop we asked for.
-                sendExit(open.requestId(), exec);
+                DockerExecFrames.sendExit(sender, () -> closing, open.requestId(), exec);
             } else {
-                sendFailure(open.requestId(), exec, e);
+                DockerExecFrames.sendFailure(sender, () -> closing, open.requestId(), exec, e);
             }
         } finally {
             exec.ended = true;
@@ -498,282 +333,6 @@ final class AgentDockerWorker {
             }
         }
     }
-
-    /**
-     * Writes queued stdin commands on one thread, preserving the order the control plane sent them. A write can
-     * block for as long as the process refuses to read; parking here keeps that cost off both the socket and
-     * the engine callback threads.
-     */
-    private void pumpStdin(ActiveExec exec) {
-        DockerDaemon.ExecSession session = exec.session;
-        if (session == null) {
-            return;
-        }
-        try {
-            while (true) {
-                StdinCommand command = exec.stdin.take();
-                if (command.text() != null) {
-                    exec.stdinBytes.addAndGet(-command.text().length());
-                }
-                if (exec.ended || exec.cancelled.get()) {
-                    return;
-                }
-                if (command.endOfInput()) {
-                    session.closeInput();
-                    return;
-                }
-                session.input(command.text());
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (RuntimeException e) {
-            if (exec.ended || exec.cancelled.get()) {
-                return;
-            }
-            // The process stopped accepting input while the session was live. Remember the cause so the run
-            // sends one failure frame instead of an EXIT that would claim a clean process end.
-            exec.stdinFailure = e;
-            try {
-                session.cancel();
-            } catch (RuntimeException cancelFailure) {
-                LOG.log(
-                        System.Logger.Level.DEBUG,
-                        () -> "could not cancel exec " + exec.requestId + " after a stdin failure: "
-                                + cancelFailure.getClass().getSimpleName());
-            }
-        }
-    }
-
-    /**
-     * Splits one engine frame at the protocol's output ceiling, never between the halves of a surrogate pair.
-     * The engine emits bytes and does not know the session's frame budget; the worker is where that budget is.
-     */
-    private void emitExec(String requestId, ActiveExec exec, DockerDaemon.ExecOutput output) {
-        String text = output.text();
-        int start = 0;
-        while (start < text.length()) {
-            if (closing || exec.ended || exec.cancelled.get() || exec.sendFailed) {
-                return;
-            }
-            int end = Math.min(start + DockerExecOutput.MAX_TEXT_CHARS, text.length());
-            if (end < text.length() && Character.isLowSurrogate(text.charAt(end))) {
-                end--;
-            }
-            String part = text.substring(start, end);
-            start = end;
-            if (part.isEmpty()) {
-                continue;
-            }
-            try {
-                sender.send(MsgType.DOCKER_EXEC_OUTPUT, new DockerExecOutput(requestId, output.stream(), part));
-            } catch (RuntimeException e) {
-                // The session's send path is gone. Stopping the engine stream is the only useful answer; there
-                // is no channel left for a failure frame either.
-                exec.sendFailed = true;
-                throw e;
-            }
-        }
-    }
-
-    /** Sends the one frame that ends a session normally, unless the session or the send path is already gone. */
-    private void sendExit(String requestId, ActiveExec exec) {
-        if (closing || exec.ended || exec.sendFailed) {
-            return;
-        }
-        Integer code = exec.exitCode.get();
-        try {
-            sender.send(
-                    MsgType.DOCKER_EXEC_EXIT,
-                    new DockerExecExit(requestId, code == null ? DockerExecExit.UNKNOWN_EXIT_CODE : code));
-        } catch (RuntimeException e) {
-            exec.sendFailed = true;
-            LOG.log(System.Logger.Level.DEBUG, () -> "could not send the exit of exec " + requestId);
-        }
-    }
-
-    private void sendFailure(String requestId, ActiveExec exec, RuntimeException failure) {
-        if (closing || exec.ended || exec.sendFailed) {
-            return;
-        }
-        try {
-            sender.send(MsgType.DOCKER_FAILED, dockerFailure(requestId, failure));
-        } catch (RuntimeException e) {
-            exec.sendFailed = true;
-            LOG.log(System.Logger.Level.DEBUG, () -> "could not send the failure of exec " + requestId);
-        }
-    }
-
-    /**
-     * Stops one session from any thread. Both switches are set before the engine is touched: a cancel that
-     * arrived while the session was still being opened must be visible to the task that is about to start it.
-     */
-    private void stopExec(ActiveExec exec) {
-        exec.cancelled.set(true);
-        DockerDaemon.ExecSession session = exec.session;
-        if (session != null) {
-            try {
-                session.cancel();
-            } catch (RuntimeException e) {
-                LOG.log(
-                        System.Logger.Level.DEBUG,
-                        () -> "could not cancel exec " + exec.requestId + ": "
-                                + e.getClass().getSimpleName());
-            }
-        }
-        Thread pump = exec.stdinPump;
-        if (pump != null) {
-            pump.interrupt();
-        }
-    }
-
-    /**
-     * One live exec: the cancel flag the engine polls, the ordered stdin queue, the code the exit consumer
-     * reported, and the session's end state. Separate from {@link ActiveLog} because the two caps are separate.
-     */
-    private static final class ActiveExec {
-
-        private static final int STDIN_MAX_ITEMS = 256;
-
-        /** One mebibyte queued but not yet written; the count alone cannot bound a paste-sized write. */
-        private static final long STDIN_MAX_BYTES = 1024L * 1024L;
-
-        private final String requestId;
-        private final AtomicBoolean cancelled = new AtomicBoolean();
-        private final BlockingQueue<StdinCommand> stdin = new LinkedBlockingQueue<>(STDIN_MAX_ITEMS);
-        private final AtomicLong stdinBytes = new AtomicLong();
-        private final AtomicReference<Integer> exitCode = new AtomicReference<>();
-        private volatile DockerDaemon.ExecSession session;
-        private volatile Thread stdinPump;
-        private volatile boolean stdinClosed;
-        private volatile boolean ended;
-        private volatile boolean sendFailed;
-        private volatile RuntimeException stdinFailure;
-
-        /**
-         * Queues one write under both bounds, returning false when either is crossed. The bytes are
-         * accounted when the pump takes the write, so the budget tracks what is genuinely still queued.
-         */
-        private boolean offerStdin(StdinCommand command) {
-            long bytes = command.text() == null ? 0 : command.text().length();
-            if (stdinBytes.get() + bytes > STDIN_MAX_BYTES) {
-                return false;
-            }
-            if (!stdin.offer(command)) {
-                return false;
-            }
-            stdinBytes.addAndGet(bytes);
-            return true;
-        }
-
-        ActiveExec(String requestId) {
-            this.requestId = requestId;
-        }
-
-        void reportExit(int code) {
-            exitCode.compareAndSet(null, code);
-        }
-    }
-
-    /** One stdin action, queued in the order the control plane sent it; end-of-input is its own element. */
-    private record StdinCommand(String text, boolean endOfInput) {
-
-        static StdinCommand input(String text) {
-            return new StdinCommand(text, false);
-        }
-
-        static StdinCommand end() {
-            return new StdinCommand(null, true);
-        }
-    }
-
-    private void reject(String requestId, String reason) {
-        commands.submit(() -> {
-            if (closing) {
-                return;
-            }
-            sender.send(MsgType.DOCKER_FAILED, new DockerFailure(requestId, reason));
-        });
-    }
-
-    /** One live stream: the cancel flag the engine polls, the chunk counter and whether sending already failed. */
-    private static final class ActiveLog {
-
-        private final String requestId;
-        private final AtomicBoolean cancelled = new AtomicBoolean();
-        private final AtomicLong sequence = new AtomicLong();
-        private volatile boolean sendFailed;
-
-        /** The session that opened this stream ended; there is nobody left to answer, so no close frame. */
-        private volatile boolean ended;
-
-        ActiveLog(String requestId) {
-            this.requestId = requestId;
-        }
-    }
-
-    private void remove(DockerImageRemoveRequest request) {
-        if (docker == null) {
-            sender.send(MsgType.DOCKER_FAILED, new DockerFailure(request.requestId(), NO_ENGINE));
-            return;
-        }
-        try {
-            docker.removeImage(request.image(), request.force());
-            sender.send(
-                    MsgType.DOCKER_IMAGE_REMOVE_RESULT,
-                    new DockerImageRemoveResult(request.requestId(), request.image()));
-        } catch (RuntimeException e) {
-            sender.send(MsgType.DOCKER_FAILED, dockerFailure(request.requestId(), e));
-        }
-    }
-
-    /**
-     * Turns one engine failure into the small vocabulary the control plane stores in {@code reason=}. The previous
-     * sentence was the same for a bad credential, a missing image and a dead socket, so an operator could not tell
-     * which next step to take. The cause chain is walked because the daemon wraps everything in its own exception
-     * to keep one answer for "no engine"; the class it wrapped is the fact worth keeping.
-     */
-    private static DockerFailure dockerFailure(String requestId, RuntimeException failure) {
-        String reason = "ENGINE_UNAVAILABLE";
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof StdinBudgetExhaustedException) {
-                reason = "STDIN_BUDGET";
-                break;
-            }
-            if (cause instanceof UnauthorizedException) {
-                reason = "UNAUTHORIZED";
-                break;
-            }
-            if (cause instanceof NotFoundException) {
-                reason = "NOT_FOUND";
-                break;
-            }
-            if (cause instanceof ConflictException) {
-                reason = "CONFLICT";
-                break;
-            }
-            if (cause instanceof BadRequestException) {
-                reason = "REJECTED";
-                break;
-            }
-        }
-        if ("ENGINE_UNAVAILABLE".equals(reason) && failure.getMessage() != null) {
-            String message = failure.getMessage().toLowerCase(Locale.ROOT);
-            if (message.contains("manifest unknown")) {
-                reason = "MANIFEST_UNKNOWN";
-            } else if (message.contains("no such")) {
-                reason = "NOT_FOUND";
-            }
-        }
-        // The class name only: a docker-java message can carry the engine's own text, and the host it names may be
-        // DOCKER_HOST with credentials in the user-info part.
-        LOG.log(
-                System.Logger.Level.WARNING,
-                "docker request " + requestId + " failed: " + failure.getClass().getSimpleName() + " (" + reason + ")");
-        return new DockerFailure(requestId, reason);
-    }
-
-    /** The one sentence an agent without a probed engine answers: a capability it never advertised. */
-    private static final String NO_ENGINE = "this agent serves no docker engine";
 
     /**
      * The reason a second log stream or a second exec open gets while one is running. It is capacity, not an

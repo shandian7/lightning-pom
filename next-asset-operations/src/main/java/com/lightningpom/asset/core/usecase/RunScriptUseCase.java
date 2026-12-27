@@ -16,19 +16,13 @@
  */
 package com.lightningpom.asset.core.usecase;
 
-import com.lightningpom.asset.core.asset.AssetNotFoundException;
 import com.lightningpom.asset.core.command.CommandRun;
 import com.lightningpom.asset.core.command.CommandRunStore;
 import com.lightningpom.asset.core.script.Script;
-import com.lightningpom.asset.core.script.ScriptCommand;
 import com.lightningpom.asset.core.script.ScriptRunStore;
-import com.lightningpom.asset.core.script.ScriptSecretNotInjectableException;
 import com.lightningpom.asset.core.script.ScriptStore;
+import com.lightningpom.asset.core.usecase.ScriptPreparation.Prepared;
 import com.lightningpom.core.AgentId;
-import com.lightningpom.core.TenantId;
-import com.lightningpom.core.asset.Asset;
-import com.lightningpom.core.asset.AssetAuthType;
-import com.lightningpom.core.asset.AssetCredentials;
 import com.lightningpom.core.asset.AssetSecretCipher;
 import com.lightningpom.core.asset.AssetStore;
 import com.lightningpom.core.audit.AuditDetails;
@@ -36,35 +30,19 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.command.CommandRunExecutor;
-import com.lightningpom.core.command.CommandRunStatus;
-import com.lightningpom.core.command.CommandSpecFactory;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.observation.AuditGapSupport;
-import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.CommandOutputSink;
-import com.lightningpom.core.port.CommandResultLostException;
-import com.lightningpom.core.port.CommandTimedOutException;
 import com.lightningpom.core.port.UnitOfWork;
-import com.lightningpom.core.script.ScriptKind;
-import com.lightningpom.core.script.ScriptNotFoundException;
 import com.lightningpom.core.script.ScriptRun;
-import com.lightningpom.core.script.ScriptRunStatus;
-import com.lightningpom.core.script.ScriptTemplate;
-import com.lightningpom.core.script.ScriptTemplateException;
 import com.lightningpom.core.security.Action;
-import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
-import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.core.usecase.DispatchCommandUseCase;
 import com.lightningpom.core.usecase.ScriptRunOutcome;
 import com.lightningpom.core.variable.TenantVariableResolver;
-import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -110,17 +88,13 @@ public final class RunScriptUseCase {
 
     private static final System.Logger LOG = System.getLogger(RunScriptUseCase.class.getName());
 
-    private final ScriptStore scripts;
     private final ScriptRunStore runs;
-    private final AssetStore assets;
-    private final AssetSecretCipher cipher;
     private final DispatchCommandUseCase dispatch;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final AuditGapCounter auditGaps;
-    private final CommandRunStore commandRuns;
-    private final CommandRunExecutor commandRunExecutor;
-    private final TenantVariableResolver tenantVariables;
+    private final ScriptPreparation preparation;
+    private final ScriptRunStarter starter;
 
     public RunScriptUseCase(
             ScriptStore scripts,
@@ -187,17 +161,14 @@ public final class RunScriptUseCase {
             CommandRunStore commandRuns,
             CommandRunExecutor commandRunExecutor,
             TenantVariableResolver tenantVariables) {
-        this.tenantVariables = tenantVariables;
-        this.scripts = scripts;
         this.runs = runs;
-        this.assets = assets;
-        this.cipher = cipher;
         this.dispatch = dispatch;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.auditGaps = auditGaps;
-        this.commandRuns = commandRuns;
-        this.commandRunExecutor = commandRunExecutor;
+        this.preparation = new ScriptPreparation(scripts, assets, cipher, tenantVariables);
+        this.starter = new ScriptRunStarter(
+                commandRuns, commandRunExecutor, preparation, dispatch, unitOfWork, this::recordScriptRun);
     }
 
     /**
@@ -226,7 +197,9 @@ public final class RunScriptUseCase {
             Long timeoutMillis,
             Map<String, String> environment,
             Instant now) {
-        Prepared prepared = prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment, null);
+        requireDispatch(caller);
+        Prepared prepared =
+                preparation.prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment, null);
         Script script = prepared.script();
         CommandResult result = dispatch.dispatch(
                 caller, caller.tenant(), agentId, prepared.spec(), now, AuditTargets.SCRIPT + script.id(), null);
@@ -240,17 +213,14 @@ public final class RunScriptUseCase {
                 caller.id(),
                 now,
                 result.exitCode(),
-                statusOf(result));
+                ScriptRunStatuses.statusOf(result));
         try {
             unitOfWork.run(() -> {
                 runs.record(run);
+                String detail = AuditDetails.checked(ScriptRunDescription.describe(
+                        run, script.kind(), result.outputIncomplete(), variables, secretRefs));
                 audit.append(AuditEvent.of(
-                        caller.tenant(),
-                        caller.id(),
-                        ACTION,
-                        AuditTargets.SCRIPT + script.id(),
-                        describe(run, script.kind(), result.outputIncomplete(), variables, secretRefs),
-                        now));
+                        caller.tenant(), caller.id(), ACTION, AuditTargets.SCRIPT + script.id(), detail, now));
                 return null;
             });
         } catch (RuntimeException rolledBack) {
@@ -282,7 +252,8 @@ public final class RunScriptUseCase {
             Map<String, String> secretRefs,
             Long timeoutMillis,
             Instant now) {
-        return start(
+        requireDispatch(caller);
+        return starter.start(
                 caller, scriptId, agentId, variables, secretRefs, timeoutMillis, now, null, null, null, null, null);
     }
 
@@ -302,7 +273,8 @@ public final class RunScriptUseCase {
             Long timeoutMillis,
             Instant now,
             Consumer<CommandRun> createdInTx) {
-        return start(
+        requireDispatch(caller);
+        return starter.start(
                 caller,
                 scriptId,
                 agentId,
@@ -343,8 +315,9 @@ public final class RunScriptUseCase {
             Instant now,
             Runnable onTerminal,
             CommandOutputSink outputSink) {
+        requireDispatch(caller);
         UUID scriptRunId = UUID.randomUUID();
-        CommandRun command = start(
+        CommandRun command = starter.start(
                 caller,
                 scriptId,
                 agentId,
@@ -360,164 +333,30 @@ public final class RunScriptUseCase {
         return new AsyncScriptRun(scriptRunId, command);
     }
 
-    private CommandRun start(
-            Principal caller,
-            UUID scriptId,
-            AgentId agentId,
-            Map<String, String> variables,
-            Map<String, String> secretRefs,
-            Long timeoutMillis,
-            Instant now,
-            Consumer<CommandRun> createdInTx,
-            Map<String, String> environment,
-            UUID scriptRunId,
-            Runnable onTerminal,
-            CommandOutputSink outputSink) {
-        if (commandRuns == null || commandRunExecutor == null) {
-            throw new IllegalStateException("the asynchronous run store is not wired");
-        }
-        Prepared prepared =
-                prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment, outputSink);
-        Script script = prepared.script();
-        CommandExecutionSpec spec = prepared.spec();
-        CommandRun run = new CommandRun(
-                UUID.randomUUID(),
-                caller.tenant(),
-                agentId,
-                caller.id(),
-                spec.commandId(),
-                script.id(),
-                CommandRunStatus.QUEUED,
-                null,
-                null,
-                null,
-                0,
-                null,
-                0,
-                false,
-                false,
-                now,
-                null,
-                null);
-        unitOfWork.run(() -> {
-            commandRuns.create(run);
-            if (createdInTx != null) {
-                createdInTx.accept(run);
-            }
-            return null;
-        });
-        commandRuns.collect(caller.tenant(), now.minus(Duration.ofDays(CommandRunStore.RETENTION_DAYS)));
-
-        UUID runId = run.id();
-        // The dispatch asks the authorizer again on the worker thread; capture carries the snapshot there.
-        commandRunExecutor.submit(PermissionContext.capture(() -> {
-            try {
-                runInBackground(prepared, runId, scriptRunId);
-            } finally {
-                if (onTerminal != null) {
-                    onTerminal.run();
-                }
-            }
-        }));
-        return run;
-    }
-
-    /**
-     * The gate, the script, the expanded argv and the dispatch, in the order both entry points need them.
-     * Expansion stays synchronous on purpose: an unknown placeholder or a missing asset is a caller mistake
-     * that must be answered before a run row exists, and decrypting a secret is not work to defer behind a 202.
-     */
-    private Prepared prepare(
-            Principal caller,
-            UUID scriptId,
-            AgentId agentId,
-            Map<String, String> variables,
-            Map<String, String> secretRefs,
-            Long timeoutMillis,
-            Map<String, String> environment,
-            CommandOutputSink outputSink) {
+    private static void requireDispatch(Principal caller) {
         RoleBasedAuthorizer.require(caller, Action.DISPATCH_COMMAND, caller.tenant());
-        long timeout = timeout(timeoutMillis);
-        Script script = scripts.find(caller.tenant(), scriptId)
-                .orElseThrow(() -> new ScriptNotFoundException("no script " + scriptId + " for this tenant"));
-        RoleBasedAuthorizer.requireRow(
-                caller, Action.DISPATCH_COMMAND, ResourceType.SCRIPT, script.id(), script.createdBy());
-        // Decode the template before any credential is opened: an invalid body costs no decryption.
-        List<String> templateArgv = script.kind() == ScriptKind.ARGV ? ScriptCommand.decode(script.body()) : List.of();
-        Map<String, String> plaintext = resolveSecrets(caller.tenant(), secretRefs);
-        Map<String, String> values = valuesFor(caller.tenant(), variables, secretRefs, plaintext);
-        List<String> argv;
-        if (script.kind() == ScriptKind.ARGV) {
-            argv = ScriptTemplate.renderArgv(templateArgv, values, Map.of());
-        } else {
-            argv = List.of("sh", "-c", ScriptTemplate.render(script.body(), values, Map.of()));
-        }
-        CommandExecutionSpec spec = CommandSpecFactory.buildScript(argv, environment, timeout);
-        return new Prepared(caller, script, agentId, spec, variables, secretRefs, outputSink);
     }
 
-    private void runInBackground(Prepared prepared, UUID runId, UUID scriptRunId) {
-        TenantId tenant = prepared.caller().tenant();
-        commandRuns.markRunning(tenant, runId, Instant.now());
-        try {
-            CommandResult result = dispatch.dispatch(
-                    prepared.caller(),
-                    tenant,
-                    prepared.agentId(),
-                    prepared.spec(),
-                    Instant.now(),
-                    AuditTargets.SCRIPT + prepared.script().id(),
-                    prepared.outputSink());
-            finishRun(tenant, runId, runStatus(result), failureOf(result), result, Instant.now());
-            recordScriptRun(prepared, result, Instant.now(), scriptRunId);
-        } catch (CommandTimedOutException timedOut) {
-            finishRun(tenant, runId, CommandRunStatus.TIMED_OUT, null, null, Instant.now());
-        } catch (CommandResultLostException lost) {
-            finishRun(tenant, runId, CommandRunStatus.FAILED, CommandRun.RESULT_LOST, null, Instant.now());
-        } catch (AgentUnreachableException unreachable) {
-            finishRun(tenant, runId, CommandRunStatus.FAILED, CommandRun.AGENT_UNREACHABLE, null, Instant.now());
-        } catch (RuntimeException failed) {
-            finishRun(tenant, runId, CommandRunStatus.FAILED, CommandRun.ERROR, null, Instant.now());
-        }
-    }
-
-    private void finishRun(
-            TenantId tenant,
-            UUID runId,
-            CommandRunStatus status,
-            String failureReason,
-            CommandResult result,
-            Instant at) {
-        CommandRunTerminal.finish(commandRuns, tenant, runId, status, failureReason, result, at);
-    }
-
-    private void recordScriptRun(Prepared prepared, CommandResult result, Instant at, UUID scriptRunId) {
+    private void recordScriptRun(
+            Principal caller, Prepared prepared, CommandResult result, Instant at, UUID scriptRunId) {
         Script script = prepared.script();
         ScriptRun run = new ScriptRun(
                 scriptRunId == null ? UUID.randomUUID() : scriptRunId,
-                prepared.caller().tenant(),
+                caller.tenant(),
                 script.id(),
                 prepared.agentId(),
                 result.commandId(),
-                prepared.caller().id(),
+                caller.id(),
                 at,
                 result.exitCode(),
-                statusOf(result));
+                ScriptRunStatuses.statusOf(result));
         try {
             unitOfWork.run(() -> {
                 runs.record(run);
+                String detail = AuditDetails.checked(ScriptRunDescription.describe(
+                        run, script.kind(), result.outputIncomplete(), prepared.variables(), prepared.secretRefs()));
                 audit.append(AuditEvent.of(
-                        prepared.caller().tenant(),
-                        prepared.caller().id(),
-                        ACTION,
-                        AuditTargets.SCRIPT + script.id(),
-                        describe(
-                                run,
-                                script.kind(),
-                                result.outputIncomplete(),
-                                prepared.variables(),
-                                prepared.secretRefs()),
-                        at));
+                        caller.tenant(), caller.id(), ACTION, AuditTargets.SCRIPT + script.id(), detail, at));
                 return null;
             });
         } catch (RuntimeException rolledBack) {
@@ -525,142 +364,11 @@ public final class RunScriptUseCase {
                     auditGaps,
                     LOG,
                     "action=" + ACTION + " runId=" + run.id() + " commandId=" + run.commandId() + " agentId="
-                            + prepared.agentId() + " tenant="
-                            + prepared.caller().tenant(),
+                            + prepared.agentId() + " tenant=" + caller.tenant(),
                     rolledBack);
         }
     }
 
-    private static CommandRunStatus runStatus(CommandResult result) {
-        if (result.timedOut()) {
-            return CommandRunStatus.TIMED_OUT;
-        }
-        if (result.exitCode() == null) {
-            return CommandRunStatus.ABORTED;
-        }
-        return result.exitCode() == 0 ? CommandRunStatus.SUCCEEDED : CommandRunStatus.FAILED;
-    }
-
-    private static String failureOf(CommandResult result) {
-        if (result.timedOut() || result.exitCode() == null || result.exitCode() == 0) {
-            return null;
-        }
-        return CommandRun.EXIT_CODE;
-    }
-
     /** The synchronous facts one background dispatch needs; the maps stay in memory, never in the row. */
     public record AsyncScriptRun(UUID scriptRunId, CommandRun commandRun) {}
-
-    private record Prepared(
-            Principal caller,
-            Script script,
-            AgentId agentId,
-            CommandExecutionSpec spec,
-            Map<String, String> variables,
-            Map<String, String> secretRefs,
-            CommandOutputSink outputSink) {}
-
-    /**
-     * The four answers the history filters by. A null exit code means the process did not exit; whether that
-     * was a stop or a deadline is the timeout flag's call, not a second guess.
-     */
-    private static ScriptRunStatus statusOf(CommandResult result) {
-        if (result.timedOut()) {
-            return ScriptRunStatus.TIMED_OUT;
-        }
-        if (result.exitCode() == null) {
-            return ScriptRunStatus.ABORTED;
-        }
-        return result.exitCode() == 0 ? ScriptRunStatus.COMPLETED : ScriptRunStatus.FAILED;
-    }
-
-    private static long timeout(Long requested) {
-        if (requested == null) {
-            return DEFAULT_TIMEOUT_MILLIS;
-        }
-        if (requested <= 0 || requested > MAX_TIMEOUT_MILLIS) {
-            throw new IllegalArgumentException("timeoutMillis must be between 1 and " + MAX_TIMEOUT_MILLIS);
-        }
-        return requested;
-    }
-
-    /**
-     * The one merge point. Precedence is fixed and visible here: the tenant's variables are the floor,
-     * a run parameter replaces one by name, and a secret reference replaces both - the caller who named a value
-     * for this run meant it. Two maps the caller supplied with one name are still refused, because that
-     * ambiguity is the caller's mistake rather than a precedence question.
-     */
-    private Map<String, String> valuesFor(
-            TenantId tenant,
-            Map<String, String> variables,
-            Map<String, String> secretRefs,
-            Map<String, String> plaintext) {
-        if (variables != null && secretRefs != null) {
-            for (String name : variables.keySet()) {
-                if (secretRefs.containsKey(name)) {
-                    throw new ScriptTemplateException("'" + name + "' is supplied as both a variable and a"
-                            + " secret reference; one placeholder cannot mean two values");
-                }
-            }
-        }
-        Map<String, String> values = new LinkedHashMap<>(tenantVariables.values(tenant));
-        if (variables != null) {
-            values.putAll(variables);
-        }
-        values.putAll(plaintext);
-        return values;
-    }
-
-    /** Decrypts one password per reference; a missing or key-only asset is refused before anything is sent. */
-    private Map<String, String> resolveSecrets(TenantId tenant, Map<String, String> secretRefs) {
-        if (secretRefs == null || secretRefs.isEmpty()) {
-            return Map.of();
-        }
-        Map<String, String> plaintext = new LinkedHashMap<>();
-        secretRefs.forEach((placeholder, assetId) -> {
-            UUID id;
-            try {
-                id = UUID.fromString(assetId);
-            } catch (IllegalArgumentException | NullPointerException _) {
-                throw new IllegalArgumentException("secretRefs." + placeholder + " is not an asset id");
-            }
-            Asset asset = assets.find(tenant, id).orElseThrow(AssetNotFoundException::new);
-            if (asset.authType() != AssetAuthType.PASSWORD) {
-                throw new ScriptSecretNotInjectableException("asset '" + asset.name() + "' stores a private key;"
-                        + " a script secret must point at a password credential");
-            }
-            AssetCredentials credentials = cipher.open(asset.secret());
-            plaintext.put(placeholder, credentials.password());
-        });
-        return plaintext;
-    }
-
-    private static String describe(
-            ScriptRun run,
-            ScriptKind kind,
-            boolean outputIncomplete,
-            Map<String, String> variables,
-            Map<String, String> secretRefs) {
-        int variableCount = variables == null ? 0 : variables.size();
-        int secretCount = secretRefs == null ? 0 : secretRefs.size();
-        return AuditDetails.of(
-                "runId",
-                run.id(),
-                "agentId",
-                run.agentId(),
-                "commandId",
-                run.commandId(),
-                "kind",
-                kind,
-                "status",
-                run.status(),
-                "exit",
-                run.exitCode(),
-                "outputIncomplete",
-                outputIncomplete,
-                "variables",
-                variableCount,
-                "secrets",
-                secretCount);
-    }
 }

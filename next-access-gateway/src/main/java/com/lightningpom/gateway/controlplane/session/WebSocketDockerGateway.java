@@ -32,17 +32,11 @@ import com.lightningpom.protocol.DockerActionRequest;
 import com.lightningpom.protocol.DockerActionResult;
 import com.lightningpom.protocol.DockerContainerAction;
 import com.lightningpom.protocol.DockerContainersResult;
-import com.lightningpom.protocol.DockerExecCancel;
-import com.lightningpom.protocol.DockerExecClose;
-import com.lightningpom.protocol.DockerExecInput;
 import com.lightningpom.protocol.DockerExecOpen;
-import com.lightningpom.protocol.DockerExecStream;
 import com.lightningpom.protocol.DockerImageRemoveRequest;
 import com.lightningpom.protocol.DockerImageRemoveResult;
 import com.lightningpom.protocol.DockerImagesResult;
 import com.lightningpom.protocol.DockerListRequest;
-import com.lightningpom.protocol.DockerLogCancel;
-import com.lightningpom.protocol.DockerLogCloseReason;
 import com.lightningpom.protocol.DockerLogOpen;
 import com.lightningpom.protocol.DockerNetworksResult;
 import com.lightningpom.protocol.DockerPullAuth;
@@ -62,7 +56,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.slf4j.Logger;
@@ -78,6 +71,9 @@ import org.slf4j.LoggerFactory;
  * <p>Ten seconds is the platform's own deadline, not the engine's: a listing is a handful of local HTTP
  * calls, and a machine that cannot answer in ten seconds is a machine an operator needs an error about,
  * not a spinner.
+ *
+ * <p>The per-stream state lives in {@link DockerLogStreamAdapter} and {@link DockerExecSessionAdapter}; this class
+ * keeps the request paths and the deadlines.
  */
 public class WebSocketDockerGateway implements DockerGateway {
 
@@ -161,7 +157,7 @@ public class WebSocketDockerGateway implements DockerGateway {
         String requestId = UUID.randomUUID().toString();
         // Built before the waiter exists: a tail or id the record refuses must not leave a staged stream behind.
         DockerLogOpen open = new DockerLogOpen(requestId, containerId, tail, follow);
-        LogStream stream = new LogStream(agent, session, requestId, listener);
+        DockerLogStreamAdapter stream = new DockerLogStreamAdapter(agent, session, requestId, listener);
         session.stageDockerLog(requestId, stream);
         try {
             session.send(MsgType.DOCKER_LOG_OPEN, open);
@@ -170,7 +166,7 @@ public class WebSocketDockerGateway implements DockerGateway {
             throw new AgentUnreachableException("agent " + agent.name() + " closed mid-request", e);
         }
         if (!follow) {
-            armSnapshotDeadline(session, requestId, stream);
+            stream.armSnapshotDeadline(snapshotLogTimeoutMillis);
         }
         return stream;
     }
@@ -183,7 +179,7 @@ public class WebSocketDockerGateway implements DockerGateway {
         String requestId = UUID.randomUUID().toString();
         // Built before the waiter exists: an argv or user the record refuses must not leave a staged session behind.
         DockerExecOpen open = new DockerExecOpen(requestId, containerId, command, user);
-        ExecSession exec = new ExecSession(agent, session, requestId, listener);
+        DockerExecSessionAdapter exec = new DockerExecSessionAdapter(agent, session, requestId, listener);
         session.stageDockerExec(requestId, exec);
         try {
             session.send(MsgType.DOCKER_EXEC_OPEN, open);
@@ -192,219 +188,6 @@ public class WebSocketDockerGateway implements DockerGateway {
             throw new AgentUnreachableException("agent " + agent.name() + " closed mid-request", e);
         }
         return exec;
-    }
-
-    /**
-     * Gives a snapshot its one deadline. A follow stream is not armed: it ends when the container stops, the
-     * caller closes the handle, or the session dies, and none of those is a clock this gateway owns.
-     */
-    private void armSnapshotDeadline(AgentSession session, String requestId, LogStream stream) {
-        CompletableFuture.delayedExecutor(snapshotLogTimeoutMillis, TimeUnit.MILLISECONDS)
-                .execute(() -> {
-                    // The session answers whether this deadline won: a stream that already closed, failed or was
-                    // cancelled by its caller is gone from the map, and its listener must not hear a second terminal.
-                    if (session.failDockerLog(requestId, LOG_TIMED_OUT)) {
-                        log.warn(
-                                "agent {} did not finish the container log snapshot within {}ms; cancelled request {}",
-                                stream.agent.name(),
-                                snapshotLogTimeoutMillis,
-                                requestId);
-                        cancelLog(session, requestId);
-                    }
-                });
-    }
-
-    /**
-     * One open log stream: the caller's listener and the state that makes one terminal final. The gateway's
-     * chunk and close frames share this object, so a chunk that raced a close is dropped rather than delivered
-     * after the listener was told the stream ended.
-     */
-    private final class LogStream extends DockerLogStream implements DockerLogListener {
-
-        private final AgentRecord agent;
-        private final AgentSession session;
-        private final String requestId;
-        private final DockerLogListener listener;
-        private final AtomicBoolean finished = new AtomicBoolean();
-
-        private LogStream(AgentRecord agent, AgentSession session, String requestId, DockerLogListener listener) {
-            this.agent = agent;
-            this.session = session;
-            this.requestId = requestId;
-            this.listener = listener;
-        }
-
-        @Override
-        public synchronized void chunk(String text) {
-            if (finished.get()) {
-                return;
-            }
-            try {
-                listener.chunk(text);
-            } catch (RuntimeException e) {
-                // A listener that cannot take one chunk cannot take the stream; stopping it keeps the session's
-                // frame pump alive and tells the machine to stop working for nobody.
-                log.warn(
-                        "a docker log listener for agent {} threw while receiving a chunk; stopping the stream",
-                        agent.name(),
-                        e);
-                close();
-            }
-        }
-
-        @Override
-        public void closed(DockerLogCloseReason reason) {
-            if (finished.compareAndSet(false, true)) {
-                deliver(() -> listener.closed(reason), "close");
-            }
-        }
-
-        @Override
-        public void failed(String reason) {
-            if (finished.compareAndSet(false, true)) {
-                deliver(() -> listener.failed(reason), "failure");
-            }
-        }
-
-        @Override
-        public void close() {
-            synchronized (this) {
-                // The monitor is the chunk's own, so a close that returns cannot be followed by a chunk that
-                // already passed the flag check. Re-entrant because a listener that throws closes its own stream.
-                if (!finished.compareAndSet(false, true)) {
-                    return;
-                }
-            }
-            session.abandonDockerLog(requestId);
-            cancelLog(session, requestId);
-        }
-
-        /** The listener is the caller's code and runs on the session thread, so its own failure cannot escape. */
-        private void deliver(Runnable callback, String event) {
-            try {
-                callback.run();
-            } catch (RuntimeException e) {
-                log.warn(
-                        "a docker log listener for agent {} threw on the stream {}; the stream is abandoned",
-                        agent.name(),
-                        event,
-                        e);
-            }
-        }
-    }
-
-    /**
-     * One open exec session: the caller's listener, its stdin, and the state that makes one terminal final. The
-     * gateway's output and exit frames share this object, so output that raced an exit is dropped rather than
-     * delivered after the listener was told the process ended.
-     */
-    private final class ExecSession extends DockerExec implements DockerExecListener {
-
-        private final AgentRecord agent;
-        private final AgentSession session;
-        private final String requestId;
-        private final DockerExecListener listener;
-        private final AtomicBoolean finished = new AtomicBoolean();
-
-        private ExecSession(AgentRecord agent, AgentSession session, String requestId, DockerExecListener listener) {
-            this.agent = agent;
-            this.session = session;
-            this.requestId = requestId;
-            this.listener = listener;
-        }
-
-        @Override
-        public synchronized void output(DockerExecStream stream, String text) {
-            if (finished.get()) {
-                return;
-            }
-            try {
-                listener.output(stream, text);
-            } catch (RuntimeException e) {
-                // A listener that cannot take one frame cannot take the session; stopping it keeps the session's
-                // frame pump alive and tells the machine to stop working for nobody.
-                log.warn(
-                        "a docker exec listener for agent {} threw while receiving output; stopping the session",
-                        agent.name(),
-                        e);
-                close();
-            }
-        }
-
-        @Override
-        public void exit(int exitCode) {
-            if (beginTerminal()) {
-                deliver(() -> listener.exit(exitCode), "exit");
-            }
-        }
-
-        @Override
-        public void failed(String reason) {
-            if (beginTerminal()) {
-                deliver(() -> listener.failed(reason), "failure");
-            }
-        }
-
-        @Override
-        public void input(String text) {
-            if (finished.get()) {
-                return;
-            }
-            // The record validates the text; writing into a session that just ended is not an error, so the
-            // finished check above is the only refusal this needs.
-            sendOrFail(MsgType.DOCKER_EXEC_INPUT, new DockerExecInput(requestId, text));
-        }
-
-        @Override
-        public void closeInput() {
-            if (finished.get()) {
-                return;
-            }
-            sendOrFail(MsgType.DOCKER_EXEC_CLOSE, new DockerExecClose(requestId));
-        }
-
-        @Override
-        public void close() {
-            if (beginTerminal()) {
-                session.abandonDockerExec(requestId);
-                cancelExec(session, requestId);
-            }
-        }
-
-        /**
-         * Marks the one terminal, holding the monitor the output callback holds: a close or exit that returns
-         * cannot be followed by an output that already passed its own check.
-         */
-        private boolean beginTerminal() {
-            synchronized (this) {
-                return !finished.getAndSet(true);
-            }
-        }
-
-        /**
-         * A frame that cannot be written means the socket is gone; the session close already failed every waiter,
-         * but a caller typing into a session that closed under it gets the same answer either way.
-         */
-        private void sendOrFail(MsgType type, Object body) {
-            try {
-                session.send(type, body);
-            } catch (UncheckedIOException | IllegalStateException e) {
-                failed(Reason.SESSION_GONE.name());
-            }
-        }
-
-        /** The listener is the caller's code and runs on the session thread, so its own failure cannot escape. */
-        private void deliver(Runnable callback, String event) {
-            try {
-                callback.run();
-            } catch (RuntimeException e) {
-                log.warn(
-                        "a docker exec listener for agent {} threw on the session {}; the session is abandoned",
-                        agent.name(),
-                        event,
-                        e);
-            }
-        }
     }
 
     @Override
@@ -531,36 +314,6 @@ public class WebSocketDockerGateway implements DockerGateway {
             session.send(MsgType.DOCKER_PULL_CANCEL, new DockerPullCancel(requestId));
         } catch (UncheckedIOException bestEffortFailure) {
             // The transport is gone; the same close that lost this frame has already ended the pull.
-
-            System.getLogger(WebSocketDockerGateway.class.getName())
-                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-        }
-    }
-
-    /**
-     * Best effort, for the same reason as a pull cancel: the socket may be why this was reached. An agent that
-     * already closed the stream ignores the frame.
-     */
-    private static void cancelLog(AgentSession session, String requestId) {
-        try {
-            session.send(MsgType.DOCKER_LOG_CANCEL, new DockerLogCancel(requestId));
-        } catch (UncheckedIOException | IllegalStateException bestEffortFailure) {
-            // The transport is gone; the session close that lost this frame already ended the stream.
-
-            System.getLogger(WebSocketDockerGateway.class.getName())
-                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-        }
-    }
-
-    /**
-     * Stops one exec session on the machine. Best effort, for the same reason as a log cancel: the socket may be
-     * why this was reached, and an agent that already ended the process ignores the frame.
-     */
-    private static void cancelExec(AgentSession session, String requestId) {
-        try {
-            session.send(MsgType.DOCKER_EXEC_CANCEL, new DockerExecCancel(requestId));
-        } catch (UncheckedIOException | IllegalStateException bestEffortFailure) {
-            // The transport is gone; the session close that lost this frame already ended the process.
 
             System.getLogger(WebSocketDockerGateway.class.getName())
                     .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);

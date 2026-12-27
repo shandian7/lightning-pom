@@ -31,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -49,6 +50,19 @@ import org.springframework.context.ConfigurableApplicationContext;
  * process can be given its peers' URLs up front.
  */
 public final class ServiceCluster implements AutoCloseable {
+
+    /**
+     * Cluster members draw ports from a private range instead of the OS ephemeral pool. The ephemeral pool is
+     * also where every outbound connection and every other local application gets its ports, and a port picked
+     * there was observed being taken by another process while the reserved services were still booting. The
+     * cursor starts at a PID-derived offset so parallel test JVMs do not race for the same first port.
+     */
+    private static final int PORT_RANGE_START = 19_000;
+
+    private static final int PORT_RANGE_SIZE = 5_000;
+
+    private static final AtomicInteger PORT_CURSOR =
+            new AtomicInteger(PORT_RANGE_START + (int) (ProcessHandle.current().pid() % PORT_RANGE_SIZE));
 
     private final Path database;
     private final List<ConfigurableApplicationContext> contexts = new ArrayList<>();
@@ -216,6 +230,12 @@ public final class ServiceCluster implements AutoCloseable {
                 if (answer.statusCode() == 200 && answer.body().contains("\"status\":\"UP\"")) {
                     return;
                 }
+                if (answer.statusCode() == 200 && answer.body().stripLeading().startsWith("<")) {
+                    // Every member serves a JSON health endpoint; an HTML 200 means another local process owns
+                    // the port. Failing with that sentence beats waiting out the full two minutes.
+                    throw new IllegalStateException("another process answered " + service + "'s health probe on port "
+                            + port + " with HTTP 200 HTML - the port was taken before the service bound it");
+                }
             } catch (IOException unreachable) {
                 last = unreachable.getMessage();
             } catch (InterruptedException interrupted) {
@@ -237,7 +257,20 @@ public final class ServiceCluster implements AutoCloseable {
         return HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     }
 
-    private static int freePort() {
+    /** A port that is free now and not already assigned to another member of this cluster. */
+    private int freePort() {
+        for (int step = 0; step < PORT_RANGE_SIZE; step++) {
+            int candidate =
+                    PORT_RANGE_START + Math.floorMod(PORT_CURSOR.getAndIncrement() - PORT_RANGE_START, PORT_RANGE_SIZE);
+            if (ports.containsValue(candidate)) {
+                continue;
+            }
+            try (ServerSocket probe = new ServerSocket(candidate)) {
+                return candidate;
+            } catch (IOException occupied) {
+                // Another local process owns it; try the next port in the range.
+            }
+        }
         try (ServerSocket socket = new ServerSocket(0)) {
             return socket.getLocalPort();
         } catch (IOException unavailable) {

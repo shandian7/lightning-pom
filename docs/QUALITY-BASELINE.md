@@ -85,6 +85,14 @@ two decimals; standalone and cluster readings agreed on 2026-12-27).
 run and, when a module's `target/site/jacoco/jacoco.csv` exists (as it does in `verify`),
 fails if any listed package drops below its floor or vanishes from the report.
 
+Mutation testing is the opt-in nightly complement (`tools/pitest-nightly.sh`,
+`.github/workflows/pitest.yml`): PIT runs over `next-common` `core.security`, the `next-aigc`
+MCP network guard and the `next-pipeline-build` expression/graph validators. The 2026-12-27
+sweep generated 1083 mutations with 567 killed or timed out (overall test strength 75.70%);
+per-scope strength floors live in `tools/pitest-baseline.tsv` (reading minus two points
+truncated: 0.79, 0.75, 0.72). PIT never sits on the push path; the nightly job fails when a
+scope drops below its floor and uploads the HTML/XML reports as an artifact.
+
 ## Real-engine gates
 
 The default gate skips live MySQL, live PostgreSQL, live Nacos and real-browser cases

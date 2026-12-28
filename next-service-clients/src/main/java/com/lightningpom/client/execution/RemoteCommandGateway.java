@@ -61,7 +61,11 @@ public final class RemoteCommandGateway implements CommandGateway {
                     .body(new AbortRequest(ref(agent), commandId, reason, at.toEpochMilli()))
                     .retrieve()
                     .body(AbortResponse.class);
-            return AbortOutcome.valueOf(answer.outcome());
+            String outcome = answer == null ? null : answer.outcome();
+            if (outcome == null) {
+                throw new IllegalStateException("the abort answer carried no outcome");
+            }
+            return AbortOutcome.valueOf(outcome);
         } catch (RestClientException failure) {
             return Failures.rethrow(ExecutionErrorDecoder.commandAbort("CommandGateway.abort", failure));
         }

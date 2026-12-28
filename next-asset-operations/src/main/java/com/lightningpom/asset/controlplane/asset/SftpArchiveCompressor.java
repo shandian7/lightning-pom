@@ -32,6 +32,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
@@ -193,7 +194,7 @@ final class SftpArchiveCompressor {
         }
         SftpPaths.registerParents(relative, directories);
         Path local = SftpPaths.resolveWithin(staging, relative);
-        Files.createDirectories(local.getParent());
+        Files.createDirectories(Objects.requireNonNull(local.getParent(), "staged entry has no parent"));
         byte[] buffer = new byte[SftpIo.BUFFER_BYTES];
         try (InputStream in = sftp.read(remote);
                 OutputStream out = Files.newOutputStream(local)) {

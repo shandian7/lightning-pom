@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -76,7 +77,7 @@ public final class FileWriteServing {
         byte[] content = request.content().getBytes(StandardCharsets.UTF_8);
         Path target = roots.resolveForWrite(request.rootId(), request.path(), content.length);
         String backup = backup(target);
-        Path parent = target.getParent();
+        Path parent = Objects.requireNonNull(target.toAbsolutePath().getParent(), "write target has no parent");
         Path temp = Files.createTempFile(parent, ".lightningpom-write-", ".tmp");
         try {
             Files.write(temp, content);

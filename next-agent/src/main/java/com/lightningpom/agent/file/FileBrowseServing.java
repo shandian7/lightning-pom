@@ -107,7 +107,8 @@ public final class FileBrowseServing {
                 }
                 BasicFileAttributes attributes =
                         Files.readAttributes(child, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-                String name = child.getFileName().toString();
+                Path namePath = child.getFileName();
+                String name = namePath == null ? "" : namePath.toString();
                 entries.add(new FileEntry(
                         name,
                         relative(request.relativePath(), name),

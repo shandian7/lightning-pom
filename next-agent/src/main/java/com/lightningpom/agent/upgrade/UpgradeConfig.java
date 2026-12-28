@@ -60,6 +60,7 @@ public record UpgradeConfig(
                 return p;
             }
         }
-        return jar.getParent() == null ? null : jar.getParent().getParent();
+        Path parent = jar.getParent();
+        return parent == null ? null : parent.getParent();
     }
 }

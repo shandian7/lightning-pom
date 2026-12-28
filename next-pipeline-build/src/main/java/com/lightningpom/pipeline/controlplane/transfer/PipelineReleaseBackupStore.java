@@ -57,8 +57,11 @@ public final class PipelineReleaseBackupStore implements ReleaseBackupStore {
         if (!file.startsWith(release)) {
             throw new IllegalArgumentException("a backup path leaves its release's ground: " + relativePath);
         }
+        Path parent = file.getParent();
         try {
-            Files.createDirectories(file.getParent());
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
         } catch (IOException cannotPrepare) {
             throw new IllegalStateException("cannot prepare the backup ground at " + file.getParent(), cannotPrepare);
         }

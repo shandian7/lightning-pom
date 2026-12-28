@@ -226,7 +226,8 @@ public final class ServiceLogStore {
             for (Path file : walk.filter(Files::isRegularFile).toList()) {
                 long size = Files.size(file);
                 total += size;
-                String name = file.getFileName().toString();
+                Path fileName = file.getFileName();
+                String name = fileName == null ? "" : fileName.toString();
                 if (name.startsWith(CURRENT_NAME + ".")) {
                     archives.add(new FileSize(
                             file, size, Files.getLastModifiedTime(file).toMillis()));

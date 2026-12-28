@@ -267,7 +267,10 @@ final class SftpArchiveExtractor {
             throws IOException {
         SftpPaths.registerParents(name, directories);
         Path target = SftpPaths.resolveWithin(staging, name);
-        Files.createDirectories(target.getParent());
+        Path parent = target.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
         byte[] buffer = new byte[SftpIo.BUFFER_BYTES];
         try (OutputStream out = Files.newOutputStream(target)) {
             int read;

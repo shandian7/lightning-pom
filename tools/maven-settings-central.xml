@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright 2026 LightningPom contributors
+  SPDX-License-Identifier: Apache-2.0
+-->
+
+<!--
+  Direct Maven Central settings: the fallback for networks where the Aliyun mirror in
+  tools/maven-settings.xml is slow, blocked or unreachable. No mirrors are declared, so Maven
+  resolves from the repository URLs in its super POM (repo.maven.apache.org).
+
+  tools/mvnw-with-fallback.sh selects between this file and tools/maven-settings.xml; both CI
+  pipelines pass tools/maven-settings.xml explicitly so their command lists stay identical.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings-1.0.0.xsd">
+  <mirrors/>
+</settings>

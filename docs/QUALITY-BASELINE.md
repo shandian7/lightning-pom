@@ -62,6 +62,11 @@ generated-contract shape check.
   the tests in `next-archtests/`: PMD, SpotBugs, clone detection, source size, controller
   size, record shape, empty catch, pipeline-store facade and resource lifecycle. Their rows
   may only decrease; regenerate with the owning test's write flag after a real fix.
+- Maven bootstrap: `.mvn/wrapper/maven-wrapper.properties` pins `distributionSha256Sum`
+  (verified against the official Maven Central SHA-512 for 3.9.16), guarded by
+  `MavenBootstrapInventoryTest`. `tools/mvnw-with-fallback.sh` probes the Aliyun proxy once
+  before starting Maven and falls back to `tools/maven-settings-central.xml` (direct Central)
+  when the mirror is unreachable; CI keeps its explicit `-s tools/maven-settings.xml`.
 
 ## Test coverage
 
@@ -92,6 +97,13 @@ sweep generated 1083 mutations with 567 killed or timed out (overall test streng
 per-scope strength floors live in `tools/pitest-baseline.tsv` (reading minus two points
 truncated: 0.79, 0.75, 0.72). PIT never sits on the push path; the nightly job fails when a
 scope drops below its floor and uploads the HTML/XML reports as an artifact.
+
+Seeded property-based / fuzz tests (`FrameCodecPropertyFuzzTest`, `PipelinePropertyFuzzTest`)
+exercise round-trip, monotonicity, cycle and exception-shape invariants over hundreds of
+deterministic generated inputs without adding a test dependency, so failures reproduce from the
+fixed seed. `tools/test-flaky-report.sh` reads the surefire/failsafe XML after both verify runs
+and prints retry counters and the slowest suites into the CI log and GitHub step summary; it
+reports stability without relaxing either gate.
 
 ## Real-engine gates
 

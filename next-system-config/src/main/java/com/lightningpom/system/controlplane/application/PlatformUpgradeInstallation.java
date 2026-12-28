@@ -89,7 +89,10 @@ final class PlatformUpgradeInstallation {
 
     void writeCurrent(String version) throws IOException {
         Path pointer = installRoot.resolve(CURRENT);
-        Files.createDirectories(pointer.getParent());
+        Path parent = pointer.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
         Path temp = pointer.resolveSibling(CURRENT + ".tmp");
         Files.writeString(temp, version + "\n");
         Files.move(temp, pointer, StandardCopyOption.ATOMIC_MOVE);
@@ -103,7 +106,10 @@ final class PlatformUpgradeInstallation {
      */
     void writeResult(JobView job, String previous, String backupNote) throws IOException {
         Path file = installRoot.resolve(RESULT);
-        Files.createDirectories(file.getParent());
+        Path parent = file.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
         Files.writeString(
                 file,
                 "{\"id\":\"" + job.id() + "\",\"from\":\"" + job.fromVersion() + "\",\"to\":\"" + job.toVersion()

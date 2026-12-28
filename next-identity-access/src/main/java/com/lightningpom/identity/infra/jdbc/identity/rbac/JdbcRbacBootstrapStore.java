@@ -149,7 +149,11 @@ public class JdbcRbacBootstrapStore implements RbacBootstrapStore {
                 "rbac-bootstrap",
                 tenant.toString(),
                 role.slug());
-        return UUID.fromString(jdbc.queryForObject(SELECT_ROLE, String.class, tenant.toString(), role.slug()));
+        String roleId = jdbc.queryForObject(SELECT_ROLE, String.class, tenant.toString(), role.slug());
+        if (roleId == null) {
+            throw new IllegalStateException("the role just inserted could not be read back");
+        }
+        return UUID.fromString(roleId);
     }
 
     private void insertIgnore(String sql, Object... args) {

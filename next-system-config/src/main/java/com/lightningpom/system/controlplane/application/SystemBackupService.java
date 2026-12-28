@@ -314,7 +314,8 @@ public final class SystemBackupService {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(out)) {
             for (Path file : files) {
-                zip.putNextEntry(new ZipEntry(file.getFileName().toString()));
+                Path fileName = file.getFileName();
+                zip.putNextEntry(new ZipEntry(fileName == null ? "" : fileName.toString()));
                 try (InputStream in = Files.newInputStream(file)) {
                     in.transferTo(zip);
                 }
@@ -332,7 +333,10 @@ public final class SystemBackupService {
                 if (!file.startsWith(target)) {
                     throw new IllegalStateException("the backup archive escapes its staging directory");
                 }
-                Files.createDirectories(file.getParent());
+                Path parent = file.getParent();
+                if (parent != null) {
+                    Files.createDirectories(parent);
+                }
                 try (var out = Files.newOutputStream(file)) {
                     zip.transferTo(out);
                 }

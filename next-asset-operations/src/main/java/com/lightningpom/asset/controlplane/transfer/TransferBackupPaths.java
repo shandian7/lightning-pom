@@ -32,8 +32,11 @@ final class TransferBackupPaths {
 
     static Path allocateBackup(Path directory, UUID releaseId, UUID targetId, String relativePath) {
         Path file = backupGround(directory, releaseId, targetId, relativePath);
+        Path parent = file.getParent();
         try {
-            Files.createDirectories(file.getParent());
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
         } catch (IOException e) {
             throw new IllegalStateException("cannot prepare the backup ground at " + file.getParent(), e);
         }

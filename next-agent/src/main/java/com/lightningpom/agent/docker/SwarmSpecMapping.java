@@ -161,9 +161,11 @@ final class SwarmSpecMapping {
     static SwarmServiceSpec toWireSpec(ServiceSpec spec) {
         var task = spec.getTaskTemplate();
         var container = task == null ? null : task.getContainerSpec();
+        var mounts = container == null ? null : container.getMounts();
         var resources = task == null ? null : task.getResources();
         var endpoint = spec.getEndpointSpec();
-        var replicated = spec.getMode() == null ? null : spec.getMode().getReplicated();
+        var mode = spec.getMode();
+        var replicated = mode == null ? null : mode.getReplicated();
         return new SwarmServiceSpec(
                 spec.getName(),
                 replicated == null
@@ -175,47 +177,25 @@ final class SwarmSpecMapping {
                 strings(container == null ? null : container.getArgs()),
                 strings(container == null ? null : container.getCommand()),
                 strings(container == null ? null : container.getEnv()),
-                container == null || container.getMounts() == null
+                mounts == null
                         ? List.of()
-                        : container.getMounts().stream()
-                                .map(mount -> new SwarmServiceSpec.Volume(
-                                        mount.getSource(),
-                                        mount.getTarget(),
-                                        mount.getType() == null
-                                                ? SwarmServiceSpec.Volume.MountType.BIND
-                                                : SwarmServiceSpec.Volume.MountType.valueOf(
-                                                        mount.getType().name()),
-                                        Boolean.TRUE.equals(mount.getReadOnly())))
+                        : mounts.stream()
+                                .map(mount -> {
+                                    var mountType = mount.getType();
+                                    return new SwarmServiceSpec.Volume(
+                                            mount.getSource(),
+                                            mount.getTarget(),
+                                            mountType == null
+                                                    ? SwarmServiceSpec.Volume.MountType.BIND
+                                                    : SwarmServiceSpec.Volume.MountType.valueOf(mountType.name()),
+                                            Boolean.TRUE.equals(mount.getReadOnly()));
+                                })
                                 .toList(),
                 resources == null
                         ? null
                         : new SwarmServiceSpec.Resources(
                                 resourceSpec(resources.getLimits()), resourceSpec(resources.getReservations())),
-                endpoint == null
-                        ? null
-                        : new SwarmServiceSpec.Endpoint(
-                                endpoint.getMode() == null
-                                        ? SwarmServiceSpec.Endpoint.ResolutionMode.VIP
-                                        : SwarmServiceSpec.Endpoint.ResolutionMode.valueOf(
-                                                endpoint.getMode().name()),
-                                endpoint.getPorts() == null
-                                        ? List.of()
-                                        : endpoint.getPorts().stream()
-                                                .map(port -> new SwarmServiceSpec.Port(
-                                                        port.getTargetPort(),
-                                                        port.getPublishedPort(),
-                                                        port.getProtocol() == null
-                                                                ? SwarmServiceSpec.Port.Protocol.TCP
-                                                                : SwarmServiceSpec.Port.Protocol.valueOf(
-                                                                        port.getProtocol()
-                                                                                .name()),
-                                                        port.getPublishMode() == null
-                                                                ? SwarmServiceSpec.Port.PublishMode.INGRESS
-                                                                : SwarmServiceSpec.Port.PublishMode.valueOf(
-                                                                        port.getPublishMode()
-                                                                                .name()
-                                                                                .toUpperCase(Locale.ROOT))))
-                                                .toList()),
+                endpoint == null ? null : endpointSpec(endpoint),
                 policy(spec.getUpdateConfig()),
                 policy(spec.getRollbackConfig()));
     }
@@ -224,55 +204,77 @@ final class SwarmSpecMapping {
         return values == null ? List.of() : List.copyOf(values);
     }
 
+    private static SwarmServiceSpec.Endpoint endpointSpec(EndpointSpec endpoint) {
+        var resolution = endpoint.getMode();
+        var ports = endpoint.getPorts();
+        return new SwarmServiceSpec.Endpoint(
+                resolution == null
+                        ? SwarmServiceSpec.Endpoint.ResolutionMode.VIP
+                        : SwarmServiceSpec.Endpoint.ResolutionMode.valueOf(resolution.name()),
+                ports == null
+                        ? List.of()
+                        : ports.stream()
+                                .map(port -> {
+                                    var protocol = port.getProtocol();
+                                    var publishMode = port.getPublishMode();
+                                    return new SwarmServiceSpec.Port(
+                                            port.getTargetPort(),
+                                            port.getPublishedPort(),
+                                            protocol == null
+                                                    ? SwarmServiceSpec.Port.Protocol.TCP
+                                                    : SwarmServiceSpec.Port.Protocol.valueOf(protocol.name()),
+                                            publishMode == null
+                                                    ? SwarmServiceSpec.Port.PublishMode.INGRESS
+                                                    : SwarmServiceSpec.Port.PublishMode.valueOf(
+                                                            publishMode.name().toUpperCase(Locale.ROOT)));
+                                })
+                                .toList());
+    }
+
     private static SwarmServiceSpec.ResourceSpec resourceSpec(ResourceSpecs resources) {
         return resources == null
                 ? null
-                : new SwarmServiceSpec.ResourceSpec(resources.getNanoCPUs(), resources.getMemoryBytes());
+                : new SwarmServiceSpec.ResourceSpec(
+                        Objects.requireNonNullElse(resources.getNanoCPUs(), 0L),
+                        Objects.requireNonNullElse(resources.getMemoryBytes(), 0L));
     }
 
     private static SwarmServiceSpec.UpdatePolicy policy(UpdateConfig config) {
         if (config == null) {
             return null;
         }
+        var failureAction = config.getFailureAction();
+        var order = config.getOrder();
+        var maxFailureRatio = config.getMaxFailureRatio();
         return new SwarmServiceSpec.UpdatePolicy(
-                config.getFailureAction() == null
+                failureAction == null
                         ? null
-                        : SwarmServiceSpec.UpdatePolicy.FailureAction.valueOf(
-                                config.getFailureAction().name()),
-                config.getOrder() == null
-                        ? null
-                        : SwarmServiceSpec.UpdatePolicy.UpdateOrder.valueOf(
-                                config.getOrder().name()),
+                        : SwarmServiceSpec.UpdatePolicy.FailureAction.valueOf(failureAction.name()),
+                order == null ? null : SwarmServiceSpec.UpdatePolicy.UpdateOrder.valueOf(order.name()),
                 config.getParallelism(),
                 config.getDelay(),
-                config.getMaxFailureRatio() == null ? null : (double) config.getMaxFailureRatio(),
+                maxFailureRatio == null ? null : (double) maxFailureRatio,
                 config.getMonitor());
     }
 
     /** The image a service runs, when its task template names one. */
     static String image(ServiceSpec spec) {
-        if (spec == null
-                || spec.getTaskTemplate() == null
-                || spec.getTaskTemplate().getContainerSpec() == null) {
-            return "";
-        }
-        return Objects.requireNonNullElse(
-                spec.getTaskTemplate().getContainerSpec().getImage(), "");
+        var task = spec == null ? null : spec.getTaskTemplate();
+        var container = task == null ? null : task.getContainerSpec();
+        return container == null ? "" : Objects.requireNonNullElse(container.getImage(), "");
     }
 
     /** How the cluster runs the service: replicated or global. */
     static Enum<?> mode(ServiceSpec spec) {
-        if (spec == null || spec.getMode() == null) {
-            return null;
-        }
-        return spec.getMode().getMode();
+        var mode = spec == null ? null : spec.getMode();
+        return mode == null ? null : mode.getMode();
     }
 
     /** The number of copies a replicated service asks for; a global service has no number of its own. */
     static int replicas(ServiceSpec spec) {
-        if (spec == null || spec.getMode() == null || spec.getMode().getReplicated() == null) {
-            return 0;
-        }
-        return (int) spec.getMode().getReplicated().getReplicas();
+        var mode = spec == null ? null : spec.getMode();
+        var replicated = mode == null ? null : mode.getReplicated();
+        long count = replicated == null ? 0L : replicated.getReplicas();
+        return (int) count;
     }
 }

@@ -54,28 +54,17 @@ final class DockerSwarmAdmin {
         return readingSwarm(
                 "nodes",
                 () -> clients.listing().listSwarmNodesCmd().exec().stream()
-                        .map(node -> new SwarmNodesResult.Node(
-                                DockerListings.text(node.getId()),
-                                DockerListings.text(
-                                        node.getSpec() == null
-                                                ? null
-                                                : node.getSpec().getName()),
-                                DockerListings.text(
-                                        node.getStatus() == null
-                                                ? null
-                                                : node.getStatus().getAddress()),
-                                name(
-                                        node.getStatus() == null
-                                                ? null
-                                                : node.getStatus().getState()),
-                                name(
-                                        node.getSpec() == null
-                                                ? null
-                                                : node.getSpec().getRole()),
-                                name(
-                                        node.getSpec() == null
-                                                ? null
-                                                : node.getSpec().getAvailability())))
+                        .map(node -> {
+                            var spec = node.getSpec();
+                            var status = node.getStatus();
+                            return new SwarmNodesResult.Node(
+                                    DockerListings.text(node.getId()),
+                                    DockerListings.text(spec == null ? null : spec.getName()),
+                                    DockerListings.text(status == null ? null : status.getAddress()),
+                                    name(status == null ? null : status.getState()),
+                                    name(spec == null ? null : spec.getRole()),
+                                    name(spec == null ? null : spec.getAvailability()));
+                        })
                         .toList());
     }
 
@@ -86,6 +75,7 @@ final class DockerSwarmAdmin {
                 () -> clients.listing().listServicesCmd().exec().stream()
                         .map(service -> {
                             var spec = service.getSpec();
+                            var version = service.getVersion();
                             return new SwarmServicesResult.Service(
                                     DockerListings.text(service.getId()),
                                     DockerListings.text(spec == null ? null : spec.getName()),
@@ -93,9 +83,7 @@ final class DockerSwarmAdmin {
                                     name(SwarmSpecMapping.mode(spec)),
                                     SwarmSpecMapping.replicas(spec),
                                     spec == null ? null : SwarmSpecMapping.toWireSpec(spec),
-                                    service.getVersion() == null
-                                            ? null
-                                            : service.getVersion().getIndex());
+                                    version == null ? null : version.getIndex());
                         })
                         .toList());
     }
@@ -133,9 +121,8 @@ final class DockerSwarmAdmin {
             var service = clients.listing().inspectServiceCmd(serviceId).exec();
             switch (action) {
                 case REMOVE -> {
-                    String actual = service.getSpec() == null
-                            ? ""
-                            : DockerListings.text(service.getSpec().getName());
+                    var spec = service.getSpec();
+                    String actual = spec == null ? "" : DockerListings.text(spec.getName());
                     if (!actual.equals(confirmName)) {
                         throw new DockerSwarmException(
                                 DockerSwarmException.Reason.REJECTED, "confirmName does not name this service");
@@ -143,24 +130,23 @@ final class DockerSwarmAdmin {
                     clients.listing().removeServiceCmd(serviceId).exec();
                 }
                 case IMAGE_UPDATE -> {
-                    long current =
-                            service.getVersion() == null || service.getVersion().getIndex() == null
-                                    ? -1
-                                    : service.getVersion().getIndex();
+                    var currentVersion = service.getVersion();
+                    Long index = currentVersion == null ? null : currentVersion.getIndex();
+                    long current = index == null ? -1 : index;
                     if (current != version) {
                         throw new DockerSwarmException(
                                 DockerSwarmException.Reason.REJECTED,
                                 "the service changed while the update was in flight");
                     }
                     var spec = service.getSpec();
-                    if (spec == null
-                            || spec.getTaskTemplate() == null
-                            || spec.getTaskTemplate().getContainerSpec() == null) {
+                    var task = spec == null ? null : spec.getTaskTemplate();
+                    var containerSpec = task == null ? null : task.getContainerSpec();
+                    if (spec == null || task == null || containerSpec == null) {
                         throw new DockerSwarmException(
                                 DockerSwarmException.Reason.REJECTED, "the service has no image to replace");
                     }
-                    var container = spec.getTaskTemplate().getContainerSpec().withImage(image);
-                    var changed = spec.withTaskTemplate(spec.getTaskTemplate().withContainerSpec(container));
+                    var container = containerSpec.withImage(image);
+                    var changed = spec.withTaskTemplate(task.withContainerSpec(container));
                     clients.listing()
                             .updateServiceCmd(serviceId, changed)
                             .withVersion(version)
@@ -227,6 +213,7 @@ final class DockerSwarmAdmin {
                 }
                 case UPDATE_NODE -> {
                     var node = node(clients, args.nodeId());
+                    var nodeVersion = node.getVersion();
                     var spec = new SwarmNodeSpec()
                             .withAvailability(
                                     args.availability() == null
@@ -237,10 +224,7 @@ final class DockerSwarmAdmin {
                             .updateSwarmNodeCmd()
                             .withSwarmNodeId(args.nodeId())
                             .withSwarmNodeSpec(spec)
-                            .withVersion(
-                                    node.getVersion() == null
-                                            ? null
-                                            : node.getVersion().getIndex())
+                            .withVersion(nodeVersion == null ? null : nodeVersion.getIndex())
                             .exec();
                 }
                 default ->

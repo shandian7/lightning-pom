@@ -125,7 +125,10 @@ public class PipelineFiles {
             return;
         }
         Files.deleteIfExists(file);
-        Files.deleteIfExists(file.getParent());
+        Path parent = file.getParent();
+        if (parent != null) {
+            Files.deleteIfExists(parent);
+        }
     }
 
     public AgentRecord runner(UUID tenantId, UUID runnerId) {

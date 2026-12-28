@@ -56,6 +56,9 @@ jobs:
       # Push-side evidence: bind this green run to its commit and archive it. The release side has
       # tools/release-attest.sh; this is the counterpart for every push, so a reading is traceable to a SHA.
       - run: bash tools/push-evidence.sh
+      # Flaky / slow-test tracker: reads the surefire/failsafe XML from the two verify runs above and
+      # writes any retry counters into the job summary without relaxing either gate.
+      - run: bash tools/test-flaky-report.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: lightningpom-push-evidence

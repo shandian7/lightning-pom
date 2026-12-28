@@ -81,21 +81,24 @@ public class BaseApiExceptionHandler {
      */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     ResponseEntity<ErrorView> wrongMethod(HttpRequestMethodNotSupportedException e) {
+        var supported = e.getSupportedHttpMethods();
         return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
                 .body(new ErrorView(
                         e.getMethod() + " is not the method this route takes; it takes "
-                                + join(e.getSupportedHttpMethods().stream()
-                                        .map(Object::toString)
-                                        .sorted()
-                                        .toList()),
+                                + join(
+                                        supported == null
+                                                ? List.of()
+                                                : supported.stream()
+                                                        .map(Object::toString)
+                                                        .sorted()
+                                                        .toList()),
                         "WRONG_METHOD"));
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     ResponseEntity<ErrorView> wrongContentType(HttpMediaTypeNotSupportedException e) {
-        String sent = e.getContentType() == null
-                ? "no content type"
-                : bounded(e.getContentType().toString());
+        var contentType = e.getContentType();
+        String sent = contentType == null ? "no content type" : bounded(contentType.toString());
         return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
                 .body(new ErrorView(
                         sent + " is not a content type this route reads; it reads "

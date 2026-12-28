@@ -34,10 +34,13 @@ final class PartialTransferCollector {
         }
         int discarded = 0;
         try (var entries = Files.list(workspace)) {
-            for (Path entry : entries.filter(
-                            path -> path.getFileName().toString().endsWith(".meta"))
+            for (Path entry : entries.filter(path -> {
+                        Path name = path.getFileName();
+                        return name != null && name.toString().endsWith(".meta");
+                    })
                     .toList()) {
-                String transferId = entry.getFileName().toString().replaceFirst("\\.meta$", "");
+                Path entryName = entry.getFileName();
+                String transferId = (entryName == null ? "" : entryName.toString()).replaceFirst("\\.meta$", "");
                 if (keep.contains(transferId)) {
                     continue;
                 }
@@ -63,7 +66,11 @@ final class PartialTransferCollector {
         Instant cutoff = now.minus(PartialTransfer.ORPHAN_GRACE);
         try (var entries = Files.list(workspace)) {
             for (Path entry : entries.toList()) {
-                String name = entry.getFileName().toString();
+                Path entryName = entry.getFileName();
+                if (entryName == null) {
+                    continue;
+                }
+                String name = entryName.toString();
                 String transferId;
                 if (name.endsWith(".partial")) {
                     transferId = name.substring(0, name.length() - ".partial".length());
@@ -101,8 +108,10 @@ final class PartialTransferCollector {
         }
         Set<String> expired = new HashSet<>();
         try (var entries = Files.list(workspace)) {
-            for (Path entry : entries.filter(
-                            path -> path.getFileName().toString().endsWith(".meta"))
+            for (Path entry : entries.filter(path -> {
+                        Path name = path.getFileName();
+                        return name != null && name.toString().endsWith(".meta");
+                    })
                     .toList()) {
                 try {
                     PartialTransferSidecar.State state = PartialTransferSidecar.read(entry);

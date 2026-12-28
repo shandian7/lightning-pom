@@ -121,7 +121,11 @@ public class JdbcLoginThrottle implements LoginThrottle {
                     return statement;
                 },
                 keys);
-        return keys.getKey().longValue();
+        Number generated = keys.getKey();
+        if (generated == null) {
+            throw new IllegalStateException("the login-throttle insert returned no generated id");
+        }
+        return generated.longValue();
     }
 
     private void sweepIfDue(Instant at) {

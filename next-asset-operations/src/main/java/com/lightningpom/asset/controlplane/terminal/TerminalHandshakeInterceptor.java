@@ -58,8 +58,8 @@ public final class TerminalHandshakeInterceptor implements HandshakeInterceptor 
             response.setStatusCode(HttpStatus.FORBIDDEN);
             return false;
         }
-        if (!(SecurityContextHolder.getContext().getAuthentication() != null
-                && SecurityContextHolder.getContext().getAuthentication().getPrincipal() instanceof Principal caller)) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!(authentication != null && authentication.getPrincipal() instanceof Principal caller)) {
             response.setStatusCode(HttpStatus.UNAUTHORIZED);
             return false;
         }

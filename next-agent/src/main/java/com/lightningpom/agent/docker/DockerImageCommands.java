@@ -89,10 +89,9 @@ final class DockerImageCommands {
                         return;
                     }
                     var detail = item.getProgressDetail();
-                    throttle.tick(
-                            text(item.getStatus()),
-                            detail == null || detail.getCurrent() == null ? 0L : detail.getCurrent(),
-                            detail == null || detail.getTotal() == null ? 0L : detail.getTotal());
+                    Long current = detail == null ? null : detail.getCurrent();
+                    Long total = detail == null ? null : detail.getTotal();
+                    throttle.tick(text(item.getStatus()), current == null ? 0L : current, total == null ? 0L : total);
                     super.onNext(item);
                 }
             };

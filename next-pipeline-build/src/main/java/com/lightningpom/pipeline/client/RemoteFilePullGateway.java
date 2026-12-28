@@ -22,6 +22,8 @@ import com.lightningpom.core.port.FilePullGateway;
 import com.lightningpom.protocol.OpaqueBytes;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Objects;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
@@ -65,13 +67,15 @@ final class RemoteFilePullGateway implements FilePullGateway {
         if (size == null || sha == null) {
             throw new IllegalStateException("the gateway's pull answer carried no size or digest");
         }
+        Path destination = Objects.requireNonNull(pull.destination(), "pull destination");
         try {
-            byte[] bytes = answer.getBody() == null ? new byte[0] : answer.getBody();
-            Files.write(pull.destination(), bytes);
+            byte[] body = answer.getBody();
+            byte[] bytes = body == null ? new byte[0] : body;
+            Files.write(destination, bytes);
         } catch (IOException failed) {
             throw new IllegalStateException("the pulled file could not be published", failed);
         }
-        return new Pulled(pull.destination(), Long.parseLong(size), OpaqueBytes.fromHex(sha));
+        return new Pulled(destination, Long.parseLong(size), OpaqueBytes.fromHex(sha));
     }
 
     /** The gateway's agent reference plus the file to fetch; no destination - the bytes come back here. */

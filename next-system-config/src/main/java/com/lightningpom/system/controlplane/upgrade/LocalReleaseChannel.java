@@ -71,7 +71,11 @@ public final class LocalReleaseChannel implements ReleaseChannel {
         List<ReleaseInfo> found = new ArrayList<>();
         try (var entries = Files.list(directory)) {
             for (Path file : entries.filter(Files::isRegularFile).toList()) {
-                String name = file.getFileName().toString();
+                Path fileName = file.getFileName();
+                if (fileName == null) {
+                    continue;
+                }
+                String name = fileName.toString();
                 Matcher matcher = pattern.matcher(name);
                 if (!matcher.matches()) {
                     continue;

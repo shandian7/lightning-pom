@@ -110,9 +110,8 @@ public class PipelineController {
             throw new PipelineLimitExceededException("pipeline import exceeds 4 MiB");
         }
         String text = readImport(file);
-        String filename = file.getOriginalFilename() == null
-                ? ""
-                : file.getOriginalFilename().toLowerCase(Locale.ROOT);
+        String original = file.getOriginalFilename();
+        String filename = original == null ? "" : original.toLowerCase(Locale.ROOT);
         SavePipeline body;
         try {
             if (filename.endsWith(".yaml") || filename.endsWith(".yml")) {

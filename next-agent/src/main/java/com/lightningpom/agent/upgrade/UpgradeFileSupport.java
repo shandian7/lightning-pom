@@ -66,8 +66,8 @@ final class UpgradeFileSupport {
     static Path releaseNamedBy(Path current) {
         try {
             Path target = Files.readSymbolicLink(current);
-            Path resolved =
-                    current.getParent() == null ? target : current.getParent().resolve(target);
+            Path parent = current.getParent();
+            Path resolved = parent == null ? target : parent.resolve(target);
             return resolved.toRealPath();
         } catch (IOException | RuntimeException _) {
             try {

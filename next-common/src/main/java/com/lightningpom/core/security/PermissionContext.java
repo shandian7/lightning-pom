@@ -136,17 +136,13 @@ public final class PermissionContext {
 
     /** A supplier whose body may fail with anything; the interceptor shape needs it. */
     @FunctionalInterface
-    public interface ThrowingSupplier<T> {
-        T get() throws Throwable;
+    public interface ThrowingSupplier<T, E extends Throwable> {
+        T get() throws E;
     }
 
     /** The throwable-tolerant form, for callers such as a JUnit interceptor that must pass failures through. */
-    public static <T> T legacyEntryThrown(String entryName, ThrowingSupplier<T> work) throws Throwable {
-        try {
-            return ScopedValue.where(CURRENT, Context.legacy(entryName)).call(work::get);
-        } catch (Exception checked) {
-            throw checked;
-        }
+    public static <T, E extends Throwable> T legacyEntryThrown(String entryName, ThrowingSupplier<T, E> work) throws E {
+        return ScopedValue.where(CURRENT, Context.legacy(entryName)).call(work::get);
     }
 
     /**
@@ -170,7 +166,7 @@ public final class PermissionContext {
      * bound keeps the caller's declared exceptions precise rather than forcing a catch of bare {@code Exception}.
      */
     public static <T, E extends Exception> T callChecked(PermissionSnapshot snapshot, CheckedSupplier<T, E> work)
-            throws Exception {
+            throws E {
         return ScopedValue.where(CURRENT, Context.bound(snapshot)).call(work::get);
     }
 

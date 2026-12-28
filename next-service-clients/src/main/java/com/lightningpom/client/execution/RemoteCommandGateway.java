@@ -18,6 +18,7 @@ package com.lightningpom.client.execution;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
@@ -47,7 +48,7 @@ public final class RemoteCommandGateway implements CommandGateway {
                     .retrieve()
                     .body(CommandResult.class);
         } catch (RestClientException failure) {
-            throw ExecutionErrorDecoder.commandDispatch("CommandGateway.dispatch", spec, failure);
+            return Failures.rethrow(ExecutionErrorDecoder.commandDispatch("CommandGateway.dispatch", spec, failure));
         }
     }
 
@@ -62,7 +63,7 @@ public final class RemoteCommandGateway implements CommandGateway {
                     .body(AbortResponse.class);
             return AbortOutcome.valueOf(answer.outcome());
         } catch (RestClientException failure) {
-            throw ExecutionErrorDecoder.commandAbort("CommandGateway.abort", failure);
+            return Failures.rethrow(ExecutionErrorDecoder.commandAbort("CommandGateway.abort", failure));
         }
     }
 
@@ -76,7 +77,7 @@ public final class RemoteCommandGateway implements CommandGateway {
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientException failure) {
-            throw ExecutionErrorDecoder.commandAbort("CommandGateway.disconnect", failure);
+            Failures.rethrow(ExecutionErrorDecoder.commandAbort("CommandGateway.disconnect", failure));
         }
     }
 

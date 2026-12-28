@@ -94,15 +94,15 @@ final class AgentDockerWorker {
 
     /** Answers one Docker listing, including the answer that there is nothing to ask. */
     void list(DockerListRequest request) {
-        commands.submit(() -> requests.list(request));
+        commands.execute(() -> requests.list(request));
     }
 
     void action(DockerActionRequest request) {
-        commands.submit(() -> requests.action(request));
+        commands.execute(() -> requests.action(request));
     }
 
     void pull(DockerPullRequest request) {
-        commands.submit(() -> requests.pull(request));
+        commands.execute(() -> requests.pull(request));
     }
 
     /** A cancellation names a transfer that may already be gone; stopping something absent is not an error. */
@@ -116,7 +116,7 @@ final class AgentDockerWorker {
     }
 
     void removeImage(DockerImageRemoveRequest request) {
-        commands.submit(() -> requests.remove(request));
+        commands.execute(() -> requests.remove(request));
     }
 
     /**
@@ -145,7 +145,7 @@ final class AgentDockerWorker {
             stream.cancelled.set(true);
             return;
         }
-        commands.submit(() -> AgentDockerLogStream.streamLogs(
+        commands.execute(() -> AgentDockerLogStream.streamLogs(
                 docker, sender, () -> closing, open, stream, () -> activeLog.compareAndSet(stream, null)));
     }
 
@@ -181,7 +181,7 @@ final class AgentDockerWorker {
             exec.cancelled.set(true);
             return;
         }
-        commands.submit(() -> runExec(open, exec));
+        commands.execute(() -> runExec(open, exec));
     }
 
     /**
@@ -213,7 +213,12 @@ final class AgentDockerWorker {
             return;
         }
         exec.stdinClosed = true;
-        exec.stdin.offer(ActiveExecState.StdinCommand.end());
+        if (!exec.stdin.offer(ActiveExecState.StdinCommand.end())) {
+            // offerStdin reserves one slot for this marker; a refusal means the queue invariant broke, and
+            // failing the session is better than leaving stdin open on a full queue.
+            exec.stdinFailure = new StdinBudgetExhaustedException();
+            DockerExecFrames.stopExec(exec);
+        }
     }
 
     /** Stops one session; cancelling one that already ended is not an error. */
@@ -254,7 +259,7 @@ final class AgentDockerWorker {
     }
 
     private void reject(String requestId, String reason) {
-        commands.submit(() -> {
+        commands.execute(() -> {
             if (closing) {
                 return;
             }

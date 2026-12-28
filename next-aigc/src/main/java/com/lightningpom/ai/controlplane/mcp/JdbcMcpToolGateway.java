@@ -28,6 +28,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.mcp.McpServer;
 import com.lightningpom.core.security.Principal;
 import java.time.Clock;
@@ -135,7 +136,7 @@ public final class JdbcMcpToolGateway implements McpToolGateway {
                 | JacksonException failure) {
             status = failure instanceof AiStreamCancelledException ? "CANCELLED" : "ERROR";
             if ("CANCELLED".equals(status)) {
-                throw failure;
+                return Failures.rethrow(failure);
             }
             return new McpToolObservation(
                     "{\"error\":\"MCP tool execution failed\"}",

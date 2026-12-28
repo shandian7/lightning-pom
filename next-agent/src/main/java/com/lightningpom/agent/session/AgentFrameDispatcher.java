@@ -218,7 +218,7 @@ final class AgentFrameDispatcher {
             case COMMAND_DISPATCH_V2 -> {
                 com.lightningpom.protocol.CommandExecutionSpec spec =
                         codec.body(frame, com.lightningpom.protocol.CommandExecutionSpec.class);
-                commands.submit(() -> dispatch.run(spec));
+                commands.execute(() -> dispatch.run(spec));
             }
             case COMMAND_ABORT -> dispatch.abort(codec.body(frame, CommandAbort.class));
             case FILE_OPEN, FILE_CHUNK, FILE_CLOSE -> fileRouter.routePush(frame);
@@ -312,13 +312,13 @@ final class AgentFrameDispatcher {
     private void handleService(DecodedFrame frame) {
         switch (frame.type()) {
             case SERVICE_DEFINITION ->
-                commands.submit(() -> services.definition(codec.body(frame, ServiceDefinitionFrame.class)));
+                commands.execute(() -> services.definition(codec.body(frame, ServiceDefinitionFrame.class)));
             case SERVICE_DESIRED_STATE ->
-                commands.submit(() -> services.desired(codec.body(frame, ServiceDesiredStateFrame.class)));
+                commands.execute(() -> services.desired(codec.body(frame, ServiceDesiredStateFrame.class)));
             case SERVICE_LOG_REQUEST ->
-                commands.submit(() -> services.logRequest(codec.body(frame, ServiceLogRequest.class)));
+                commands.execute(() -> services.logRequest(codec.body(frame, ServiceLogRequest.class)));
             case SERVICE_SNAPSHOT ->
-                commands.submit(() -> services.snapshot(codec.body(frame, ServiceSnapshotFrame.class)));
+                commands.execute(() -> services.snapshot(codec.body(frame, ServiceSnapshotFrame.class)));
             default -> throw new IllegalStateException("not a service frame: " + frame.type());
         }
     }

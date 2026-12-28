@@ -194,7 +194,7 @@ public final class GatewayTerminalBridge extends TextWebSocketHandler {
             if (session.isOpen()) {
                 session.close(status);
             }
-        } catch (IOException | RuntimeException bestEffort) {
+        } catch (IOException | RuntimeException ignored) {
             // The peer is already gone; the bridge session is removed either way.
         }
     }

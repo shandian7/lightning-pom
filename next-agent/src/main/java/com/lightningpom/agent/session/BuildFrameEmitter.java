@@ -16,6 +16,7 @@
  */
 package com.lightningpom.agent.session;
 
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.protocol.BuildLogChunk;
 import com.lightningpom.protocol.BuildLogStream;
 import com.lightningpom.protocol.MsgType;
@@ -64,7 +65,7 @@ final class BuildFrameEmitter {
                         new BuildLogChunk(build.requestId, build.sequence.incrementAndGet(), stream, part));
             } catch (RuntimeException e) {
                 build.sendFailed = true;
-                throw e;
+                Failures.rethrow(e);
             }
         }
     }

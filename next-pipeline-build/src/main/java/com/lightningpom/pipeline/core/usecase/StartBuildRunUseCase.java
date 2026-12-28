@@ -38,6 +38,7 @@ import com.lightningpom.core.docker.DockerRegistryCipher;
 import com.lightningpom.core.docker.DockerRegistryCredentials;
 import com.lightningpom.core.docker.DockerRegistryNotFoundException;
 import com.lightningpom.core.docker.DockerRegistryStore;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.BuildGateway;
@@ -356,7 +357,7 @@ public final class StartBuildRunUseCase {
                     null,
                     false,
                     Instant.now());
-            throw e;
+            return Failures.rethrow(e);
         }
 
         String detail = AuditDetails.of(

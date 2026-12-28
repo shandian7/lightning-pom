@@ -21,6 +21,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.PermissionContext;
@@ -134,7 +135,7 @@ public final class SystemBackupService {
                         objects.put(remoteKey, sealed);
                     } catch (RuntimeException e) {
                         Files.deleteIfExists(target);
-                        throw e;
+                        return Failures.rethrow(e);
                     }
                 }
                 SystemBackup backup = new SystemBackup(

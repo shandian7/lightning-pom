@@ -17,6 +17,7 @@
 package com.lightningpom.ai.controlplane.mcp;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -38,7 +39,7 @@ public final class McpStdioBridge {
 
     private McpStdioBridge() {}
 
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) throws IOException, InterruptedException {
         String url = System.getenv().getOrDefault("LIGHTNINGPOM_MCP_URL", "http://127.0.0.1:8080/api/v1/mcp");
         String token = System.getenv("LIGHTNINGPOM_MCP_TOKEN");
         if (token == null || token.isBlank()) {

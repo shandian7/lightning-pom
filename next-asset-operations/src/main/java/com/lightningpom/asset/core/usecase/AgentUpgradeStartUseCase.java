@@ -27,6 +27,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.AgentUpgradeGateway;
@@ -156,7 +157,7 @@ public final class AgentUpgradeStartUseCase {
             offered = gateway.offer(agent, offer);
         } catch (RuntimeException failed) {
             fail(recordTenant, record, upgradeId, "the agent could not be reached: " + failed.getMessage(), now);
-            throw failed;
+            return Failures.rethrow(failed);
         }
         if (!offered.accepted()) {
             fail(recordTenant, record, upgradeId, "the agent refused the offer: " + offered.reason(), now);
@@ -167,7 +168,7 @@ public final class AgentUpgradeStartUseCase {
             staged = gateway.push(agent, offer, bytes);
         } catch (RuntimeException failed) {
             fail(recordTenant, record, upgradeId, "the package could not be pushed: " + failed.getMessage(), now);
-            throw failed;
+            return Failures.rethrow(failed);
         }
         if (staged.phase() != AgentUpgradePhase.STAGED) {
             fail(recordTenant, record, upgradeId, "the agent did not stage the package: " + staged.reason(), now);
@@ -183,7 +184,7 @@ public final class AgentUpgradeStartUseCase {
             // leave the ledger stuck in STAGED forever.
             AgentUpgradeRecord current = upgrades.find(recordTenant, upgradeId).orElse(record);
             fail(recordTenant, current, upgradeId, "the agent could not be applied: " + failed.getMessage(), now);
-            throw failed;
+            return Failures.rethrow(failed);
         }
         AgentUpgradeStatus next = applied.accepted() ? AgentUpgradeStatus.APPLYING : AgentUpgradeStatus.FAILED;
         move(recordTenant, upgradeId, AgentUpgradeStatus.STAGED, next, applied.reason(), now);

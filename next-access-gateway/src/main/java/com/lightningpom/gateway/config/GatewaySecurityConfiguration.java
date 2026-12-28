@@ -74,8 +74,7 @@ public class GatewaySecurityConfiguration {
             @Value("${lightningpom.metrics.token:}") String metricsToken,
             @Value("${lightningpom.internal.token:}") String internalToken,
             @Value("${lightningpom.internal.previous-token:}") String previousInternalToken,
-            ControlPlaneMetrics observation)
-            throws Exception {
+            ControlPlaneMetrics observation) {
         RequestMatcher agentSession = PathPatternRequestMatcher.pathPattern(SessionPaths.AGENT_SESSION);
         RequestMatcher agentEnrollment =
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, SessionPaths.AGENT_ENROLLMENT);

@@ -17,6 +17,7 @@
 package com.lightningpom.client.execution;
 
 import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.FileBrowseGateway;
 import com.lightningpom.core.port.FileDeleteGateway;
 import com.lightningpom.core.port.FilePullGateway;
@@ -228,7 +229,7 @@ public final class RemoteFileGateway
         try {
             return call.get();
         } catch (RestClientException failure) {
-            throw ExecutionErrorDecoder.file(operation, failure);
+            return Failures.rethrow(ExecutionErrorDecoder.file(operation, failure));
         }
     }
 

@@ -193,8 +193,7 @@ public class IdentityAccessConfiguration {
             Clock clock,
             @Value("${lightningpom.internal.token:}") String internalToken,
             @Value("${lightningpom.internal.previous-token:}") String previousInternalToken,
-            ControlPlaneMetrics observation)
-            throws Exception {
+            ControlPlaneMetrics observation) {
         RequestMatcher agentSession = PathPatternRequestMatcher.pathPattern(SessionPaths.AGENT_SESSION);
         // A never-enrolled machine has no session for a CSRF token and nothing to forge: its code is spent once.
         RequestMatcher agentEnrollment =

@@ -16,6 +16,7 @@
  */
 package com.lightningpom.agent.session;
 
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.DockerDaemon;
 import com.lightningpom.protocol.DockerExecExit;
 import com.lightningpom.protocol.DockerExecOutput;
@@ -105,7 +106,7 @@ final class DockerExecFrames {
                 // The session's send path is gone. Stopping the engine stream is the only useful answer; there
                 // is no channel left for a failure frame either.
                 exec.sendFailed = true;
-                throw e;
+                Failures.rethrow(e);
             }
         }
     }

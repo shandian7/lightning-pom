@@ -26,6 +26,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.observation.MetricStep;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.security.Principal;
@@ -204,7 +205,7 @@ public final class McpToolRegistry {
         } catch (Exception failure) {
             record(name, actor, caller.tenant(), "FAILED", started);
             if (failure instanceof RuntimeException runtime) {
-                throw runtime;
+                return Failures.rethrow(runtime);
             }
             throw new IllegalStateException(failure);
         }

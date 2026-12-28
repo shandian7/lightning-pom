@@ -16,6 +16,7 @@
  */
 package com.lightningpom.core.saga;
 
+import com.lightningpom.core.failure.Failures;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -75,7 +76,7 @@ public final class SagaCoordinator {
                     failure.addSuppressed(compensationFailure);
                 }
             }
-            throw failure;
+            Failures.rethrow(failure);
         }
     }
 

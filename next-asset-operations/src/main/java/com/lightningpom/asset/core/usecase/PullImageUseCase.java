@@ -30,6 +30,7 @@ import com.lightningpom.core.docker.DockerRegistryCipher;
 import com.lightningpom.core.docker.DockerRegistryCredentials;
 import com.lightningpom.core.docker.DockerRegistryNotFoundException;
 import com.lightningpom.core.docker.DockerRegistryStore;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.DockerGateway;
@@ -169,7 +170,8 @@ public final class PullImageUseCase {
             throw refused;
         } catch (RuntimeException e) {
             auditFailure(caller, tenant, prepared, "FAILED", millisSince(started), now);
-            throw e;
+            Failures.rethrow(e);
+            return;
         }
         audit(caller, tenant, prepared, "ok", null, millisSince(started), now);
     }

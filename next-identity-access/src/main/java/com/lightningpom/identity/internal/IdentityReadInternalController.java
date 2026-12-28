@@ -120,7 +120,7 @@ public class IdentityReadInternalController {
             try {
                 UUID id = UUID.fromString(text);
                 users.findById(id).ifPresent(account -> names.put(text, readable(account)));
-            } catch (IllegalArgumentException malformed) {
+            } catch (IllegalArgumentException ignored) {
                 // An id that is not a UUID names no account and is absent from the answer.
             }
         }

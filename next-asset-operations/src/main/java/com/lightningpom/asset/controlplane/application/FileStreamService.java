@@ -23,6 +23,7 @@ import com.lightningpom.asset.core.usecase.ReadAssetFileUseCase;
 import com.lightningpom.asset.core.usecase.WriteAssetFileUseCase;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.FilePullGateway.FilePull;
 import com.lightningpom.core.port.FilePullGateway.Pulled;
 import com.lightningpom.core.port.FilePushGateway.FilePush;
@@ -148,7 +149,7 @@ public final class FileStreamService {
             return new Download(destination, downloaded.size(), OpaqueBytes.fromHex(downloaded.sha256()));
         } catch (RuntimeException refused) {
             spool.discard(destination);
-            throw refused;
+            return Failures.rethrow(refused);
         }
     }
 

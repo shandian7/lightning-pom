@@ -59,6 +59,10 @@ final class ActiveExecState {
         if (stdinBytes.get() + bytes > STDIN_MAX_BYTES) {
             return false;
         }
+        if (stdin.remainingCapacity() <= 1) {
+            // One slot stays reserved for the end marker closeExec must be able to enqueue in order.
+            return false;
+        }
         if (!stdin.offer(command)) {
             return false;
         }

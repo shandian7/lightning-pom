@@ -73,7 +73,7 @@ final class AgentSwarmWorker {
 
     /** Answers one Swarm listing, including the answer that there is nothing to ask. */
     void list(SwarmListRequest request) {
-        commands.submit(() -> answerList(request));
+        commands.execute(() -> answerList(request));
     }
 
     private void answerList(SwarmListRequest request) {
@@ -116,7 +116,7 @@ final class AgentSwarmWorker {
 
     /** Changes one service off the socket thread, then answers acceptance - never the resulting state. */
     void change(SwarmServiceActionRequest request) {
-        commands.submit(() -> answerChange(request));
+        commands.execute(() -> answerChange(request));
     }
 
     private void answerChange(SwarmServiceActionRequest request) {
@@ -154,7 +154,7 @@ final class AgentSwarmWorker {
 
     /** Creates or rewrites one whole service off the socket thread. */
     void upsert(SwarmServiceUpsertRequest request) {
-        commands.submit(() -> answerUpsert(request));
+        commands.execute(() -> answerUpsert(request));
     }
 
     private void answerUpsert(SwarmServiceUpsertRequest request) {
@@ -198,7 +198,7 @@ final class AgentSwarmWorker {
             stream.cancelled.set(true);
             return;
         }
-        commands.submit(() -> streamLogs(open, stream));
+        commands.execute(() -> streamLogs(open, stream));
     }
 
     /** A cancel names a stream; stopping one that already ended is not an error. */

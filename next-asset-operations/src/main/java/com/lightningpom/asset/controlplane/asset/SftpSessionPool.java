@@ -18,6 +18,7 @@ package com.lightningpom.asset.controlplane.asset;
 
 import com.lightningpom.core.asset.Asset;
 import com.lightningpom.core.asset.AssetCredentials;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.security.Digests;
 import java.io.IOException;
 import java.time.Duration;
@@ -111,12 +112,12 @@ final class SftpSessionPool implements AutoCloseable {
             }
         } catch (IOException failure) {
             lease.invalidate();
-            throw SftpFailures.classify(path, failure);
+            return Failures.rethrow(SftpFailures.classify(path, failure));
         } catch (RuntimeException failure) {
             if (causedByTransport(failure)) {
                 lease.invalidate();
             }
-            throw failure;
+            return Failures.rethrow(failure);
         } finally {
             lease.close();
         }

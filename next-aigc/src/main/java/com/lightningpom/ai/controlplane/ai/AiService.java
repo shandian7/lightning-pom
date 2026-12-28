@@ -25,6 +25,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
@@ -307,7 +308,7 @@ public final class AiService {
             return answer;
         } catch (RuntimeException failure) {
             record(caller, effective, "FAILED", 0, started);
-            throw failure;
+            return Failures.rethrow(failure);
         }
     }
 

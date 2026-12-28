@@ -256,7 +256,7 @@ final class TransferLedgerScenarios {
                 AtomicInteger winners = new AtomicInteger();
                 AtomicReference<Throwable> failure = new AtomicReference<>();
                 for (int thread = 0; thread < threads; thread++) {
-                    pool.submit(() -> {
+                    pool.execute(() -> {
                         try {
                             barrier.await();
                             if (ledger.finished(
@@ -269,7 +269,7 @@ final class TransferLedgerScenarios {
                                     fx.base().plusSeconds(30))) {
                                 winners.incrementAndGet();
                             }
-                        } catch (Throwable thrown) {
+                        } catch (Exception | Error thrown) {
                             failure.compareAndSet(null, thrown);
                         } finally {
                             done.countDown();

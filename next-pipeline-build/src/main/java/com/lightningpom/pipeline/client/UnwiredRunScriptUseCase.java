@@ -18,6 +18,7 @@ package com.lightningpom.pipeline.client;
 
 import com.lightningpom.client.RemoteCall;
 import com.lightningpom.core.AgentId;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.CommandOutputSink;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.ScriptRunOutcome;
@@ -189,7 +190,7 @@ public final class UnwiredRunScriptUseCase implements RunScriptUseCase {
             return started;
         } catch (RuntimeException failure) {
             tracked.remove(correlationId);
-            throw failure;
+            return Failures.rethrow(failure);
         }
     }
 

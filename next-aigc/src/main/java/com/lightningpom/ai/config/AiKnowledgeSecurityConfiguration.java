@@ -73,8 +73,7 @@ public class AiKnowledgeSecurityConfiguration {
             Clock clock,
             @Value("${lightningpom.internal.token:}") String internalToken,
             @Value("${lightningpom.internal.previous-token:}") String previousInternalToken,
-            ControlPlaneMetrics observation)
-            throws Exception {
+            ControlPlaneMetrics observation) {
         http.addFilterBefore(
                         new InternalServiceTokenFilter(
                                 internalToken, previousInternalToken, errorContract, observation),

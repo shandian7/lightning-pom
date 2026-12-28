@@ -69,7 +69,7 @@ final class FileFrameRouter {
                 // A worker thread rather than the reader: the unlink is one call, but the root it lands in may
                 // be a network filesystem, and a reader that waits on it stops delivering heartbeats.
                 FileDeleteRequest delete = codec.body(frame, FileDeleteRequest.class);
-                commands.submit(() -> files.deletes().handle(frame.type(), delete, sender::send));
+                commands.execute(() -> files.deletes().handle(frame.type(), delete, sender::send));
             }
             case FILE_CANCEL -> {
                 // Both roles get it. A cancel names a transfer, not a direction, and the agent is the only

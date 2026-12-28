@@ -21,6 +21,7 @@ import com.lightningpom.asset.core.service.ServiceDefinitionStore;
 import com.lightningpom.asset.core.service.ServiceNameTakenException;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.asset.SealedSecret;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.ResolvedScope;
@@ -115,7 +116,7 @@ public class JdbcServiceDefinitionStore implements ServiceDefinitionStore {
         try {
             jdbc.update(INSERT, params(definition));
         } catch (DataAccessException e) {
-            throw translate(e, definition);
+            Failures.rethrow(translate(e, definition));
         }
     }
 
@@ -154,7 +155,7 @@ public class JdbcServiceDefinitionStore implements ServiceDefinitionStore {
                     definition.tenant().toString(),
                     definition.id().toString());
         } catch (DataAccessException e) {
-            throw translate(e, definition);
+            Failures.rethrow(translate(e, definition));
         }
     }
 

@@ -24,6 +24,7 @@ import com.lightningpom.core.AgentId;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.command.CommandSpecFactory;
 import com.lightningpom.core.credential.CredentialKeyring;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.mcp.McpConfirmationStore;
 import com.lightningpom.core.port.DockerExec;
 import com.lightningpom.core.port.DockerExecListener;
@@ -285,7 +286,7 @@ public final class McpWriteToolRegistry {
         } catch (Exception failure) {
             McpWriteAudit.record(audit, clock, name, caller.tenant(), clientId, entry.destructive(), "FAILED");
             if (failure instanceof RuntimeException runtime) {
-                throw runtime;
+                return Failures.rethrow(runtime);
             }
             throw new IllegalStateException(failure);
         }

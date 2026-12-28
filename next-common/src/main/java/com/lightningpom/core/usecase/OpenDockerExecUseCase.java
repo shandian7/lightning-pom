@@ -24,6 +24,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.DockerExec;
 import com.lightningpom.core.port.DockerExecListener;
 import com.lightningpom.core.port.DockerGateway;
@@ -131,7 +132,7 @@ public final class OpenDockerExecUseCase {
             // terminal running that nobody can find afterwards, so the session is stopped before the failure
             // travels; an audited failure is better than an unaudited success.
             exec.close();
-            throw unaudited;
+            return Failures.rethrow(unaudited);
         }
         return exec;
     }

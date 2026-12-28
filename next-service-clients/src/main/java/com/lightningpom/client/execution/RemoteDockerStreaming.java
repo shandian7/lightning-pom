@@ -16,6 +16,7 @@
  */
 package com.lightningpom.client.execution;
 
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.DockerLogListener;
 import com.lightningpom.core.port.DockerLogStream;
@@ -61,7 +62,9 @@ final class RemoteDockerStreaming {
     void pull(String operation, String path, Object body, Consumer<DockerPullProgress> progress) {
         HttpResponse<InputStream> response = sendStreaming(operation, eventStreamRequest(path, body));
         if (response.statusCode() != 200) {
-            throw ExecutionErrorDecoder.dockerStatus(operation, response.statusCode(), readAll(response.body()));
+            Failures.rethrow(
+                    ExecutionErrorDecoder.dockerStatus(operation, response.statusCode(), readAll(response.body())));
+            return;
         }
         boolean[] finished = {false};
         try (BufferedReader reader = reader(response.body())) {
@@ -106,7 +109,8 @@ final class RemoteDockerStreaming {
     DockerLogStream openLogStream(String operation, String path, Object body, DockerLogListener listener) {
         HttpResponse<InputStream> response = sendStreaming(operation, eventStreamRequest(path, body));
         if (response.statusCode() != 200) {
-            throw ExecutionErrorDecoder.dockerStatus(operation, response.statusCode(), readAll(response.body()));
+            return Failures.rethrow(
+                    ExecutionErrorDecoder.dockerStatus(operation, response.statusCode(), readAll(response.body())));
         }
         InputStream input = response.body();
         AtomicBoolean finished = new AtomicBoolean(false);

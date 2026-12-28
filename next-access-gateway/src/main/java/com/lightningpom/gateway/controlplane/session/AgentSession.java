@@ -49,9 +49,10 @@ import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorato
  * <p>Sends go through a decorating session: {@code WebSocketSession} is not safe for concurrent use,
  * and a heartbeat racing a command dispatch would otherwise corrupt the stream.
  *
- * <p>The answer families live in {@link AgentSessionFamilies} and the awaiting-command/transfer state in
- * {@link AgentSessionSupport}; this class owns the transport, the handshake state and the lifecycle, and its
- * public API is unchanged - the family methods are inherited rather than redeclared.
+ * <p>The answer families live in {@link AgentSessionDockerFamilies} and {@link AgentSessionFamilies}, and the
+ * awaiting-command/transfer state in {@link AgentSessionSupport}; this class owns the transport, the handshake
+ * state and the lifecycle, and its public API is unchanged - the family methods are inherited rather than
+ * redeclared.
  */
 public final class AgentSession extends AgentSessionSupport {
 

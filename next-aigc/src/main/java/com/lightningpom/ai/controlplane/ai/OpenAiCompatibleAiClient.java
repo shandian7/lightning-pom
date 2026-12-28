@@ -16,6 +16,7 @@
  */
 package com.lightningpom.ai.controlplane.ai;
 
+import com.lightningpom.core.failure.Failures;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -186,7 +187,7 @@ public final class OpenAiCompatibleAiClient implements AiClient {
                 if (control.cancelled() || failure.getCause() instanceof CancellationException) {
                     throw new AiStreamCancelledException(failure);
                 }
-                throw failure;
+                return Failures.rethrow(failure);
             }
             if (control.cancelled()) {
                 response.body().close();
@@ -240,7 +241,7 @@ public final class OpenAiCompatibleAiClient implements AiClient {
             if (control.cancelled()) {
                 throw new AiStreamCancelledException(failure);
             }
-            throw failure;
+            return Failures.rethrow(failure);
         } finally {
             futureRef.set(null);
             linesRef.set(null);

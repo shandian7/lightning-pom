@@ -18,6 +18,7 @@ package com.lightningpom.client.execution;
 
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.docker.DockerRegistryCredentials;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.DockerExec;
 import com.lightningpom.core.port.DockerExecListener;
 import com.lightningpom.core.port.DockerGateway;
@@ -241,7 +242,7 @@ public final class RemoteDockerGateway implements DockerGateway, DockerSwarmGate
                     .retrieve()
                     .body(answerType);
         } catch (RestClientException failure) {
-            throw ExecutionErrorDecoder.docker(operation, failure);
+            return Failures.rethrow(ExecutionErrorDecoder.docker(operation, failure));
         }
     }
 
@@ -260,7 +261,7 @@ public final class RemoteDockerGateway implements DockerGateway, DockerSwarmGate
         try {
             return call.get();
         } catch (RestClientException failure) {
-            throw ExecutionErrorDecoder.docker(operation, failure);
+            return Failures.rethrow(ExecutionErrorDecoder.docker(operation, failure));
         }
     }
 

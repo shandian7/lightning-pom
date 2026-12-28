@@ -168,7 +168,7 @@ public class DockerExecInternalWebSocketHandler extends TextWebSocketHandler {
         synchronized (transport) {
             try {
                 transport.sendMessage(new TextMessage(JSON.writeValueAsString(frame)));
-            } catch (IOException | RuntimeException gone) {
+            } catch (IOException | RuntimeException ignored) {
                 // The peer disconnected; afterConnectionClosed releases the handle.
             }
         }

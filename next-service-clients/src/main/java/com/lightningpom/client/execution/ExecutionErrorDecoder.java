@@ -181,7 +181,7 @@ public final class ExecutionErrorDecoder {
             if (text != null && !text.isBlank()) {
                 body = JSON.readValue(text, ErrorBody.class);
             }
-        } catch (RuntimeException malformed) {
+        } catch (RuntimeException ignored) {
             // swallow: a body this build cannot read is still a refusal; the status remains the answer.
         }
         if (body == null) {

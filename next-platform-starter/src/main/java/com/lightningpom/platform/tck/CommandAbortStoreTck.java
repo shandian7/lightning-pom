@@ -28,10 +28,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -257,7 +259,8 @@ public abstract class CommandAbortStoreTck {
      * stolen id shows up as a filing that succeeded and then read back empty.
      */
     @Test
-    void aRefreshCannotStealAnIdAnotherTenantJustFiled() throws Exception {
+    void aRefreshCannotStealAnIdAnotherTenantJustFiled()
+            throws InterruptedException, ExecutionException, TimeoutException {
         CommandAbortStore store = freshStore();
         TenantId other = new TenantId(UUID.randomUUID());
         AtomicReference<Throwable> failure = new AtomicReference<>();
@@ -274,7 +277,7 @@ public abstract class CommandAbortStoreTck {
                         for (int i = 0; i < 40; i++) {
                             store.request(TENANT, AGENT, id, "refresh", BASE_INSTANT);
                         }
-                    } catch (Throwable t) {
+                    } catch (Exception | Error t) {
                         failure.compareAndSet(null, t);
                     }
                 });
@@ -302,7 +305,7 @@ public abstract class CommandAbortStoreTck {
                                 }
                             }
                         }
-                    } catch (Throwable t) {
+                    } catch (Exception | Error t) {
                         failure.compareAndSet(null, t);
                     }
                 });

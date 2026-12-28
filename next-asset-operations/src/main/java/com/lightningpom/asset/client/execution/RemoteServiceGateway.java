@@ -19,6 +19,7 @@ package com.lightningpom.asset.client.execution;
 import com.lightningpom.client.execution.ExecutionErrorDecoder;
 import com.lightningpom.client.execution.RemoteDockerGateway;
 import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.ServiceGateway;
 import com.lightningpom.core.service.ServiceLogTail;
 import com.lightningpom.protocol.ServiceAction;
@@ -80,7 +81,7 @@ public final class RemoteServiceGateway implements ServiceGateway {
                     .retrieve()
                     .body(ServiceLogTail.class);
         } catch (RestClientException failure) {
-            throw ExecutionErrorDecoder.service("ServiceGateway.tailLogs", failure);
+            return Failures.rethrow(ExecutionErrorDecoder.service("ServiceGateway.tailLogs", failure));
         }
     }
 
@@ -95,7 +96,7 @@ public final class RemoteServiceGateway implements ServiceGateway {
                     .body(new ParameterizedTypeReference<Cleared>() {});
             return answer == null ? 0 : answer.files();
         } catch (RestClientException failure) {
-            throw ExecutionErrorDecoder.service("ServiceGateway.clearLogs", failure);
+            return Failures.rethrow(ExecutionErrorDecoder.service("ServiceGateway.clearLogs", failure));
         }
     }
 
@@ -108,7 +109,7 @@ public final class RemoteServiceGateway implements ServiceGateway {
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientException failure) {
-            throw ExecutionErrorDecoder.service(operation, failure);
+            Failures.rethrow(ExecutionErrorDecoder.service(operation, failure));
         }
     }
 

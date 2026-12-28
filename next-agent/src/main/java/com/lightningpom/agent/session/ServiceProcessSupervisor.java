@@ -90,7 +90,7 @@ final class ServiceProcessSupervisor {
             }
         }
         for (ManagedService managed : probe) {
-            commands.submit(() -> probe(managed));
+            commands.execute(() -> probe(managed));
         }
     }
 
@@ -316,7 +316,7 @@ final class ServiceProcessSupervisor {
 
     private void scheduleRestart(ManagedService managed, long delayMillis) {
         managed.pendingRestart = restartTimer.schedule(
-                () -> commands.submit(() -> restartIfWanted(managed)), delayMillis, TimeUnit.MILLISECONDS);
+                () -> commands.execute(() -> restartIfWanted(managed)), delayMillis, TimeUnit.MILLISECONDS);
     }
 
     private void cancelPendingRestart(ManagedService managed) {

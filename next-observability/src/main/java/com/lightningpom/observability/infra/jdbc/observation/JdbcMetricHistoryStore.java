@@ -18,6 +18,7 @@ package com.lightningpom.observability.infra.jdbc.observation;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.observability.core.observation.AgentMetricKind;
 import com.lightningpom.observability.core.observation.MetricPoint;
 import com.lightningpom.observability.core.port.MetricHistoryStore;
@@ -143,7 +144,8 @@ public class JdbcMetricHistoryStore implements MetricHistoryStore {
                     // fold it into the rollup a second time. The transaction has nothing to undo.
                     return;
                 }
-                throw failure;
+                Failures.rethrow(failure);
+                return;
             }
             long bucket = bucketStart(sample.sampledAt());
             // PostgreSQL's pair functions are GREATEST/LEAST like MySQL's; SQLite only has the

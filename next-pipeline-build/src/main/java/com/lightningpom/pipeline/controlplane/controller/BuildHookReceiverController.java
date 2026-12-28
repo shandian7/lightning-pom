@@ -21,6 +21,7 @@ import com.lightningpom.core.build.BuildHook;
 import com.lightningpom.core.build.BuildHookCipher;
 import com.lightningpom.core.build.BuildHookStore;
 import com.lightningpom.core.build.BuildRun;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.pipeline.core.build.BuildConfig;
@@ -130,7 +131,7 @@ public class BuildHookReceiverController {
             // Nothing was built, so the claim must go back: the sender's retry is the first attempt, not a
             // replay, and refusing it would lose the build entirely.
             hooks.releaseRequest(tenant, config.id(), idempotencyKey);
-            throw notStarted;
+            return Failures.rethrow(notStarted);
         }
         return ResponseEntity.accepted().body(new HookAccepted(run.id()));
     }

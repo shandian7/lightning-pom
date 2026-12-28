@@ -1,8 +1,5 @@
 # PMD findings in main sources measured by PmdInventoryTest (see tools/pmd/lightningpom-ruleset.xml). Only shrink.
 # count	rule	path
-1	AvoidCatchingThrowable	next-common/src/main/java/com/lightningpom/core/concurrency/BoundedContextExecutor.java
-2	AvoidCatchingThrowable	next-platform-starter/src/main/java/com/lightningpom/platform/tck/CommandAbortStoreTck.java
-1	AvoidCatchingThrowable	next-platform-starter/src/main/java/com/lightningpom/platform/tck/TransferLedgerScenarios.java
 2	CloseResource	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/AgentSessionLifecycle.java
 2	CloseResource	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/GatewayTerminalBridge.java
 1	CloseResource	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/WebSocketFilePullGateway.java
@@ -249,13 +246,8 @@
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/infra/jdbc/pipeline/PipelineRunStoreSupport.java
 1	CyclomaticComplexity	next-runner/src/main/java/com/lightningpom/runner/SvnFailureClassifier.java
 1	CyclomaticComplexity	next-runtime-io/src/main/java/com/lightningpom/session/transfer/PartialTransferCollector.java
-1	CyclomaticComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/PlatformUpgradeExecutor.java
 1	CyclomaticComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/SystemSettingsService.java
 1	CyclomaticComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/upgrade/ReleaseFetcher.java
-1	EmptyCatchBlock	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/GatewayTerminalBridge.java
-1	EmptyCatchBlock	next-access-gateway/src/main/java/com/lightningpom/gateway/internal/DockerExecInternalWebSocketHandler.java
-1	EmptyCatchBlock	next-identity-access/src/main/java/com/lightningpom/identity/internal/IdentityReadInternalController.java
-1	EmptyCatchBlock	next-service-clients/src/main/java/com/lightningpom/client/execution/ExecutionErrorDecoder.java
 1	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/config/AccessGatewayConfiguration.java
 1	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/config/GatewayFileTransferConfiguration.java
 1	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/config/GatewaySecurityConfiguration.java
@@ -385,4 +377,3 @@
 1	ExcessiveParameterList	next-platform-starter/src/main/java/com/lightningpom/platform/infra/standalone/abort/InMemoryCommandAbortStore.java
 2	ExcessiveParameterList	next-system-config/src/main/java/com/lightningpom/system/config/SystemConfigConfiguration.java
 1	ExcessiveParameterList	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/PlatformUpgradeExecutor.java
-1	TooManyMethods	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/AgentSessionFamilies.java

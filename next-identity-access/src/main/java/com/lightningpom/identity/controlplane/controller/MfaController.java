@@ -16,6 +16,7 @@
  */
 package com.lightningpom.identity.controlplane.controller;
 
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.identity.MfaCodeRejectedException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.SessionTokens;
@@ -157,7 +158,7 @@ public class MfaController {
             throw rejected;
         } catch (DataAccessException | MfaUnavailableException failure) {
             attempts.release(attempt);
-            throw failure;
+            Failures.rethrow(failure);
         }
     }
 

@@ -131,7 +131,7 @@ final class AgentServiceWorker {
                 services.put(definition.serviceId(), managed);
                 if (definition.autoStart()) {
                     managed.desired = ServiceDesiredState.RUNNING;
-                    commands.submit(() -> process.start(managed, false));
+                    commands.execute(() -> process.start(managed, false));
                 }
             }
         }
@@ -192,7 +192,7 @@ final class AgentServiceWorker {
                 synchronized (managed) {
                     managed.desired = ServiceDesiredState.RUNNING;
                 }
-                commands.submit(() -> process.start(managed, false));
+                commands.execute(() -> process.start(managed, false));
             }
         }
     }

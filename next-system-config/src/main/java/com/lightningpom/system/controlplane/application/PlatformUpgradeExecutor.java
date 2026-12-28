@@ -21,6 +21,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.concurrency.BoundedContextExecutor;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.ReleasePackageStore;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.PermissionContext;
@@ -190,7 +191,7 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
                     caller, currentVersion(), release.version(), release.packageName(), release.sha256());
         } catch (RuntimeException refused) {
             inFlight.set(false);
-            throw refused;
+            return Failures.rethrow(refused);
         }
         try {
             executor.execute(PermissionContext.legacyTask(

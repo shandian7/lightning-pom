@@ -30,12 +30,13 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The advertised capabilities, the build sessions and the SVN revision polls of one agent connection.
  *
- * <p>The middle of {@link AgentSession}'s support hierarchy: above the frame families, below the awaiting
+ * <p>The middle of {@link AgentSession}'s support hierarchy: above the Docker/Swarm and service/file/upgrade
+ * families, below the awaiting
  * commands and transfer queues. A capability is read rather than guessed because an agent that never advertised
  * a message type ignores it; a build or poll is staged before its request frame goes out so the first answer
  * cannot race the stage.
  */
-abstract class AgentSessionTracks extends AgentSessionFamilies {
+abstract class AgentSessionTracks extends AgentSessionDockerFamilies {
 
     /** What the agent advertised at HELLO time; empty until it does. */
     private volatile List<String> capabilities = List.of();

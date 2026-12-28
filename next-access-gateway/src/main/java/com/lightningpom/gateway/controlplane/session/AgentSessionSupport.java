@@ -242,7 +242,9 @@ abstract class AgentSessionSupport extends AgentSessionTracks {
      */
     void abandonTransfers() {
         for (Map.Entry<String, BlockingQueue<TransferFrame>> queue : transfers.entrySet()) {
-            queue.getValue().offer(new AgentSession.SessionGone(queue.getKey()));
+            BlockingQueue<TransferFrame> pending = queue.getValue();
+            pending.clear();
+            pending.add(new AgentSession.SessionGone(queue.getKey()));
         }
         transfers.clear();
     }

@@ -83,7 +83,7 @@ final class AgentBuildWorker {
         if (build == null) {
             return;
         }
-        commands.submit(() -> run(open, build));
+        commands.execute(() -> run(open, build));
     }
 
     /**
@@ -103,7 +103,7 @@ final class AgentBuildWorker {
         if (build == null) {
             return;
         }
-        commands.submit(() -> runDocker(open, build));
+        commands.execute(() -> runDocker(open, build));
     }
 
     /**
@@ -122,7 +122,7 @@ final class AgentBuildWorker {
         if (build == null) {
             return;
         }
-        commands.submit(() -> runSvn(open, build));
+        commands.execute(() -> runSvn(open, build));
     }
 
     /**
@@ -138,7 +138,7 @@ final class AgentBuildWorker {
             sendInfo(SvnInfoResult.failed(request.requestId(), "SVN_UNAVAILABLE"));
             return;
         }
-        commands.submit(() -> runInfo(request));
+        commands.execute(() -> runInfo(request));
     }
 
     private void runInfo(SvnInfoRequest request) {

@@ -111,7 +111,7 @@ final class ServiceLogRequests {
      * process and the output after the clear belongs in the new file.
      */
     static void pump(ExecutorService commands, InputStream stream, ManagedService managed) {
-        commands.submit(() -> {
+        commands.execute(() -> {
             byte[] buffer = new byte[8 * 1024];
             try (stream) {
                 int read;

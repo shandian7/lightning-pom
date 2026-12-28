@@ -43,6 +43,14 @@ public class PipelineStoreSupport extends PipelineStageStoreFacade {
         this.runs = new JdbcPipelineRunStore(jdbc, vendor, stages::mirrorAttemptToAggregate);
     }
 
+    /**
+     * Closes the finalizer-attack window for this non-final class: a subclass cannot override finalization
+     * to resurrect an instance whose constructor refused a dependency.
+     */
+    @Override
+    @SuppressWarnings("removal")
+    protected final void finalize() {}
+
     public Optional<PipelineRun> findRun(UUID tenantId, UUID runId) {
         return runs.findRun(tenantId, runId);
     }

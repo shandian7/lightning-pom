@@ -17,7 +17,6 @@
 1	CloseResource	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/OpenAiCompatibleAiClient.java
 2	CloseResource	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/JdbcMcpToolGateway.java
 1	CloseResource	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/McpClientProvider.java
-1	CloseResource	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/McpStdioBridge.java
 3	CloseResource	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/client/McpHttpTransport.java
 1	CloseResource	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/client/RemoteMcpClient.java
 1	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/application/DockerExecApplicationService.java
@@ -27,11 +26,8 @@
 1	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/docker/DockerExecHousekeeping.java
 8	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/docker/DockerExecRegistry.java
 5	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/terminal/TerminalSessionState.java
-1	CloseResource	next-identity-access/src/main/java/com/lightningpom/identity/tck/LoginThrottleTck.java
-3	CloseResource	next-observability/src/main/java/com/lightningpom/observability/controlplane/alert/EmailAlertSender.java
-4	CloseResource	next-observability/src/main/java/com/lightningpom/observability/controlplane/alert/SocketWebhookHttpClient.java
-1	CloseResource	next-platform-starter/src/main/java/com/lightningpom/platform/tck/CommandAbortStoreTck.java
-1	CloseResource	next-platform-starter/src/main/java/com/lightningpom/platform/tck/TransferLedgerScenarios.java
+4	CloseResource	next-observability/src/main/java/com/lightningpom/observability/controlplane/alert/EmailAlertSender.java
+5	CloseResource	next-observability/src/main/java/com/lightningpom/observability/controlplane/alert/SocketWebhookHttpClient.java
 2	CloseResource	next-runner/src/main/java/com/lightningpom/runner/RunnerDaemon.java
 1	CloseResource	next-runtime-io/src/main/java/com/lightningpom/session/transfer/PartialTransferFactory.java
 1	CognitiveComplexity	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/ClusteredCommandGateway.java

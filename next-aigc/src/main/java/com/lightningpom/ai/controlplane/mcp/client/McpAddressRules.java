@@ -69,7 +69,7 @@ final class McpAddressRules {
 
     static boolean isCloudMetadata(InetAddress address) {
         byte[] v4 = mappedIPv4(address);
-        if (v4 != null) {
+        if (v4.length > 0) {
             return Arrays.equals(v4, METADATA_V4_1)
                     || Arrays.equals(v4, METADATA_V4_2)
                     || Arrays.equals(v4, METADATA_V4_3);
@@ -98,7 +98,7 @@ final class McpAddressRules {
 
     static boolean isPermanentlyReserved(InetAddress address) {
         byte[] v4 = mappedIPv4(address);
-        if (v4 != null) {
+        if (v4.length > 0) {
             for (Cidr4 cidr : ALWAYS_BLOCKED_V4) {
                 if (cidr.contains(v4)) {
                     return true;
@@ -141,7 +141,7 @@ final class McpAddressRules {
 
     static boolean isLocalPrivate(InetAddress address) {
         byte[] v4 = mappedIPv4(address);
-        if (v4 != null) {
+        if (v4.length > 0) {
             for (Cidr4 cidr : LOCAL_V4) {
                 if (cidr.contains(v4)) {
                     return true;
@@ -164,14 +164,14 @@ final class McpAddressRules {
         return (b[0] & 0xe0) == 0x20;
     }
 
-    /** Returns normalized IPv4 bytes for native IPv4, IPv4-mapped and IPv4-compatible addresses. */
+    /** Returns normalized IPv4 bytes, or an empty array when the address has no IPv4 form. */
     static byte[] mappedIPv4(InetAddress address) {
         if (address instanceof Inet4Address) {
             return address.getAddress();
         }
         byte[] b = address.getAddress();
         if (b.length != 16) {
-            return null;
+            return new byte[0];
         }
         boolean mapped = true;
         for (int i = 0; i < 10; i++) {
@@ -189,7 +189,7 @@ final class McpAddressRules {
         if (compatible && (b[12] != 0 || b[13] != 0 || b[14] != 0 || b[15] > 1)) {
             return Arrays.copyOfRange(b, 12, 16);
         }
-        return null;
+        return new byte[0];
     }
 
     static boolean isZero(byte[] b) {

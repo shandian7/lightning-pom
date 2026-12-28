@@ -37,7 +37,7 @@ public record PipelineConcurrency(
         return new PipelineConcurrency(
                 key,
                 maxActiveRuns,
-                maxActiveStages == null ? defaultLimit : maxActiveStages,
+                maxActiveStages == null ? Integer.valueOf(defaultLimit) : maxActiveStages,
                 onLimit,
                 queueTtlSeconds,
                 priority);

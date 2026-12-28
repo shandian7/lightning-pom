@@ -38,7 +38,6 @@ final class TargetRun {
     long deliveredBytes;
     boolean finished;
     boolean cancelled;
-    String failureCode;
 
     TargetRun(FinishBuildReleaseUseCase finish, BuildRelease row, StepLog log, Clock clock) {
         this.finish = finish;
@@ -96,7 +95,6 @@ final class TargetRun {
             return;
         }
         finished = true;
-        failureCode = code;
         boolean ended = finish.finishTarget(
                 row.tenant(),
                 row.id(),

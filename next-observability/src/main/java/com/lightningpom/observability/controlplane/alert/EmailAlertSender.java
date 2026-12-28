@@ -87,18 +87,17 @@ public final class EmailAlertSender {
                     new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
             OutputStream out = socket.getOutputStream();
             require(in, 220);
-            Socket session = socket;
             if (config.security() == AlertChannelConfig.Security.TLS) {
-                session = tls(socket, config);
-                in = new BufferedReader(new InputStreamReader(session.getInputStream(), StandardCharsets.US_ASCII));
-                out = session.getOutputStream();
+                Socket secure = tls(socket, config);
+                in = new BufferedReader(new InputStreamReader(secure.getInputStream(), StandardCharsets.US_ASCII));
+                out = secure.getOutputStream();
             }
             hello(in, out);
             if (config.security() == AlertChannelConfig.Security.STARTTLS) {
                 command(in, out, "STARTTLS", 220);
-                session = tls(socket, config);
-                in = new BufferedReader(new InputStreamReader(session.getInputStream(), StandardCharsets.US_ASCII));
-                out = session.getOutputStream();
+                Socket secure = tls(socket, config);
+                in = new BufferedReader(new InputStreamReader(secure.getInputStream(), StandardCharsets.US_ASCII));
+                out = secure.getOutputStream();
                 hello(in, out);
             }
             if (config.username() != null && !config.username().isEmpty()) {
@@ -133,8 +132,13 @@ public final class EmailAlertSender {
     }
 
     private static Socket tls(Socket plain, AlertChannelConfig.Email config) throws IOException {
-        SSLSocket ssl = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault())
+        Socket created = ((SSLSocketFactory) SSLSocketFactory.getDefault())
                 .createSocket(plain, config.host(), config.port(), true);
+        if (!(created instanceof SSLSocket ssl)) {
+            created.close();
+            plain.close();
+            throw new IOException("the default SSLSocketFactory returned a plain socket");
+        }
         SSLParameters parameters = ssl.getSSLParameters();
         parameters.setServerNames(List.of(new SNIHostName(config.host())));
         parameters.setEndpointIdentificationAlgorithm("HTTPS");

@@ -113,12 +113,13 @@ public final class PipelineParameterResolver {
     }
 
     private static void validateProvided(Map<String, PipelineParameter> declarations, Map<String, Object> provided) {
-        for (String name : provided.keySet()) {
+        for (Map.Entry<String, Object> entry : provided.entrySet()) {
+            String name = entry.getKey();
             PipelineParameter parameter = declarations.get(name);
             if (parameter == null) {
                 throw new PipelineConditionInvalidException("unknown pipeline parameter " + name);
             }
-            Object value = provided.get(name);
+            Object value = entry.getValue();
             if (value == null) {
                 if (parameter.required()) {
                     throw new PipelineConditionInvalidException("pipeline parameter is required: " + name);

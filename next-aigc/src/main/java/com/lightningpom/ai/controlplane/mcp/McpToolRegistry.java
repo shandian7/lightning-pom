@@ -202,12 +202,9 @@ public final class McpToolRegistry {
             Object value = handler.apply(new Context(caller, actor, args));
             record(name, actor, caller.tenant(), "OK", started);
             return McpProtocol.CallResult.ok(McpJson.write(value));
-        } catch (Exception failure) {
+        } catch (RuntimeException failure) {
             record(name, actor, caller.tenant(), "FAILED", started);
-            if (failure instanceof RuntimeException runtime) {
-                return Failures.rethrow(runtime);
-            }
-            throw new IllegalStateException(failure);
+            return Failures.rethrow(failure);
         }
     }
 

@@ -129,11 +129,15 @@ final class DockerClientPool implements AutoCloseable {
         return exec.get();
     }
 
+    private final Object lock = new Object();
+
     @Override
-    public synchronized void close() {
-        closed = true;
-        for (Slot slot : List.of(log, push, build, pull, exec, listing)) {
-            slot.close();
+    public void close() {
+        synchronized (lock) {
+            closed = true;
+            for (Slot slot : List.of(log, push, build, pull, exec, listing)) {
+                slot.close();
+            }
         }
     }
 
@@ -163,7 +167,7 @@ final class DockerClientPool implements AutoCloseable {
         }
 
         DockerClient get() {
-            synchronized (DockerClientPool.this) {
+            synchronized (lock) {
                 if (closed) {
                     throw new DockerUnavailableException("the docker client is closed", null);
                 }

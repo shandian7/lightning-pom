@@ -47,28 +47,33 @@ final class PartialTransferFactory {
         PartialTransferSidecar.validate(transferId, sizeBytes, fileSha256, chunkBytes, expiresAt);
 
         FileChannel channel = FileChannel.open(partial, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-        PartialTransfer transfer = new PartialTransfer(
-                workspace,
-                target,
-                new PartialTransferSidecar.State(
-                        transferId,
-                        target.toString(),
-                        sizeBytes,
-                        fileSha256,
-                        chunkBytes,
-                        expiresAt,
-                        replaceExisting,
-                        new BitSet()),
-                channel);
         try {
-            channel.truncate(sizeBytes);
-            transfer.writeSidecar();
+            PartialTransfer transfer = new PartialTransfer(
+                    workspace,
+                    target,
+                    new PartialTransferSidecar.State(
+                            transferId,
+                            target.toString(),
+                            sizeBytes,
+                            fileSha256,
+                            chunkBytes,
+                            expiresAt,
+                            replaceExisting,
+                            new BitSet()),
+                    channel);
+            try {
+                channel.truncate(sizeBytes);
+                transfer.writeSidecar();
+            } catch (IOException | RuntimeException e) {
+                transfer.close();
+                Files.deleteIfExists(partial);
+                throw e;
+            }
+            return transfer;
         } catch (IOException | RuntimeException e) {
-            transfer.close();
-            Files.deleteIfExists(partial);
+            channel.close();
             throw e;
         }
-        return transfer;
     }
 
     static PartialTransfer resume(

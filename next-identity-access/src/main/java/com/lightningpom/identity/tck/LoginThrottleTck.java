@@ -209,9 +209,8 @@ public abstract class LoginThrottleTck {
         LoginThrottle throttle = freshThrottle();
         int ceiling = 8;
         int callers = 32;
-        ExecutorService executor = Executors.newFixedThreadPool(
-                callers, Thread.ofPlatform().name("login-throttle-tck-", 0).factory());
-        try {
+        try (ExecutorService executor = Executors.newFixedThreadPool(
+                callers, Thread.ofPlatform().name("login-throttle-tck-", 0).factory())) {
             List<Callable<Boolean>> attempts = IntStream.range(0, callers)
                     .mapToObj(_ -> (Callable<Boolean>)
                             () -> throttle.tryAcquire(KEY, BASE_INSTANT, ceiling, LoginThrottle.WINDOW) != null)
@@ -223,8 +222,6 @@ public abstract class LoginThrottleTck {
                 }
             }
             assertEquals(ceiling, admitted, "concurrent callers passed the atomic ceiling");
-        } finally {
-            executor.shutdownNow();
         }
     }
 

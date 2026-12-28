@@ -19,6 +19,7 @@ package com.lightningpom.asset.infra.jdbc.throttle;
 import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.platform.infra.jdbc.DatabaseVendor;
 import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -38,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the key currently being tried; the indexed global sweep retires rows and guard keys that will never write
  * again without making every guess pay for a full-table scan.
  */
-public class JdbcLoginThrottle implements LoginThrottle {
+public final class JdbcLoginThrottle implements LoginThrottle {
 
     private static final String INSERT_FAILURE =
             "INSERT INTO login_failure (throttle_key, failed_at_epoch_millis) VALUES (?, ?)";
@@ -116,9 +117,18 @@ public class JdbcLoginThrottle implements LoginThrottle {
         jdbc.update(
                 connection -> {
                     PreparedStatement statement = connection.prepareStatement(INSERT_FAILURE, new String[] {"id"});
-                    statement.setString(1, key);
-                    statement.setLong(2, at);
-                    return statement;
+                    try {
+                        statement.setString(1, key);
+                        statement.setLong(2, at);
+                        return statement;
+                    } catch (SQLException | RuntimeException failure) {
+                        try {
+                            statement.close();
+                        } catch (SQLException closeFailure) {
+                            failure.addSuppressed(closeFailure);
+                        }
+                        throw failure;
+                    }
                 },
                 keys);
         Number generated = keys.getKey();

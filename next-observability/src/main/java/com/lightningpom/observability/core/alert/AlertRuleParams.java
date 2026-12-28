@@ -143,7 +143,8 @@ public sealed interface AlertRuleParams
         }
     }
 
-    private static void minutes(String field, int value) {
+    /** Shared by the nested rule records; non-private so nestmate calls stay visible to static analysis. */
+    static void minutes(String field, int value) {
         if (value < MIN_MINUTES || value > MAX_MINUTES) {
             throw new IllegalArgumentException(field + " must be " + MIN_MINUTES + " to " + MAX_MINUTES);
         }

@@ -222,7 +222,7 @@ public final class ViewPipelineUseCase {
         List<PipelineStageLogChunk> chunks = logs.logs(
                 ownerTenant,
                 logStage.id(),
-                selectedAttempt == null ? logStage.currentAttempt() : selectedAttempt,
+                selectedAttempt == null ? Integer.valueOf(logStage.currentAttempt()) : selectedAttempt,
                 afterSeq,
                 limit + 1);
         boolean more = chunks.size() > limit;

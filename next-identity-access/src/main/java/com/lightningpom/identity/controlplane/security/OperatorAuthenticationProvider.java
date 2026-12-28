@@ -71,7 +71,9 @@ public final class OperatorAuthenticationProvider implements AuthenticationProvi
 
     @Override
     public Authentication authenticate(Authentication authentication) {
-        OperatorLoginToken login = (OperatorLoginToken) authentication;
+        if (!(authentication instanceof OperatorLoginToken login)) {
+            throw new BadCredentialsException(FAILURE_MESSAGE);
+        }
         Instant now = clock.instant();
         String sourceKey = LoginThrottle.keyFor(login.sourceAddress(), login.loginName(), login.tenant());
         String loginKey = LoginThrottle.accountKeyForLogin(login.loginName());

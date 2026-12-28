@@ -104,7 +104,7 @@ public final class McpTransportException extends RuntimeException {
     }
 
     @Override
-    public synchronized Throwable fillInStackTrace() {
+    public Throwable fillInStackTrace() {
         // Stack frames can identify the local call site but are unnecessary for expected transport
         // failures and are relatively expensive. No remote exception/cause is ever retained.
         return this;

@@ -52,6 +52,7 @@ public final class ChannelAgentUpgradePackage implements AgentUpgradePackageSour
     private final PublicKey trust;
     private final String minVersion;
     private final AtomicReference<Cached> cached = new AtomicReference<>();
+    private final Object loadLock = new Object();
 
     public ChannelAgentUpgradePackage(
             ReleaseChannel channel, ReleasePackageStore packages, Path spool, PublicKey trust, String minVersion) {
@@ -129,7 +130,7 @@ public final class ChannelAgentUpgradePackage implements AgentUpgradePackageSour
         if (current != null) {
             return current;
         }
-        synchronized (cached) {
+        synchronized (loadLock) {
             current = cached.get();
             if (current != null) {
                 return current;

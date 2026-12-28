@@ -166,10 +166,10 @@ public final class RotateCredentialKeysUseCase {
             case CredentialRotationStore.DOCKER_REGISTRY -> registries.seal(registries.open(old));
             case CredentialRotationStore.GIT_REPOSITORY, CredentialRotationStore.GIT_REPOSITORY_SVN ->
                 repositories.seal(repositories.open(old));
-            case CredentialRotationStore.BUILD_HOOK -> hooks.seal(hooks.open(old));
+            case CredentialRotationStore.BUILD_HOOK, CredentialRotationStore.PIPELINE_TRIGGER ->
+                hooks.seal(hooks.open(old));
             case CredentialRotationStore.ALERT_CHANNEL -> alertChannels.seal(alertChannels.open(old));
             case CredentialRotationStore.TENANT_VARIABLE -> tenantVariables.seal(tenantVariables.open(old));
-            case CredentialRotationStore.PIPELINE_TRIGGER -> hooks.seal(hooks.open(old));
             case CredentialRotationStore.MCP_SERVER ->
                 mcpServers.seal(row.tenant(), row.handle(), mcpServers.open(row.tenant(), row.handle(), old));
             default -> throw new IllegalArgumentException("unknown credential table " + row.table());

@@ -295,7 +295,7 @@ public final class RemoteMcpClient implements AutoCloseable {
             if (owner != null && owner.cancelled()) {
                 throw new McpTransportException(McpTransportException.Category.CANCELLED);
             }
-            if (exchange != null && exchange.activeCall().timedOut()) {
+            if (exchange.activeCall().timedOut()) {
                 throw new McpTransportException(McpTransportException.Category.TIMEOUT);
             }
             for (Throwable current = failure; current != null; current = current.getCause()) {

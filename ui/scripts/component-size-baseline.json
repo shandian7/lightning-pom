@@ -27,10 +27,6 @@
     "lines": 335,
     "useState": 15
   },
-  "src/screens/builds/useBuildsScreen.ts": {
-    "lines": 190,
-    "useState": 14
-  },
   "src/screens/builds/useReleaseModal.ts": {
     "lines": 288,
     "useState": 10
@@ -46,10 +42,6 @@
   "src/screens/pipeline/graph-canvas/useGraphGestures.ts": {
     "lines": 364,
     "useState": 6
-  },
-  "src/screens/pipeline/run/usePipelineRunDetail.ts": {
-    "lines": 202,
-    "useState": 13
   },
   "src/screens/pipeline/usePipelineChains.ts": {
     "lines": 266,

@@ -36,6 +36,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -117,13 +118,14 @@ public final class SystemBackupService {
             try {
                 Path dump = databaseDump(temp);
                 Path manifest = temp.resolve("manifest.txt");
-                String manifestText = """
-                        format=%s
-                        createdAt=%s
-                        database=%s
-                        file=%s
-                        sha256=%s
-                        """.formatted(FORMAT, now, databaseName(), dump.getFileName(), sha256(dump));
+                String manifestText = String.join(
+                        "\n",
+                        "format=" + FORMAT,
+                        "createdAt=" + now,
+                        "database=" + databaseName(),
+                        "file=" + dump.getFileName(),
+                        "sha256=" + sha256(dump),
+                        "");
                 Files.writeString(manifest, manifestText, StandardCharsets.UTF_8);
                 byte[] archive = zip(List.of(dump, manifest));
                 byte[] sealed = encrypt(archive, key);
@@ -351,10 +353,8 @@ public final class SystemBackupService {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             try (InputStream in = Files.newInputStream(file);
                     DigestInputStream din = new DigestInputStream(in, digest)) {
-                byte[] buffer = new byte[8192];
-                while (din.read(buffer) != -1) {
-                    // the digest stream updates the digest as it reads; the loop only drains the file
-                }
+                // transferTo drains the whole file while the digest stream updates the hash on every read.
+                din.transferTo(OutputStream.nullOutputStream());
             }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {

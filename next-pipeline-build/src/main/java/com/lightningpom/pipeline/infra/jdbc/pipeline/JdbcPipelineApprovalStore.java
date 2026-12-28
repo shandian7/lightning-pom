@@ -33,7 +33,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /** JDBC persistence and compare-and-set decisions for pipeline approvals. */
-public class JdbcPipelineApprovalStore implements PipelineApprovalStore {
+public final class JdbcPipelineApprovalStore implements PipelineApprovalStore {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String COLUMNS =

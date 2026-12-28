@@ -82,7 +82,8 @@ public final class TerminalHandshakeInterceptor implements HandshakeInterceptor 
         attributes.put(PRINCIPAL_ATTRIBUTE, caller);
         // Captured on the handshake, where the peer is still known; the WS handler records them on the
         // terminal.open audit row. getRemoteAddress is the socket peer, never a client-controlled header.
-        if (request.getRemoteAddress() instanceof InetSocketAddress peer && peer.getAddress() != null) {
+        InetSocketAddress peer = request.getRemoteAddress();
+        if (peer != null && peer.getAddress() != null) {
             attributes.put(CLIENT_IP_ATTRIBUTE, LogLabels.safe(peer.getAddress().getHostAddress()));
         }
         String userAgent = request.getHeaders().getFirst("User-Agent");

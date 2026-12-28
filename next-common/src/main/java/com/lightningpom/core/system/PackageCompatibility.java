@@ -97,7 +97,7 @@ public record PackageCompatibility(ProtocolVersion min, ProtocolVersion max, Str
         } catch (IOException | RuntimeException unreadable) {
             return Optional.empty();
         }
-        return declaration == null ? Optional.empty() : parse(new String(declaration, StandardCharsets.UTF_8));
+        return declaration.length == 0 ? Optional.empty() : parse(new String(declaration, StandardCharsets.UTF_8));
     }
 
     /** Parses the declaration text itself, separated from the archive walk so both can be tested alone. */
@@ -139,26 +139,26 @@ public record PackageCompatibility(ProtocolVersion min, ProtocolVersion max, Str
         byte[] tar = expanded.toByteArray();
         for (int offset = 0; offset + BLOCK <= tar.length; ) {
             if (isZero(tar, offset, BLOCK)) {
-                return null;
+                return new byte[0];
             }
             String name = text(tar, offset, NAME_LENGTH);
             String prefix = text(tar, offset + PREFIX_OFFSET, PREFIX_LENGTH);
             long size = size(tar, offset);
             if (size < 0 || size > tar.length) {
-                return null;
+                return new byte[0];
             }
             int dataAt = offset + BLOCK;
             String full = prefix.isEmpty() ? name : prefix + "/" + name;
             if (full.equals(wanted) || full.endsWith("/" + wanted)) {
                 if (size > tar.length - dataAt) {
-                    return null;
+                    return new byte[0];
                 }
                 return Arrays.copyOfRange(tar, dataAt, dataAt + (int) size);
             }
             long padded = (size + BLOCK - 1) / BLOCK * BLOCK;
             offset = (int) (dataAt + padded);
         }
-        return null;
+        return new byte[0];
     }
 
     private static String text(byte[] block, int offset, int length) {

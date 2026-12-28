@@ -28,7 +28,7 @@ import java.util.Objects;
  * fix, the second is a retry, and conflating them is how an operator ends up re-uploading a file the agent
  * was never going to accept.
  */
-public class FileTransferRejectedException extends RuntimeException {
+public final class FileTransferRejectedException extends RuntimeException {
 
     private final ErrorCode code;
 

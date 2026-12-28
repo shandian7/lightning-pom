@@ -78,12 +78,22 @@ public class WebSocketBuildGateway implements BuildGateway {
     private final ApplicationEventPublisher events;
 
     /** Access-ordered so a polled run stays; eviction takes the least recently touched transcript. */
-    private final Map<String, Transcript> transcripts = new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Transcript> eldest) {
-            return size() > MAX_TRANSCRIPTS;
+    private final Map<String, Transcript> transcripts = new BoundedAccessMap<>(MAX_TRANSCRIPTS);
+
+    private static final class BoundedAccessMap<V> extends LinkedHashMap<String, V> {
+        private static final long serialVersionUID = 1L;
+        private final int maxEntries;
+
+        BoundedAccessMap(int maxEntries) {
+            super(16, 0.75f, true);
+            this.maxEntries = maxEntries;
         }
-    };
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, V> eldest) {
+            return size() > maxEntries;
+        }
+    }
 
     public WebSocketBuildGateway(AgentStore agents, AgentSessionHandler handler) {
         this(agents, handler, null);
@@ -245,10 +255,6 @@ public class WebSocketBuildGateway implements BuildGateway {
             transcript = transcripts.get(requestId);
         }
         return transcript == null ? List.of() : transcript.after(after, limit);
-    }
-
-    private Optional<AgentSession> liveBuildRunner(AgentRecord runner) {
-        return liveBuildRunner(runner, RepositoryKind.GIT);
     }
 
     private Optional<AgentSession> liveBuildRunner(AgentRecord runner, RepositoryKind kind) {

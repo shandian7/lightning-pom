@@ -270,15 +270,13 @@ public final class ManageRolesUseCase {
 
     private static String detail(RoleDefinition role) {
         return AuditDetails.of(
-                        "role",
-                        role.slug(),
-                        "actions",
-                        role.actions().size(),
-                        "menus",
-                        role.menus().size(),
-                        "scopes",
-                        new TreeMap<>(role.scopes())
-                                .keySet().stream().map(Enum::name).toList())
-                .toString();
+                "role",
+                role.slug(),
+                "actions",
+                role.actions().size(),
+                "menus",
+                role.menus().size(),
+                "scopes",
+                new TreeMap<>(role.scopes()).keySet().stream().map(Enum::name).toList());
     }
 }

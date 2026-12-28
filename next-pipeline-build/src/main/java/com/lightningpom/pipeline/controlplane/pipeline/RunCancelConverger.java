@@ -131,7 +131,7 @@ final class RunCancelConverger {
         String resolvedCode = runTimedOut ? "RUN_TIMEOUT" : code;
         String resolvedMessage = runTimedOut ? "pipeline run deadline elapsed" : message;
         PipelineCancelPlanner.CancelPlan plan = cancelPlanner.plan(run, snapshot, rows, resolvedReason);
-        cancelApplier.apply(run, snapshot, rows, plan, resolvedReason, resolvedCode, resolvedMessage);
+        cancelApplier.apply(run, snapshot, plan, resolvedReason, resolvedCode, resolvedMessage);
     }
 
     /** Gives every configured stage the cancel path never created a CANCELLED row so the timeline is complete. */

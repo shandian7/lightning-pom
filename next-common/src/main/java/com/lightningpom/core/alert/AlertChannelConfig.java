@@ -175,7 +175,8 @@ public sealed interface AlertChannelConfig permits AlertChannelConfig.Email, Ale
         }
     }
 
-    private static void bounded(String field, String value, int max, boolean nullable) {
+    /** Shared by the nested channel records; package-private so nestmate calls stay visible to static analysis. */
+    static void bounded(String field, String value, int max, boolean nullable) {
         if (value == null || value.isEmpty()) {
             if (!nullable) {
                 throw new IllegalArgumentException(field + " is required");

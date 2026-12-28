@@ -149,8 +149,9 @@ final class TerminalSessionState {
     private boolean openSession() {
         AssetCredentials credentials = cipher.open(asset.secret());
         TerminalSession opened = TerminalSession.open(asset, credentials, 80, 24);
-        lock.lock();
+        ReentrantLock held = lock;
         try {
+            held.lock();
             if (closed) {
                 // The WebSocket went away while the SSH handshake was in flight: close the PTY we
                 // just acquired and leave no open event behind. The close path already released the
@@ -168,7 +169,7 @@ final class TerminalSessionState {
             host.auditOpen(caller, asset, clientContext, openedAtSnapshot);
             openAudited = true;
         } finally {
-            lock.unlock();
+            held.unlock();
         }
         send(outbound, Map.of("type", "ready"));
         host.startPumps(() -> pump(terminal.output()), () -> pump(terminal.errors()));
@@ -202,7 +203,9 @@ final class TerminalSessionState {
     }
 
     private void exitWith(Integer exitCode, String reason) {
-        send(outbound, Map.of("type", "exit", "code", exitCode == null ? -1 : exitCode, "reason", reason));
+        send(
+                outbound,
+                Map.of("type", "exit", "code", exitCode == null ? Integer.valueOf(-1) : exitCode, "reason", reason));
         close(reason);
     }
 

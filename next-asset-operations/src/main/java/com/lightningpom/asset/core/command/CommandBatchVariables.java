@@ -17,6 +17,7 @@
 package com.lightningpom.asset.core.command;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -59,8 +60,8 @@ public final class CommandBatchVariables {
             for (Map.Entry<String, String> entry : secretRefs.entrySet()) {
                 requireName(entry.getKey(), "secretRef");
                 try {
-                    UUID.fromString(entry.getValue());
-                } catch (IllegalArgumentException | NullPointerException _) {
+                    UUID.fromString(Objects.requireNonNullElse(entry.getValue(), ""));
+                } catch (IllegalArgumentException _) {
                     throw new IllegalArgumentException("secretRefs." + entry.getKey() + " must be an asset id");
                 }
             }

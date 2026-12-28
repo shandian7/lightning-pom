@@ -52,8 +52,12 @@ public final class SocketWebhookHttpClient implements WebhookHttpClient {
             plain.setSoTimeout(timeoutMillis);
             Socket socket = plain;
             if (tls) {
-                SSLSocket ssl = (SSLSocket)
+                Socket created =
                         ((SSLSocketFactory) SSLSocketFactory.getDefault()).createSocket(plain, host, port, true);
+                if (!(created instanceof SSLSocket ssl)) {
+                    created.close();
+                    throw new IOException("the default SSLSocketFactory returned a plain socket");
+                }
                 SSLParameters parameters = ssl.getSSLParameters();
                 parameters.setServerNames(List.of(new SNIHostName(host)));
                 parameters.setEndpointIdentificationAlgorithm("HTTPS");

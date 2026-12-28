@@ -111,17 +111,13 @@ public final class DeliverAlertsUseCase {
         }
         String subject =
                 "[LightningPom] " + rule.get().name() + " " + event.get().state();
-        String body = """
-                规则：%s
-                对象：%s
-                当前值：%s
-                阈值：%s
-                时间：%s""".formatted(
-                        rule.get().name(),
-                        event.get().targetKey(),
-                        event.get().value(),
-                        event.get().threshold(),
-                        event.get().evaluatedAt());
+        String body = String.join(
+                "\n",
+                "规则：" + rule.get().name(),
+                "对象：" + event.get().targetKey(),
+                "当前值：" + event.get().value(),
+                "阈值：" + event.get().threshold(),
+                "时间：" + event.get().evaluatedAt());
         return new AlertMessage(subject, body);
     }
 

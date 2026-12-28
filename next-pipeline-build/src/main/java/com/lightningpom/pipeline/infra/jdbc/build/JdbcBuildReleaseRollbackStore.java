@@ -48,7 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * attempt is refused rather than queued behind the first. The terminal is a compare-and-set on the running
  * status, so the first ending wins and a late second one keeps the first answer.
  */
-public class JdbcBuildReleaseRollbackStore implements BuildReleaseRollbackStore {
+public final class JdbcBuildReleaseRollbackStore implements BuildReleaseRollbackStore {
 
     private static final String COLUMNS =
             "tenant_id, id, batch_id, status, target_count, succeeded_count, failed_count, requested_by,"

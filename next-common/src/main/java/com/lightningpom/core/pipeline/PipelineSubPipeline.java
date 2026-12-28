@@ -38,6 +38,6 @@ public record PipelineSubPipeline(
         parameters = parameters == null ? Map.of() : Map.copyOf(parameters);
         outputMapping = outputMapping == null ? Map.of() : Map.copyOf(outputMapping);
         artifactMapping = artifactMapping == null ? Map.of() : Map.copyOf(artifactMapping);
-        cancelChildren = cancelChildren == null ? mode == Mode.SYNC : cancelChildren;
+        cancelChildren = cancelChildren == null ? Boolean.valueOf(mode == Mode.SYNC) : cancelChildren;
     }
 }

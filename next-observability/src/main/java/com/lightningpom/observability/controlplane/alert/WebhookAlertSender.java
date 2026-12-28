@@ -23,6 +23,7 @@ import com.lightningpom.core.alert.AlertChannelSender;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -106,7 +107,7 @@ public final class WebhookAlertSender {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
             return mac.doFinal(value.getBytes(StandardCharsets.UTF_8));
-        } catch (Exception e) {
+        } catch (GeneralSecurityException | RuntimeException e) {
             throw new IllegalStateException("HmacSHA256 is not available", e);
         }
     }

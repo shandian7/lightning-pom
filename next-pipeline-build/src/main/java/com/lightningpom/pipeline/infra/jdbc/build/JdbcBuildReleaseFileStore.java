@@ -43,7 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * compare-and-set that moves a captured file out of the pending state, so a rollback that runs twice
  * cannot report its second pass as a second undo of the same file.
  */
-public class JdbcBuildReleaseFileStore implements BuildReleaseFileStore {
+public final class JdbcBuildReleaseFileStore implements BuildReleaseFileStore {
 
     private static final String COLUMNS =
             "tenant_id, id, batch_id, target_id, relative_path, file_action, old_sha256, old_size_bytes, backup_path,"

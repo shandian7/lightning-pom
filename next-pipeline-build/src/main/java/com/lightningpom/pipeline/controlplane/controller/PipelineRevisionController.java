@@ -182,7 +182,7 @@ public class PipelineRevisionController {
         if (body == null || !"MANUAL".equals(body.triggerSource())) {
             throw new IllegalArgumentException("triggerSource must be MANUAL");
         }
-        boolean dryRun = body != null && Boolean.TRUE.equals(body.dryRun());
+        boolean dryRun = Boolean.TRUE.equals(body.dryRun());
         Instant started = clock.instant();
         PipelineStartResult result;
         try {

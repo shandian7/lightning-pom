@@ -264,9 +264,8 @@ public abstract class CommandAbortStoreTck {
         CommandAbortStore store = freshStore();
         TenantId other = new TenantId(UUID.randomUUID());
         AtomicReference<Throwable> failure = new AtomicReference<>();
-        ExecutorService pool = Executors.newFixedThreadPool(
-                2, Thread.ofPlatform().name("command-abort-tck-", 0).factory());
-        try {
+        try (ExecutorService pool = Executors.newFixedThreadPool(
+                2, Thread.ofPlatform().name("command-abort-tck-", 0).factory())) {
             for (int round = 0; round < 25 && failure.get() == null; round++) {
                 String id = command();
                 assertTrue(store.request(TENANT, AGENT, id, "first owner", BASE_INSTANT));
@@ -312,8 +311,6 @@ public abstract class CommandAbortStoreTck {
                 refresher.get(30, TimeUnit.SECONDS);
                 reclaimer.get(30, TimeUnit.SECONDS);
             }
-        } finally {
-            pool.shutdownNow();
         }
         if (failure.get() != null) {
             throw new AssertionError("concurrent ownership of one command id", failure.get());

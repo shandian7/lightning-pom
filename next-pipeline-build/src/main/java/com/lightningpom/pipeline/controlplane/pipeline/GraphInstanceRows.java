@@ -210,7 +210,7 @@ final class GraphInstanceRows {
             }
         });
         if (definition.orchestration().repeat() != null) {
-            for (PipelineInstanceSpec ignored : specs) {
+            for (int index = 0; index < specs.size(); index++) {
                 metrics.loopIteration(definition.stageKey());
             }
         }

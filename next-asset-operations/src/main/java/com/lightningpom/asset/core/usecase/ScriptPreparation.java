@@ -132,8 +132,8 @@ final class ScriptPreparation {
         secretRefs.forEach((placeholder, assetId) -> {
             UUID id;
             try {
-                id = UUID.fromString(assetId);
-            } catch (IllegalArgumentException | NullPointerException _) {
+                id = UUID.fromString(assetId == null ? "" : assetId);
+            } catch (IllegalArgumentException _) {
                 throw new IllegalArgumentException("secretRefs." + placeholder + " is not an asset id");
             }
             Asset asset = assets.find(tenant, id).orElseThrow(AssetNotFoundException::new);

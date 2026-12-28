@@ -47,7 +47,6 @@ final class BuildRunCompletion {
         String failed = null;
         boolean descendantsExited = true;
         String commitSha = null;
-        String sourceRevision = null;
         try {
             outcome = task.get();
         } catch (BuildFailedException e) {
@@ -86,7 +85,7 @@ final class BuildRunCompletion {
                         outcome.sourceRevision(),
                         outcome.skipped());
             } else {
-                end(sender, closing, requestId, null, failed, build.truncated, commitSha, sourceRevision, false);
+                end(sender, closing, requestId, null, failed, build.truncated, commitSha, false);
             }
         }
     }

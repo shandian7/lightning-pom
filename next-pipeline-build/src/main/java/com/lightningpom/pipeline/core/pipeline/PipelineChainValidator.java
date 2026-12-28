@@ -188,10 +188,7 @@ public final class PipelineChainValidator {
             return PipelineExpressionEvaluator.evaluate(expression, context, EXPRESSION_TIMEOUT);
         } catch (PipelineConditionInvalidException invalid) {
             throw invalid;
-        } catch (NullPointerException
-                | ClassCastException
-                | IllegalArgumentException
-                | IndexOutOfBoundsException invalid) {
+        } catch (RuntimeException invalid) {
             throw new PipelineChainInvalidException("pipeline chain expression evaluation failed", invalid);
         }
     }

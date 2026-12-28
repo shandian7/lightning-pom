@@ -236,9 +236,8 @@ final class TransferLedgerScenarios {
             throws InterruptedException {
         int threads = 8;
         int rounds = 200;
-        ExecutorService pool = Executors.newFixedThreadPool(
-                threads, Thread.ofPlatform().name("transfer-ledger-tck-", 0).factory());
-        try {
+        try (ExecutorService pool = Executors.newFixedThreadPool(
+                threads, Thread.ofPlatform().name("transfer-ledger-tck-", 0).factory())) {
             for (int round = 0; round < rounds; round++) {
                 String id = UUID.randomUUID().toString();
                 ledger.opened(Transfer.beginning(
@@ -286,8 +285,6 @@ final class TransferLedgerScenarios {
                         "round " + round + ": " + winners.get()
                                 + " closes returned true; the first terminal has to win alone");
             }
-        } finally {
-            pool.shutdownNow();
         }
     }
 

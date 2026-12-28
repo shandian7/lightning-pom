@@ -54,7 +54,7 @@ import org.springframework.jdbc.core.RowMapper;
  * <p>Must be called inside a transaction; the caller owns the boundary, and a lock only means anything
  * inside one.
  */
-public class JdbcAuditRecorder implements AuditRecorder, AuditChainQuery {
+public final class JdbcAuditRecorder implements AuditRecorder, AuditChainQuery {
 
     private static final String ALLOCATE_HEAD_MYSQL =
             "INSERT INTO chain_head (service, tenant_id, seq, last_hash) VALUES (?, ?, 1, ?)"

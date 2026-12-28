@@ -152,6 +152,9 @@ final class DockerSwarmAdmin {
                             .withVersion(version)
                             .exec();
                 }
+                default ->
+                    throw new DockerSwarmException(
+                            DockerSwarmException.Reason.REJECTED, action + " is not a service action");
             }
         });
     }
@@ -213,7 +216,6 @@ final class DockerSwarmAdmin {
                 }
                 case UPDATE_NODE -> {
                     var node = node(clients, args.nodeId());
-                    var nodeVersion = node.getVersion();
                     var spec = new SwarmNodeSpec()
                             .withAvailability(
                                     args.availability() == null
@@ -224,7 +226,7 @@ final class DockerSwarmAdmin {
                             .updateSwarmNodeCmd()
                             .withSwarmNodeId(args.nodeId())
                             .withSwarmNodeSpec(spec)
-                            .withVersion(nodeVersion == null ? null : nodeVersion.getIndex())
+                            .withVersion(confirmedNodeVersion(node))
                             .exec();
                 }
                 default ->
@@ -232,6 +234,15 @@ final class DockerSwarmAdmin {
                             DockerSwarmException.Reason.REJECTED, action + " is not a cluster action");
             }
         });
+    }
+
+    private static Long confirmedNodeVersion(SwarmNode node) {
+        var version = node.getVersion();
+        Long index = version == null ? null : version.getIndex();
+        if (index == null) {
+            throw new DockerSwarmException(DockerSwarmException.Reason.REJECTED, "the node has no version to confirm");
+        }
+        return index;
     }
 
     /** The node row the update/removal needs, or the engine's refusal that no such node is in this cluster. */

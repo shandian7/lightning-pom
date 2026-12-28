@@ -151,16 +151,19 @@ public final class S3ObjectStore implements SystemBackupObjectStore {
             String date = DATE.format(clock.instant());
             String payloadHash = bytes == null ? EMPTY_SHA256 : sha256(bytes);
             String host = uri.getAuthority();
-            String canonical = """
-                    %s
-                    %s
-
-                    host:%s
-                    x-amz-content-sha256:%s
-                    x-amz-date:%s
-
-                    host;x-amz-content-sha256;x-amz-date
-                    %s""".formatted(method, objectPath, host, payloadHash, amzDate, payloadHash);
+            // SigV4 requires literal LF, never the platform line separator, so build the canonical
+            // request by joining with "\n" instead of a %n-based format string.
+            String canonical = String.join(
+                    "\n",
+                    method,
+                    objectPath,
+                    "",
+                    "host:" + host,
+                    "x-amz-content-sha256:" + payloadHash,
+                    "x-amz-date:" + amzDate,
+                    "",
+                    "host;x-amz-content-sha256;x-amz-date",
+                    payloadHash);
             String scope = date + "/" + region + "/s3/aws4_request";
             String toSign = "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n"
                     + sha256(canonical.getBytes(StandardCharsets.UTF_8));

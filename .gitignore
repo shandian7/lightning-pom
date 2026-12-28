@@ -58,3 +58,6 @@ ui/reports/
 # IDE-local project state (IntelliJ): never part of the code changeset.
 .openidea/
 /.trae/
+
+# jqwik local run database (per-module working directory)
+.jqwik-database

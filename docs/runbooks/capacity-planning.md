@@ -26,6 +26,44 @@
 cluster 任务面（多实例共享）：扫描间隔 100ms、单次认领 32、消费工作线程 64、租约 30s、待处理命令上限 256、
 任务保留 24h（`application-cluster.yml`）。这些决定的是**整个集群**的任务吞吐，不是单实例。
 
+### 1.1 单机最低规格建议
+
+下表按仓库交付的容器限额折算（`compose.yaml` / `compose-cluster.yaml`），是**最低资源门槛**，不是吞吐承诺：
+
+| 形态 | 组成 | 内存下限 | CPU 下限 | 推荐 |
+| --- | --- | --- | --- | --- |
+| standalone 控制面 | 8 个 JVM × 1 GiB | 8 GiB | 2 vCPU | 4 vCPU / 12 GiB（留出构建、日志与页缓存余量） |
+| standalone + agent/runner | 控制面 + 2 × 512 MiB | 9 GiB | 2 vCPU | 4 vCPU / 12 GiB |
+| cluster 控制面 + 数据库 | 8 个 JVM + MySQL 或 PostgreSQL 1 GiB | 9 GiB | 4 vCPU | 8 vCPU / 16 GiB 起，按副本数与库负载上调 |
+
+磁盘另计：数据库、制品保留期、备份、八个服务各约 65 MB 的 AppCDS 归档（合计约 0.5 GB，见
+[deployment §2.1](deployment.md)）与 2 GiB 余量（见 §3）。内存不足时先裁并发与制品保留，不要靠调小
+JVM 堆硬塞——SQLite 单写者与导出/备份峰值仍需要余量。本地评测可用 `tools/standalone-up.sh`
+（默认每个 JVM 堆上限 512 MiB，见 [ADR 0013](../adr/0013-standalone-orchestration-and-footprint.md)）。
+
+### 1.2 网关后置读路径的参考读数（可复现）
+
+没有专用压测环境时，可用 `tools/soak-test.mjs` 对着网关（控制台真实入口）取一组可比读数：
+
+```bash
+bash tools/standalone-up.sh up
+node tools/soak-test.mjs --base http://127.0.0.1:18081 \
+  --login admin --password '...' --duration 60 --concurrency 4 --think-ms 50
+```
+
+2026-12-28 在 14 核 / 48 GiB 的 macOS 开发机（8 个 JVM 同机、SQLite）测得：
+
+| 并发 | 吞吐 | p50 | p95 | p99 | 备注 |
+| --- | --- | --- | --- | --- | --- |
+| 4（50ms think） | 68 req/s | 6.3ms | 11.8ms | 13.5ms | 控制台空闲时的读形态 |
+| 16（无 think） | 2,137 req/s | 4.4ms | 7.3ms | 9.9ms | |
+| 32（无 think） | 2,197 req/s | 4.4ms | 7.0ms | 8.3ms | 吞吐已进入平台区 |
+
+读的是 `/api/v1/session` 与 `/api/v1/sessions?current=1&size=20`，全部 200。**注意**：并发超过 10 时，
+每 worker 各自登录会撞上同源在途登录上限（见[故障排查](troubleshooting.md) §2），报出的
+`login -> 401` 属于限流而非读路径故障；这组数因此代表"约 10 个已登录会话持续读"的形态。
+这些是**单机参考值**，用于回归对比，不是容量承诺；WS 会话、流水线触发、SSE 与文件传输的基线仍待专项压测。
+
 ## 2. runner 与 agent
 
 - **一个 runner 同时只跑一个构建**：`RunnerDaemon` 持有一条会话，构建在会话上串行执行。要 N 个并发构建，

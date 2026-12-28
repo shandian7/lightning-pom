@@ -23,6 +23,13 @@
  * Every option has an environment fallback so the workflow can keep the credentials out of the
  * command line. The exit code is the gate: request errors above --max-error-rate, a p95 above
  * --max-p95-ms, or a p99 above --max-p99-ms fails the run.
+ *
+ * One caveat about --concurrency: each worker signs in for itself, and the login throttle counts an
+ * in-flight attempt against its source before the password is checked (LoginThrottle.MAX_FAILURES =
+ * 10 per 15 minutes, refunded on success). Sign-ins above ten workers that start together are
+ * therefore refused with 401 - the throttle, not the read path - and the run reports them as
+ * `login -> 401` in the failure sample. Keep --concurrency at 10 or below when the numbers are meant
+ * to describe reads, or point several workers at one session.
  */
 
 const FLAGS = new Set(['help']);

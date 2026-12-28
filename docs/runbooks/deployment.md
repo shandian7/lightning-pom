@@ -97,7 +97,29 @@ RestartSec=10
 - 明文 `ws://` 仅允许回环地址；跨主机一律 `wss://`。
 - 安装步骤按单元头部注释：替换占位符 → 拷到 `/etc/systemd/system/` → `daemon-reload` → `enable --now`。
 
-### 2.1 agent：执行边界与宿主加固
+### 2.1 JVM 参数与冷启动加速
+
+八个控制面服务的 `bin/start.sh` 已带默认 JVM 参数，不需要在单元里重复：
+
+- `-XX:MaxRAMPercentage=75.0`：按 cgroup 限额（容器）或物理内存（裸机）取 75% 作为堆上限；
+- `-XX:+ExitOnOutOfMemoryError`：OOM 直接退出，交给 systemd `Restart=on-failure` 拉起，而不是留一个半死进程；
+- `-XX:+AutoCreateSharedArchive -XX:SharedArchiveFile=$APP_HOME/run/<service>.jsa`：按 JAR 生成并复用
+  AppCDS 类数据归档。
+
+两个开关覆盖默认行为：
+
+| 变量 | 作用 |
+| --- | --- |
+| `LIGHTNINGPOM_JVM_OPTS` | **整体替换**上面的参数串（想保留 CDS 就自己带上 `-XX:+AutoCreateSharedArchive …`） |
+| `LIGHTNINGPOM_CDS=off` | 只关掉归档，保留内存与 OOM 参数；适用于 `run/` 只读、NFS/tmpfs 或审计要求不得写额外文件的环境 |
+
+实测（Java 25.0.5、SQLite、identity-access、以 `/actuator/health` 返回 `UP` 计时，同机交替各跑两次）：
+无归档 `2.00s / 2.00s`，有归档 `1.71s / 1.71s`，约快 15%；首次运行（写归档）`1.99s`，没有额外慢启动。
+代价是每个服务约 62 MB 归档，八个服务合计约 0.5 GB，且**每次换 JAR 后自动重建**（旧归档不会被复用，
+无需手工清理）。若 `run/` 挂在 tmpfs 上，归档每次重启都会重建——这类部署建议 `LIGHTNINGPOM_CDS=off`。
+`run/` 只读时启动仍然成功（实测退出码 0、健康检查 `UP`），只是不写归档。
+
+### 2.2 agent：执行边界与宿主加固
 
 agent 的单元模板是 `next-dist/src/main/distribution/bin/agent/lightningpom-agent.service`，头部注释是安装步骤。
 可选开关以注释形式列在单元里，取消注释即生效，名字与 `AgentSettings` 读的完全一致。
@@ -188,6 +210,26 @@ docker compose --profile pg up -d postgres
 
 该 profile 默认不启动，普通 `docker compose up` 仍是 standalone/SQLite。集群形态可以用镜像滚动替代目录切换，
 但升级执行器的契约不变（见[升级与回滚](upgrade-rollback.md) §6）。
+
+### 3.1 本地/评测一键编排（standalone-up.sh）
+
+本地评测或开发不需要逐进程开八个终端，仓库提供 `tools/standalone-up.sh`（决策见
+[ADR 0013](../adr/0013-standalone-orchestration-and-footprint.md)）：
+
+```bash
+bash tools/standalone-up.sh up      # 缺 jar 时先打包；identity → gateway → 其余六个，逐个等就绪
+bash tools/standalone-up.sh status
+bash tools/standalone-up.sh logs [service]
+bash tools/standalone-up.sh down    # 逆序 SIGTERM，最多等 35s 后 SIGKILL
+```
+
+- 共享 SQLite 库、内部 token、asset key、备份、spool、pid 与每服务日志都在 `work/standalone/`
+  （`STANDALONE_HOME` 可覆盖，目录已被 git 忽略）。
+- 默认引导账号 `admin` / `admin1234567` 且首次登录强制改密（与 `compose.yaml` 一致）；可用
+  `LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN`、`LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD`
+  覆盖，密码须至少 12 位。
+- 只用于本地评测/开发，不是生产守护进程；生产用 §2 的 systemd 单元或 §3 的集群编排。最低资源规格见
+  [容量规划](capacity-planning.md) §1.1。
 
 ## 4. 形态 C：反向代理与 TLS
 

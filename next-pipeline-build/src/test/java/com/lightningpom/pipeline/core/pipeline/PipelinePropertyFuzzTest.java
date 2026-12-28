@@ -162,26 +162,31 @@ class PipelinePropertyFuzzTest {
                 }
                 byKey.put(key, stage(key, index, deps));
             }
-            PipelineGraphTopology.validateEdges(byKey);
-            List<String> order = PipelineGraphTopology.topologicalOrder(byKey);
-            assertEquals(count, order.size());
-            assertEquals(new HashSet<>(byKey.keySet()), new HashSet<>(order));
-            Map<String, Integer> position = new HashMap<>();
-            for (int index = 0; index < order.size(); index++) {
-                position.put(order.get(index), index);
+            assertValidTopologicalOrderAndAncestors(byKey);
+        }
+    }
+
+    static void assertValidTopologicalOrderAndAncestors(Map<String, PipelineDraft.Stage> byKey) {
+        int count = byKey.size();
+        PipelineGraphTopology.validateEdges(byKey);
+        List<String> order = PipelineGraphTopology.topologicalOrder(byKey);
+        assertEquals(count, order.size());
+        assertEquals(new HashSet<>(byKey.keySet()), new HashSet<>(order));
+        Map<String, Integer> position = new HashMap<>();
+        for (int index = 0; index < order.size(); index++) {
+            position.put(order.get(index), index);
+        }
+        Map<String, Set<String>> ancestors = PipelineGraphTopology.ancestors(byKey, order);
+        for (PipelineDraft.Stage stage : byKey.values()) {
+            Set<String> expected = new HashSet<>();
+            for (PipelineDependency dep : stage.dependsOn()) {
+                assertTrue(
+                        position.get(dep.stageKey()) < position.get(stage.stageKey()),
+                        "dependency " + dep.stageKey() + " must precede " + stage.stageKey());
+                expected.add(dep.stageKey());
+                expected.addAll(ancestors.get(dep.stageKey()));
             }
-            Map<String, Set<String>> ancestors = PipelineGraphTopology.ancestors(byKey, order);
-            for (PipelineDraft.Stage stage : byKey.values()) {
-                Set<String> expected = new HashSet<>();
-                for (PipelineDependency dep : stage.dependsOn()) {
-                    assertTrue(
-                            position.get(dep.stageKey()) < position.get(stage.stageKey()),
-                            "dependency " + dep.stageKey() + " must precede " + stage.stageKey());
-                    expected.add(dep.stageKey());
-                    expected.addAll(ancestors.get(dep.stageKey()));
-                }
-                assertEquals(expected, ancestors.get(stage.stageKey()), "ancestors of " + stage.stageKey());
-            }
+            assertEquals(expected, ancestors.get(stage.stageKey()), "ancestors of " + stage.stageKey());
         }
     }
 
@@ -208,7 +213,7 @@ class PipelinePropertyFuzzTest {
         }
     }
 
-    private static PipelineDraft.Stage stage(String key, int index, List<PipelineDependency> deps) {
+    static PipelineDraft.Stage stage(String key, int index, List<PipelineDependency> deps) {
         return new PipelineDraft.Stage(
                 key,
                 PipelineStageKind.SCRIPT,
@@ -225,12 +230,12 @@ class PipelinePropertyFuzzTest {
                 PipelineStageOrchestration.empty());
     }
 
-    private static String randomCron(Random random) {
+    static String randomCron(Random random) {
         return field(random, 0, 59) + " " + field(random, 0, 23) + " " + field(random, 1, 28) + " "
                 + field(random, 1, 12) + " " + field(random, 0, 6);
     }
 
-    private static String field(Random random, int min, int max) {
+    static String field(Random random, int min, int max) {
         int choice = random.nextInt(8);
         return switch (choice) {
             case 0, 1, 2, 3 -> "*";

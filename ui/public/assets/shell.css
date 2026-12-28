@@ -44,10 +44,17 @@ body {
   background-color: var(--shell-bg);
 }
 
+/* Reserve the viewport box before any script runs: when React replaces the paragraph with the
+   100vh .lp-shell, body must already be 100vh tall so the handoff produces no layout shift (CLS). */
+#lightningpom-shell {
+  box-sizing: border-box;
+  min-height: 100vh;
+}
+
 #lightningpom-shell > p {
   max-width: 34rem;
-  margin: 4rem auto;
-  padding: 0 1.25rem;
+  margin: 0 auto;
+  padding: 4rem 1.25rem 0;
   color: var(--shell-ink);
   font-size: 0.9rem;
 }

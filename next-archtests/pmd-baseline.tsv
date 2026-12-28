@@ -81,9 +81,7 @@
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/GraphAttemptLauncher.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/GraphExpressions.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/GraphInstanceAdvancer.java
-2	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/GraphInstanceRecords.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/GraphQueueDriver.java
-2	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/GraphStructureWriter.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineCancelPlanner.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineCancellationAudit.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineChainDispatchPlanner.java
@@ -103,7 +101,6 @@
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/view/PipelineStageViews.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineChainValidator.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineFormatUpgrader.java
-2	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineGraphPlanner.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineParameterResolver.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineSimulationPlanner.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineSubPipelineResolver.java
@@ -189,8 +186,6 @@
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/core/build/SvnUrls.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/controller/PipelineApi.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/GraphInstanceAdvancer.java
-1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/GraphInstanceRecords.java
-1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/GraphStructureWriter.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineChainDispatchPlanner.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineReconcileSweep.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/controlplane/pipeline/PipelineSubPipelineCoordinator.java
@@ -201,7 +196,6 @@
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/build/BuildReleaseFile.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineChainValidator.java
 2	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineExpressionTypeChecker.java
-1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineGraphPlanner.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineGraphTopology.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineParameterResolver.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineSimulationPlanner.java

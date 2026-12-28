@@ -44,6 +44,7 @@
         <spring-boot.version>4.2.1</spring-boot.version>
         <spring-cloud.version>2026.0.1</spring-cloud.version>
         <spring-cloud-alibaba.version>2025.1.0.0</spring-cloud-alibaba.version>
+        <jqwik.version>1.10.2</jqwik.version>
 
         <archunit.version>1.5.1</archunit.version>
         <!--
@@ -275,6 +276,16 @@
                 <groupId>net.java.dev.jna</groupId>
                 <artifactId>jna</artifactId>
                 <version>${jna.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.jqwik</groupId>
+                <artifactId>jqwik-api</artifactId>
+                <version>${jqwik.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.jqwik</groupId>
+                <artifactId>jqwik-engine</artifactId>
+                <version>${jqwik.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -677,6 +688,9 @@
                                 -->
                                 <ignoredUnusedDeclaredDependency>org.springframework.boot:spring-boot-starter-test</ignoredUnusedDeclaredDependency>
                                 <ignoredUnusedDeclaredDependency>org.junit.jupiter:junit-jupiter</ignoredUnusedDeclaredDependency>
+                                <!-- jqwik's TestEngine is loaded by the JUnit Platform through ServiceLoader at runtime;
+                                     test sources only compile against net.jqwik:jqwik-api. -->
+                                <ignoredUnusedDeclaredDependency>net.jqwik:jqwik-engine</ignoredUnusedDeclaredDependency>
                             </ignoredUnusedDeclaredDependencies>
                         </configuration>
                     </execution>

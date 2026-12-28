@@ -82,6 +82,16 @@ public final class PipelineGraphPlanner {
                 stalled);
     }
 
+    private record DependencyTally(int satisfied, int waiting, List<String> remaining, Failure failure) {}
+
+    private record EffectiveMode(PipelineJoin.Mode mode, boolean joinsDisabled) {}
+
+    private record JoinEvalContext(
+            Map<String, PipelineStageSnapshot> definitions,
+            PipelineDefinitionOptions options,
+            Map<String, Object> context,
+            Duration timeout) {}
+
     static JoinResult join(
             PipelineStageSnapshot definition,
             Map<String, PipelineStageSnapshot> definitions,
@@ -95,6 +105,31 @@ public final class PipelineGraphPlanner {
         if (definition.dependsOn().isEmpty()) {
             return new JoinResult(JoinState.READY, "ROOT", null);
         }
+        DependencyTally tally = tallyDependencies(
+                definition, rows, ancestors, new JoinEvalContext(definitions, options, context, timeout));
+        if (tally.failure() != null) {
+            return new JoinResult(JoinState.FAILURE, null, tally.failure());
+        }
+        EffectiveMode effective = effectiveJoinMode(join, features);
+        PipelineJoin.Mode mode = effective.mode();
+        int threshold = mode == PipelineJoin.Mode.QUORUM
+                ? join.quorum()
+                : mode == PipelineJoin.Mode.ANY ? 1 : definition.dependsOn().size();
+        if (tally.satisfied() >= threshold) {
+            List<String> cancel = mode != PipelineJoin.Mode.ALL && join.cancelRemaining()
+                    ? List.copyOf(tally.remaining())
+                    : List.of();
+            return new JoinResult(
+                    JoinState.READY, effective.joinsDisabled() ? "ALL(JOINS_DISABLED)" : mode.name(), null, cancel);
+        }
+        return unreadyJoin(mode, tally, threshold);
+    }
+
+    private static DependencyTally tallyDependencies(
+            PipelineStageSnapshot definition,
+            Map<String, PipelineStageRun> rows,
+            Map<String, Set<String>> ancestors,
+            JoinEvalContext eval) {
         int satisfied = 0;
         int waiting = 0;
         List<String> remaining = new ArrayList<>();
@@ -106,74 +141,68 @@ public final class PipelineGraphPlanner {
                 continue;
             }
             try {
-                boolean match;
-                if (EDGE_STATUSES.contains(dependency.when())) {
-                    match = edgeMatches(dependency.when(), row.status());
-                } else {
-                    Set<String> allowed = new HashSet<>(ancestors.get(dependency.stageKey()));
-                    allowed.add(dependency.stageKey());
-                    Object value = evaluate(
-                            dependency.when(), definition.stageKey(), allowed, definitions, options, context, timeout);
-                    match = value instanceof Boolean bool && bool;
-                }
-                if (match) {
+                if (dependencySatisfied(dependency, row, definition, ancestors, eval)) {
                     satisfied++;
                 }
             } catch (RuntimeException failure) {
-                return new JoinResult(
-                        JoinState.FAILURE, null, new Failure(definition, "EXPRESSION_ERROR", failure.getMessage()));
+                return new DependencyTally(
+                        satisfied,
+                        waiting,
+                        remaining,
+                        new Failure(definition, "EXPRESSION_ERROR", failure.getMessage()));
             }
         }
+        return new DependencyTally(satisfied, waiting, remaining, null);
+    }
+
+    private static boolean dependencySatisfied(
+            PipelineDependency dependency,
+            PipelineStageRun row,
+            PipelineStageSnapshot definition,
+            Map<String, Set<String>> ancestors,
+            JoinEvalContext eval) {
+        if (EDGE_STATUSES.contains(dependency.when())) {
+            return PipelineEdgeRules.matches(dependency.when(), row.status());
+        }
+        Set<String> allowed = new HashSet<>(ancestors.get(dependency.stageKey()));
+        allowed.add(dependency.stageKey());
+        Object value = evaluate(
+                dependency.when(),
+                definition.stageKey(),
+                allowed,
+                eval.definitions(),
+                eval.options(),
+                eval.context(),
+                eval.timeout());
+        return value instanceof Boolean bool && bool;
+    }
+
+    private static EffectiveMode effectiveJoinMode(PipelineJoin join, PipelineFeatures features) {
         PipelineJoin.Mode mode = join.mode() == null ? PipelineJoin.Mode.ALL : join.mode();
-        boolean joinsDisabled = false;
         if (mode != PipelineJoin.Mode.ALL && !features.joins()) {
             // The gate closes the optimisation, not the stage: without ANY/QUORUM the join is the plain
-            // ALL the operator can reason about, and the run still moves forward. The result string keeps
-            // the degradation visible in the run graph instead of pretending the edge was configured as ALL.
-            mode = PipelineJoin.Mode.ALL;
-            joinsDisabled = true;
+            // ALL the operator can reason about, and the run still moves forward.
+            return new EffectiveMode(PipelineJoin.Mode.ALL, true);
         }
-        int threshold = mode == PipelineJoin.Mode.QUORUM
-                ? join.quorum()
-                : mode == PipelineJoin.Mode.ANY ? 1 : definition.dependsOn().size();
-        if (satisfied >= threshold) {
-            List<String> cancel =
-                    mode != PipelineJoin.Mode.ALL && join.cancelRemaining() ? List.copyOf(remaining) : List.of();
-            return new JoinResult(JoinState.READY, joinsDisabled ? "ALL(JOINS_DISABLED)" : mode.name(), null, cancel);
-        }
+        return new EffectiveMode(mode, false);
+    }
+
+    private static JoinResult unreadyJoin(PipelineJoin.Mode mode, DependencyTally tally, int threshold) {
         if (mode == PipelineJoin.Mode.ALL) {
-            return waiting > 0
+            return tally.waiting() > 0
                     ? new JoinResult(JoinState.WAITING, "WAITING", null)
                     : new JoinResult(JoinState.SKIP, "UNSATISFIED", null);
         }
-        return satisfied + waiting < threshold
+        return tally.satisfied() + tally.waiting() < threshold
                 ? new JoinResult(JoinState.SKIP, "UNSATISFIED", null)
                 : new JoinResult(JoinState.WAITING, "WAITING", null);
-    }
-
-    private static boolean edgeMatches(String when, PipelineStageStatus status) {
-        return switch (when) {
-            case "SUCCESS" -> status == PipelineStageStatus.SUCCEEDED;
-            case "FAILURE" -> status == PipelineStageStatus.FAILED;
-            case "PARTIAL" -> status == PipelineStageStatus.PARTIAL;
-            case "ANY_TERMINAL" -> true;
-            case "ALWAYS" -> true;
-            default -> throw new IllegalArgumentException("not a terminal edge status");
-        };
     }
 
     static Set<String> blockedKeys(
             Map<String, PipelineStageSnapshot> definitions,
             Map<String, PipelineStageRun> rows,
             PipelineFailurePolicy defaultPolicy) {
-        Map<String, List<String>> dependents = new HashMap<>();
-        for (PipelineStageSnapshot definition : definitions.values()) {
-            for (PipelineDependency dependency : definition.dependsOn()) {
-                dependents
-                        .computeIfAbsent(dependency.stageKey(), _ -> new ArrayList<>())
-                        .add(definition.stageKey());
-            }
-        }
+        Map<String, List<String>> dependents = dependentsIndex(definitions);
         Set<String> blocked = new HashSet<>();
         for (PipelineStageRun row : rows.values()) {
             if (row.status() != PipelineStageStatus.FAILED && row.status() != PipelineStageStatus.PARTIAL) {
@@ -182,25 +211,46 @@ public final class PipelineGraphPlanner {
             PipelineStageSnapshot definition = definitions.get(row.stageKey());
             PipelineFailurePolicy policy = definition == null ? defaultPolicy : definition.failurePolicy();
             if (policy == PipelineFailurePolicy.STOP_PIPELINE) {
-                for (PipelineStageSnapshot candidate : definitions.values()) {
-                    if (candidate.runIf() == PipelineRunIf.ON_SUCCESS) {
-                        blocked.add(candidate.stageKey());
-                    }
-                }
+                blockOnSuccessStages(definitions, blocked);
             } else if (policy == PipelineFailurePolicy.STOP_BRANCH) {
-                ArrayDeque<String> pending = new ArrayDeque<>();
-                pending.add(row.stageKey());
-                while (!pending.isEmpty()) {
-                    String key = pending.remove();
-                    for (String dependent : dependents.getOrDefault(key, List.of())) {
-                        if (blocked.add(dependent)) {
-                            pending.add(dependent);
-                        }
-                    }
-                }
+                collectBranchDependents(row.stageKey(), dependents, blocked);
             }
         }
         return blocked;
+    }
+
+    private static Map<String, List<String>> dependentsIndex(Map<String, PipelineStageSnapshot> definitions) {
+        Map<String, List<String>> dependents = new HashMap<>();
+        for (PipelineStageSnapshot definition : definitions.values()) {
+            for (PipelineDependency dependency : definition.dependsOn()) {
+                dependents
+                        .computeIfAbsent(dependency.stageKey(), _ -> new ArrayList<>())
+                        .add(definition.stageKey());
+            }
+        }
+        return dependents;
+    }
+
+    private static void blockOnSuccessStages(Map<String, PipelineStageSnapshot> definitions, Set<String> blocked) {
+        for (PipelineStageSnapshot candidate : definitions.values()) {
+            if (candidate.runIf() == PipelineRunIf.ON_SUCCESS) {
+                blocked.add(candidate.stageKey());
+            }
+        }
+    }
+
+    private static void collectBranchDependents(
+            String startKey, Map<String, List<String>> dependents, Set<String> blocked) {
+        ArrayDeque<String> pending = new ArrayDeque<>();
+        pending.add(startKey);
+        while (!pending.isEmpty()) {
+            String key = pending.remove();
+            for (String dependent : dependents.getOrDefault(key, List.of())) {
+                if (blocked.add(dependent)) {
+                    pending.add(dependent);
+                }
+            }
+        }
     }
 
     static ExistingAttempt existingAttempt(PipelineStageRun row) {

@@ -1,0 +1,8 @@
+{
+  "pixelThreshold": 0.1,
+  "scenarios": {
+    "login-zh": { "maxDiffRatio": 0.002 },
+    "login-en": { "maxDiffRatio": 0.002 },
+    "login-pseudo": { "maxDiffRatio": 0.002 }
+  }
+}

@@ -126,21 +126,15 @@ final class GraphInstanceRecords {
             return PipelineStageStatus.ABNORMAL;
         }
         PipelineMatrix matrix = definition.orchestration().matrix();
-        PipelineRepeat repeat = definition.orchestration().repeat();
-        PipelineMatrix.FailureMode mode = matrix != null
-                ? matrix.failureMode()
-                : repeat != null ? repeat.failureMode() : PipelineMatrix.FailureMode.ALL;
+        PipelineMatrix.FailureMode mode = failureMode(definition, matrix);
         long successes = children.stream()
                 .filter(stage -> stage.status() == PipelineStageStatus.SUCCEEDED)
                 .count();
         if (mode == PipelineMatrix.FailureMode.ANY && successes >= 1) {
             return PipelineStageStatus.SUCCEEDED;
         }
-        if (mode == PipelineMatrix.FailureMode.QUORUM) {
-            int quorum = matrix != null ? matrix.quorum() : repeat.maxFailures() == null ? 1 : repeat.maxFailures();
-            if (successes >= quorum) {
-                return PipelineStageStatus.SUCCEEDED;
-            }
+        if (mode == PipelineMatrix.FailureMode.QUORUM && quorumSatisfied(definition, matrix, successes)) {
+            return PipelineStageStatus.SUCCEEDED;
         }
         if (children.stream().anyMatch(stage -> stage.status() == PipelineStageStatus.FAILED)) {
             return PipelineStageStatus.FAILED;
@@ -157,6 +151,20 @@ final class GraphInstanceRecords {
         return PipelineStageStatus.SUCCEEDED;
     }
 
+    private static PipelineMatrix.FailureMode failureMode(PipelineStageSnapshot definition, PipelineMatrix matrix) {
+        if (matrix != null) {
+            return matrix.failureMode();
+        }
+        PipelineRepeat repeat = definition.orchestration().repeat();
+        return repeat != null ? repeat.failureMode() : PipelineMatrix.FailureMode.ALL;
+    }
+
+    private static boolean quorumSatisfied(PipelineStageSnapshot definition, PipelineMatrix matrix, long successes) {
+        Integer repeatLimit = definition.orchestration().repeat().maxFailures();
+        int quorum = matrix != null ? matrix.quorum() : repeatLimit == null ? 1 : repeatLimit;
+        return successes >= quorum;
+    }
+
     String aggregateInstanceOutputs(
             PipelineStageSnapshot definition, List<PipelineStageRun> children, long existingOutputBytes) {
         if (definition.orchestration().outputs().isEmpty()) {
@@ -165,42 +173,12 @@ final class GraphInstanceRecords {
         Map<String, Object> result = new LinkedHashMap<>();
         long total = existingOutputBytes;
         for (PipelineOutput output : definition.orchestration().outputs()) {
-            List<Map<String, Object>> values = children.stream()
-                    .filter(stage -> stage.status() == PipelineStageStatus.SUCCEEDED)
-                    .map(stage -> host.readJsonMap(stage.execution().outputsJson()))
-                    .filter(map -> map.get(output.name()) != null)
-                    .toList();
             PipelineMatrix.Collect collect = effectiveCollect(definition, output);
-            Object value = switch (collect) {
-                case LIST -> values.stream().map(map -> map.get(output.name())).toList();
-                case MAP -> {
-                    Map<String, Object> map = new LinkedHashMap<>();
-                    for (PipelineStageRun child : children) {
-                        if (child.status() == PipelineStageStatus.SUCCEEDED
-                                && host.readJsonMap(child.execution().outputsJson())
-                                                .get(output.name())
-                                        != null) {
-                            map.put(
-                                    child.execution().instanceKey(),
-                                    host.readJsonMap(child.execution().outputsJson())
-                                            .get(output.name()));
-                        }
-                    }
-                    yield Collections.unmodifiableMap(map);
-                }
-                case FIRST -> values.isEmpty() ? null : values.getFirst().get(output.name());
-            };
-            if (value == null) {
+            Object value = collectValues(children, output.name(), collect);
+            if (!acceptableOutput(collect, output, value)) {
                 return null;
             }
-            if (collect == PipelineMatrix.Collect.FIRST && !host.matchesOutputType(output.type(), value)) {
-                return null;
-            }
-            if (collect != PipelineMatrix.Collect.FIRST && output.type() != PipelineParameter.Type.JSON) {
-                return null;
-            }
-            String json = host.writeJson(value);
-            long bytes = json.getBytes(StandardCharsets.UTF_8).length;
+            long bytes = host.writeJson(value).getBytes(StandardCharsets.UTF_8).length;
             if (bytes > 64 * 1024 || total + bytes > 1024 * 1024) {
                 return null;
             }
@@ -208,6 +186,52 @@ final class GraphInstanceRecords {
             result.put(output.name(), value);
         }
         return host.writeJson(result);
+    }
+
+    private Object collectValues(List<PipelineStageRun> children, String outputName, PipelineMatrix.Collect collect) {
+        if (collect == PipelineMatrix.Collect.MAP) {
+            return collectMap(children, outputName);
+        }
+        List<Object> values = succeededMaps(children).stream()
+                .map(map -> map.get(outputName))
+                .filter(value -> value != null)
+                .toList();
+        return switch (collect) {
+            case LIST -> values;
+            case FIRST -> values.isEmpty() ? null : values.getFirst();
+            default -> throw new IllegalStateException("unhandled collect mode " + collect);
+        };
+    }
+
+    private List<Map<String, Object>> succeededMaps(List<PipelineStageRun> children) {
+        return children.stream()
+                .filter(stage -> stage.status() == PipelineStageStatus.SUCCEEDED)
+                .map(stage -> host.readJsonMap(stage.execution().outputsJson()))
+                .toList();
+    }
+
+    private Map<String, Object> collectMap(List<PipelineStageRun> children, String outputName) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        for (PipelineStageRun child : children) {
+            if (child.status() != PipelineStageStatus.SUCCEEDED) {
+                continue;
+            }
+            Object value = host.readJsonMap(child.execution().outputsJson()).get(outputName);
+            if (value != null) {
+                map.put(child.execution().instanceKey(), value);
+            }
+        }
+        return Collections.unmodifiableMap(map);
+    }
+
+    private boolean acceptableOutput(PipelineMatrix.Collect collect, PipelineOutput output, Object value) {
+        if (value == null) {
+            return false;
+        }
+        if (collect == PipelineMatrix.Collect.FIRST) {
+            return host.matchesOutputType(output.type(), value);
+        }
+        return output.type() == PipelineParameter.Type.JSON;
     }
 
     PipelineMatrix.Collect effectiveCollect(PipelineStageSnapshot definition, PipelineOutput output) {

@@ -39,6 +39,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
@@ -218,42 +219,49 @@ public final class OidcProviderClient {
         }
         List<SigningKey> out = new ArrayList<>();
         for (JsonNode key : keys) {
-            String type = key.get("kty") == null ? null : key.get("kty").asString();
-            if (!"RSA".equals(type)) {
-                continue;
-            }
-            String use = key.get("use") == null ? null : key.get("use").asString();
-            String algorithm = key.get("alg") == null ? null : key.get("alg").asString();
-            if ((use != null && !"sig".equals(use)) || (algorithm != null && !"RS256".equals(algorithm))) {
-                continue;
-            }
-            String modulus = key.get("n") == null ? null : key.get("n").asString();
-            String exponent = key.get("e") == null ? null : key.get("e").asString();
-            if (modulus == null || exponent == null) {
-                continue;
-            }
-            try {
-                RSAPublicKey publicKey = (RSAPublicKey) KeyFactory.getInstance("RSA")
-                        .generatePublic(new RSAPublicKeySpec(
-                                new BigInteger(1, Base64.getUrlDecoder().decode(modulus)),
-                                new BigInteger(1, Base64.getUrlDecoder().decode(exponent))));
-                if (publicKey.getModulus().bitLength() < 2048) {
-                    continue;
-                }
-                String kid = key.get("kid") == null ? null : key.get("kid").asString();
-                out.add(new SigningKey(kid, publicKey));
-            } catch (IllegalArgumentException | GeneralSecurityException bestEffortFailure) {
-                // swallow: a malformed key is skipped rather than failing the whole set: one bad entry must not make a
-                // provider's rotation a denial of service for every valid key beside it.
-
-                System.getLogger(OidcProviderClient.class.getName())
-                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-            }
+            signingKey(key).ifPresent(out::add);
         }
         if (out.isEmpty()) {
             throw new OidcProtocolException("the JWKS document holds no usable RS256 signing key");
         }
         return List.copyOf(out);
+    }
+
+    private static Optional<SigningKey> signingKey(JsonNode key) {
+        if (!"RSA".equals(fieldText(key, "kty"))) {
+            return Optional.empty();
+        }
+        String use = fieldText(key, "use");
+        String algorithm = fieldText(key, "alg");
+        if ((use != null && !"sig".equals(use)) || (algorithm != null && !"RS256".equals(algorithm))) {
+            return Optional.empty();
+        }
+        String modulus = fieldText(key, "n");
+        String exponent = fieldText(key, "e");
+        if (modulus == null || exponent == null) {
+            return Optional.empty();
+        }
+        try {
+            RSAPublicKey publicKey = (RSAPublicKey) KeyFactory.getInstance("RSA")
+                    .generatePublic(new RSAPublicKeySpec(
+                            new BigInteger(1, Base64.getUrlDecoder().decode(modulus)),
+                            new BigInteger(1, Base64.getUrlDecoder().decode(exponent))));
+            if (publicKey.getModulus().bitLength() < 2048) {
+                return Optional.empty();
+            }
+            return Optional.of(new SigningKey(fieldText(key, "kid"), publicKey));
+        } catch (IllegalArgumentException | GeneralSecurityException bestEffortFailure) {
+            // swallow: a malformed key is skipped rather than failing the whole set: one bad entry must not make a
+            // provider's rotation a denial of service for every valid key beside it.
+            System.getLogger(OidcProviderClient.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
+            return Optional.empty();
+        }
+    }
+
+    private static String fieldText(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        return value == null ? null : value.asString();
     }
 
     /**

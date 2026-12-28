@@ -26,8 +26,6 @@
 1	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/docker/DockerExecHousekeeping.java
 8	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/docker/DockerExecRegistry.java
 5	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/terminal/TerminalSessionState.java
-4	CloseResource	next-observability/src/main/java/com/lightningpom/observability/controlplane/alert/EmailAlertSender.java
-5	CloseResource	next-observability/src/main/java/com/lightningpom/observability/controlplane/alert/SocketWebhookHttpClient.java
 2	CloseResource	next-runner/src/main/java/com/lightningpom/runner/RunnerDaemon.java
 1	CloseResource	next-runtime-io/src/main/java/com/lightningpom/session/transfer/PartialTransferFactory.java
 1	CognitiveComplexity	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/ClusteredCommandGateway.java
@@ -69,7 +67,6 @@
 1	CognitiveComplexity	next-common/src/main/java/com/lightningpom/core/security/RolePolicy.java
 1	CognitiveComplexity	next-common/src/main/java/com/lightningpom/core/usecase/ReadOpsSummaryUseCase.java
 1	CognitiveComplexity	next-common/src/main/java/com/lightningpom/protocol/EnvironmentPolicy.java
-1	CognitiveComplexity	next-identity-access/src/main/java/com/lightningpom/identity/controlplane/oidc/OidcProviderClient.java
 1	CognitiveComplexity	next-identity-access/src/main/java/com/lightningpom/identity/controlplane/security/PermissionContextFilter.java
 1	CognitiveComplexity	next-identity-access/src/main/java/com/lightningpom/identity/core/usecase/ManageCrossTenantInvitesUseCase.java
 1	CognitiveComplexity	next-identity-access/src/main/java/com/lightningpom/identity/core/usecase/ManageRolesUseCase.java
@@ -173,7 +170,7 @@
 1	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/protocol/EnvironmentPolicy.java
 1	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/protocol/SwarmClusterActionArgs.java
 1	CyclomaticComplexity	next-identity-access/src/main/java/com/lightningpom/identity/controlplane/controller/MfaController.java
-4	CyclomaticComplexity	next-identity-access/src/main/java/com/lightningpom/identity/controlplane/oidc/OidcProviderClient.java
+3	CyclomaticComplexity	next-identity-access/src/main/java/com/lightningpom/identity/controlplane/oidc/OidcProviderClient.java
 1	CyclomaticComplexity	next-identity-access/src/main/java/com/lightningpom/identity/controlplane/security/OperatorAuthenticationProvider.java
 1	CyclomaticComplexity	next-identity-access/src/main/java/com/lightningpom/identity/core/usecase/CreateInvitationUseCase.java
 1	CyclomaticComplexity	next-identity-access/src/main/java/com/lightningpom/identity/core/usecase/ManageCrossTenantInvitesUseCase.java

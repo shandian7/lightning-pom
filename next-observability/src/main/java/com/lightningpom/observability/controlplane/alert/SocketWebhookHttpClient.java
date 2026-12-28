@@ -50,27 +50,44 @@ public final class SocketWebhookHttpClient implements WebhookHttpClient {
         try (Socket plain = new Socket()) {
             plain.connect(new InetSocketAddress(address, port), timeoutMillis);
             plain.setSoTimeout(timeoutMillis);
-            Socket socket = plain;
             if (tls) {
-                Socket created =
-                        ((SSLSocketFactory) SSLSocketFactory.getDefault()).createSocket(plain, host, port, true);
-                if (!(created instanceof SSLSocket ssl)) {
-                    created.close();
-                    throw new IOException("the default SSLSocketFactory returned a plain socket");
+                try (Socket secure = tls(plain, host, port)) {
+                    return exchange(secure, uri, host, headers, body);
                 }
-                SSLParameters parameters = ssl.getSSLParameters();
-                parameters.setServerNames(List.of(new SNIHostName(host)));
-                parameters.setEndpointIdentificationAlgorithm("HTTPS");
-                ssl.setSSLParameters(parameters);
-                ssl.startHandshake();
-                socket = ssl;
             }
-            OutputStream out = socket.getOutputStream();
-            InputStream in = socket.getInputStream();
+            return exchange(plain, uri, host, headers, body);
+        } catch (IOException e) {
+            throw new IllegalStateException("the webhook request failed: " + e.getMessage(), e);
+        }
+    }
+
+    private static Socket tls(Socket plain, String host, int port) throws IOException {
+        Socket created = ((SSLSocketFactory) SSLSocketFactory.getDefault()).createSocket(plain, host, port, true);
+        if (!(created instanceof SSLSocket ssl)) {
+            created.close();
+            throw new IOException("the default SSLSocketFactory returned a plain socket");
+        }
+        try {
+            SSLParameters parameters = ssl.getSSLParameters();
+            parameters.setServerNames(List.of(new SNIHostName(host)));
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
+            ssl.setSSLParameters(parameters);
+            ssl.startHandshake();
+            return ssl;
+        } catch (IOException | RuntimeException e) {
+            ssl.close();
+            throw e;
+        }
+    }
+
+    private static Response exchange(Socket socket, URI uri, String host, Map<String, String> headers, byte[] body)
+            throws IOException {
+        try (OutputStream out = socket.getOutputStream();
+                InputStream in = socket.getInputStream()) {
             StringBuilder request = new StringBuilder();
             request.append("POST ").append(pathAndQuery(uri)).append(" HTTP/1.1\r\n");
             request.append("Host: ").append(host);
-            if (uri.getPort() != -1 && uri.getPort() != (tls ? 443 : 80)) {
+            if (uri.getPort() != -1 && uri.getPort() != ("https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80)) {
                 request.append(':').append(uri.getPort());
             }
             request.append("\r\n");
@@ -93,8 +110,6 @@ public final class SocketWebhookHttpClient implements WebhookHttpClient {
             long length = readHeaders(in);
             String responseBody = readBody(in, length);
             return new Response(status, responseBody);
-        } catch (IOException e) {
-            throw new IllegalStateException("the webhook request failed: " + e.getMessage(), e);
         }
     }
 

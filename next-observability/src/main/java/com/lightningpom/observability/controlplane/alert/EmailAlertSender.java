@@ -83,45 +83,24 @@ public final class EmailAlertSender {
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(address, config.port()), config.timeoutMillis());
             socket.setSoTimeout(config.timeoutMillis());
-            BufferedReader in =
-                    new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
-            OutputStream out = socket.getOutputStream();
-            require(in, 220);
-            if (config.security() == AlertChannelConfig.Security.TLS) {
-                Socket secure = tls(socket, config);
-                in = new BufferedReader(new InputStreamReader(secure.getInputStream(), StandardCharsets.US_ASCII));
-                out = secure.getOutputStream();
-            }
-            hello(in, out);
-            if (config.security() == AlertChannelConfig.Security.STARTTLS) {
-                command(in, out, "STARTTLS", 220);
-                Socket secure = tls(socket, config);
-                in = new BufferedReader(new InputStreamReader(secure.getInputStream(), StandardCharsets.US_ASCII));
-                out = secure.getOutputStream();
+            try (BufferedReader in = new BufferedReader(
+                            new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+                    OutputStream out = socket.getOutputStream()) {
+                require(in, 220);
+                if (config.security() == AlertChannelConfig.Security.TLS) {
+                    try (Socket secure = tls(socket, config)) {
+                        return converse(secure, config, subject, body, now);
+                    }
+                }
                 hello(in, out);
+                if (config.security() == AlertChannelConfig.Security.STARTTLS) {
+                    command(in, out, "STARTTLS", 220);
+                    try (Socket secure = tls(socket, config)) {
+                        return converse(secure, config, subject, body, now);
+                    }
+                }
+                return finish(in, out, config, subject, body, now);
             }
-            if (config.username() != null && !config.username().isEmpty()) {
-                command(in, out, "AUTH LOGIN", 334);
-                command(
-                        in,
-                        out,
-                        Base64.getEncoder().encodeToString(config.username().getBytes(StandardCharsets.UTF_8)),
-                        334);
-                command(
-                        in,
-                        out,
-                        Base64.getEncoder()
-                                .encodeToString((config.password() == null ? "" : config.password())
-                                        .getBytes(StandardCharsets.UTF_8)),
-                        235);
-            }
-            command(in, out, "MAIL FROM:<" + config.fromAddress() + ">", 250);
-            command(in, out, "RCPT TO:<" + config.toAddress() + ">", 250, 251);
-            command(in, out, "DATA", 354);
-            writeMessage(out, config, subject, body, now);
-            require(in, 250);
-            command(in, out, "QUIT", 221);
-            return new AlertChannelSender.Delivery(true, "smtp accepted", false);
         } catch (IOException e) {
             return new AlertChannelSender.Delivery(
                     false, "the smtp conversation failed: " + AlertChannelSender.boundedCause(e), true);
@@ -129,6 +108,49 @@ public final class EmailAlertSender {
             return new AlertChannelSender.Delivery(
                     false, "the smtp conversation failed: " + AlertChannelSender.boundedCause(e), true);
         }
+    }
+
+    private static AlertChannelSender.Delivery converse(
+            Socket socket, AlertChannelConfig.Email config, String subject, String body, Instant now)
+            throws IOException {
+        try (BufferedReader in =
+                        new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+                OutputStream out = socket.getOutputStream()) {
+            hello(in, out);
+            return finish(in, out, config, subject, body, now);
+        }
+    }
+
+    private static AlertChannelSender.Delivery finish(
+            BufferedReader in,
+            OutputStream out,
+            AlertChannelConfig.Email config,
+            String subject,
+            String body,
+            Instant now)
+            throws IOException {
+        if (config.username() != null && !config.username().isEmpty()) {
+            command(in, out, "AUTH LOGIN", 334);
+            command(
+                    in,
+                    out,
+                    Base64.getEncoder().encodeToString(config.username().getBytes(StandardCharsets.UTF_8)),
+                    334);
+            command(
+                    in,
+                    out,
+                    Base64.getEncoder()
+                            .encodeToString((config.password() == null ? "" : config.password())
+                                    .getBytes(StandardCharsets.UTF_8)),
+                    235);
+        }
+        command(in, out, "MAIL FROM:<" + config.fromAddress() + ">", 250);
+        command(in, out, "RCPT TO:<" + config.toAddress() + ">", 250, 251);
+        command(in, out, "DATA", 354);
+        writeMessage(out, config, subject, body, now);
+        require(in, 250);
+        command(in, out, "QUIT", 221);
+        return new AlertChannelSender.Delivery(true, "smtp accepted", false);
     }
 
     private static Socket tls(Socket plain, AlertChannelConfig.Email config) throws IOException {

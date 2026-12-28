@@ -19,6 +19,7 @@ the broader context matters.
 | [0010](0010-audit-targets-and-tamper-evidence.md) | Audit targets, own-trail scope and tamper evidence |
 | [0011](0011-sqlite-single-writer-and-wal.md) | SQLite single-writer mode and WAL settings |
 | [0012](0012-license-headers-and-reuse.md) | Apache-2.0 headers and license inventory |
+| [0013](0013-standalone-orchestration-and-footprint.md) | Standalone orchestration and single-host footprint |
 
 New decisions should use the next four-digit number and keep the same four sections:
 Status, Context, Decision, Consequences.

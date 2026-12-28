@@ -137,12 +137,4 @@ public final class OidcTokenVerifier {
             throw new OidcProtocolException("the ID Token's " + what + " is not base64url JSON", unreadable);
         }
     }
-
-    private static String requiredString(JsonNode payload, String field) {
-        JsonNode value = payload.get(field);
-        if (value == null || !value.isString() || value.asString().isBlank()) {
-            throw new OidcProtocolException("the ID Token has no " + field);
-        }
-        return value.asString();
-    }
 }

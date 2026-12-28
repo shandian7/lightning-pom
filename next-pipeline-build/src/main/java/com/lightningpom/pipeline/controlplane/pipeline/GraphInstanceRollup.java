@@ -285,7 +285,10 @@ final class GraphInstanceRollup {
                 ? matrix.failureMode()
                 : repeat != null ? repeat.failureMode() : PipelineMatrix.FailureMode.ALL;
         Integer maxFailures = matrix != null ? matrix.maxFailures() : repeat != null ? repeat.maxFailures() : null;
-        return maxFailures == null && mode == PipelineMatrix.FailureMode.ALL ? 1 : maxFailures;
+        if (maxFailures != null) {
+            return maxFailures;
+        }
+        return mode == PipelineMatrix.FailureMode.ALL ? Integer.valueOf(1) : null;
     }
 
     private boolean cancelChild(PipelineRun run, PipelineStageRun child, List<PipelineStageRun> rows, Instant now) {

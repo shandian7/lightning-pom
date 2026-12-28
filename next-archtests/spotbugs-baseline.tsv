@@ -1,7 +1,7 @@
 # SpotBugs findings in main classes measured by SpotBugsInventoryTest (see tools/spotbugs/lightningpom-exclude.xml). Only shrink.
 # count	bug	class
 1	DM_EXIT	com.lightningpom.agent.AgentDaemon
-1	FE_FLOATING_POINT_EQUALITY	com.lightningpom.pipeline.core.pipeline.PipelineExpressionEvaluator
+1	FE_FLOATING_POINT_EQUALITY	com.lightningpom.pipeline.core.pipeline.PipelineScalarValues
 3	NM_CONFUSING	com.lightningpom.observability.controlplane.controller.AlertSummaryController$SeverityBuckets
 3	NM_CONFUSING	com.lightningpom.observability.controlplane.controller.AlertSummaryController$StatusBuckets
 1	NM_SAME_SIMPLE_NAME_AS_INTERFACE	com.lightningpom.core.security.Principal

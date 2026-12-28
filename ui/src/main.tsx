@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { clearChunkRecovery, installChunkRecovery } from './bootstrap/chunkRecovery';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { t } from './i18n/i18n';
+import { preloadInitialLocale, t } from './i18n/i18n';
 import './styles.css';
 import { applyInitialContrast, applyTextScale, initialThemeMode } from './theme';
 
@@ -28,13 +28,27 @@ applyTextScale();
 // Installed before the first render so a modulepreload failure during the initial load is caught too. A clean
 // mount clears the retry mark, giving the next deploy a fresh single retry.
 installChunkRecovery();
-createRoot(shell).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </StrictMode>,
-);
-// React 19 dropped render's completion callback; a microtask after the synchronous commit clears the retry
-// mark once the app is up, giving the next deploy a fresh single retry.
-queueMicrotask(clearChunkRecovery);
+
+async function bootstrap(mount: HTMLElement): Promise<void> {
+  // English is a separate lazily fetched chunk; a saved English preference loads it before the first render so
+  // the operator never sees a Chinese frame. Default Chinese needs nothing extra.
+  await preloadInitialLocale();
+  renderConsole(mount);
+  // React 19 dropped render's completion callback; a microtask after the synchronous commit clears the retry
+  // mark once the app is up, giving the next deploy a fresh single retry.
+  queueMicrotask(clearChunkRecovery);
+}
+
+void bootstrap(shell).catch((failure: unknown) => {
+  console.error('console bootstrap failed', failure);
+});
+
+function renderConsole(mount: HTMLElement): void {
+  createRoot(mount).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+}

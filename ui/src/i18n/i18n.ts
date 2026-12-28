@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { readStoredValue, writeStoredValue } from '../utils/storage';
-import { en, zh, type MessageKey } from './catalog';
+import { zh, type MessageKey } from './catalog';
 
 export type { MessageKey };
 
@@ -24,8 +24,6 @@ const STORAGE_KEY = 'lightningpom:v1:locale';
 const LEGACY_STORAGE_KEY = 'lightningpom-locale';
 const PSEUDO_STORAGE_KEY = 'lightningpom:v1:pseudo';
 const LEGACY_PSEUDO_STORAGE_KEY = 'lightningpom-pseudo';
-
-const CATALOGS: Record<Locale, Record<MessageKey, string>> = { zh, en };
 
 /** Also the Intl tag: a date rendered in Chinese carries 年/月/日, which is Chinese text on an English screen. */
 const TAGS: Record<Locale, string> = { zh: 'zh-CN', en: 'en' };
@@ -91,7 +89,7 @@ function stretch(text: string): string {
 export function t(key: MessageKey, params?: MessageParams): string {
   // A key missing from both catalogs resolves to its own name rather than `undefined`: the return type is a
   // sentence, and a caller that interpolates must never throw on a gap the type system could not see.
-  const message = CATALOGS[current][key] ?? zh[key] ?? key;
+  const message = (current === 'en' ? english?.[key] : undefined) ?? zh[key] ?? key;
   const resolved =
     params === undefined
       ? message
@@ -110,12 +108,48 @@ function writeToDocument(): void {
   document.title = t('app.title');
 }
 
+let english: Record<MessageKey, string> | null = null;
+let englishLoading: Promise<void> | null = null;
+
+/**
+ * Fetches the English catalog on demand. Only one import is in flight at a time; until it resolves,
+ * `t` serves Chinese for English keys, and any screen already on English re-renders when it lands.
+ */
+export function ensureEnglishCatalog(): Promise<void> {
+  if (english !== null) {
+    return Promise.resolve();
+  }
+  englishLoading ??= import('./catalog-en')
+    .then((catalog) => {
+      english = catalog.en;
+    })
+    .finally(() => {
+      englishLoading = null;
+    });
+  return englishLoading;
+}
+
+/** Entry-point helper: an operator whose saved locale is English must not get one Chinese first paint. */
+export async function preloadInitialLocale(): Promise<void> {
+  if (current === 'en') {
+    await ensureEnglishCatalog();
+  }
+}
+
 export function setLocale(next: Locale): void {
   if (next === current) {
     return;
   }
   current = next;
   writeStoredValue(STORAGE_KEY, next);
+  if (next === 'en' && english === null) {
+    void ensureEnglishCatalog().then(() => {
+      if (current === 'en') {
+        writeToDocument();
+        publish();
+      }
+    });
+  }
   writeToDocument();
   publish();
 }

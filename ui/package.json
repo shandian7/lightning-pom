@@ -22,13 +22,14 @@
     "lint": "biome lint .",
     "format": "biome format --write .",
     "format:check": "biome format .",
-    "check": "biome check . && node scripts/check-ux-antipatterns.mjs && pnpm check:style && pnpm clone:check && pnpm check:size && pnpm check:bundle && pnpm check:route-budgets && pnpm check:contract",
+    "check": "biome check . && node scripts/check-ux-antipatterns.mjs && pnpm check:style && pnpm clone:check && pnpm check:size && pnpm check:bundle && pnpm check:route-budgets && pnpm check:i18n-lazy && pnpm check:contract",
     "check:ux": "node scripts/check-ux-antipatterns.mjs",
     "test:ux-gate": "node --test scripts/check-ux-antipatterns.node-test.mjs",
     "check:style": "node scripts/check-typography-guard.mjs && node scripts/check-inline-style.mjs",
     "check:bundle": "node scripts/check-bundle-size.mjs",
     "check:route-budgets": "node --test scripts/check-route-budgets.node-test.mjs && node scripts/check-route-budgets.mjs",
-    "check:contract": "node scripts/check-contract.mjs"
+    "check:contract": "node scripts/check-contract.mjs",
+    "check:i18n-lazy": "node --test scripts/check-i18n-lazy.node-test.mjs && node scripts/check-i18n-lazy.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",

@@ -26,6 +26,21 @@ RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -ntp -s tools/maven-settings.xml -P${MAVEN_PROFILES} \
         -Dmaven.test.skip=true package
 
+# BOOT-INF/layers.idx splits each executable service jar into dependencies,
+# snapshot-dependencies, spring-boot-loader and application. Extract them now with Boot 4's
+# tools jarmode (the old layertools jarmode is gone) so the runtime stage can copy the
+# library layers before the application layer: a first-party code change then reuses the
+# cached dependency layers and only replaces the small application layer.
+RUN set -eu; mkdir -p /layers; \
+    for service in access-gateway identity-access asset-operations pipeline-build aigc \
+                   observability system-config audit-service; do \
+        jar="$(find "/src/next-${service}/target" -maxdepth 1 -name "next-${service}-*-exec.jar" -print -quit)"; \
+        if [ -z "$jar" ]; then echo "no executable jar for ${service}" >&2; exit 1; fi; \
+        java -Djarmode=tools -jar "$jar" extract --layers --destination "/layers/${service}"; \
+        app="$(find "/layers/${service}/application" -maxdepth 1 -name '*.jar' -print -quit)"; \
+        mv "$app" "/layers/${service}/application/${service}.jar"; \
+    done
+
 # ---------------------------------------------------------------------------
 # Runtime stage
 # ---------------------------------------------------------------------------
@@ -47,33 +62,45 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# One runnable jar per process. Each service names itself through
-# LIGHTNINGPOM_SERVICE; the entrypoint picks the matching file, so the same image
-# serves all ten processes instead of ten near-identical images.
-COPY --chown=lightningpom:lightningpom \
-     --from=build /src/next-access-gateway/target/next-access-gateway-*-exec.jar \
-     /app/access-gateway.jar
-COPY --chown=lightningpom:lightningpom \
-     --from=build /src/next-identity-access/target/next-identity-access-*-exec.jar \
-     /app/identity-access.jar
-COPY --chown=lightningpom:lightningpom \
-     --from=build /src/next-asset-operations/target/next-asset-operations-*-exec.jar \
-     /app/asset-operations.jar
-COPY --chown=lightningpom:lightningpom \
-     --from=build /src/next-pipeline-build/target/next-pipeline-build-*-exec.jar \
-     /app/pipeline-build.jar
-COPY --chown=lightningpom:lightningpom \
-     --from=build /src/next-aigc/target/next-aigc-*-exec.jar \
-     /app/aigc.jar
-COPY --chown=lightningpom:lightningpom \
-     --from=build /src/next-observability/target/next-observability-*-exec.jar \
-     /app/observability.jar
-COPY --chown=lightningpom:lightningpom \
-     --from=build /src/next-system-config/target/next-system-config-*-exec.jar \
-     /app/system-config.jar
-COPY --chown=lightningpom:lightningpom \
-     --from=build /src/next-audit-service/target/next-audit-service-*-exec.jar \
-     /app/audit-service.jar
+# One layered service directory per process, with the dependency layer first so a rebuild
+# after a first-party code change reuses the cached libraries for every service above the
+# changed layer. The layers merge into one directory: the extracted application jar's
+# Class-Path stays relative (lib/...), so dependencies/lib and application/lib need to sit
+# side by side. Each service names itself through LIGHTNINGPOM_SERVICE; the entrypoint
+# picks the matching directory, so the same image serves all ten processes instead of ten
+# near-identical images.
+COPY --chown=lightningpom:lightningpom --from=build /layers/access-gateway/dependencies/ /app/access-gateway/
+COPY --chown=lightningpom:lightningpom --from=build /layers/access-gateway/snapshot-dependencies/ /app/access-gateway/
+COPY --chown=lightningpom:lightningpom --from=build /layers/access-gateway/spring-boot-loader/ /app/access-gateway/
+COPY --chown=lightningpom:lightningpom --from=build /layers/access-gateway/application/ /app/access-gateway/
+COPY --chown=lightningpom:lightningpom --from=build /layers/identity-access/dependencies/ /app/identity-access/
+COPY --chown=lightningpom:lightningpom --from=build /layers/identity-access/snapshot-dependencies/ /app/identity-access/
+COPY --chown=lightningpom:lightningpom --from=build /layers/identity-access/spring-boot-loader/ /app/identity-access/
+COPY --chown=lightningpom:lightningpom --from=build /layers/identity-access/application/ /app/identity-access/
+COPY --chown=lightningpom:lightningpom --from=build /layers/asset-operations/dependencies/ /app/asset-operations/
+COPY --chown=lightningpom:lightningpom --from=build /layers/asset-operations/snapshot-dependencies/ /app/asset-operations/
+COPY --chown=lightningpom:lightningpom --from=build /layers/asset-operations/spring-boot-loader/ /app/asset-operations/
+COPY --chown=lightningpom:lightningpom --from=build /layers/asset-operations/application/ /app/asset-operations/
+COPY --chown=lightningpom:lightningpom --from=build /layers/pipeline-build/dependencies/ /app/pipeline-build/
+COPY --chown=lightningpom:lightningpom --from=build /layers/pipeline-build/snapshot-dependencies/ /app/pipeline-build/
+COPY --chown=lightningpom:lightningpom --from=build /layers/pipeline-build/spring-boot-loader/ /app/pipeline-build/
+COPY --chown=lightningpom:lightningpom --from=build /layers/pipeline-build/application/ /app/pipeline-build/
+COPY --chown=lightningpom:lightningpom --from=build /layers/aigc/dependencies/ /app/aigc/
+COPY --chown=lightningpom:lightningpom --from=build /layers/aigc/snapshot-dependencies/ /app/aigc/
+COPY --chown=lightningpom:lightningpom --from=build /layers/aigc/spring-boot-loader/ /app/aigc/
+COPY --chown=lightningpom:lightningpom --from=build /layers/aigc/application/ /app/aigc/
+COPY --chown=lightningpom:lightningpom --from=build /layers/observability/dependencies/ /app/observability/
+COPY --chown=lightningpom:lightningpom --from=build /layers/observability/snapshot-dependencies/ /app/observability/
+COPY --chown=lightningpom:lightningpom --from=build /layers/observability/spring-boot-loader/ /app/observability/
+COPY --chown=lightningpom:lightningpom --from=build /layers/observability/application/ /app/observability/
+COPY --chown=lightningpom:lightningpom --from=build /layers/system-config/dependencies/ /app/system-config/
+COPY --chown=lightningpom:lightningpom --from=build /layers/system-config/snapshot-dependencies/ /app/system-config/
+COPY --chown=lightningpom:lightningpom --from=build /layers/system-config/spring-boot-loader/ /app/system-config/
+COPY --chown=lightningpom:lightningpom --from=build /layers/system-config/application/ /app/system-config/
+COPY --chown=lightningpom:lightningpom --from=build /layers/audit-service/dependencies/ /app/audit-service/
+COPY --chown=lightningpom:lightningpom --from=build /layers/audit-service/snapshot-dependencies/ /app/audit-service/
+COPY --chown=lightningpom:lightningpom --from=build /layers/audit-service/spring-boot-loader/ /app/audit-service/
+COPY --chown=lightningpom:lightningpom --from=build /layers/audit-service/application/ /app/audit-service/
 # Agent and runner are deliberately framework-free: they are built as thin jars whose manifest
 # Class-Path names lib/*.jar, just as next-dist ships them. Runner's lib set is a superset of
 # agent's (it adds next-agent.jar itself), so this one directory satisfies both manifests.
@@ -102,8 +129,9 @@ EXPOSE 18081 18082 18083 18084 18085 18086 18087 18088
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=5 \
     CMD curl -fsS "http://127.0.0.1:${SERVER_PORT}/actuator/health" || exit 1
 
-# The jar name is a deployment fact, not a build one: the same image starts any of
-# the ten processes by setting LIGHTNINGPOM_SERVICE. Extra command arguments are
-# forwarded so edge processes can pass their own switches (for example the runner's
-# --allow-insecure-ws on a trusted single-box network).
-ENTRYPOINT ["/bin/sh", "-c", "exec java -XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError -jar \"/app/${LIGHTNINGPOM_SERVICE}.jar\" \"$@\"", "--"]
+# The service name is a deployment fact, not a build one: the same image starts any of
+# the ten processes by setting LIGHTNINGPOM_SERVICE. The eight control-plane services run
+# from their layered directory; agent and runner stay thin jars under /app. Extra command
+# arguments are forwarded so edge processes can pass their own switches (for example the
+# runner's --allow-insecure-ws on a trusted single-box network).
+ENTRYPOINT ["/bin/sh", "-c", "svc=\"$LIGHTNINGPOM_SERVICE\"; if [ -f \"/app/$svc/$svc.jar\" ]; then jar=\"/app/$svc/$svc.jar\"; else jar=\"/app/$svc.jar\"; fi; exec java -XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError -jar \"$jar\" \"$@\"", "--"]

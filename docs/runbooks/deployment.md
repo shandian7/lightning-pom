@@ -188,7 +188,7 @@ systemctl daemon-reload && systemctl restart lightningpom-agent
 
 ## 3. 形态 B：容器（Compose）
 
-仓库根目录 `compose.yaml` + `Dockerfile` 提供**单盒八服务**（外加可选的 runner / agent）形态，数据全在命名卷 `lightningpom-data`（挂 `/data`）。同一个镜像用 `LIGHTNINGPOM_SERVICE` 选择要启动的 jar。
+仓库根目录 `compose.yaml` + `Dockerfile` 提供**单盒八服务**（外加可选的 runner / agent）形态，数据全在命名卷 `lightningpom-data`（挂 `/data`）。同一个镜像用 `LIGHTNINGPOM_SERVICE` 选择要启动的服务：八个控制面服务按 Spring Boot `layers.idx` 分层解包到 `/app/<服务>/`（依赖层先于应用层复制，改业务代码时复用依赖层缓存），runner/agent 仍为 `/app/<服务>.jar`。
 
 ```bash
 cp .env.example .env          # 改掉默认口令

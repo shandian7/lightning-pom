@@ -422,6 +422,14 @@
                     <groupId>org.springframework.boot</groupId>
                     <artifactId>spring-boot-maven-plugin</artifactId>
                     <version>${spring-boot.version}</version>
+                    <configuration>
+                        <!-- Boot 4.2 writes BOOT-INF/layers.idx by default; stating it here keeps
+                             the Dockerfile's tools-mode layer extraction cache split explicit even
+                             if a future plugin default flips. Library modules never bind repackage. -->
+                        <layers>
+                            <enabled>true</enabled>
+                        </layers>
+                    </configuration>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>

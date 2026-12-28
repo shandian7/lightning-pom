@@ -63,29 +63,8 @@ public final class OpenAiCompatibleAiClient implements AiClient {
             List<AiChatMessage> chatMessages,
             boolean structured,
             Consumer<String> delta) {
-        URI endpoint = URI.create(baseUrl.replaceAll("/+$", "") + "/chat/completions");
-        if (!endpoint.getScheme().equalsIgnoreCase("https")
-                && !endpoint.getHost().equals("localhost")
-                && !endpoint.getHost().equals("127.0.0.1")) {
-            throw new IllegalStateException("the model endpoint must be https or loopback");
-        }
-        String body = JSON.writeValueAsString(request(model, chatMessages, structured));
-        HttpRequest request = HttpRequest.newBuilder(endpoint)
-                .timeout(timeout)
-                .header("Authorization", "Bearer " + apiKey)
-                .header("Content-Type", "application/json")
-                .header("Accept", "text/event-stream")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .build();
-        HttpResponse<Stream<String>> response;
-        try {
-            response = http.send(request, HttpResponse.BodyHandlers.ofLines());
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("the model call was interrupted", interrupted);
-        } catch (IOException failure) {
-            throw new IllegalStateException("the model endpoint could not be reached", failure);
-        }
+        HttpRequest request = chatRequest(endpoint(baseUrl), apiKey, request(model, chatMessages, structured));
+        HttpResponse<Stream<String>> response = sendForLines(request);
         if (response.statusCode() != 200) {
             throw new IllegalStateException("the model endpoint answered " + response.statusCode());
         }
@@ -94,25 +73,8 @@ public final class OpenAiCompatibleAiClient implements AiClient {
         // consumer throw, so this try-with-resources stops reading and billing the remaining model completion.
         try (Stream<String> lines = response.body()) {
             lines.forEach(line -> {
-                String data = line.startsWith("data:") ? line.substring(5).trim() : "";
-                if (data.isEmpty() || data.equals("[DONE]")) {
-                    return;
-                }
-                Map<?, ?> event = JSON.readValue(data, Map.class);
-                List<?> choices = (List<?>) event.get("choices");
-                if (choices == null || choices.isEmpty()) {
-                    return;
-                }
-                Object first = choices.getFirst();
-                if (!(first instanceof Map<?, ?> choice)) {
-                    return;
-                }
-                Object fragment = choice.get("delta");
-                if (!(fragment instanceof Map<?, ?> deltaMap)) {
-                    return;
-                }
-                Object content = deltaMap.get("content");
-                if (content instanceof String text && !text.isEmpty()) {
+                Map<?, ?> fragment = OpenAiStreamEvents.deltaOf(line);
+                if (fragment != null && fragment.get("content") instanceof String text && !text.isEmpty()) {
                     answer.append(text);
                     delta.accept(text);
                 }
@@ -130,31 +92,8 @@ public final class OpenAiCompatibleAiClient implements AiClient {
             List<AiToolDefinition> toolDefinitions,
             Consumer<String> delta,
             AiStreamControl control) {
-        URI endpoint = endpoint(baseUrl);
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("model", model);
-        body.put("stream", true);
-        body.put("messages", toolMessages(chatMessages));
-        List<Map<String, Object>> tools = new ArrayList<>();
-        for (AiToolDefinition definition : toolDefinitions) {
-            tools.add(Map.of(
-                    "type",
-                    "function",
-                    "function",
-                    Map.of(
-                            "name", definition.name(),
-                            "description", definition.description() == null ? "" : definition.description(),
-                            "parameters", definition.parameters())));
-        }
-        body.put("tools", tools);
-        body.put("tool_choice", "auto");
-        HttpRequest request = HttpRequest.newBuilder(endpoint)
-                .timeout(timeout)
-                .header("Authorization", "Bearer " + apiKey)
-                .header("Content-Type", "application/json")
-                .header("Accept", "text/event-stream")
-                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
-                .build();
+        HttpRequest request =
+                chatRequest(endpoint(baseUrl), apiKey, toolRequestBody(model, chatMessages, toolDefinitions));
 
         AtomicReference<CompletableFuture<HttpResponse<Stream<String>>>> futureRef = new AtomicReference<>();
         AtomicReference<Stream<String>> linesRef = new AtomicReference<>();
@@ -180,15 +119,7 @@ public final class OpenAiCompatibleAiClient implements AiClient {
             CompletableFuture<HttpResponse<Stream<String>>> future =
                     http.sendAsync(request, HttpResponse.BodyHandlers.ofLines());
             futureRef.set(future);
-            HttpResponse<Stream<String>> response;
-            try {
-                response = future.join();
-            } catch (CancellationException | CompletionException failure) {
-                if (control.cancelled() || failure.getCause() instanceof CancellationException) {
-                    throw new AiStreamCancelledException(failure);
-                }
-                return Failures.rethrow(failure);
-            }
+            HttpResponse<Stream<String>> response = awaitResponse(future, control);
             if (control.cancelled()) {
                 response.body().close();
                 throw new AiStreamCancelledException();
@@ -199,42 +130,12 @@ public final class OpenAiCompatibleAiClient implements AiClient {
             }
             linesRef.set(response.body());
             try (Stream<String> lines = response.body()) {
-                lines.forEach(line -> {
-                    if (control.cancelled()) {
-                        throw new AiStreamCancelledException();
-                    }
-                    String data = line.startsWith("data:") ? line.substring(5).trim() : "";
-                    if (data.isEmpty() || data.equals("[DONE]")) {
-                        return;
-                    }
-                    Map<?, ?> event = JSON.readValue(data, Map.class);
-                    List<?> choices = event.get("choices") instanceof List<?> list ? list : List.of();
-                    if (choices.isEmpty() || !(choices.getFirst() instanceof Map<?, ?> choice)) {
-                        return;
-                    }
-                    if (!(choice.get("delta") instanceof Map<?, ?> fragment)) {
-                        return;
-                    }
-                    if (fragment.get("content") instanceof String text && !text.isEmpty()) {
-                        answer.append(text);
-                        delta.accept(text);
-                    }
-                    if (fragment.get("tool_calls") instanceof List<?> toolCalls) {
-                        calls.accept(toolCalls);
-                    }
-                });
+                lines.forEach(line -> consumeToolLine(line, control, delta, answer, calls));
             }
             if (control.cancelled()) {
                 throw new AiStreamCancelledException();
             }
-            List<AiToolCall> completeCalls = calls.complete();
-            Set<String> ids = new HashSet<>();
-            for (AiToolCall call : completeCalls) {
-                if (!ids.add(call.id())) {
-                    throw new IllegalStateException("model returned duplicate tool-call ids");
-                }
-            }
-            return new AiToolCompletion(answer.toString(), completeCalls);
+            return new AiToolCompletion(answer.toString(), uniqueCalls(calls));
         } catch (AiStreamCancelledException failure) {
             throw failure;
         } catch (JacksonException | IllegalStateException failure) {
@@ -245,6 +146,98 @@ public final class OpenAiCompatibleAiClient implements AiClient {
         } finally {
             futureRef.set(null);
             linesRef.set(null);
+        }
+    }
+
+    private static void consumeToolLine(
+            String line,
+            AiStreamControl control,
+            Consumer<String> delta,
+            StringBuilder answer,
+            OpenAiToolCallAccumulator calls) {
+        if (control.cancelled()) {
+            throw new AiStreamCancelledException();
+        }
+        Map<?, ?> fragment = OpenAiStreamEvents.deltaOf(line);
+        if (fragment == null) {
+            return;
+        }
+        if (fragment.get("content") instanceof String text && !text.isEmpty()) {
+            answer.append(text);
+            delta.accept(text);
+        }
+        if (fragment.get("tool_calls") instanceof List<?> toolCalls) {
+            calls.accept(toolCalls);
+        }
+    }
+
+    private static HttpResponse<Stream<String>> awaitResponse(
+            CompletableFuture<HttpResponse<Stream<String>>> future, AiStreamControl control) {
+        try {
+            return future.join();
+        } catch (CancellationException | CompletionException failure) {
+            if (control.cancelled() || failure.getCause() instanceof CancellationException) {
+                throw new AiStreamCancelledException(failure);
+            }
+            return Failures.rethrow(failure);
+        }
+    }
+
+    private static List<AiToolCall> uniqueCalls(OpenAiToolCallAccumulator calls) {
+        List<AiToolCall> completeCalls = calls.complete();
+        Set<String> ids = new HashSet<>();
+        for (AiToolCall call : completeCalls) {
+            if (!ids.add(call.id())) {
+                throw new IllegalStateException("model returned duplicate tool-call ids");
+            }
+        }
+        return completeCalls;
+    }
+
+    private static Map<String, Object> toolRequestBody(
+            String model, List<AiToolMessage> chatMessages, List<AiToolDefinition> toolDefinitions) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", model);
+        body.put("stream", true);
+        body.put("messages", toolMessages(chatMessages));
+        body.put(
+                "tools",
+                toolDefinitions.stream()
+                        .map(OpenAiCompatibleAiClient::toolDefinition)
+                        .toList());
+        body.put("tool_choice", "auto");
+        return body;
+    }
+
+    private static Map<String, Object> toolDefinition(AiToolDefinition definition) {
+        return Map.of(
+                "type",
+                "function",
+                "function",
+                Map.of(
+                        "name", definition.name(),
+                        "description", definition.description() == null ? "" : definition.description(),
+                        "parameters", definition.parameters()));
+    }
+
+    private HttpRequest chatRequest(URI endpoint, String apiKey, Map<String, Object> body) {
+        return HttpRequest.newBuilder(endpoint)
+                .timeout(timeout)
+                .header("Authorization", "Bearer " + apiKey)
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
+                .build();
+    }
+
+    private HttpResponse<Stream<String>> sendForLines(HttpRequest request) {
+        try {
+            return http.send(request, HttpResponse.BodyHandlers.ofLines());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("the model call was interrupted", interrupted);
+        } catch (IOException failure) {
+            throw new IllegalStateException("the model endpoint could not be reached", failure);
         }
     }
 
@@ -274,33 +267,48 @@ public final class OpenAiCompatibleAiClient implements AiClient {
     static List<Map<String, Object>> toolMessages(List<AiToolMessage> messages) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (AiToolMessage message : messages) {
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("role", message.role());
-            // OpenAI requires content to be present on assistant tool-call messages even when null.
-            item.put(
-                    "content",
-                    message.content() == null || message.content().isEmpty()
-                            ? (message.toolCalls().isEmpty() ? "" : null)
-                            : message.content());
-            if (!message.toolCalls().isEmpty()) {
-                List<Map<String, Object>> calls = new ArrayList<>();
-                for (AiToolCall call : message.toolCalls()) {
-                    calls.add(Map.of(
-                            "id", call.id(),
-                            "type", "function",
-                            "function", Map.of("name", call.name(), "arguments", call.arguments())));
-                }
-                item.put("tool_calls", calls);
-            }
-            if ("tool".equals(message.role())) {
-                if (message.toolCallId() == null || message.toolCallId().isBlank()) {
-                    throw new IllegalArgumentException("a tool message needs toolCallId");
-                }
-                item.put("tool_call_id", message.toolCallId());
-            }
-            out.add(item);
+            out.add(toolMessage(message));
         }
         return out;
+    }
+
+    private static Map<String, Object> toolMessage(AiToolMessage message) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("role", message.role());
+        // OpenAI requires content to be present on assistant tool-call messages even when null.
+        item.put("content", toolContent(message));
+        if (!message.toolCalls().isEmpty()) {
+            item.put("tool_calls", toolCalls(message.toolCalls()));
+        }
+        if ("tool".equals(message.role())) {
+            item.put("tool_call_id", requiredToolCallId(message.toolCallId()));
+        }
+        return item;
+    }
+
+    private static Object toolContent(AiToolMessage message) {
+        if (message.content() != null && !message.content().isEmpty()) {
+            return message.content();
+        }
+        return message.toolCalls().isEmpty() ? "" : null;
+    }
+
+    private static List<Map<String, Object>> toolCalls(List<AiToolCall> calls) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (AiToolCall call : calls) {
+            out.add(Map.of(
+                    "id", call.id(),
+                    "type", "function",
+                    "function", Map.of("name", call.name(), "arguments", call.arguments())));
+        }
+        return out;
+    }
+
+    private static String requiredToolCallId(String toolCallId) {
+        if (toolCallId == null || toolCallId.isBlank()) {
+            throw new IllegalArgumentException("a tool message needs toolCallId");
+        }
+        return toolCallId;
     }
 
     @Override

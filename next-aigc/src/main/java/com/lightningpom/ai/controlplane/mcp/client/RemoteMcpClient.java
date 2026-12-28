@@ -16,7 +16,6 @@
  */
 package com.lightningpom.ai.controlplane.mcp.client;
 
-import com.lightningpom.ai.controlplane.mcp.client.McpHttpTransport.Exchange;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
@@ -54,6 +53,7 @@ public final class RemoteMcpClient implements AutoCloseable {
     private volatile String protocolVersion;
     private final AtomicReference<RemoteMcpCall> currentCall = new AtomicReference<>();
     private final McpResponseHandling responses;
+    private final McpRequestExchange requestExchange;
 
     public RemoteMcpClient(RemoteMcpEndpoint endpoint, McpClientProperties properties) {
         this(endpoint, properties, new McpHttpTransport(properties), true, Clock.systemUTC());
@@ -89,6 +89,7 @@ public final class RemoteMcpClient implements AutoCloseable {
         this.resultMapper = new McpToolResultMapper(properties);
         this.clock = clock;
         this.responses = new McpResponseHandling(endpoint, properties);
+        this.requestExchange = new McpRequestExchange(endpoint, transport, responses);
         if (!properties.enabled()) {
             throw new McpTransportException(McpTransportException.Category.DISABLED);
         }
@@ -151,8 +152,8 @@ public final class RemoteMcpClient implements AutoCloseable {
 
     private List<RemoteMcpTool> listAllPages() {
         List<RemoteMcpTool> tools = new ArrayList<>();
-        String cursor = null;
         Set<String> seenCursors = new HashSet<>();
+        String cursor = null;
         int pages = 0;
         do {
             if (++pages > properties.maxToolsPerServer() + 1) {
@@ -164,29 +165,37 @@ public final class RemoteMcpClient implements AutoCloseable {
             }
             JsonNode result =
                     request(transport.nextRequestId(), "tools/list", params, null, responses.timeoutForRequest());
-            JsonNode page = result.get("tools");
-            if (page == null || !page.isArray()) {
-                throw new McpTransportException(McpTransportException.Category.PROTOCOL);
-            }
-            for (JsonNode node : page) {
-                if (tools.size() >= properties.maxToolsPerServer()) {
-                    throw new McpTransportException(McpTransportException.Category.TOOL_BUDGET_EXCEEDED);
-                }
-                tools.add(responses.parseTool(node));
-            }
-            JsonNode next = result.get("nextCursor");
-            if (next == null || next.isNull()) {
-                cursor = null;
-            } else if (!next.isString()
-                    || next.asString().isBlank()
-                    || next.asString().length() > 4_096
-                    || !seenCursors.add(next.asString())) {
-                throw new McpTransportException(McpTransportException.Category.PROTOCOL);
-            } else {
-                cursor = next.asString();
-            }
+            appendPage(result, tools);
+            cursor = nextCursor(result, seenCursors);
         } while (cursor != null);
         return List.copyOf(tools);
+    }
+
+    private void appendPage(JsonNode result, List<RemoteMcpTool> tools) {
+        JsonNode page = result.get("tools");
+        if (page == null || !page.isArray()) {
+            throw new McpTransportException(McpTransportException.Category.PROTOCOL);
+        }
+        for (JsonNode node : page) {
+            if (tools.size() >= properties.maxToolsPerServer()) {
+                throw new McpTransportException(McpTransportException.Category.TOOL_BUDGET_EXCEEDED);
+            }
+            tools.add(responses.parseTool(node));
+        }
+    }
+
+    private static String nextCursor(JsonNode result, Set<String> seenCursors) {
+        JsonNode next = result.get("nextCursor");
+        if (next == null || next.isNull()) {
+            return null;
+        }
+        if (!next.isString()
+                || next.asString().isBlank()
+                || next.asString().length() > 4_096
+                || !seenCursors.add(next.asString())) {
+            throw new McpTransportException(McpTransportException.Category.PROTOCOL);
+        }
+        return next.asString();
     }
 
     public McpToolResult callTool(String name, Map<String, Object> arguments) {
@@ -235,80 +244,12 @@ public final class RemoteMcpClient implements AutoCloseable {
     private JsonNode request(
             long id, String method, Map<String, Object> params, RemoteMcpCall owner, Duration timeout) {
         ensureOpen();
-        boolean notification = method.startsWith("notifications/");
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("jsonrpc", "2.0");
-        if (!notification) {
-            body.put("id", id);
+        McpRequestExchange.Result result =
+                requestExchange.request(id, method, params, owner, timeout, sessionId, protocolVersion);
+        if (result.sessionId() != null) {
+            sessionId = result.sessionId();
         }
-        body.put("method", method);
-        body.put("params", params == null ? Map.of() : params);
-        Exchange exchange = null;
-        try {
-            exchange = transport.open(id, owner, endpoint, body, sessionId, protocolVersion, timeout, notification);
-            int status = exchange.status();
-            if (status >= 300 && status < 400) {
-                throw new McpTransportException(McpTransportException.Category.REDIRECT_BLOCKED, status);
-            }
-            if (status == 401 || status == 403) {
-                throw new McpTransportException(McpTransportException.Category.AUTH, status);
-            }
-            if (status == 404) {
-                throw new McpTransportException(McpTransportException.Category.SESSION_EXPIRED, status);
-            }
-            if (status == 408 || status == 504) {
-                throw new McpTransportException(McpTransportException.Category.TIMEOUT, status);
-            }
-            if (status == 429 || status >= 500) {
-                throw new McpTransportException(McpTransportException.Category.UNAVAILABLE, status);
-            }
-            if (status < 200 || status >= 300) {
-                throw new McpTransportException(McpTransportException.Category.REQUEST_REJECTED, status);
-            }
-            String newSession = exchange.sessionHeader();
-            if (newSession != null) {
-                sessionId = newSession;
-            }
-            if (status == 202) {
-                if (!notification) {
-                    throw new McpTransportException(McpTransportException.Category.PROTOCOL, status);
-                }
-                return null;
-            }
-            if (status != 200) {
-                throw new McpTransportException(McpTransportException.Category.PROTOCOL, status);
-            }
-            String contentType = exchange.contentType();
-            if (contentType.contains("text/event-stream")) {
-                return responses.readSse(exchange, id);
-            }
-            if (contentType.contains("application/json")) {
-                byte[] bytes = exchange.readBoundedBody();
-                JsonNode response = McpClientJson.read(bytes);
-                return responses.validateResponse(response, id);
-            }
-            throw new McpTransportException(McpTransportException.Category.PROTOCOL);
-        } catch (IOException failure) {
-            if (responses.isTooLarge(failure)) {
-                throw new McpTransportException(McpTransportException.Category.RESPONSE_TOO_LARGE);
-            }
-            if (owner != null && owner.cancelled()) {
-                throw new McpTransportException(McpTransportException.Category.CANCELLED);
-            }
-            if (exchange.activeCall().timedOut()) {
-                throw new McpTransportException(McpTransportException.Category.TIMEOUT);
-            }
-            for (Throwable current = failure; current != null; current = current.getCause()) {
-                if (current instanceof java.net.SocketTimeoutException) {
-                    throw new McpTransportException(McpTransportException.Category.TIMEOUT);
-                }
-            }
-            throw new McpTransportException(McpTransportException.Category.UNAVAILABLE);
-        } finally {
-            if (exchange != null) {
-                exchange.close();
-            }
-        }
+        return result.body();
     }
 
     private void sendCancelledNotification(RemoteMcpCall call) {

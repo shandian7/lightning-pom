@@ -100,59 +100,68 @@ final class SftpArchiveExtractor {
                             + " accepts at most " + AssetFileGateway.MAX_ARCHIVE_BYTES);
                 }
                 SftpPaths.requireExistingDirectory(sftp, target);
-                locals.archive = Files.createTempFile("lightningpom-archive-", ".bin");
-                try (InputStream in = sftp.read(archive);
-                        OutputStream out = Files.newOutputStream(locals.archive)) {
-                    SftpIo.copyBounded(in, out, AssetFileGateway.MAX_ARCHIVE_BYTES, archive);
-                }
-                lease.add(Files.size(locals.archive));
-                locals.staging = Files.createTempDirectory("lightningpom-extract-");
-                Staged staged;
-                try {
-                    staged = unpack(locals.archive, zip, locals.staging, lease);
-                } catch (IOException malformed) {
-                    // A file that is not the archive its name claims is the caller's request being wrong, not the
-                    // host being unreachable. Local staging failures are rare enough that this sentence is still
-                    // the more honest one; the alternative classified a corrupt zip as a 503.
-                    throw new IllegalArgumentException(
-                            archive + " is not a readable " + (zip ? "zip" : "tar.gz") + " archive", malformed);
-                }
+                Staged staged = stageLocally(sftp, archive, zip, locals, lease);
                 precheckRemote(sftp, target, staged, replace);
-                int uploaded = 0;
-                long bytes = 0;
-                try {
-                    for (String directory : staged.directories()) {
-                        ensureRemoteDirectory(sftp, SftpPaths.childOf(target, directory));
-                    }
-                    for (String file : staged.files()) {
-                        Path source = SftpPaths.resolveWithin(locals.staging, file);
-                        long size = Files.size(source);
-                        String remote = SftpPaths.childOf(target, file);
-                        // A second look immediately before the write. The precheck ran over the whole list; between
-                        // it and this file somebody with the same SFTP account could have replaced the name with a
-                        // link, and sftp.write follows one. This narrows the window to the lstat/write pair rather
-                        // than closing it - SFTP v3 has no "write without following" - and the design note says so.
-                        SftpClient.Attributes current = SftpPaths.existingOrNull(sftp, remote);
-                        if (current != null && current.isSymbolicLink()) {
-                            throw new IllegalArgumentException(remote + " became a symbolic link after the precheck;"
-                                    + " writing through it is refused");
-                        }
-                        try (InputStream in = Files.newInputStream(source);
-                                OutputStream out = sftp.write(remote)) {
-                            in.transferTo(out);
-                        }
-                        uploaded++;
-                        bytes += size;
-                    }
-                } catch (IOException | RuntimeException failure) {
-                    throw new AssetFilePartialOperationException(uploaded, failure);
-                }
-                return new ExtractReport(uploaded, bytes);
+                return upload(sftp, target, staged, locals.staging);
             });
         } finally {
             SftpIo.discard(locals.archive);
             SftpIo.discardTree(locals.staging);
         }
+    }
+
+    private static Staged stageLocally(
+            SftpClient sftp, String archive, boolean zip, StagedLocals locals, SftpArchiveBudget.Lease lease)
+            throws IOException {
+        locals.archive = Files.createTempFile("lightningpom-archive-", ".bin");
+        try (InputStream in = sftp.read(archive);
+                OutputStream out = Files.newOutputStream(locals.archive)) {
+            SftpIo.copyBounded(in, out, AssetFileGateway.MAX_ARCHIVE_BYTES, archive);
+        }
+        lease.add(Files.size(locals.archive));
+        locals.staging = Files.createTempDirectory("lightningpom-extract-");
+        try {
+            return unpack(locals.archive, zip, locals.staging, lease);
+        } catch (IOException malformed) {
+            // A file that is not the archive its name claims is the caller's request being wrong, not the
+            // host being unreachable. Local staging failures are rare enough that this sentence is still
+            // the more honest one; the alternative classified a corrupt zip as a 503.
+            throw new IllegalArgumentException(
+                    archive + " is not a readable " + (zip ? "zip" : "tar.gz") + " archive", malformed);
+        }
+    }
+
+    private static ExtractReport upload(SftpClient sftp, String target, Staged staged, Path staging) {
+        int uploaded = 0;
+        long bytes = 0;
+        try {
+            for (String directory : staged.directories()) {
+                ensureRemoteDirectory(sftp, SftpPaths.childOf(target, directory));
+            }
+            for (String file : staged.files()) {
+                Path source = SftpPaths.resolveWithin(staging, file);
+                long size = Files.size(source);
+                String remote = SftpPaths.childOf(target, file);
+                // A second look immediately before the write. The precheck ran over the whole list; between
+                // it and this file somebody with the same SFTP account could have replaced the name with a
+                // link, and sftp.write follows one. This narrows the window to the lstat/write pair rather
+                // than closing it - SFTP v3 has no "write without following" - and the design note says so.
+                SftpClient.Attributes current = SftpPaths.existingOrNull(sftp, remote);
+                if (current != null && current.isSymbolicLink()) {
+                    throw new IllegalArgumentException(
+                            remote + " became a symbolic link after the precheck;" + " writing through it is refused");
+                }
+                try (InputStream in = Files.newInputStream(source);
+                        OutputStream out = sftp.write(remote)) {
+                    in.transferTo(out);
+                }
+                uploaded++;
+                bytes += size;
+            }
+        } catch (IOException | RuntimeException failure) {
+            throw new AssetFilePartialOperationException(uploaded, failure);
+        }
+        return new ExtractReport(uploaded, bytes);
     }
 
     /** The local half-state one extraction creates: the downloaded archive and the expanded tree. */
@@ -174,8 +183,7 @@ final class SftpArchiveExtractor {
             throws IOException {
         List<String> files = new ArrayList<>();
         Set<String> directories = new LinkedHashSet<>();
-        int entries = 0;
-        long bytes = 0;
+        UnpackCounter counter = new UnpackCounter();
         if (zip) {
             // ZipFile, not ZipArchiveInputStream: a zip's Unix mode (and therefore "this entry is a symlink") lives
             // in the central directory at the end of the file, which a streaming reader never sees. The streaming
@@ -183,64 +191,16 @@ final class SftpArchiveExtractor {
             // link entry was silently written as a small file holding its target path. The archive is already a
             // local temp file, so random access costs nothing but the read we already paid for.
             try (ZipFile archiveFile = ZipFile.builder().setPath(archive).get()) {
-                Enumeration<ZipArchiveEntry> declared = archiveFile.getEntries();
-                while (declared.hasMoreElements()) {
-                    ZipArchiveEntry entry = declared.nextElement();
-                    entries = countEntry(entries);
-                    if (entry.isUnixSymlink()) {
-                        throw new IllegalArgumentException("the archive holds a symbolic link (" + entry.getName()
-                                + "); extraction refuses links");
-                    }
-                    String name = SftpPaths.safeRelative(entry.getName(), "zip");
-                    if (name == null) {
-                        continue;
-                    }
-                    if (entry.isDirectory()) {
-                        directories.add(name);
-                        SftpPaths.registerParents(name, directories);
-                        Files.createDirectories(SftpPaths.resolveWithin(staging, name));
-                    } else {
-                        try (InputStream entryStream = archiveFile.getInputStream(entry)) {
-                            bytes = unpackFile(entryStream, staging, name, bytes, directories, lease);
-                        }
-                        files.add(name);
-                    }
-                }
+                unpackZip(archiveFile, staging, files, directories, counter, lease);
             }
         } else {
             try (InputStream raw = new BufferedInputStream(Files.newInputStream(archive));
                     GzipCompressorInputStream gzip = new GzipCompressorInputStream(raw);
                     TarArchiveInputStream input = new TarArchiveInputStream(gzip)) {
-                TarArchiveEntry entry;
-                while ((entry = input.getNextEntry()) != null) {
-                    entries = countEntry(entries);
-                    if (entry.isSymbolicLink()
-                            || entry.isLink()
-                            || entry.isCharacterDevice()
-                            || entry.isBlockDevice()
-                            || entry.isFIFO()) {
-                        throw new IllegalArgumentException("the archive holds a special entry (" + entry.getName()
-                                + "); extraction refuses links and devices");
-                    }
-                    String name = SftpPaths.safeRelative(entry.getName(), "tar.gz");
-                    if (name == null) {
-                        continue;
-                    }
-                    if (entry.isDirectory()) {
-                        directories.add(name);
-                        SftpPaths.registerParents(name, directories);
-                        Files.createDirectories(SftpPaths.resolveWithin(staging, name));
-                    } else if (entry.isFile()) {
-                        bytes = unpackFile(input, staging, name, bytes, directories, lease);
-                        files.add(name);
-                    } else {
-                        throw new IllegalArgumentException(
-                                "the archive holds an unsupported entry (" + entry.getName() + ")");
-                    }
-                }
+                unpackTarGz(input, staging, files, directories, counter, lease);
             }
         }
-        if (entries == 0) {
+        if (counter.entries == 0) {
             // A zip reader answers "no entries" for a file that is not a zip at all, and an empty archive lands
             // nothing; both are far more likely to be the wrong file than a real extraction request.
             throw new IllegalArgumentException("the " + (zip ? "zip" : "tar.gz") + " archive holds no entries");
@@ -248,20 +208,82 @@ final class SftpArchiveExtractor {
         return new Staged(List.copyOf(files), List.copyOf(directories));
     }
 
-    private static int countEntry(int entries) {
-        int next = entries + 1;
-        if (next > AssetFileGateway.MAX_ARCHIVE_ENTRIES) {
-            throw new IllegalArgumentException(
-                    "the archive holds more than " + AssetFileGateway.MAX_ARCHIVE_ENTRIES + " entries");
+    private static void unpackZip(
+            ZipFile archiveFile,
+            Path staging,
+            List<String> files,
+            Set<String> directories,
+            UnpackCounter counter,
+            SftpArchiveBudget.Lease lease)
+            throws IOException {
+        Enumeration<ZipArchiveEntry> declared = archiveFile.getEntries();
+        while (declared.hasMoreElements()) {
+            ZipArchiveEntry entry = declared.nextElement();
+            counter.countEntry();
+            if (entry.isUnixSymlink()) {
+                throw new IllegalArgumentException(
+                        "the archive holds a symbolic link (" + entry.getName() + "); extraction refuses links");
+            }
+            String name = SftpPaths.safeRelative(entry.getName(), "zip");
+            if (name == null) {
+                continue;
+            }
+            if (entry.isDirectory()) {
+                addDirectory(staging, name, directories);
+            } else {
+                try (InputStream entryStream = archiveFile.getInputStream(entry)) {
+                    unpackFile(entryStream, staging, name, counter, directories, lease);
+                }
+                files.add(name);
+            }
         }
-        return next;
     }
 
-    private static long unpackFile(
+    private static void unpackTarGz(
+            TarArchiveInputStream input,
+            Path staging,
+            List<String> files,
+            Set<String> directories,
+            UnpackCounter counter,
+            SftpArchiveBudget.Lease lease)
+            throws IOException {
+        TarArchiveEntry entry;
+        while ((entry = input.getNextEntry()) != null) {
+            counter.countEntry();
+            if (entry.isSymbolicLink()
+                    || entry.isLink()
+                    || entry.isCharacterDevice()
+                    || entry.isBlockDevice()
+                    || entry.isFIFO()) {
+                throw new IllegalArgumentException("the archive holds a special entry (" + entry.getName()
+                        + "); extraction refuses links and devices");
+            }
+            String name = SftpPaths.safeRelative(entry.getName(), "tar.gz");
+            if (name == null) {
+                continue;
+            }
+            if (entry.isDirectory()) {
+                addDirectory(staging, name, directories);
+            } else if (entry.isFile()) {
+                unpackFile(input, staging, name, counter, directories, lease);
+                files.add(name);
+            } else {
+                throw new IllegalArgumentException("the archive holds an unsupported entry (" + entry.getName() + ")");
+            }
+        }
+    }
+
+    private static void addDirectory(Path staging, String name, Set<String> directories) throws IOException {
+        directories.add(name);
+        SftpPaths.registerParents(name, directories);
+        Files.createDirectories(SftpPaths.resolveWithin(staging, name));
+    }
+
+    private static void unpackFile(
             InputStream input,
             Path staging,
             String name,
-            long bytes,
+            UnpackCounter counter,
             Set<String> directories,
             SftpArchiveBudget.Lease lease)
             throws IOException {
@@ -275,45 +297,60 @@ final class SftpArchiveExtractor {
         try (OutputStream out = Files.newOutputStream(target)) {
             int read;
             while ((read = input.read(buffer)) > 0) {
-                bytes += read;
-                if (bytes > AssetFileGateway.MAX_EXTRACTED_BYTES) {
-                    throw new IllegalArgumentException(
-                            "the archive expands past " + AssetFileGateway.MAX_EXTRACTED_BYTES + " bytes");
-                }
+                counter.addBytes(read);
                 lease.add(read);
                 out.write(buffer, 0, read);
             }
         }
-        return bytes;
+    }
+
+    /** Entry and expanded-byte budget for one archive; both bounds refuse before the next byte is written. */
+    private static final class UnpackCounter {
+
+        private int entries;
+        private long bytes;
+
+        private void countEntry() {
+            int next = entries + 1;
+            if (next > AssetFileGateway.MAX_ARCHIVE_ENTRIES) {
+                throw new IllegalArgumentException(
+                        "the archive holds more than " + AssetFileGateway.MAX_ARCHIVE_ENTRIES + " entries");
+            }
+            entries = next;
+        }
+
+        private void addBytes(long read) {
+            bytes += read;
+            if (bytes > AssetFileGateway.MAX_EXTRACTED_BYTES) {
+                throw new IllegalArgumentException(
+                        "the archive expands past " + AssetFileGateway.MAX_EXTRACTED_BYTES + " bytes");
+            }
+        }
     }
 
     private static void precheckRemote(SftpClient sftp, String target, Staged staged, boolean replace)
             throws IOException {
         for (String directory : staged.directories()) {
             String remote = SftpPaths.childOf(target, directory);
-            SftpClient.Attributes existing = SftpPaths.existingOrNull(sftp, remote);
-            if (existing == null) {
-                continue;
-            }
-            if (!replace) {
-                throw new AssetFileConflictException(remote + " already exists; ask to replace it");
-            }
-            if (existing.isSymbolicLink() || !existing.isDirectory()) {
-                throw new IllegalArgumentException(remote + " is not a directory to merge");
-            }
+            requireReplaceable(remote, SftpPaths.existingOrNull(sftp, remote), replace, true);
         }
         for (String file : staged.files()) {
             String remote = SftpPaths.childOf(target, file);
-            SftpClient.Attributes existing = SftpPaths.existingOrNull(sftp, remote);
-            if (existing == null) {
-                continue;
-            }
-            if (!replace) {
-                throw new AssetFileConflictException(remote + " already exists; ask to replace it");
-            }
-            if (existing.isSymbolicLink() || existing.isDirectory()) {
-                throw new IllegalArgumentException(remote + " is not a regular file to replace");
-            }
+            requireReplaceable(remote, SftpPaths.existingOrNull(sftp, remote), replace, false);
+        }
+    }
+
+    private static void requireReplaceable(
+            String remote, SftpClient.Attributes existing, boolean replace, boolean directory) {
+        if (existing == null) {
+            return;
+        }
+        if (!replace) {
+            throw new AssetFileConflictException(remote + " already exists; ask to replace it");
+        }
+        if (existing.isSymbolicLink() || (directory ? !existing.isDirectory() : existing.isDirectory())) {
+            throw new IllegalArgumentException(
+                    remote + (directory ? " is not a directory to merge" : " is not a regular file to replace"));
         }
     }
 

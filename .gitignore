@@ -51,6 +51,7 @@ ui/reports/
 # Local screenshots and assistant tool state: never part of the delivery.
 .screenshots/
 .meituan-catpaw/
+.commandcode/
 
 # Local open-source release backup (mirror clone + bundle) created before history cleanup.
 .open-backup/

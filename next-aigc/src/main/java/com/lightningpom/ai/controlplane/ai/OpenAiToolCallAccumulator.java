@@ -80,27 +80,36 @@ final class OpenAiToolCallAccumulator {
         private final StringBuilder arguments = new StringBuilder();
 
         void merge(Map<?, ?> fragment) {
-            Object fragmentId = fragment.get("id");
+            mergeId(fragment.get("id"));
+            if (fragment.get("function") instanceof Map<?, ?> function) {
+                mergeName(function.get("name"));
+                mergeArguments(function.get("arguments"));
+            }
+        }
+
+        private void mergeId(Object fragmentId) {
             if (fragmentId instanceof String text && !text.isBlank()) {
                 if (id != null && !id.equals(text)) {
                     throw new IllegalStateException("model changed a tool-call id between fragments");
                 }
                 id = text;
             }
-            if (fragment.get("function") instanceof Map<?, ?> function) {
-                Object fragmentName = function.get("name");
-                if (fragmentName instanceof String text && !text.isBlank()) {
-                    if (name != null && !name.equals(text)) {
-                        throw new IllegalStateException("model changed a tool name between fragments");
-                    }
-                    name = text;
+        }
+
+        private void mergeName(Object fragmentName) {
+            if (fragmentName instanceof String text && !text.isBlank()) {
+                if (name != null && !name.equals(text)) {
+                    throw new IllegalStateException("model changed a tool name between fragments");
                 }
-                Object fragmentArguments = function.get("arguments");
-                if (fragmentArguments instanceof String text) {
-                    arguments.append(text);
-                } else if (fragmentArguments != null) {
-                    throw new IllegalStateException("model tool-call arguments must be streamed as strings");
-                }
+                name = text;
+            }
+        }
+
+        private void mergeArguments(Object fragmentArguments) {
+            if (fragmentArguments instanceof String text) {
+                arguments.append(text);
+            } else if (fragmentArguments != null) {
+                throw new IllegalStateException("model tool-call arguments must be streamed as strings");
             }
         }
     }

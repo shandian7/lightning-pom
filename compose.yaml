@@ -59,6 +59,9 @@ services:
       LIGHTNINGPOM_INTERNAL_TOKEN: ${LIGHTNINGPOM_INTERNAL_TOKEN:-}
       # Rotation window: servers accept the previous token while peers roll to the new one.
       LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS: ${LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS:-}
+      # Signed per-request tokens are sent once a key is configured; {signed-only} also refuses the
+      # legacy static token (cluster default true, single-box default false during rolling upgrades).
+      LIGHTNINGPOM_INTERNAL_SIGNED_ONLY: ${LIGHTNINGPOM_INTERNAL_SIGNED_ONLY:-false}
       # The graph editor workbench is opt-in; the browser gate turns it on for its edit chain.
       LIGHTNINGPOM_PIPELINE_GRAPH_EDITOR_ENABLED: ${LIGHTNINGPOM_PIPELINE_GRAPH_EDITOR_ENABLED:-false}
       # Peer addresses. Inject the Compose service names on this network; the jar's own defaults

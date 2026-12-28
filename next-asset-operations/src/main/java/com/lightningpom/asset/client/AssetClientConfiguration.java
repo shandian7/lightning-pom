@@ -22,6 +22,7 @@ import com.lightningpom.client.RemoteTenantVariableResolver;
 import com.lightningpom.client.execution.RemoteCommandGateway;
 import com.lightningpom.client.execution.RemoteDockerGateway;
 import com.lightningpom.client.execution.RemoteFileGateway;
+import com.lightningpom.core.port.InternalRequestSigner;
 import com.lightningpom.core.port.ReleasePackageStore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -45,8 +46,9 @@ public class AssetClientConfiguration {
     @Bean
     RemoteDockerGateway dockerGateway(
             RestClient.Builder builder,
+            InternalRequestSigner auth,
             @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
-        return new RemoteDockerGateway(builder, baseUrl);
+        return new RemoteDockerGateway(builder, baseUrl, auth);
     }
 
     /** The command channel, answered by the gateway that holds the agent's live session. */

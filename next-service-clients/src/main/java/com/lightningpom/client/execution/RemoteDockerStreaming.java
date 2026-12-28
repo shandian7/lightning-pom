@@ -21,6 +21,7 @@ import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.DockerLogListener;
 import com.lightningpom.core.port.DockerLogStream;
 import com.lightningpom.core.port.DockerRejectedException;
+import com.lightningpom.core.port.InternalRequestSigner;
 import com.lightningpom.protocol.DockerLogCloseReason;
 import com.lightningpom.protocol.DockerPullProgress;
 import java.io.BufferedReader;
@@ -50,9 +51,15 @@ final class RemoteDockerStreaming {
 
     private final String baseUrl;
     private final HttpClient streams;
+    private final InternalRequestSigner auth;
 
     RemoteDockerStreaming(String baseUrl) {
+        this(baseUrl, null);
+    }
+
+    RemoteDockerStreaming(String baseUrl, InternalRequestSigner auth) {
         this.baseUrl = baseUrl;
+        this.auth = auth;
         this.streams = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(10))
@@ -94,10 +101,9 @@ final class RemoteDockerStreaming {
     WebSocket openWebSocket(String path, WebSocket.Listener listener) {
         URI uri = URI.create(webSocketBase() + path);
         try {
-            return streams.newWebSocketBuilder()
-                    .connectTimeout(Duration.ofSeconds(10))
-                    .buildAsync(uri, listener)
-                    .get(15, TimeUnit.SECONDS);
+            WebSocket.Builder builder = streams.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10));
+            authorize(builder, "GET", path, uri);
+            return builder.buildAsync(uri, listener).get(15, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new AgentUnreachableException(SERVICE + " was interrupted opening docker exec", interrupted);
@@ -166,11 +172,23 @@ final class RemoteDockerStreaming {
     }
 
     private HttpRequest eventStreamRequest(String path, Object body) {
-        return HttpRequest.newBuilder(URI.create(baseUrl + path))
+        URI uri = URI.create(baseUrl + path);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
                 .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                .header("Accept", MediaType.TEXT_EVENT_STREAM_VALUE)
-                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
+                .header("Accept", MediaType.TEXT_EVENT_STREAM_VALUE);
+        String token = auth == null ? null : auth.headerValue("POST", path, uri);
+        if (token != null) {
+            builder.header(InternalRequestSigner.HEADER, token);
+        }
+        return builder.POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
                 .build();
+    }
+
+    private void authorize(WebSocket.Builder builder, String method, String path, URI uri) {
+        String token = auth == null ? null : auth.headerValue(method, path, uri);
+        if (token != null) {
+            builder.header(InternalRequestSigner.HEADER, token);
+        }
     }
 
     private HttpResponse<InputStream> sendStreaming(String operation, HttpRequest request) {

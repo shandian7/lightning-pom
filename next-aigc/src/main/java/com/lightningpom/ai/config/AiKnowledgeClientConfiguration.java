@@ -57,14 +57,8 @@ public class AiKnowledgeClientConfiguration {
     @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
     @ConditionalOnMissingBean(RestClient.Builder.class)
     RestClient.Builder remoteRestClientBuilder(
-            @org.springframework.beans.factory.annotation.Value("${lightningpom.internal.token:}")
-                    String internalToken) {
-        RestClient.Builder builder = RestClient.builder();
-        if (internalToken != null && !internalToken.isBlank()) {
-            builder.requestInterceptor(
-                    new com.lightningpom.platform.controlplane.security.InternalServiceTokenInterceptor(internalToken));
-        }
-        return builder;
+            com.lightningpom.platform.controlplane.security.InternalServiceAuth auth) {
+        return com.lightningpom.platform.controlplane.security.InternalServiceClientBuilders.builderFor(auth);
     }
 
     /** The tenant's variables with their secrets opened, answered by system-config where they are stored. */

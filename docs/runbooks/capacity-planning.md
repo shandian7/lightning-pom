@@ -62,7 +62,28 @@ node tools/soak-test.mjs --base http://127.0.0.1:18081 \
 读的是 `/api/v1/session` 与 `/api/v1/sessions?current=1&size=20`，全部 200。**注意**：并发超过 10 时，
 每 worker 各自登录会撞上同源在途登录上限（见[故障排查](troubleshooting.md) §2），报出的
 `login -> 401` 属于限流而非读路径故障；这组数因此代表"约 10 个已登录会话持续读"的形态。
-这些是**单机参考值**，用于回归对比，不是容量承诺；WS 会话、流水线触发、SSE 与文件传输的基线仍待专项压测。
+
+`tools/soak-test.mjs` 还支持 `--routes`（逗号分隔的已认证 GET 路径）以读其它代理面。2026-12-28 在
+`LIGHTNINGPOM_INTERNAL_SIGNED_ONLY=true` 的同一 8 服务 standalone 栈上，对
+`/api/v1/pipelines?current=1&size=20`、`/api/v1/audit/tail?limit=20`、`/api/v1/ops/summary` 跑 8 秒 /
+4 worker / 50ms think：**538 req/s 总计 67.1 req/s，p50 8.6ms、p95 11.9ms、p99 12.8ms，全部 200**。
+这三条分别经过 gateway→pipeline-build、gateway→audit-service 的签名内部调用与网关本地 ops 读面。
+
+### 1.3 专项路径参考读数（可复现）
+
+以下脚本都只依赖 Node 与已在运行的 standalone 栈（建议用一次性 `STANDALONE_HOME` 并设
+`LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE=false`），输出 p50/p95/p99 并带可选门禁；在
+`LIGHTNINGPOM_INTERNAL_SIGNED_ONLY=true` 下同样跑通（内部调用走签名令牌）。
+
+| 场景 | 命令 | 2026-12-28 开发机读数（8 JVM 同机 / SQLite） |
+| --- | --- | --- |
+| AI 聊天 SSE | `node tools/sse-baseline.mjs --login admin --password ... --requests 24 --concurrency 4 --chunks 8`（脚本自起本地 OpenAI 兼容 stub 并配置租户 `AI_*` 变量） | 24 流 / 144 事件 + 24 done，**0 错误**；首事件 p50 18.1ms / p95 98.4ms，结束 p50 18.1ms / p95 98.4ms / p99 98.5ms（覆盖 gateway→aigc→stub 全链） |
+| 流水线触发 | `node tools/pipeline-baseline.mjs --login admin --password ... --requests 16 --concurrency 4`（每个请求预建独立 APPROVAL-only 管线，`POST /api/v1/pipelines/{id}/runs` 后立即取消，结束后删除） | 16 次 MANUAL 触发，**0 错误**；触发受理 p50 9.3ms / p95 10.8ms / p99 10.8ms |
+| WS 会话 + 文件传输 | `node tools/agent-baseline.mjs --login admin --password ... --uploads 12 --size-bytes 262144`（API 签一次性入网码、拉起 `next-agent` 连网关会话，12 次上传 + 下载 256 KiB 并校验字节数） | WS 会话建立（入网码兑换 → HELLO → 网关可见）**430.1ms**；上传 p50 28.5ms / p95 75.0ms / p99 75.0ms，下载 p50 22.5ms / p95 36.5ms / p99 36.5ms，**0 错误** |
+
+这些是**单机参考值**，用于回归对比，不是容量承诺；门禁阈值可用脚本自带的 `--max-*-p95-ms` /
+`--max-error-rate` 按部署调紧。SSE 脚本会拒绝覆盖已有 `AI_*` 租户变量（除非 `--overwrite-tenant-variables`），
+不会改动既有租户配置。
 
 ## 2. runner 与 agent
 
@@ -120,6 +141,7 @@ WAL 配合 `synchronous=NORMAL`（只有 checkpoint 落盘 fsync，异常掉电�
 
 ## 6. 边界
 
-- 本文件不给 QPS/并发数结论：soak 与压力测试尚未执行（清单第 3 项），不要把表里的上限当吞吐承诺。
+- 本文件不给 QPS/并发数承诺：§1.2/§1.3 的数字是单机参考读数（开发机同机 8 JVM、SQLite），用于回归对比，
+  不等于生产容量结论。
 - 终端、传输、归档的数字是**上限**，不是推荐值；按实际使用收紧只会更安全。
 - 制品有 `retentionDays`（1–365 天）约束；**备份没有任何保留/清理策略**，容量规划必须给备份单独定纪律。

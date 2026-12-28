@@ -41,12 +41,27 @@
 - 每个服务的 HTTP 端口由 `server.port`（默认即上表）决定；容器形态用 `SERVER_PORT` 覆盖。
 - 网关的路由表把 `/api/v1/ops/**` 留在本地，其余 `/api/**` 按前缀转发：身份与租户（含 users/tenants/session）、
   资产与终端与命令与文件、流水线与构建、AI/知识库/MCP、告警与指标、系统设置与升级、审计读侧。
-- 服务间调用一律走 `/internal/**`，并带 `X-LightningPOM-Service-Token`。所有控制面进程必须设置同一个
-  `LIGHTNINGPOM_INTERNAL_TOKEN`；留空表示不校验，只适用于可信单盒（`standalone`）。启用 `cluster` profile 时，
-  声明了该属性却留空会导致服务**启动失败**（`ClusterInternalTokenGuard`），避免把内网路由暴露出去。
+- 服务间调用一律走 `/internal/**`，并带 `X-LightningPOM-Service-Token`。每次出站调用由
+  `InternalServiceAuth` 签发一个 HMAC-SHA256 短期令牌（`v1.<payload>.<sig>`），绑定调用方 `iss`、目标方 `aud`、
+  精确的 `METHOD /path` `scope` 与 2 分钟有效期（最长接受 5 分钟）；服务端经 `InternalServiceTokenFilter`
+  校验签名、目标、作用域与时效（允许 30 秒时钟偏差）。所有控制面进程必须配置 `LIGHTNINGPOM_INTERNAL_TOKEN`
+  作为部署签名密钥；留空表示不校验，只适用于可信单盒（`standalone`）。启用 `cluster` profile 时，声明了该属性却留空
+  会导致服务**启动失败**（`ClusterInternalTokenGuard`），避免把内网路由暴露出去。详见 ADR 0014。
+- **旧令牌迁移与强制执行**：默认同时接受签名令牌和旧静态令牌，因此滚动升级无需同时重启；所有对端升级完成后设置
+  `LIGHTNINGPOM_INTERNAL_SIGNED_ONLY=true`（`compose-cluster.yaml` 默认 true）即可拒绝旧静态令牌，旧客户端会收到
+  401 并在内部门指标与日志中留下 `signed_required` 原因。
+- **每服务独立凭据（可选）**：配置 `LIGHTNINGPOM_INTERNAL_PEER_TOKENS=identity-access=<key>,access-gateway=<key>,...`
+  后，服务端按令牌 `iss` 选用对端独立密钥校验（每个服务自己的 `LIGHTNINGPOM_INTERNAL_TOKEN` 就是它的出站凭据），
+  未登记的 `iss` 直接拒绝；不配置时沿用共享部署密钥。
+- **内部路由限流与审计**：每个已认证调用方默认每分钟 12000 次上限
+  （`LIGHTNINGPOM_INTERNAL_RATE_LIMIT_PER_MINUTE`，0 关闭），超限返回 429 与契约错误码 `RATE_LIMITED`，并计入
+  `lightningpom.internal.rate_limited`；通过的调用在请求属性 `lightningpom.internal.caller` 记录认证调用方，
+  拒绝日志只记录稳定原因与请求行，绝不记录令牌或密钥。出站内部 `RestClient` 还带连接/读取超时
+  （`LIGHTNINGPOM_INTERNAL_CONNECT_TIMEOUT_MILLIS` 默认 5000、`LIGHTNINGPOM_INTERNAL_REQUEST_TIMEOUT_MILLIS`
+  默认 300000）。
 - **不停机轮换**：① 为所有服务同时设置 `LIGHTNINGPOM_INTERNAL_TOKEN=<新值>` 与
-  `LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS=<旧值>` 并滚动重启，此时服务端同时接受新旧两个 token，客户端只发送新值；
-  ② 全部实例就绪后清空 `LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS` 并再次滚动重启。轮换期间新旧 token 仅存在于
+  `LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS=<旧值>` 并滚动重启，此时服务端同时接受新旧两个签名密钥，客户端只发送新值；
+  ② 全部实例就绪后清空 `LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS` 并再次滚动重启。轮换期间新旧密钥仅存在于
   进程环境与内网请求头，不写入会话、数据库或审计事件。
 - 客户端地址属性形如 `LIGHTNINGPOM_REMOTE_<服务名>_URL`（如 `LIGHTNINGPOM_REMOTE_SYSTEM_CONFIG_URL`）。
   各服务的兜底默认值是上表的本机端口（`http://127.0.0.1:<端口>`），因此在一台机器上直接启动全部服务

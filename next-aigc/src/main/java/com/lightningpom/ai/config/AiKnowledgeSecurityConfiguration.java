@@ -22,11 +22,9 @@ import com.lightningpom.core.credential.CredentialKeyring;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.security.PermissionResolver;
 import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
-import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.platform.controlplane.security.InternalServiceTokenFilter;
 import com.lightningpom.platform.controlplane.security.PermissionBindingFilter;
 import java.time.Clock;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -71,13 +69,8 @@ public class AiKnowledgeSecurityConfiguration {
             McpClientService mcpClients,
             CredentialKeyring keyring,
             Clock clock,
-            @Value("${lightningpom.internal.token:}") String internalToken,
-            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken,
-            ControlPlaneMetrics observation) {
-        http.addFilterBefore(
-                        new InternalServiceTokenFilter(
-                                internalToken, previousInternalToken, errorContract, observation),
-                        AuthorizationFilter.class)
+            InternalServiceTokenFilter internalServiceTokenFilter) {
+        http.addFilterBefore(internalServiceTokenFilter, AuthorizationFilter.class)
                 .addFilterBefore(new McpTokenFilter(mcpClients, keyring, clock, permissions), AuthorizationFilter.class)
                 .securityContext(context -> context.securityContextRepository(contextRepository))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))

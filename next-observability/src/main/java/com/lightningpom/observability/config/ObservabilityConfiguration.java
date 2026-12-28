@@ -76,7 +76,8 @@ import com.lightningpom.observability.infra.jdbc.alert.JdbcAlertRuleStore;
 import com.lightningpom.observability.infra.jdbc.alert.JdbcAlertStateStore;
 import com.lightningpom.observability.infra.jdbc.observation.JdbcMetricHistoryStore;
 import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
-import com.lightningpom.platform.controlplane.security.InternalServiceTokenInterceptor;
+import com.lightningpom.platform.controlplane.security.InternalServiceAuth;
+import com.lightningpom.platform.controlplane.security.InternalServiceClientBuilders;
 import com.lightningpom.platform.infra.jdbc.DatabaseVendor;
 import com.lightningpom.platform.infra.jdbc.alert.JdbcAlertChannelStore;
 import java.time.Clock;
@@ -104,12 +105,8 @@ public class ObservabilityConfiguration {
     @Bean
     @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
     @ConditionalOnMissingBean(RestClient.Builder.class)
-    RestClient.Builder observabilityRestClientBuilder(@Value("${lightningpom.internal.token:}") String internalToken) {
-        RestClient.Builder builder = RestClient.builder();
-        if (internalToken != null && !internalToken.isBlank()) {
-            builder.requestInterceptor(new InternalServiceTokenInterceptor(internalToken));
-        }
-        return builder;
+    RestClient.Builder observabilityRestClientBuilder(InternalServiceAuth auth) {
+        return InternalServiceClientBuilders.builderFor(auth);
     }
 
     @Bean

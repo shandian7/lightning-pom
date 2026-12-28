@@ -19,6 +19,7 @@
  *
  * Usage:
  *   node tools/soak-test.mjs --login admin --password '...' --duration 300 --concurrency 4
+ *   node tools/soak-test.mjs --routes '/api/v1/pipelines?current=1&size=20,/api/v1/audit/tail?limit=20' ...
  *
  * Every option has an environment fallback so the workflow can keep the credentials out of the
  * command line. The exit code is the gate: request errors above --max-error-rate, a p95 above
@@ -44,6 +45,7 @@ const OPTIONS = {
   'max-p95-ms': { env: 'LIGHTNINGPOM_SOAK_MAX_P95_MS', fallback: '1500' },
   'max-p99-ms': { env: 'LIGHTNINGPOM_SOAK_MAX_P99_MS', fallback: '3000' },
   'max-error-rate': { env: 'LIGHTNINGPOM_SOAK_MAX_ERROR_RATE', fallback: '0.01' },
+  routes: { env: 'LIGHTNINGPOM_SOAK_ROUTES', fallback: '' },
 };
 
 const args = parseArgs(process.argv.slice(2));
@@ -63,6 +65,10 @@ const config = {
   maxP95Ms: positiveNumber(args['max-p95-ms'], 'max-p95-ms'),
   maxP99Ms: positiveNumber(args['max-p99-ms'], 'max-p99-ms'),
   maxErrorRate: rate(args['max-error-rate'], 'max-error-rate'),
+  routes: String(args.routes)
+    .split(',')
+    .map((route) => route.trim())
+    .filter((route) => route.length > 0),
 };
 
 if (!config.login || !config.password) {
@@ -70,10 +76,10 @@ if (!config.login || !config.password) {
   process.exit(2);
 }
 
-const READ_ROUTES = [
-  '/api/v1/session',
-  '/api/v1/sessions?current=1&size=20',
-];
+const READ_ROUTES =
+  config.routes.length > 0
+    ? config.routes
+    : ['/api/v1/session', '/api/v1/sessions?current=1&size=20'];
 
 const latency = [];
 const statuses = new Map();

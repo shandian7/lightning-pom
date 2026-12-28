@@ -76,8 +76,9 @@ public class AiExecutionConfiguration {
     @Bean
     DockerGateway dockerGateway(
             RestClient.Builder builder,
+            com.lightningpom.platform.controlplane.security.InternalServiceAuth auth,
             @Value("${lightningpom.remote.access-gateway.url:http://127.0.0.1:18081}") String baseUrl) {
-        return new RemoteDockerGateway(builder, baseUrl);
+        return new RemoteDockerGateway(builder, baseUrl, auth);
     }
 
     @Bean

@@ -131,6 +131,9 @@ public final class ControlPlaneMetrics {
     /** Internal /internal/** door checks, tagged by whether the peer presented an accepted token (P1-9). */
     public static final String INTERNAL_CALLS = "lightningpom.internal.calls";
 
+    /** Authenticated internal calls refused by the per-caller rate ceiling. */
+    public static final String INTERNAL_RATE_LIMITED = "lightningpom.internal.rate_limited";
+
     /** Server-sent event writes, tagged by whether the reader was still connected (P1-9). */
     public static final String SSE_STREAMS = "lightningpom.sse.streams";
 
@@ -159,6 +162,7 @@ public final class ControlPlaneMetrics {
     private final Counter alertScanTenants;
     private final Counter internalAccepted;
     private final Counter internalRejected;
+    private final Counter internalRateLimited;
     private final Counter sseSent;
     private final Counter sseInterrupted;
     private final ConcurrentHashMap<String, Counter> anchorVerdicts = new ConcurrentHashMap<>();
@@ -197,6 +201,8 @@ public final class ControlPlaneMetrics {
                 .register(registry);
         this.internalAccepted = internalCounter("accepted", "internal calls with an accepted service token");
         this.internalRejected = internalCounter("rejected", "internal calls refused at the service-token door");
+        this.internalRateLimited =
+                Counter.builder(INTERNAL_RATE_LIMITED).description("rate limit").register(registry);
         this.sseSent = sseCounter("sent", "server-sent events written to a live reader");
         this.sseInterrupted = sseCounter("interrupted", "server-sent events whose reader had already gone");
         // The gauge holds the counter object, not the value: a scrape reads the number the drivers moved,
@@ -267,6 +273,11 @@ public final class ControlPlaneMetrics {
     /** One internal /internal/** call, accepted or refused at the service-token door. */
     public void internalCall(boolean accepted) {
         (accepted ? internalAccepted : internalRejected).increment();
+    }
+
+    /** One authenticated internal call refused by the per-caller rate ceiling. */
+    public void internalRateLimited() {
+        internalRateLimited.increment();
     }
 
     /** One server-sent event write, or one whose reader had already disconnected. */

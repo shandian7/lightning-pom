@@ -16,8 +16,8 @@
  */
 package com.lightningpom.gateway.infra.client;
 
+import com.lightningpom.platform.controlplane.security.InternalServiceAuth;
 import com.lightningpom.platform.controlplane.security.InternalServiceClientBuilders;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,7 +37,7 @@ public class GatewayInternalClientConfiguration {
     @Bean
     @Scope("prototype")
     @ConditionalOnMissingBean(RestClient.Builder.class)
-    RestClient.Builder remoteRestClientBuilder(@Value("${lightningpom.internal.token:}") String internalToken) {
-        return InternalServiceClientBuilders.builderFor(internalToken);
+    RestClient.Builder remoteRestClientBuilder(InternalServiceAuth auth) {
+        return InternalServiceClientBuilders.builderFor(auth);
     }
 }

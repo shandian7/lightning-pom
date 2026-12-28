@@ -43,6 +43,10 @@ on:
     # do not fire on a push or pull request. Runs on the GitHub mirror.
     - cron: "15 2 * * *"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   agent:
     name: next-agent (Windows)

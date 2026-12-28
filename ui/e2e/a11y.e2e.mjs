@@ -349,6 +349,134 @@ test('Increase Contrast leaves no serious axe violations on the dense screens', 
 });
 
 /**
+ * Keyboard navigation. The skip link must be reachable by Tab, become visible on focus and move
+ * focus into the content region without rewriting the hash route; the rail splitter must behave as
+ * a slider from the keyboard (arrows step, Home/End hit the bounds); and activating a menu item
+ * with Enter must move focus to the screen it opened.
+ */
+test('keyboard navigation reaches content, resizes the rail and follows route changes', async (t) => {
+  if (
+    !requireEnv(
+      t,
+      ['LIGHTNINGPOM_E2E_LOGIN', 'LIGHTNINGPOM_E2E_PASSWORD'],
+      'the keyboard navigation scan needs an operator login',
+    )
+  ) {
+    return;
+  }
+  const browser = await openBrowser(t);
+  if (browser === null) {
+    return;
+  }
+  const context = await freshContext(browser);
+  try {
+    const page = await context.newPage();
+    await signIn(page);
+    // signIn waits for the shell that SignInGate also renders; wait for the signed-in console before
+    // navigating/reloading so the session cookie is established.
+    await page.locator('.lp-console').waitFor({ state: 'visible', timeout: 20_000 });
+    await page.goto(`${BASE}/#/home`, { waitUntil: 'domcontentloaded' });
+    await page.locator('.ant-layout-content').waitFor();
+    // Reload so the first Tab starts from the document rather than from the sign-in button.
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('.lp-console').waitFor({ state: 'visible', timeout: 20_000 });
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+    });
+
+    let skip = null;
+    for (let step = 0; step < 20 && skip === null; step += 1) {
+      await page.keyboard.press('Tab');
+      const focused = await page.evaluate(() => {
+        const el = document.activeElement;
+        if (!(el instanceof HTMLElement) || !String(el.className).includes('lp-skip-link')) {
+          return null;
+        }
+        return true;
+      });
+      if (focused === true) {
+        // The link slides in with the stylesheet transition; measure after it has settled.
+        await page.waitForFunction(() => {
+          const el = document.activeElement;
+          return (
+            el instanceof HTMLElement &&
+            String(el.className).includes('lp-skip-link') &&
+            el.getBoundingClientRect().top >= 0
+          );
+        });
+        skip = await page.evaluate(() => {
+          const el = document.activeElement;
+          if (!(el instanceof HTMLElement)) {
+            return null;
+          }
+          const box = el.getBoundingClientRect();
+          return { className: String(el.className), top: box.top, height: box.height };
+        });
+      }
+    }
+    assert.ok(skip !== null, 'the skip link is not reachable by Tab from the document start');
+    assert.ok(
+      skip.top >= 0 && skip.height > 0,
+      `the focused skip link is off screen: ${JSON.stringify(skip)}`,
+    );
+    const hashBefore = await page.evaluate(() => location.hash);
+    await page.keyboard.press('Enter');
+    const afterSkip = await page.evaluate(() => ({
+      id: document.activeElement instanceof HTMLElement ? document.activeElement.id : '',
+      hash: location.hash,
+    }));
+    assert.equal(afterSkip.id, 'lp-main', 'the skip link must focus the content region');
+    assert.equal(afterSkip.hash, hashBefore, 'the skip link must not rewrite the route fragment');
+
+    const handle = page.locator('.lp-rail-resizer');
+    await handle.focus();
+    const expectRailValue = async (expected) => {
+      await page.waitForFunction(
+        (value) =>
+          document.querySelector('.lp-rail-resizer')?.getAttribute('aria-valuenow') ===
+          String(value),
+        expected,
+        { timeout: 2_000 },
+      );
+    };
+    const start = Number(await handle.getAttribute('aria-valuenow'));
+    await page.keyboard.press('ArrowLeft');
+    await expectRailValue(start - 16);
+    await page.keyboard.press('ArrowRight');
+    await expectRailValue(start);
+    await page.keyboard.press('Home');
+    await expectRailValue(160);
+    await page.keyboard.press('End');
+    await expectRailValue(320);
+    await page.keyboard.press('ArrowLeft');
+    await expectRailValue(304);
+    await page.waitForFunction(() => {
+      const rail = document.querySelector('.lp-rail');
+      return rail !== null && Math.abs(rail.getBoundingClientRect().width - 304) <= 1;
+    });
+
+    const menuItem = page.getByRole('menuitem', { name: /Agent 节点/ }).first();
+    await menuItem.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => location.hash === '#/agents');
+    await page.locator('.ant-layout-content').waitFor();
+    const focusAfterNav = await page.evaluate(() =>
+      document.activeElement instanceof HTMLElement ? document.activeElement.id : '',
+    );
+    assert.equal(
+      focusAfterNav,
+      'lp-main',
+      'activating a menu item must move focus to the content region',
+    );
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});
+
+/**
  * The typography floor. compactAlgorithm re-derives the font map and at one point left every component
  * that inherits token.fontSize (Segmented, Statistic captions, Typography secondary copy, Descriptions,
  * Pagination, Alert) at 10px while the stylesheet declares 12px as the smallest rung. This walks every

@@ -16,6 +16,7 @@
  */
 package com.lightningpom.identity.controlplane.security;
 
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.identity.MfaCodeRejectedException;
 import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.core.security.Principal;
@@ -70,7 +71,9 @@ public final class OperatorAuthenticationProvider implements AuthenticationProvi
 
     @Override
     public Authentication authenticate(Authentication authentication) {
-        OperatorLoginToken login = (OperatorLoginToken) authentication;
+        if (!(authentication instanceof OperatorLoginToken login)) {
+            throw new BadCredentialsException(FAILURE_MESSAGE);
+        }
         Instant now = clock.instant();
         String sourceKey = LoginThrottle.keyFor(login.sourceAddress(), login.loginName(), login.tenant());
         String loginKey = LoginThrottle.accountKeyForLogin(login.loginName());
@@ -135,7 +138,7 @@ public final class OperatorAuthenticationProvider implements AuthenticationProvi
             }
             return UsernamePasswordAuthenticationToken.authenticated(principal, null, authorities(principal.roles()));
         } catch (BadCredentialsException | MfaChallengeRequiredException | MfaCodeRejectedException refused) {
-            throw refused;
+            return Failures.rethrow(refused);
         } catch (DataAccessException | MfaUnavailableException failure) {
             // A technical failure did not prove a credential wrong; refund this request rather than punishing it.
             throttle.release(source);
@@ -145,7 +148,7 @@ public final class OperatorAuthenticationProvider implements AuthenticationProvi
             if (userReservation != null) {
                 throttle.release(userReservation);
             }
-            throw failure;
+            return Failures.rethrow(failure);
         }
     }
 

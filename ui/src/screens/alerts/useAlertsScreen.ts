@@ -4,16 +4,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as AntApp } from 'antd';
 import {
-  deleteAlertChannel,
-  deleteAlertRule,
   isFailure,
   listAlertChannels,
   listAlertDeliveries,
   listAlertEvents,
   listAlertRules,
-  previewAlertRule,
-  resendAlertDelivery,
-  testAlertChannel,
   type AlertChannelView,
   type AlertDeliveryView,
   type AlertEventView,
@@ -23,16 +18,10 @@ import {
 import { escalatedFailure } from '../../components/failurePolicy';
 import { useReport } from '../../components/FailureReporter';
 import { usePagedRead } from '../../hooks/usePagedRead';
-import { t } from '../../i18n/i18n';
 import { usePermissions } from '../../permissions/PermissionProvider';
-import {
-  alertChannelColumns,
-  alertDeliveryColumns,
-  alertEventColumns,
-  alertRuleColumns,
-} from './columns';
 import type { AlertTabKey } from './AlertsTabs';
-import type { RulePreview } from './PreviewModal';
+import { useAlertColumns } from './useAlertColumns';
+import { useAlertWrites } from './useAlertWrites';
 
 const RULE_FILTER_LIMIT = 200;
 
@@ -129,156 +118,54 @@ export function useAlertsScreen(
         : (deliveries?.records ?? []).filter((row) => row.status === deliveryStatus),
     [deliveries, deliveryStatus],
   );
-  const [busy, setBusy] = useState(false);
   const [editor, setEditor] = useState<{ open: boolean; editing: AlertRuleView | null }>({
     open: false,
     editing: null,
   });
-  const [preview, setPreview] = useState<RulePreview | null>(null);
   const [silencing, setSilencing] = useState<AlertRuleView | null>(null);
   const [channelEditor, setChannelEditor] = useState<{
     open: boolean;
     editing: AlertChannelView | null;
   }>({ open: false, editing: null });
 
-  const removeRule = useCallback(
-    async (rule: AlertRuleView) => {
-      setBusy(true);
-      try {
-        const answer = await deleteAlertRule(rule.id);
-        if (answer !== true) {
-          onWriteFailure(answer);
-          return;
-        }
-        onWriteFailure(null);
-        void rulesRead.reload();
-      } finally {
-        setBusy(false);
-      }
-    },
-    [onWriteFailure, rulesRead.reload],
+  const reloadRules = useCallback(() => void rulesRead.reload(), [rulesRead.reload]);
+  const reloadChannels = useCallback(() => void channelsRead.reload(), [channelsRead.reload]);
+  const reloadDeliveries = useCallback(() => void deliveriesRead.reload(), [deliveriesRead.reload]);
+  const notify = useCallback(
+    (title: string, content: string) => modal.info({ title, content }),
+    [modal.info],
+  );
+  const writes = useAlertWrites({
+    onWriteFailure,
+    notify,
+    reloadRules,
+    reloadChannels,
+    reloadDeliveries,
+  });
+
+  const editRule = useCallback(
+    (rule: AlertRuleView) => setEditor({ open: true, editing: rule }),
+    [],
+  );
+  const silenceRule = useCallback((rule: AlertRuleView) => setSilencing(rule), []);
+  const editChannel = useCallback(
+    (channel: AlertChannelView) => setChannelEditor({ open: true, editing: channel }),
+    [],
   );
 
-  const removeChannel = useCallback(
-    async (channel: AlertChannelView) => {
-      setBusy(true);
-      try {
-        const answer = await deleteAlertChannel(channel.id);
-        if (answer !== true) {
-          onWriteFailure(answer);
-          return;
-        }
-        onWriteFailure(null);
-        void channelsRead.reload();
-      } finally {
-        setBusy(false);
-      }
-    },
-    [channelsRead.reload, onWriteFailure],
-  );
-
-  const testChannel = useCallback(
-    async (channel: AlertChannelView) => {
-      setBusy(true);
-      try {
-        const answer = await testAlertChannel(channel.id);
-        if (isFailure(answer)) {
-          onWriteFailure(answer);
-          return;
-        }
-        onWriteFailure(null);
-        modal.info({
-          title: t('alerts.testResult'),
-          content: answer.sent ? t('alerts.testSent') : answer.detail,
-        });
-      } finally {
-        setBusy(false);
-      }
-    },
-    [onWriteFailure, modal.info],
-  );
-
-  const resend = useCallback(
-    async (delivery: AlertDeliveryView) => {
-      setBusy(true);
-      try {
-        const answer = await resendAlertDelivery(delivery.id);
-        if (isFailure(answer)) {
-          onWriteFailure(answer);
-          return;
-        }
-        onWriteFailure(null);
-        void deliveriesRead.reload();
-      } finally {
-        setBusy(false);
-      }
-    },
-    [deliveriesRead.reload, onWriteFailure],
-  );
-
-  const runPreview = useCallback(
-    async (rule: AlertRuleView) => {
-      // A preview is a read, but it opens a modal; sharing the write busy flag keeps two actions from
-      // interleaving their failure alerts and modal state.
-      if (busy) {
-        return;
-      }
-      setBusy(true);
-      try {
-        const answer = await previewAlertRule(rule.id);
-        if (isFailure(answer)) {
-          onWriteFailure(answer);
-          return;
-        }
-        onWriteFailure(null);
-        setPreview({
-          rule,
-          complete: answer.complete,
-          candidates: answer.candidates as Record<string, unknown>[],
-        });
-      } finally {
-        setBusy(false);
-      }
-    },
-    [busy, onWriteFailure],
-  );
-
-  const ruleColumns = useMemo(
-    () =>
-      alertRuleColumns({
-        canWriteRules,
-        busy,
-        runPreview: (row) => void runPreview(row),
-        editRule: (row) => setEditor({ open: true, editing: row }),
-        silenceRule: (row) => setSilencing(row),
-        removeRule: (row) => void removeRule(row),
-      }),
-    [busy, canWriteRules, removeRule, runPreview],
-  );
-
-  const channelColumns = useMemo(
-    () =>
-      alertChannelColumns({
-        canWriteChannels,
-        busy,
-        testChannel: (row) => void testChannel(row),
-        editChannel: (row) => setChannelEditor({ open: true, editing: row }),
-        removeChannel: (row) => void removeChannel(row),
-      }),
-    [busy, canWriteChannels, removeChannel, testChannel],
-  );
-
-  const eventColumns = useMemo(() => alertEventColumns(), []);
-
-  const deliveryColumns = useMemo(
-    () =>
-      alertDeliveryColumns({
-        canWriteRules,
-        busy,
-        resend: (row) => void resend(row),
-      }),
-    [busy, canWriteRules, resend],
-  );
+  const { ruleColumns, channelColumns, eventColumns, deliveryColumns } = useAlertColumns({
+    canWriteRules,
+    canWriteChannels,
+    busy: writes.busy,
+    runPreview: writes.runPreview,
+    editRule,
+    silenceRule,
+    removeRule: writes.removeRule,
+    testChannel: writes.testChannel,
+    editChannel,
+    removeChannel: writes.removeChannel,
+    resend: writes.resend,
+  });
 
   const reloadTab = (key: AlertTabKey) => {
     if (key === 'rules') {
@@ -305,11 +192,11 @@ export function useAlertsScreen(
     ruleFilter,
     visibleDeliveries,
     deliveryStatus,
-    busy,
+    busy: writes.busy,
     editor,
     setEditor,
-    preview,
-    setPreview,
+    preview: writes.preview,
+    setPreview: writes.setPreview,
     silencing,
     setSilencing,
     channelEditor,

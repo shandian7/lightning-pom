@@ -64,7 +64,7 @@ public final class McpClientProvider implements AutoCloseable {
         });
         if (cached != null) {
             metrics.active(activeLeases());
-            return new Lease(key, cached);
+            return new Lease(cached);
         }
         ensureCapacity(server.tenant());
         Map<String, String> headers = parseHeaders(caller, server);
@@ -92,7 +92,7 @@ public final class McpClientProvider implements AutoCloseable {
         }
         metrics.active(activeLeases());
         metrics.cached(clients.size());
-        return new Lease(key, fresh);
+        return new Lease(fresh);
     }
 
     /**
@@ -223,12 +223,10 @@ public final class McpClientProvider implements AutoCloseable {
     }
 
     public final class Lease implements AutoCloseable {
-        private final Key key;
         private final Holder holder;
         private final AtomicBoolean closed = new AtomicBoolean();
 
-        private Lease(Key key, Holder holder) {
-            this.key = key;
+        private Lease(Holder holder) {
             this.holder = holder;
         }
 

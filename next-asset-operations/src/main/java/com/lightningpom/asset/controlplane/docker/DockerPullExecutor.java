@@ -32,7 +32,7 @@ public final class DockerPullExecutor implements AutoCloseable {
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
     public void submit(Runnable task) {
-        workers.submit(task);
+        workers.execute(task);
     }
 
     @Override

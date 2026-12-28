@@ -8,6 +8,8 @@ import type {
   AiProviderBody,
   AiProviderView,
 } from '../../api/api';
+import { t } from '../../i18n/i18n';
+import { providerNameKey, providerPreset } from './presets';
 
 export const MODEL_TYPES: AiModelType[] = ['CHAT', 'EMBEDDING'];
 
@@ -101,4 +103,60 @@ export function modelBody(values: ModelForm, existing?: AiModelView): AiModelBod
 
 export function sortedProviders(providers: AiProviderView[]): AiProviderView[] {
   return [...providers].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+}
+
+/** The provider update that only flips its enabled flag; identity fields are copied verbatim. */
+export function providerEnabledBody(provider: AiProviderView, enabled: boolean): AiProviderBody {
+  return {
+    providerCode: provider.providerCode,
+    name: provider.name,
+    logoKey: provider.logoKey,
+    baseUrl: provider.baseUrl,
+    capabilities: provider.capabilities,
+    sortOrder: provider.sortOrder,
+    enabled,
+  };
+}
+
+/** The platform-model update that only flips its enabled flag. */
+export function modelEnabledBody(model: AiModelView, enabled: boolean): AiModelBody {
+  return {
+    providerId: model.providerId,
+    modelType: model.modelType,
+    modelName: model.modelName,
+    displayName: model.displayName,
+    defaultParams: model.defaultParams,
+    extData: model.extData,
+    sortOrder: model.sortOrder,
+    enabled,
+  };
+}
+
+/** Swaps the ids at `index` and `target` in a displayed list, returning the new order for the sort API. */
+export function reorderedIds<T extends { id: string }>(
+  items: T[],
+  index: number,
+  target: number,
+): string[] {
+  const ids = items.map((item) => item.id);
+  const moved = ids[index] as string;
+  ids[index] = ids[target] as string;
+  ids[target] = moved;
+  return ids;
+}
+
+/** The provider form fields a preset selection fills in; a custom code only records itself. */
+export function presetFormValues(code: string | undefined): Partial<ProviderForm> {
+  const preset = code ? providerPreset(code) : null;
+  if (preset === null) {
+    return { presetCode: code ?? '' };
+  }
+  const nameKey = providerNameKey(preset.code);
+  return {
+    presetCode: preset.code,
+    providerCode: preset.code,
+    name: nameKey === null ? preset.code : t(nameKey),
+    baseUrl: preset.baseUrl,
+    capabilities: preset.capabilities,
+  };
 }

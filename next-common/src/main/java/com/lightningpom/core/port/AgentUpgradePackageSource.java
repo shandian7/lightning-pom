@@ -26,9 +26,9 @@ public interface AgentUpgradePackageSource {
     /** The version this package carries - the channel's newest agent release, never a caller's string. */
     String version();
 
-    byte[] bytes() throws Exception;
+    byte[] bytes();
 
-    byte[] signature() throws Exception;
+    byte[] signature();
 
     String packageName();
 
@@ -36,7 +36,7 @@ public interface AgentUpgradePackageSource {
 
     String minVersion();
 
-    boolean verify(byte[] bytes, byte[] signature) throws Exception;
+    boolean verify(byte[] bytes, byte[] signature);
 
     int compareVersions(String left, String right);
 

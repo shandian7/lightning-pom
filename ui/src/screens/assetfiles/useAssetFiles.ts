@@ -19,6 +19,8 @@ import { useReport } from '../../components/FailureReporter';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { usePermissions } from '../../permissions/PermissionProvider';
+import { saveBlob } from '../../utils/download';
+import { overlayView, type AssetFilesOverlay } from './assetFilesOverlay';
 import { join } from './paths';
 
 /** The asset-files screen's listing read, directory navigation, writes and entry-dialog state. */
@@ -37,16 +39,12 @@ export function useAssetFiles(asset: AssetView) {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [replaceExisting, setReplaceExisting] = useState(false);
-  const [textPath, setTextPath] = useState<string | null>(null);
-  const [newDirOpen, setNewDirOpen] = useState(false);
-  const [renaming, setRenaming] = useState<AssetFileEntry | null>(null);
-  const [chmodTarget, setChmodTarget] = useState<AssetFileEntry | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
-  const [extractTarget, setExtractTarget] = useState<AssetFileEntry | null>(null);
-  const [compressOpen, setCompressOpen] = useState(false);
+  const [overlay, setOverlay] = useState<AssetFilesOverlay>(null);
   // The table's paging is controlled here because a listing is one directory read whole: antd would keep
   // its own page number across a directory swap and resurrect it in a later, larger directory.
   const [paging, setPaging] = useState({ current: 1, pageSize: 10 });
+  const view = overlayView(overlay);
 
   const directory = listing?.path ?? '/';
 
@@ -110,14 +108,7 @@ export function useAssetFiles(asset: AssetView) {
         return;
       }
       onWrite(null);
-      const url = URL.createObjectURL(answer.blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = answer.filename;
-      anchor.click();
-      // Revoke on the next tick: revoking synchronously can cancel the download before the browser has
-      // taken the object URL, which loses the file on some engines.
-      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      saveBlob(answer.blob, answer.filename);
     },
     [asset.id, directory, onWrite],
   );
@@ -163,7 +154,7 @@ export function useAssetFiles(asset: AssetView) {
     (entry: AssetFileEntry) => {
       const path = join(directory, entry.name);
       setBusy(`text:${path}`);
-      setTextPath(path);
+      setOverlay({ kind: 'text', path });
     },
     [directory],
   );
@@ -179,7 +170,7 @@ export function useAssetFiles(asset: AssetView) {
   const onCreated = useCallback(
     (name: string) => {
       setNotice(t('assets.files.dirCreated', { name }));
-      setNewDirOpen(false);
+      setOverlay(null);
       void load(directory);
     },
     [directory, load],
@@ -187,7 +178,7 @@ export function useAssetFiles(asset: AssetView) {
   const onRenamed = useCallback(
     (from: string, to: string) => {
       setNotice(t('assets.files.renamed', { from, to }));
-      setRenaming(null);
+      setOverlay(null);
       void load(directory);
     },
     [directory, load],
@@ -195,7 +186,7 @@ export function useAssetFiles(asset: AssetView) {
   const onChmodDone = useCallback(
     (name: string, mode: string) => {
       setNotice(t('assets.files.chmodDone', { name, mode }));
-      setChmodTarget(null);
+      setOverlay(null);
       void load(directory);
     },
     [directory, load],
@@ -203,7 +194,7 @@ export function useAssetFiles(asset: AssetView) {
   const onExtracted = useCallback(
     (report: AssetExtractReport) => {
       setNotice(t('assets.files.extractDone', { files: report.files, bytes: report.bytes }));
-      setExtractTarget(null);
+      setOverlay(null);
       void load(directory);
     },
     [directory, load],
@@ -211,7 +202,7 @@ export function useAssetFiles(asset: AssetView) {
   const onCompressed = useCallback(
     (written: AssetWritten) => {
       setNotice(t('assets.files.compressDone', { path: written.path, size: written.size }));
-      setCompressOpen(false);
+      setOverlay(null);
       setSelected([]);
       void load(directory);
     },
@@ -220,6 +211,7 @@ export function useAssetFiles(asset: AssetView) {
   const selectedEntries = (listing?.entries ?? []).filter((entry) => selected.includes(entry.name));
 
   return {
+    ...view,
     canWrite,
     listing,
     readFailures,
@@ -229,20 +221,10 @@ export function useAssetFiles(asset: AssetView) {
     busy,
     replaceExisting,
     setReplaceExisting,
-    textPath,
-    setTextPath,
-    newDirOpen,
-    setNewDirOpen,
-    renaming,
-    setRenaming,
-    chmodTarget,
-    setChmodTarget,
+    overlay,
+    setOverlay,
     selected,
     setSelected,
-    extractTarget,
-    setExtractTarget,
-    compressOpen,
-    setCompressOpen,
     paging,
     setPaging,
     directory,

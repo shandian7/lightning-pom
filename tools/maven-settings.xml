@@ -18,6 +18,11 @@
   a Central proxy; a machine that reaches Central quickly can pass -s to its own settings file
   instead. The two workflows carry the same command line so that CiCommandListInventoryTest keeps
   reading one gate from two files.
+
+  Local contributors can use `bash tools/mvnw-with-fallback.sh ...` to probe the mirror once and
+  fall back to `tools/maven-settings-central.xml` (direct Central) when the mirror is unreachable.
+  The wrapper distribution itself is pinned by distributionSha256Sum in
+  .mvn/wrapper/maven-wrapper.properties, verified against the official Maven Central SHA-512.
 -->
 <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

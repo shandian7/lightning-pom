@@ -256,6 +256,14 @@ public class AgentSessionHandler extends TextWebSocketHandler {
         this.router = new AgentFrameRouter(this, lifecycle, handshake, heartbeatDriver);
     }
 
+    /**
+     * Closes the finalizer-attack window for this non-final class: a subclass cannot override finalization
+     * to resurrect an instance whose constructor refused a null dependency.
+     */
+    @Override
+    @SuppressWarnings("removal")
+    protected final void finalize() {}
+
     /** Persists cancellation confirmations on any control-plane instance that receives the frame. */
     public void stageExitAcks(BiConsumer<AgentRecord, StageExitAck> consumer) {
         stageExitAcks.add(Objects.requireNonNull(consumer, "consumer"));

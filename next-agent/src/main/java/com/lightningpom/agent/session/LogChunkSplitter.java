@@ -16,6 +16,7 @@
  */
 package com.lightningpom.agent.session;
 
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.protocol.DockerLogChunk;
 import com.lightningpom.protocol.MsgType;
 import java.util.concurrent.atomic.AtomicLong;
@@ -63,7 +64,7 @@ final class LogChunkSplitter {
                 // The session's send path is gone. Stopping the engine stream is the only useful answer; there
                 // is no channel left for a failure frame either.
                 sendFailed.run();
-                throw e;
+                Failures.rethrow(e);
             }
         }
     }

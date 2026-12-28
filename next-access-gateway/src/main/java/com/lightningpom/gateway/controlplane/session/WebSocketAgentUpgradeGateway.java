@@ -118,7 +118,7 @@ public class WebSocketAgentUpgradeGateway implements AgentUpgradeGateway {
         int ackedThrough = -1;
         for (int offset = 0; offset < packageBytes.length; offset += FileOpen.MAX_CHUNK_BYTES) {
             while (block - ackedThrough >= MAX_IN_FLIGHT) {
-                ackedThrough = Math.max(ackedThrough, awaitAck(replies, transferId));
+                ackedThrough = Math.max(ackedThrough, awaitAck(replies));
             }
             int end = Math.min(packageBytes.length, offset + FileOpen.MAX_CHUNK_BYTES);
             byte[] chunk = Arrays.copyOfRange(packageBytes, offset, end);
@@ -130,7 +130,7 @@ public class WebSocketAgentUpgradeGateway implements AgentUpgradeGateway {
         // The close may only be sent once every chunk this sender shipped has been acknowledged; a close
         // ahead of the acks makes the receiver report the tail as missing.
         while (ackedThrough < block - 1) {
-            ackedThrough = Math.max(ackedThrough, awaitAck(replies, transferId));
+            ackedThrough = Math.max(ackedThrough, awaitAck(replies));
         }
         send(session, MsgType.FILE_CLOSE, new FileClose(transferId, packageBytes.length, whole));
         return await(report, pushTimeout, session, offer.upgradeId(), "package");
@@ -157,7 +157,7 @@ public class WebSocketAgentUpgradeGateway implements AgentUpgradeGateway {
      * A session that ends mid-package is reported as unreachable rather than as a stalled package: the
      * operator's next move differs for a machine that is offline and one that is merely slow.
      */
-    private static int awaitAck(BlockingQueue<TransferFrame> replies, String transferId) {
+    private static int awaitAck(BlockingQueue<TransferFrame> replies) {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ACK_TIMEOUT_MILLIS);
         while (true) {
             long remaining = deadline - System.nanoTime();

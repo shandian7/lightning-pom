@@ -25,6 +25,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.FileWriteGateway;
 import com.lightningpom.core.port.UnitOfWork;
@@ -129,7 +130,7 @@ public final class WriteAgentFileUseCase {
         } catch (RuntimeException failed) {
             // The write already landed on the machine; a rolled-back append is the loss the chain cannot see.
             gaps.record();
-            throw failed;
+            Failures.rethrow(failed);
         }
     }
 }

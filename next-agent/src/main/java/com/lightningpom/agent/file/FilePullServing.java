@@ -276,7 +276,11 @@ public final class FilePullServing implements AutoCloseable {
         }
 
         void offer(FileAck ack) {
-            acks.offer(ack);
+            if (!acks.offer(ack)) {
+                // The queue holds eight times the in-flight budget; only a peer flooding acks can fill it,
+                // and dropping the extra keeps the reader thread from blocking on a transfer already stalled.
+                return;
+            }
         }
 
         /**

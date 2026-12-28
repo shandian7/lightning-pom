@@ -54,7 +54,10 @@ export function buildConsoleNav(
           // the tooltip to one clean line of text.
           title: t('nav.alerts'),
           label: (
-            <Badge dot={status?.alertActive} title={t('nav.alerts')}>
+            <Badge
+              {...(status?.alertActive === undefined ? {} : { dot: status.alertActive })}
+              title={t('nav.alerts')}
+            >
               <span>{t('nav.alerts')}</span>
             </Badge>
           ),
@@ -95,7 +98,10 @@ export function buildConsoleNav(
           key: 'upgrades',
           title: t('nav.upgrades'),
           label: (
-            <Badge dot={status?.upgradeAvailable} title={t('nav.upgrades')}>
+            <Badge
+              {...(status?.upgradeAvailable === undefined ? {} : { dot: status.upgradeAvailable })}
+              title={t('nav.upgrades')}
+            >
               <span>{t('nav.upgrades')}</span>
             </Badge>
           ),

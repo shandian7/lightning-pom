@@ -17,6 +17,7 @@
 package com.lightningpom.ai.controlplane.mcp;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -38,20 +39,21 @@ public final class McpStdioBridge {
 
     private McpStdioBridge() {}
 
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) throws IOException, InterruptedException {
         String url = System.getenv().getOrDefault("LIGHTNINGPOM_MCP_URL", "http://127.0.0.1:8080/api/v1/mcp");
         String token = System.getenv("LIGHTNINGPOM_MCP_TOKEN");
         if (token == null || token.isBlank()) {
             System.err.println("LIGHTNINGPOM_MCP_TOKEN is required");
             System.exit(2);
         }
-        HttpClient client =
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         HttpRequest.Builder base = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(120))
                 .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "application/json");
-        try (BufferedReader input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+        try (HttpClient client = HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(10))
+                        .build();
+                BufferedReader input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
             String line;
             while ((line = input.readLine()) != null) {
                 if (line.isBlank()) {

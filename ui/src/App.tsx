@@ -54,9 +54,9 @@ export function App() {
   return (
     <ConfigProvider
       theme={{
-        algorithm,
+        ...(algorithm === undefined ? {} : { algorithm }),
         token: { borderRadius: 6, ...contrast.token },
-        components: contrast.components,
+        ...(contrast.components === undefined ? {} : { components: contrast.components }),
       }}
       locale={locale === 'zh' ? zhCN : enUS}
     >
@@ -186,12 +186,19 @@ function Console(props: {
           onSetLocale={props.onSetLocale}
           textScale={props.textScale}
           onSetTextScale={props.onSetTextScale}
-          onOpenMenu={screen.stage === 'signedIn' ? () => setNavOpen(true) : undefined}
+          {...(screen.stage === 'signedIn' ? { onOpenMenu: () => setNavOpen(true) } : {})}
         />
 
         {screen.stage === 'checking' ? (
-          <Layout.Content className="lp-standby">
-            <Spin description={t('app.checkingSession')} />
+          // Mirror SignInGate's outer grid and brand-panel min-height so switching from the session
+          // probe to the sign-in card does not reflow the page body (measured CLS shift before this).
+          <Layout.Content className="lp-gate lp-gate--split" aria-busy="true">
+            <div className="lp-gate-split">
+              <div className="lp-gate-brand-panel" aria-hidden="true" />
+              <div className="lp-gate-inner">
+                <Spin description={t('app.checkingSession')} />
+              </div>
+            </div>
           </Layout.Content>
         ) : null}
 

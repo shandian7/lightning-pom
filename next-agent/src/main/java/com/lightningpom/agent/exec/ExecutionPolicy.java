@@ -38,9 +38,8 @@ import java.util.Objects;
  * narrowed in both, because the leak it closes - a child inheriting the agent's own secrets - is not a
  * behaviour anybody depends on, and closing it early is free.
  *
- * <p>Shadow carries a deadline. Without one it becomes a permanent escape hatch: the day the deployment forgets
- * about it, the machine is running in the mode that never refuses anything, and nobody notices because nothing
- * fails.
+ * <p>Shadow carries a deadline enforced by the caller: without one it becomes a permanent escape hatch, so
+ * {@link #shadowing} requires a non-null deadline and the settings resolver rejects an expired one.
  */
 public final class ExecutionPolicy {
 
@@ -53,17 +52,15 @@ public final class ExecutionPolicy {
     private final ExecRoots roots;
     private final ExecutionEnvironment environment;
     private final Mode mode;
-    private final Instant shadowDeadline;
 
-    private ExecutionPolicy(ExecRoots roots, ExecutionEnvironment environment, Mode mode, Instant shadowDeadline) {
+    private ExecutionPolicy(ExecRoots roots, ExecutionEnvironment environment, Mode mode) {
         this.roots = Objects.requireNonNull(roots, "roots");
         this.environment = Objects.requireNonNull(environment, "environment");
         this.mode = Objects.requireNonNull(mode, "mode");
-        this.shadowDeadline = shadowDeadline;
     }
 
     public static ExecutionPolicy enforcing(ExecRoots roots, ExecutionEnvironment environment) {
-        return new ExecutionPolicy(roots, environment, Mode.ENFORCE, null);
+        return new ExecutionPolicy(roots, environment, Mode.ENFORCE);
     }
 
     /**
@@ -74,7 +71,7 @@ public final class ExecutionPolicy {
         if (deadline == null) {
             throw new IllegalArgumentException("a shadow policy needs a deadline");
         }
-        return new ExecutionPolicy(roots, environment, Mode.SHADOW, deadline);
+        return new ExecutionPolicy(roots, environment, Mode.SHADOW);
     }
 
     public Mode mode() {

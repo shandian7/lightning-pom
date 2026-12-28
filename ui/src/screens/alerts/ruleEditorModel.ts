@@ -21,14 +21,14 @@ export type RuleValues = {
   repeatMinutes: number;
   resolveAfterClean: number;
   notifyOnResolve: boolean;
-  staleMinutes?: number;
-  stalledMinutes?: number;
-  windowMinutes?: number;
-  failures?: number;
-  cpuPercent?: number;
-  memoryPercent?: number;
-  diskPercent?: number;
-  load1?: number;
+  staleMinutes?: number | undefined;
+  stalledMinutes?: number | undefined;
+  windowMinutes?: number | undefined;
+  failures?: number | undefined;
+  cpuPercent?: number | undefined;
+  memoryPercent?: number | undefined;
+  diskPercent?: number | undefined;
+  load1?: number | undefined;
   ownerUserIds: string[];
   channelIds: string[];
 };
@@ -80,9 +80,12 @@ export function storedValues(rule: AlertRuleView): RuleValues {
  * The explicit order matters: antd registers watched keys in field-mount order, while the stored object
  * has another order, so comparing raw JSON would call every untouched edit dirty.
  */
-export function submittedValues(values: Partial<RuleValues> | undefined): Partial<RuleValues> {
+/** Optional write patch: an untouched field is explicitly allowed to be `undefined`. */
+export type RulePatch = { [K in keyof RuleValues]?: RuleValues[K] | undefined };
+
+export function submittedValues(values: Partial<RuleValues> | undefined): RulePatch {
   const type = values?.type;
-  const common: Partial<RuleValues> = {
+  const common: RulePatch = {
     name: values?.name,
     type,
     severity: values?.severity,

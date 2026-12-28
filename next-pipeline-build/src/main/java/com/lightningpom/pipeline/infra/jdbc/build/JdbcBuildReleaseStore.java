@@ -49,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the progress. The child's {@code running_run_id} column from V57 is left untouched and always NULL for new
  * rows - the claim moved to the batch in V58.
  */
-public class JdbcBuildReleaseStore implements BuildReleaseStore {
+public final class JdbcBuildReleaseStore implements BuildReleaseStore {
 
     private static final String BATCH_COLUMNS =
             "tenant_id, id, config_id, run_id, status, target_count, succeeded_count, failed_count,"

@@ -45,7 +45,7 @@ import java.util.concurrent.TimeoutException;
  * <p>Our own deadline is the agent's timeout plus slack: the agent is expected to report its own
  * timeout first, so exceeding the slack means the answer never arrived.
  */
-public class WebSocketCommandGateway implements CommandGateway {
+public final class WebSocketCommandGateway implements CommandGateway {
 
     private static final long SLACK_MILLIS = 10_000;
 

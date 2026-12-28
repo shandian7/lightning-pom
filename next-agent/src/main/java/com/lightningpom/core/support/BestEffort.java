@@ -53,7 +53,7 @@ public final class BestEffort {
      * @param what   a short description of the action, for the warning line
      * @param action the action to run
      */
-    public static void run(String what, ThrowingAction action) {
+    public static <E extends Exception> void run(String what, ThrowingAction<E> action) {
         try {
             action.run();
         } catch (Exception failure) {
@@ -63,7 +63,7 @@ public final class BestEffort {
 
     /** An action that may throw, allowing checked exceptions in best-effort cleanup. */
     @FunctionalInterface
-    public interface ThrowingAction {
-        void run() throws Exception;
+    public interface ThrowingAction<E extends Exception> {
+        void run() throws E;
     }
 }

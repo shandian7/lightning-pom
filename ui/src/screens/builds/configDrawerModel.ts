@@ -8,13 +8,13 @@ export type ConfigForm = {
   repositoryId: string;
   branch: string;
   type: BuildType;
-  buildCommand?: string;
-  dockerfile?: string;
-  imageTag?: string;
+  buildCommand?: string | undefined;
+  dockerfile?: string | undefined;
+  imageTag?: string | undefined;
   artifactPaths: string;
   retentionDays: number;
-  scheduleCron?: string;
-  newCommitOnly?: boolean;
+  scheduleCron?: string | undefined;
+  newCommitOnly?: boolean | undefined;
 };
 
 /** Normalize absent optional fields: an untouched `undefined` and `null` from the row are the same draft. */

@@ -78,7 +78,12 @@ class AuditGapInventoryTest {
             "DeleteServiceUseCase",
                     "the same commit-first shape: the definition row, its runtime mirror and the delete event"
                             + " commit together, and the forget frame is best-effort afterwards - the row is already"
-                            + " gone and the next reconcile tells the machine."));
+                            + " gone and the next reconcile tells the machine.",
+            "ScriptRunStarter",
+                    "the unit of work only inserts the queued command-run row (and runs the caller's own"
+                            + " in-transaction link) before dispatch is submitted to a worker; the script-run row"
+                            + " and its audit event are booked in RunScriptUseCase.recordScriptRun, which owns the"
+                            + " AuditGapCounter and ticks it on rollback. A rolled-back start dispatches nothing."));
 
     @Test
     void everyGatewayBackedUseCaseThatBooksAfterwardsCarriesTheGapCounter() {

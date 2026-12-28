@@ -65,7 +65,7 @@ final class SimulationPlanningSupport {
             PipelineSimulationRequest request,
             Instant now,
             UUID runId) {
-        String outputs = PipelineJson.writeValue(request.outputs().getOrDefault(definition.stageKey(), Map.of()));
+        PipelineJson.writeValue(request.outputs().getOrDefault(definition.stageKey(), Map.of()));
         return new PipelineStageRun(
                 UUID.randomUUID(),
                 UUID.randomUUID(),

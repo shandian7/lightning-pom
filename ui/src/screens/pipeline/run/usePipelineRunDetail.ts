@@ -43,8 +43,18 @@ export function usePipelineRunDetail(runId: string, definitionId: string) {
   const [loading, setLoading] = useState(true);
   const [logStage, setLogStage] = useState<PipelineStageView | null>(null);
   const [manifest, setManifest] = useState<PipelineArtifactView | null>(null);
-  const [decision, setDecision] = useState<ApprovalDecision | null>(null);
-  const [comment, setComment] = useState('');
+  const [approval, setApproval] = useState<{ decision: ApprovalDecision | null; comment: string }>({
+    decision: null,
+    comment: '',
+  });
+  const setDecision = useCallback(
+    (decision: ApprovalDecision | null) => setApproval((current) => ({ ...current, decision })),
+    [],
+  );
+  const setComment = useCallback(
+    (comment: string) => setApproval((current) => ({ ...current, comment })),
+    [],
+  );
   const [busy, setBusy] = useState(false);
   /** The stage whose retry is in flight; the other retry buttons disable rather than spin. */
   const [retryingStage, setRetryingStage] = useState<string | null>(null);
@@ -144,21 +154,19 @@ export function usePipelineRunDetail(runId: string, definitionId: string) {
   );
 
   const openDecision = useCallback((next: ApprovalDecision) => {
-    setComment('');
-    setDecision(next);
+    setApproval({ decision: next, comment: '' });
   }, []);
 
   const decide = async () => {
-    if (!decision) return;
+    if (!approval.decision) return;
     setBusy(true);
-    const answer = decision.approve
-      ? await approvePipelineStage(runId, decision.stage.stageRunId, comment)
-      : await rejectPipelineStage(runId, decision.stage.stageRunId, comment);
+    const answer = approval.decision.approve
+      ? await approvePipelineStage(runId, approval.decision.stage.stageRunId, approval.comment)
+      : await rejectPipelineStage(runId, approval.decision.stage.stageRunId, approval.comment);
     setBusy(false);
     if (isFailure(answer)) return onWriteFailure(answer);
     onWriteFailure(null);
-    setDecision(null);
-    setComment('');
+    setApproval({ decision: null, comment: '' });
     void refresh();
   };
 
@@ -184,9 +192,9 @@ export function usePipelineRunDetail(runId: string, definitionId: string) {
     setLogStage,
     manifest,
     setManifest,
-    decision,
+    decision: approval.decision,
     setDecision,
-    comment,
+    comment: approval.comment,
     setComment,
     busy,
     retryingStage,

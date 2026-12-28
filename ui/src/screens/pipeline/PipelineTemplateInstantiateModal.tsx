@@ -18,7 +18,7 @@ export function PipelineTemplateInstantiateModal(props: { panel: PipelineTemplat
       okButtonProps={{
         disabled:
           panel.instanceName.trim().length === 0 ||
-          (panel.instantiating?.shared && !panel.instantiatingPortable),
+          Boolean(panel.instantiating?.shared && !panel.instantiatingPortable),
       }}
       onCancel={panel.closeInstantiate}
     >
@@ -26,7 +26,7 @@ export function PipelineTemplateInstantiateModal(props: { panel: PipelineTemplat
         {panel.formError ? <Alert type="error" title={panel.formError} /> : null}
         <Input
           value={panel.instanceName}
-          onChange={(event) => panel.setInstanceName(event.target.value)}
+          onChange={(event) => panel.patchInstantiate({ instanceName: event.target.value })}
           placeholder={t('common.name')}
         />
         {panel.instantiating?.shared ? (
@@ -46,12 +46,13 @@ export function PipelineTemplateInstantiateModal(props: { panel: PipelineTemplat
                     <BindingSlotSelect
                       slot={slot}
                       catalog={panel.bindingCatalog}
-                      value={panel.bindingValues[slot.placeholder] || undefined}
+                      {...(panel.bindingValues[slot.placeholder]
+                        ? { value: panel.bindingValues[slot.placeholder] }
+                        : {})}
                       onChange={(value) =>
-                        panel.setBindingValues((values) => ({
-                          ...values,
-                          [slot.placeholder]: value,
-                        }))
+                        panel.patchInstantiate({
+                          bindingValues: { ...panel.bindingValues, [slot.placeholder]: value },
+                        })
                       }
                     />
                   </Space>
@@ -62,7 +63,7 @@ export function PipelineTemplateInstantiateModal(props: { panel: PipelineTemplat
             )}
             <Input.TextArea
               value={panel.parameterJson}
-              onChange={(event) => panel.setParameterJson(event.target.value)}
+              onChange={(event) => panel.patchInstantiate({ parameterJson: event.target.value })}
               aria-label={t('pipelines.templates.parameterValues')}
               autoSize={{ minRows: 3, maxRows: 8 }}
             />

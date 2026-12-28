@@ -36,12 +36,12 @@ export function secretRowsToRecord(rows: readonly SecretRefRow[]): Record<string
  * or copy correctly, and the row shape keeps the free-form reference name next to its fixed target.
  */
 export function SecretRefRows(props: {
-  value?: SecretRefRow[];
-  onChange?: (value: SecretRefRow[]) => void;
-  assets?: AssetView[];
-  disabled?: boolean;
+  value?: SecretRefRow[] | undefined;
+  onChange?: ((value: SecretRefRow[]) => void) | undefined;
+  assets?: AssetView[] | undefined;
+  disabled?: boolean | undefined;
   labels: {
-    title?: string;
+    title?: string | undefined;
     name: string;
     asset: string;
     add: string;
@@ -60,7 +60,7 @@ export function SecretRefRows(props: {
             aria-label={props.labels.name}
             placeholder="NAME"
             style={{ width: 180 }}
-            disabled={props.disabled}
+            {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
             value={row.name}
             onChange={(event) =>
               update(
@@ -77,8 +77,8 @@ export function SecretRefRows(props: {
               showSearch
               optionFilterProp="label"
               popupMatchSelectWidth={false}
-              disabled={props.disabled}
-              value={row.assetId === '' ? undefined : row.assetId}
+              {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
+              {...(row.assetId === '' ? {} : { value: row.assetId })}
               options={props.assets.map((asset) => ({
                 value: asset.id,
                 label: `${asset.name} (${asset.host})`,
@@ -86,7 +86,7 @@ export function SecretRefRows(props: {
               onChange={(next) =>
                 update(
                   rows.map((current, index) =>
-                    index === rowIndex ? { ...current, assetId: next } : current,
+                    index === rowIndex ? { ...current, assetId: String(next ?? '') } : current,
                   ),
                 )
               }
@@ -95,7 +95,7 @@ export function SecretRefRows(props: {
             <AssetSelect
               ariaLabel={props.labels.asset}
               placeholder={props.labels.asset}
-              disabled={props.disabled}
+              {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
               value={row.assetId === '' ? undefined : row.assetId}
               onChange={(next) =>
                 update(
@@ -109,7 +109,7 @@ export function SecretRefRows(props: {
           <Button
             danger
             aria-label={props.labels.remove}
-            disabled={props.disabled}
+            {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
             icon={<DeleteOutlined />}
             onClick={() => update(rows.filter((_, index) => index !== rowIndex))}
           />
@@ -117,7 +117,7 @@ export function SecretRefRows(props: {
       ))}
       <Button
         size="small"
-        disabled={props.disabled}
+        {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
         icon={<PlusOutlined />}
         onClick={() => update([...rows, { name: '', assetId: '' }])}
       >

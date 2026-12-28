@@ -77,11 +77,18 @@ public class PipelineCancellationAudit {
         final UUID runId;
         final UUID stageRunId;
         final PipelineCancelResult result;
+        String rawRunId = ack.runId();
+        String rawStageRunId = ack.stageRunId();
+        var rawResult = ack.result();
+        if (rawRunId == null || rawStageRunId == null || rawResult == null) {
+            LOG.warn("ignoring incomplete pipeline stage exit acknowledgement from agent {}", agent.id());
+            return;
+        }
         try {
-            runId = UUID.fromString(ack.runId());
-            stageRunId = UUID.fromString(ack.stageRunId());
-            result = PipelineCancelResult.valueOf(ack.result().name());
-        } catch (IllegalArgumentException | NullPointerException invalid) {
+            runId = UUID.fromString(rawRunId);
+            stageRunId = UUID.fromString(rawStageRunId);
+            result = PipelineCancelResult.valueOf(rawResult.name());
+        } catch (IllegalArgumentException invalid) {
             LOG.warn("ignoring malformed pipeline stage exit acknowledgement from agent {}", agent.id(), invalid);
             return;
         }

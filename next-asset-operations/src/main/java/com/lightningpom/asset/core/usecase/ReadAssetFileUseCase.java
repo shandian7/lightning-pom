@@ -31,6 +31,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.UnitOfWork;
@@ -105,7 +106,7 @@ public final class ReadAssetFileUseCase {
             return file;
         } catch (RuntimeException failure) {
             record(caller, assetId, normalized, "outcome=failed reason=" + reasonOf(failure), now);
-            throw failure;
+            return Failures.rethrow(failure);
         }
     }
 
@@ -123,7 +124,7 @@ public final class ReadAssetFileUseCase {
             return downloaded;
         } catch (RuntimeException failure) {
             record(caller, assetId, normalized, "outcome=failed reason=" + reasonOf(failure), now);
-            throw failure;
+            return Failures.rethrow(failure);
         }
     }
 

@@ -14,7 +14,7 @@ export function BuildConfigTabs(props: {
   config: BuildConfigView;
   section: BuildConfigSection;
   autoOpenRunId: string | null;
-  autoOpenReleaseId?: string | null;
+  autoOpenReleaseId?: string | null | undefined;
   onSection: (next: BuildConfigSection) => void;
 }) {
   const { config } = props;

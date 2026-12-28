@@ -73,57 +73,79 @@ final class McpResponseHandling {
     }
 
     JsonNode readSse(Exchange exchange, long expectedId) throws IOException {
-        int events = 0;
-        int lines = 0;
         try (BufferedReader reader =
                 new BufferedReader(new InputStreamReader(exchange.openBoundedStream(), StandardCharsets.UTF_8))) {
-            StringBuilder data = new StringBuilder();
+            SseAccumulator accumulator = new SseAccumulator();
             String line;
             while ((line = reader.readLine()) != null) {
-                if (++lines > properties.maxSseLines()) {
-                    throw new McpTransportException(McpTransportException.Category.PROTOCOL);
+                JsonNode matched = accumulator.onLine(line, expectedId);
+                if (matched != null) {
+                    return matched;
                 }
-                if (line.length() > properties.maxSseLineBytes()) {
-                    throw new McpTransportException(McpTransportException.Category.RESPONSE_TOO_LARGE);
-                }
-                if (line.isEmpty()) {
-                    if (!data.isEmpty()) {
-                        if (++events > properties.maxSseEvents()) {
-                            throw new McpTransportException(McpTransportException.Category.PROTOCOL);
-                        }
-                        JsonNode response = McpClientJson.read(data.toString());
-                        data.setLength(0);
-                        if (isMatchingResponse(response, expectedId)) {
-                            return validateResponse(response, expectedId);
-                        }
-                    }
-                    continue;
-                }
-                if (line.startsWith(":")) {
-                    continue;
-                }
-                if (line.startsWith("data:")) {
-                    String value = line.substring(5);
-                    if (value.startsWith(" ")) {
-                        value = value.substring(1);
-                    }
-                    if (!data.isEmpty()) {
-                        data.append('\n');
-                    }
-                    data.append(value);
-                }
-                // event:, id:, retry: and unknown fields do not carry the JSON payload we need.
             }
-            if (!data.isEmpty() && ++events <= properties.maxSseEvents()) {
-                JsonNode response = McpClientJson.read(data.toString());
-                if (isMatchingResponse(response, expectedId)) {
-                    return validateResponse(response, expectedId);
-                }
+            JsonNode tail = accumulator.finish(expectedId);
+            if (tail != null) {
+                return tail;
             }
         } catch (ResponseTooLargeException failure) {
             throw new McpTransportException(McpTransportException.Category.RESPONSE_TOO_LARGE);
         }
         throw new McpTransportException(McpTransportException.Category.PROTOCOL);
+    }
+
+    /** Per-stream SSE line budget and data-buffer accumulator; outer logic stays in {@link #readSse}. */
+    private final class SseAccumulator {
+        private final StringBuilder data = new StringBuilder();
+        private int events;
+        private int lines;
+
+        JsonNode onLine(String line, long expectedId) {
+            if (++lines > properties.maxSseLines()) {
+                throw new McpTransportException(McpTransportException.Category.PROTOCOL);
+            }
+            if (line.length() > properties.maxSseLineBytes()) {
+                throw new McpTransportException(McpTransportException.Category.RESPONSE_TOO_LARGE);
+            }
+            if (line.isEmpty()) {
+                return onBlankLine(expectedId);
+            }
+            if (!line.startsWith(":") && line.startsWith("data:")) {
+                appendData(line.substring(5));
+            }
+            // event:, id:, retry: and unknown fields do not carry the JSON payload we need.
+            return null;
+        }
+
+        JsonNode finish(long expectedId) {
+            if (data.isEmpty() || ++events > properties.maxSseEvents()) {
+                return null;
+            }
+            return matchedResponse(McpClientJson.read(data.toString()), expectedId);
+        }
+
+        private JsonNode onBlankLine(long expectedId) {
+            if (data.isEmpty()) {
+                return null;
+            }
+            if (++events > properties.maxSseEvents()) {
+                throw new McpTransportException(McpTransportException.Category.PROTOCOL);
+            }
+            JsonNode response = McpClientJson.read(data.toString());
+            data.setLength(0);
+            return matchedResponse(response, expectedId);
+        }
+
+        private void appendData(String rawValue) {
+            String value = rawValue.startsWith(" ") ? rawValue.substring(1) : rawValue;
+            if (!data.isEmpty()) {
+                data.append('\n');
+            }
+            data.append(value);
+        }
+
+        private JsonNode matchedResponse(JsonNode response, long expectedId) {
+            return isMatchingResponse(response, expectedId) ? validateResponse(response, expectedId) : null;
+        }
     }
 
     boolean isMatchingResponse(JsonNode response, long expectedId) {
@@ -135,22 +157,29 @@ final class McpResponseHandling {
     }
 
     JsonNode validateResponse(JsonNode response, long expectedId) {
-        if (response == null
-                || !response.isObject()
-                || !"2.0".equals(response.path("jsonrpc").asString(null))
-                || !response.has("id")
-                || !response.get("id").isNumber()
-                || response.get("id").asLong() != expectedId
-                || response.has("result") == response.has("error")) {
+        if (!validEnvelope(response, expectedId)) {
             throw new McpTransportException(McpTransportException.Category.PROTOCOL);
         }
         if (response.has("error")) {
-            JsonNode error = response.get("error");
-            if (error == null || !error.isObject() || !error.path("code").isNumber()) {
-                throw new McpTransportException(McpTransportException.Category.PROTOCOL);
-            }
-            throw McpTransportException.rpc(error.path("code").asInt());
+            return rejectRpcError(response.get("error"));
         }
         return response.get("result");
+    }
+
+    private static boolean validEnvelope(JsonNode response, long expectedId) {
+        return response != null
+                && response.isObject()
+                && "2.0".equals(response.path("jsonrpc").asString(null))
+                && response.has("id")
+                && response.get("id").isNumber()
+                && response.get("id").asLong() == expectedId
+                && response.has("result") != response.has("error");
+    }
+
+    private static JsonNode rejectRpcError(JsonNode error) {
+        if (error == null || !error.isObject() || !error.path("code").isNumber()) {
+            throw new McpTransportException(McpTransportException.Category.PROTOCOL);
+        }
+        throw McpTransportException.rpc(error.path("code").asInt());
     }
 }

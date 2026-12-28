@@ -17,6 +17,7 @@
 package com.lightningpom.agent.docker;
 
 import com.github.dockerjava.api.model.Frame;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.DockerDaemon;
 import java.nio.charset.StandardCharsets;
 import java.util.function.BooleanSupplier;
@@ -52,7 +53,7 @@ final class LogCallback extends StreamCallback {
             // The consumer failed (a dead session, a full outbox). Stop the engine stream before the
             // exception travels up, or docker-java would keep reading into a socket nobody drains.
             breakWith(e);
-            throw e;
+            Failures.rethrow(e);
         }
     }
 }

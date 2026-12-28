@@ -23,7 +23,7 @@ export function MenusGate(props: {
       allowClear
       options={props.options}
       optionFilterProp="label"
-      value={props.value}
+      {...(props.value === undefined ? {} : { value: props.value })}
       onChange={(next) => {
         props.onChange?.(next as string[]);
         props.onPicked(next as string[]);
@@ -50,7 +50,7 @@ export function ActionsGate(props: {
       allowClear
       options={props.options}
       optionFilterProp="label"
-      value={props.value}
+      {...(props.value === undefined ? {} : { value: props.value })}
       onChange={(next) => {
         const picked = new Set(next as string[]);
         props.onChange?.(next as string[]);

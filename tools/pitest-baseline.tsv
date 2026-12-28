@@ -1,0 +1,7 @@
+# PIT mutation test-strength floors for the nightly sweep (tools/pitest-nightly.sh).
+# Test strength = (killed + timed out) / (total - no coverage). Readings taken 2026-12-27;
+# floor = reading minus two points truncated to two decimals. Only shrink.
+# scope	module	readingPercent	floor
+core-security	next-common	81.00	0.79
+mcp-network-guard	next-aigc	77.78	0.75
+pipeline-expressions-graph	next-pipeline-build	74.31	0.72

@@ -67,7 +67,7 @@ export function TenantVariablesCard() {
       setBusy('save');
       const answer = await setTenantVariable(values.key, {
         value: values.value,
-        secret: values.secret,
+        ...(values.secret === undefined ? {} : { secret: values.secret }),
       });
       setBusy(null);
       if (isFailure(answer)) {

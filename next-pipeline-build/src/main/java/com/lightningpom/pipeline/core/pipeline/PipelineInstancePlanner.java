@@ -48,8 +48,17 @@ public final class PipelineInstancePlanner {
 
     public static PipelineInstancePlan initial(PipelineStageSnapshot stage, Environment environment) {
         requireCapabilities(stage, environment.features());
-        List<Map<String, Object>> matrix = matrixValues(stage, environment);
+        List<Map<String, Object>> matrix = PipelineMatrixExpansion.expand(stage, environment);
         List<PipelineInstanceSpec> bases = bases(stage, matrix);
+        List<PipelineInstanceSpec> instances = expandInstances(stage, environment, bases);
+        if (instances.size() > MAX_STAGE_INSTANCES) {
+            throw new PipelineLimitExceededException("stage instance expansion exceeds 100");
+        }
+        return new PipelineInstancePlan(bases, List.copyOf(instances));
+    }
+
+    private static List<PipelineInstanceSpec> expandInstances(
+            PipelineStageSnapshot stage, Environment environment, List<PipelineInstanceSpec> bases) {
         List<PipelineInstanceSpec> instances = new ArrayList<>();
         PipelineRepeat repeat = stage.orchestration().repeat();
         if (repeat == null) {
@@ -58,24 +67,34 @@ public final class PipelineInstancePlanner {
             }
         } else if (repeat.mode() == PipelineRepeat.Mode.FOR_EACH) {
             for (PipelineInstanceSpec base : bases) {
-                List<Object> items = items(stage, repeat, environment, base.matrixValues());
-                int limit = Math.min(repeat.maxIterations(), items.size());
-                for (int index = 0; index < limit; index++) {
-                    instances.add(withIndices(base, instances.size(), index, items.get(index)));
-                }
+                appendForEach(stage, environment, base, repeat, instances);
             }
         } else {
             for (PipelineInstanceSpec base : bases) {
-                Map<String, Object> repeatContext = repeatContext(0, null, List.of());
-                if (booleanExpression(stage.orchestration().repeat().when(), stage, environment, base, repeatContext)) {
+                if (booleanExpression(
+                        stage.orchestration().repeat().when(),
+                        stage,
+                        environment,
+                        base,
+                        repeatContext(0, null, List.of()))) {
                     instances.add(withIndices(base, instances.size(), 0, null));
                 }
             }
         }
-        if (instances.size() > MAX_STAGE_INSTANCES) {
-            throw new PipelineLimitExceededException("stage instance expansion exceeds 100");
+        return instances;
+    }
+
+    private static void appendForEach(
+            PipelineStageSnapshot stage,
+            Environment environment,
+            PipelineInstanceSpec base,
+            PipelineRepeat repeat,
+            List<PipelineInstanceSpec> instances) {
+        List<Object> items = items(stage, repeat, environment, base.matrixValues());
+        int limit = Math.min(repeat.maxIterations(), items.size());
+        for (int index = 0; index < limit; index++) {
+            instances.add(withIndices(base, instances.size(), index, items.get(index)));
         }
-        return new PipelineInstancePlan(bases, List.copyOf(instances));
     }
 
     public static Optional<PipelineInstanceSpec> nextWhile(
@@ -142,51 +161,6 @@ public final class PipelineInstancePlanner {
         }
     }
 
-    private static List<Map<String, Object>> matrixValues(PipelineStageSnapshot stage, Environment environment) {
-        PipelineMatrix matrix = stage.orchestration().matrix();
-        if (matrix == null) {
-            return List.of(Map.of());
-        }
-        List<Map<String, Object>> values = new ArrayList<>();
-        values.add(Map.of());
-        for (Map.Entry<String, Object> axis : matrix.axes().entrySet()) {
-            Object raw = axis.getValue() instanceof String expression
-                    ? evaluate(expression, stage, environment, Map.of(), Map.of())
-                    : axis.getValue();
-            if (!(raw instanceof List<?> list)) {
-                throw new PipelineConditionInvalidException("matrix axis must evaluate to a list");
-            }
-            if (list.isEmpty() || list.size() > 100) {
-                throw new PipelineLimitExceededException("matrix axis must contain 1 to 100 values");
-            }
-            List<Map<String, Object>> expanded = new ArrayList<>();
-            for (Map<String, Object> current : values) {
-                for (Object item : list) {
-                    Map<String, Object> next = new LinkedHashMap<>(current);
-                    next.put(axis.getKey(), item);
-                    expanded.add(Map.copyOf(next));
-                    if (expanded.size() > matrix.maxInstances()) {
-                        throw new PipelineLimitExceededException("matrix expansion exceeds maxInstances");
-                    }
-                }
-            }
-            values = expanded;
-        }
-        for (Map<String, Object> include : matrix.include()) {
-            if (!values.contains(include)) {
-                values.add(PipelineValues.immutableMap(include));
-            }
-        }
-        values.removeIf(matrix.exclude()::contains);
-        if (values.isEmpty()) {
-            throw new PipelineLimitExceededException("matrix expansion produced no instances");
-        }
-        if (values.size() > matrix.maxInstances()) {
-            throw new PipelineLimitExceededException("matrix expansion exceeds maxInstances");
-        }
-        return List.copyOf(values);
-    }
-
     private static List<PipelineInstanceSpec> bases(PipelineStageSnapshot stage, List<Map<String, Object>> matrix) {
         List<String> targets = new ArrayList<>();
         if (stage.kind() == PipelineStageKind.SCRIPT
@@ -239,7 +213,7 @@ public final class PipelineInstancePlanner {
         return result;
     }
 
-    private static Object evaluate(
+    static Object evaluate(
             String expression,
             PipelineStageSnapshot stage,
             Environment environment,

@@ -27,7 +27,7 @@ import java.util.Objects;
  * without parsing prose. The second one is the documented limit of aborting commands while there is no command
  * ledger - the instruction has nowhere to be recorded for another instance to pick up.
  */
-public class CommandAbortRefusedException extends RuntimeException {
+public final class CommandAbortRefusedException extends RuntimeException {
 
     private final ErrorCode code;
 

@@ -142,7 +142,9 @@ export function SignInCard(props: {
             // though it never appears in the directory, and the login call re-proves membership either way.
             tenant:
               linkedTenant ??
-              (tenantChoices.length <= 1 ? (tenantChoices[0]?.tenant ?? '') : values.tenant),
+              (tenantChoices.length <= 1
+                ? (tenantChoices[0]?.tenant ?? '')
+                : (values.tenant ?? '')),
           })
         }
         disabled={props.busy}

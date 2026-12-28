@@ -100,6 +100,9 @@ stages:
           # binding this run's tests, coverage and route count to its commit. The GitHub job additionally uploads it;
           # Gitee Go exposes no archive input here, so the file lives on the runner's workspace.
           - bash tools/push-evidence.sh
+          # Flaky / slow-test tracker, identical to the GitHub twin: reads the surefire/failsafe XML
+          # from the two verify runs above and prints retry counters without relaxing either gate.
+          - bash tools/test-flaky-report.sh
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         strategy:

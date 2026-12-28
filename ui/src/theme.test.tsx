@@ -8,6 +8,26 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { initialThemeMode, themeTokens, useUiTheme, type ThemeMode } from './theme';
 import { INCREASED_CONTRAST, PALETTE } from './palette';
 
+/** AntD's ThemeConfig declares optional fields without `undefined`; spread only what the builder supplied. */
+function designToken(mode: ThemeMode, highContrast = false) {
+  const config = themeTokens(mode, highContrast);
+  return antdTheme.getDesignToken({
+    ...(config.algorithm === undefined ? {} : { algorithm: config.algorithm }),
+    ...(config.token === undefined ? {} : { token: config.token }),
+    ...(config.components === undefined ? {} : { components: config.components }),
+  });
+}
+
+type ThemeAlgorithm = NonNullable<ReturnType<typeof themeTokens>['algorithm']>;
+
+function designTokenWith(algorithm: ThemeAlgorithm, mode: ThemeMode, highContrast = false) {
+  const config = themeTokens(mode, highContrast);
+  return antdTheme.getDesignToken({
+    algorithm,
+    ...(config.token === undefined ? {} : { token: config.token }),
+  });
+}
+
 /** The theme is one shared preference: every hook sees the same mode and one versioned key. */
 afterEach(() => {
   cleanup();
@@ -130,10 +150,7 @@ function textPairs(token: DesignToken): Array<[string, string, string]> {
 
 describe('the contrast overrides', () => {
   it.each([['light'], ['dark']] as const)('clears WCAG AA for %s text tokens', (mode) => {
-    const token = antdTheme.getDesignToken({
-      algorithm: [ALGORITHMS[mode], antdTheme.compactAlgorithm],
-      token: themeTokens(mode).token,
-    });
+    const token = designTokenWith([ALGORITHMS[mode], antdTheme.compactAlgorithm], mode);
     // In dark mode raw `colorPrimary` never renders as text on the container - the menu's selection
     // colour is pinned to a lighter step and buttons carry white labels - so the pair is light-only.
     const pairs: Array<[string, string, string]> =
@@ -152,19 +169,16 @@ describe('the contrast overrides', () => {
   it.each([['light'], ['dark']] as const)(
     'keeps %s primary buttons above AA with white labels',
     (mode) => {
-      const token = antdTheme.getDesignToken({
-        algorithm: [ALGORITHMS[mode], antdTheme.compactAlgorithm],
-        token: themeTokens(mode).token,
-      });
+      const token = designTokenWith([ALGORITHMS[mode], antdTheme.compactAlgorithm], mode);
       expect(contrastRatio('#ffffff', token.colorPrimary)).toBeGreaterThanOrEqual(4.5);
     },
   );
 
   it('pins the tag text colours to AA against their derived backgrounds in light mode', () => {
-    const token = antdTheme.getDesignToken({
-      algorithm: [antdTheme.defaultAlgorithm, antdTheme.compactAlgorithm],
-      token: themeTokens('light').token,
-    });
+    const token = designTokenWith(
+      [antdTheme.defaultAlgorithm, antdTheme.compactAlgorithm],
+      'light',
+    );
     // The cast names the four pins this test guards; if one is removed the undefined value fails below.
     const tagOverrides = themeTokens('light').components?.Tag as {
       green7: string;
@@ -188,10 +202,10 @@ describe('the contrast overrides', () => {
     // The first pass at this fix shifted the success/warning seeds, which dragged their step-1
     // backgrounds into murky sage and beige - caught by the assertions above. The backgrounds must
     // stay on the stock pale steps; only tag text darkens, scoped to the Tag component.
-    const token = antdTheme.getDesignToken({
-      algorithm: [antdTheme.defaultAlgorithm, antdTheme.compactAlgorithm],
-      token: themeTokens('light').token,
-    });
+    const token = designTokenWith(
+      [antdTheme.defaultAlgorithm, antdTheme.compactAlgorithm],
+      'light',
+    );
     expect(token.colorSuccessBg).toBe('#f6ffed');
     expect(token.colorWarningBg).toBe('#fffbe6');
   });
@@ -213,10 +227,7 @@ describe('the increase-contrast tier', () => {
 
   it('raises the AntD token text steps in both modes', () => {
     for (const mode of ['light', 'dark'] as const) {
-      const token = antdTheme.getDesignToken({
-        algorithm: [ALGORITHMS[mode], antdTheme.compactAlgorithm],
-        token: themeTokens(mode, true).token,
-      });
+      const token = designTokenWith([ALGORITHMS[mode], antdTheme.compactAlgorithm], mode, true);
       const raised = INCREASED_CONTRAST[mode];
       expect(token.colorText).toBe(raised.ink.base);
       expect(token.colorTextSecondary).toBe(raised.ink.secondary);
@@ -313,12 +324,7 @@ describe('the hex whitelist', () => {
 describe('the compact typography floor', () => {
   it('keeps the base font rung at 13px and the small rung at 12px in both modes', () => {
     for (const mode of ['light', 'dark'] as const) {
-      const config = themeTokens(mode);
-      const resolved = antdTheme.getDesignToken({
-        algorithm: config.algorithm,
-        token: config.token,
-        components: config.components,
-      });
+      const resolved = designToken(mode);
       expect(resolved.fontSize).toBe(13);
       expect(resolved.fontSizeSM).toBe(12);
       expect(resolved.fontSizeLG).toBe(15);

@@ -16,8 +16,27 @@
  */
 package com.lightningpom.asset.controlplane.config;
 
+import com.lightningpom.asset.controlplane.application.CommandBatchDispatcher;
+import com.lightningpom.asset.controlplane.application.CommandBatchService;
+import com.lightningpom.asset.core.command.CommandBatchStore;
+import com.lightningpom.asset.core.command.CommandRunStore;
+import com.lightningpom.asset.core.script.ScriptRunStore;
+import com.lightningpom.asset.core.script.ScriptStore;
+import com.lightningpom.asset.core.usecase.CreateScriptTriggerUseCase;
+import com.lightningpom.asset.core.usecase.CreateScriptUseCase;
+import com.lightningpom.asset.core.usecase.DeleteScriptUseCase;
+import com.lightningpom.asset.core.usecase.ListScriptRunsUseCase;
+import com.lightningpom.asset.core.usecase.ListScriptTriggersUseCase;
+import com.lightningpom.asset.core.usecase.ListScriptsUseCase;
+import com.lightningpom.asset.core.usecase.RevokeScriptTriggerUseCase;
+import com.lightningpom.asset.core.usecase.RunScriptUseCase;
+import com.lightningpom.asset.core.usecase.StartCommandRunUseCase;
+import com.lightningpom.asset.core.usecase.UpdateScriptUseCase;
+import com.lightningpom.asset.core.usecase.ViewCommandRunUseCase;
 import com.lightningpom.controlplane.application.VirtualThreadCommandRunExecutor;
 import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.asset.AssetSecretCipher;
+import com.lightningpom.core.asset.AssetStore;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.command.CommandRunExecutor;
 import com.lightningpom.core.observation.AuditGapCounter;
@@ -25,17 +44,21 @@ import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.RunningCommandStore;
 import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.script.ScriptTriggerStore;
 import com.lightningpom.core.security.CommandGuardPolicy;
+import com.lightningpom.core.security.PermissionResolver;
 import com.lightningpom.core.usecase.AbortCommandUseCase;
 import com.lightningpom.core.usecase.DispatchCommandUseCase;
 import com.lightningpom.core.usecase.ListRunningCommandsUseCase;
 import com.lightningpom.core.usecase.ReadFiledAbortUseCase;
+import com.lightningpom.core.variable.TenantVariableResolver;
+import java.time.Clock;
 import java.util.Arrays;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** The command channel's use cases, wired to the access gateway's internal command door. */
+/** The command channel's use cases and stored scripts, wired to the access gateway's internal command door. */
 @Configuration(proxyBeanMethods = false)
 public class ScriptConfiguration {
 
@@ -91,5 +114,115 @@ public class ScriptConfiguration {
     @Bean(destroyMethod = "close")
     CommandRunExecutor commandRunExecutor(@Value("${lightningpom.command.max-running:256}") int maxRunning) {
         return new VirtualThreadCommandRunExecutor(maxRunning);
+    }
+
+    @Bean
+    CreateScriptUseCase createScriptUseCase(ScriptStore scripts, AuditRecorder audit, UnitOfWork unitOfWork) {
+        return new CreateScriptUseCase(scripts, audit, unitOfWork);
+    }
+
+    @Bean
+    ListScriptsUseCase listScriptsUseCase(ScriptStore scripts) {
+        return new ListScriptsUseCase(scripts);
+    }
+
+    @Bean
+    UpdateScriptUseCase updateScriptUseCase(ScriptStore scripts, AuditRecorder audit, UnitOfWork unitOfWork) {
+        return new UpdateScriptUseCase(scripts, audit, unitOfWork);
+    }
+
+    @Bean
+    DeleteScriptUseCase deleteScriptUseCase(
+            ScriptStore scripts, ScriptTriggerStore triggers, AuditRecorder audit, UnitOfWork unitOfWork) {
+        return new DeleteScriptUseCase(scripts, triggers, audit, unitOfWork);
+    }
+
+    @Bean
+    RunScriptUseCase runScriptUseCase(
+            ScriptStore scripts,
+            ScriptRunStore runs,
+            AssetStore assets,
+            AssetSecretCipher cipher,
+            DispatchCommandUseCase dispatch,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            AuditGapCounter auditGaps,
+            CommandRunStore commandRuns,
+            CommandRunExecutor commandRunExecutor,
+            TenantVariableResolver tenantVariables) {
+        return new RunScriptUseCase(
+                scripts,
+                runs,
+                assets,
+                cipher,
+                dispatch,
+                audit,
+                unitOfWork,
+                auditGaps,
+                commandRuns,
+                commandRunExecutor,
+                tenantVariables);
+    }
+
+    @Bean
+    CommandBatchService commandBatchService(
+            CommandBatchStore batches,
+            ScriptStore scripts,
+            AgentStore agents,
+            RunScriptUseCase runScript,
+            CommandRunStore runs,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            AbortCommandUseCase abortCommand) {
+        return new CommandBatchService(batches, scripts, agents, runScript, runs, audit, unitOfWork, abortCommand);
+    }
+
+    @Bean
+    CommandBatchDispatcher commandBatchDispatcher(
+            CommandBatchStore batches,
+            ScriptStore scripts,
+            RunScriptUseCase runScript,
+            CommandRunStore runs,
+            PermissionResolver permissions,
+            com.lightningpom.asset.client.UserDirectory users,
+            Clock clock,
+            com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics metrics) {
+        return new CommandBatchDispatcher(batches, scripts, runScript, runs, permissions, users, clock, metrics);
+    }
+
+    @Bean
+    ListScriptRunsUseCase listScriptRunsUseCase(ScriptStore scripts, ScriptRunStore runs) {
+        return new ListScriptRunsUseCase(scripts, runs);
+    }
+
+    @Bean
+    CreateScriptTriggerUseCase createScriptTriggerUseCase(
+            ScriptStore scripts, ScriptTriggerStore triggers, AgentStore agents) {
+        return new CreateScriptTriggerUseCase(scripts, triggers, agents);
+    }
+
+    @Bean
+    ListScriptTriggersUseCase listScriptTriggersUseCase(ScriptStore scripts, ScriptTriggerStore triggers) {
+        return new ListScriptTriggersUseCase(scripts, triggers);
+    }
+
+    @Bean
+    RevokeScriptTriggerUseCase revokeScriptTriggerUseCase(ScriptStore scripts, ScriptTriggerStore triggers) {
+        return new RevokeScriptTriggerUseCase(scripts, triggers);
+    }
+
+    @Bean
+    StartCommandRunUseCase startCommandRunUseCase(
+            AgentStore agents,
+            DispatchCommandUseCase dispatch,
+            CommandRunStore runs,
+            CommandRunExecutor executor,
+            Clock clock) {
+        return new StartCommandRunUseCase(agents, dispatch, runs, executor, clock);
+    }
+
+    @Bean
+    ViewCommandRunUseCase viewCommandRunUseCase(CommandRunStore runs) {
+        return new ViewCommandRunUseCase(runs);
     }
 }

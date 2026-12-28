@@ -18,6 +18,7 @@ package com.lightningpom.platform.infra.jdbc;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Locale;
 import javax.sql.DataSource;
 
 /**
@@ -37,7 +38,7 @@ public enum DatabaseVendor {
 
     public static DatabaseVendor of(DataSource dataSource) {
         try (Connection connection = dataSource.getConnection()) {
-            String product = connection.getMetaData().getDatabaseProductName().toLowerCase();
+            String product = connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT);
             return switch (product) {
                 case "sqlite" -> SQLITE;
                 case "mysql" -> MYSQL;

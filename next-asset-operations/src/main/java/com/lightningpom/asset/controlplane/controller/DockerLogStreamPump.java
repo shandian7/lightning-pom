@@ -16,6 +16,7 @@
  */
 package com.lightningpom.asset.controlplane.controller;
 
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.DockerLogListener;
 import com.lightningpom.core.port.DockerLogStream;
 import com.lightningpom.protocol.DockerLogCloseReason;
@@ -155,7 +156,7 @@ public final class DockerLogStreamPump implements DockerLogListener {
         if (!cancelled.compareAndSet(false, true)) {
             return;
         }
-        events.offer(STOP);
+        events.add(STOP);
         closeQuietly();
     }
 
@@ -274,7 +275,8 @@ public final class DockerLogStreamPump implements DockerLogListener {
                 throw io.getCause();
             }
             if (cause instanceof RuntimeException runtime) {
-                throw runtime;
+                Failures.rethrow(runtime);
+                return;
             }
             throw stalled;
         }

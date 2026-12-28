@@ -23,6 +23,7 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.FilePullGateway;
@@ -75,8 +76,6 @@ public final class PullFileUseCase {
      * the transfer itself was given, so the deployment has one knob, not two.
      */
     private final Duration keep;
-    /** Owned here so the audit-gap rule reads this class the way it reads the other gateway-backed use cases. */
-    private final AuditGapCounter auditGaps;
 
     public PullFileUseCase(
             AgentStore agents,
@@ -102,7 +101,6 @@ public final class PullFileUseCase {
             AuditGapCounter auditGaps) {
         this.agents = agents;
         this.transfers = transfers;
-        this.auditGaps = Objects.requireNonNull(auditGaps, "auditGaps");
         this.recorder = new TransferRecorder(audit, unitOfWork, auditGaps);
         this.ledger = ledger;
         this.leftovers = Objects.requireNonNull(leftovers, "leftovers");
@@ -198,7 +196,7 @@ public final class PullFileUseCase {
                     now,
                     () -> ledger.finished(
                             tenant, pull.transferId(), TransferRecorder.failedState(failure), 0, null, refused, now));
-            throw failure;
+            return Failures.rethrow(failure);
         }
 
         String finished = "outcome=ok sizeBytes=" + pulled.sizeBytes() + " sha256="

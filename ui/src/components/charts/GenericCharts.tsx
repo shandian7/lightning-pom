@@ -41,7 +41,7 @@ export function BarChart(props: {
         type: 'bar',
         data: buckets.map((row) => ({
           value: row.value,
-          itemStyle: row.other ? { color: theme.seriesPalette[3] } : undefined,
+          ...(row.other ? { itemStyle: { color: theme.seriesPalette[3] } } : {}),
         })),
         barMaxWidth: 36,
         itemStyle: { borderRadius: [4, 4, 0, 0] },
@@ -73,7 +73,7 @@ export function PieChart(props: {
     buckets.map((row) => ({
       name: row.name,
       value: row.value,
-      itemStyle: row.other ? { color: theme.seriesPalette[3] } : undefined,
+      ...(row.other ? { itemStyle: { color: theme.seriesPalette[3] } } : {}),
     })),
   );
   return (

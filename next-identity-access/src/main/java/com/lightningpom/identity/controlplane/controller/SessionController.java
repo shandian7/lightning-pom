@@ -123,7 +123,10 @@ public class SessionController {
 
             establisher.establish(authenticated, request.getRemoteAddr(), null, false, request, response);
 
-            Principal caller = (Principal) authenticated.getPrincipal();
+            Object principal = authenticated.getPrincipal();
+            if (!(principal instanceof Principal caller)) {
+                throw new IllegalStateException("authentication has no operator principal");
+            }
             // Reported at the moment the session is made, not only when someone asks: a person signing in with
             // a password their administrator chose learns that here, rather than by being refused later.
             return OperatorView.of(

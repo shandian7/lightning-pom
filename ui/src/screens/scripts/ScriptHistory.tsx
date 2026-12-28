@@ -35,9 +35,9 @@ import { STATUS_COLOR } from './constants';
  */
 export function ScriptHistory(props: {
   script: ScriptView;
-  autoOpenRunId?: string | null;
-  onOpenRun?: (runId: string) => void;
-  onCloseRun?: () => void;
+  autoOpenRunId?: string | null | undefined;
+  onOpenRun?: ((runId: string) => void) | undefined;
+  onCloseRun?: (() => void) | undefined;
 }) {
   const onFailure = useReport('script-history');
   const [rowPage, setRowPage] = useState<Page<ScriptRunRow> | null>(null);

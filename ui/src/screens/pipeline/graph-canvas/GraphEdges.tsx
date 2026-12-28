@@ -8,9 +8,9 @@ import type { CanvasEdge, CanvasNode } from './types';
 export const GraphEdges = memo(function GraphEdges(props: {
   edges: CanvasEdge[];
   displayNode: (id: string) => CanvasNode | undefined;
-  selectedEdgeId?: string | null;
+  selectedEdgeId?: string | null | undefined;
   critical: Set<string>;
-  onEdgeSelect?: (id: string) => void;
+  onEdgeSelect?: ((id: string) => void) | undefined;
 }) {
   const editable = props.onEdgeSelect !== undefined;
   return (

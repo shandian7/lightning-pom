@@ -19,6 +19,7 @@ package com.lightningpom.asset.controlplane.asset;
 import com.lightningpom.asset.core.asset.AssetFileCapacityException;
 import com.lightningpom.asset.core.asset.AssetFileGateway;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -71,11 +72,11 @@ final class SftpArchiveBudget {
      */
     final class Lease implements AutoCloseable {
 
-        private long held;
-        private boolean closed;
+        private final AtomicLong held = new AtomicLong();
+        private final AtomicBoolean closed = new AtomicBoolean();
 
         void add(long bytes) {
-            if (bytes <= 0 || closed) {
+            if (bytes <= 0 || closed.get()) {
                 return;
             }
             long total = stagedBytes.addAndGet(bytes);
@@ -84,17 +85,17 @@ final class SftpArchiveBudget {
                 throw new AssetFileCapacityException("the file manager's staging area is at its " + stagingCeiling
                         + "-byte ceiling; the request was refused before it filled the disk");
             }
-            held += bytes;
+            held.addAndGet(bytes);
         }
 
         @Override
         public void close() {
-            if (closed) {
+            if (!closed.compareAndSet(false, true)) {
                 return;
             }
-            closed = true;
-            if (held > 0) {
-                stagedBytes.addAndGet(-held);
+            long released = held.getAndSet(0);
+            if (released > 0) {
+                stagedBytes.addAndGet(-released);
             }
             archiveSlots.release();
         }

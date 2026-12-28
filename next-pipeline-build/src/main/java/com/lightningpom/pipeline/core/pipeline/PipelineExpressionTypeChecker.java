@@ -62,10 +62,10 @@ final class PipelineExpressionTypeChecker {
     private PipelineExpressionType unary(PipelineCompiledExpression.Unary unary) {
         PipelineExpressionType argument = check(unary.argument());
         if (unary.operator().equals("!")) {
-            require(unary.argument(), argument, PipelineExpressionType.BOOLEAN, "logical negation needs a boolean");
+            require(argument, PipelineExpressionType.BOOLEAN, "logical negation needs a boolean");
             return PipelineExpressionType.BOOLEAN;
         }
-        require(unary.argument(), argument, PipelineExpressionType.NUMBER, "numeric negation needs a number");
+        require(argument, PipelineExpressionType.NUMBER, "numeric negation needs a number");
         return PipelineExpressionType.NUMBER;
     }
 
@@ -74,7 +74,7 @@ final class PipelineExpressionTypeChecker {
         PipelineExpressionType right = check(binary.right());
         String operator = binary.operator();
         if (operator.equals("&&") || operator.equals("||")) {
-            return logical(binary, left, right);
+            return logical(left, right);
         }
         if (operator.equals("==") || operator.equals("!=")) {
             return equality(left, right);
@@ -85,15 +85,14 @@ final class PipelineExpressionTypeChecker {
         if (operator.equals("+") && isStringConcatenation(left, right)) {
             return PipelineExpressionType.STRING;
         }
-        require(binary.left(), left, PipelineExpressionType.NUMBER, "arithmetic needs numbers");
-        require(binary.right(), right, PipelineExpressionType.NUMBER, "arithmetic needs numbers");
+        require(left, PipelineExpressionType.NUMBER, "arithmetic needs numbers");
+        require(right, PipelineExpressionType.NUMBER, "arithmetic needs numbers");
         return PipelineExpressionType.NUMBER;
     }
 
-    private PipelineExpressionType logical(
-            PipelineCompiledExpression.Binary binary, PipelineExpressionType left, PipelineExpressionType right) {
-        require(binary.left(), left, PipelineExpressionType.BOOLEAN, "logical operators need booleans");
-        require(binary.right(), right, PipelineExpressionType.BOOLEAN, "logical operators need booleans");
+    private PipelineExpressionType logical(PipelineExpressionType left, PipelineExpressionType right) {
+        require(left, PipelineExpressionType.BOOLEAN, "logical operators need booleans");
+        require(right, PipelineExpressionType.BOOLEAN, "logical operators need booleans");
         return PipelineExpressionType.BOOLEAN;
     }
 
@@ -168,8 +167,8 @@ final class PipelineExpressionTypeChecker {
     private PipelineExpressionType stringPredicateType(
             String name, List<PipelineCompiledExpression.Node> args, int count) {
         arity(name, count, 2);
-        require(args.getFirst(), check(args.getFirst()), PipelineExpressionType.STRING, name + " needs strings");
-        require(args.get(1), check(args.get(1)), PipelineExpressionType.STRING, name + " needs strings");
+        require(check(args.getFirst()), PipelineExpressionType.STRING, name + " needs strings");
+        require(check(args.get(1)), PipelineExpressionType.STRING, name + " needs strings");
         if (name.equals("matches")
                 && args.get(1) instanceof PipelineCompiledExpression.Literal literal
                 && literal.value() instanceof String regex) {
@@ -232,13 +231,13 @@ final class PipelineExpressionTypeChecker {
         if (!in(source, PipelineExpressionType.JSON, PipelineExpressionType.STRING, PipelineExpressionType.ANY)) {
             throw new PipelineConditionInvalidException("jsonPath needs JSON or text");
         }
-        require(args.get(1), check(args.get(1)), PipelineExpressionType.STRING, "jsonPath needs a string path");
+        require(check(args.get(1)), PipelineExpressionType.STRING, "jsonPath needs a string path");
         return PipelineExpressionType.ANY;
     }
 
     private PipelineExpressionType sha256Type(String name, List<PipelineCompiledExpression.Node> args, int count) {
         arity(name, count, 1);
-        require(args.getFirst(), check(args.getFirst()), PipelineExpressionType.STRING, "sha256 needs a string");
+        require(check(args.getFirst()), PipelineExpressionType.STRING, "sha256 needs a string");
         return PipelineExpressionType.STRING;
     }
 
@@ -364,11 +363,7 @@ final class PipelineExpressionTypeChecker {
         return new PipelineConditionInvalidException("unknown condition reference '" + String.join(".", path) + "'");
     }
 
-    private void require(
-            PipelineCompiledExpression.Node node,
-            PipelineExpressionType actual,
-            PipelineExpressionType expected,
-            String message) {
+    private void require(PipelineExpressionType actual, PipelineExpressionType expected, String message) {
         if (actual != expected && actual != PipelineExpressionType.ANY) {
             throw new PipelineConditionInvalidException(message + "; got " + actual);
         }

@@ -20,6 +20,7 @@ import com.lightningpom.asset.controlplane.docker.DockerExecNotFoundException;
 import com.lightningpom.asset.controlplane.docker.DockerExecRegistry;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.DockerExec;
 import com.lightningpom.core.port.DockerExecListener;
 import com.lightningpom.core.security.Principal;
@@ -113,7 +114,7 @@ public final class DockerExecApplicationService {
             return execId;
         } catch (RuntimeException refused) {
             registry.remove(execId);
-            throw refused;
+            return Failures.rethrow(refused);
         }
     }
 

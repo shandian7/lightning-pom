@@ -82,7 +82,7 @@ export function InvitationsCard() {
       setSubmitting(true);
       const answer = await createInvitation({
         loginName: values.loginName.trim(),
-        displayName: values.displayName?.trim() || undefined,
+        ...(values.displayName?.trim() ? { displayName: values.displayName.trim() } : {}),
         roles: values.roles,
         ttlHours: values.ttlHours,
       });

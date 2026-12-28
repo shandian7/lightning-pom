@@ -69,6 +69,7 @@ SPDX-License-Identifier = "Apache-2.0"
 path = [
   "next-access-gateway/src/main/resources/static/**",
   "next-access-gateway/src/main/resources/build/**",
+  "ui/visual-baselines/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright 2026 LightningPom contributors"

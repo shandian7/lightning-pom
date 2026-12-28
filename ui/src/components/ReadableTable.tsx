@@ -83,7 +83,9 @@ export function ReadableTable<T extends object>(
     toolbarExtra?: ReactNode;
     /** Catalogue key naming the list for a screen reader; rendered as a visually hidden caption. */
     tableLabelKey?: MessageKey;
-  } & Omit<TableProps<T>, 'columns' | 'dataSource' | 'locale' | 'loading'>,
+  } & Omit<TableProps<T>, 'columns' | 'dataSource' | 'locale' | 'loading' | 'rowSelection'> & {
+      rowSelection?: TableProps<T>['rowSelection'];
+    },
 ) {
   const {
     reading,
@@ -117,7 +119,7 @@ export function ReadableTable<T extends object>(
 
   // A caller's `size` used to win because rest was spread last; the density preference now wins instead, while
   // every other caller prop still passes through untouched.
-  const { size: _ignoredSize, ...tableRest } = rest;
+  const { size: _ignoredSize, rowSelection, ...tableRest } = rest;
   // The derivations below sit on every table's render path, including the ones a 5s poll re-renders. They are
   // keyed by the caller's column identity, so a caller that builds its columns per render still gets fresh
   // columns - only the polls, which pass the same array, reuse the previous answer.
@@ -170,6 +172,7 @@ export function ReadableTable<T extends object>(
           emptyText: reading === null && unreadText !== undefined ? unreadText : emptyText,
         }}
         size={prefs.density}
+        {...(rowSelection === undefined ? {} : { rowSelection })}
         {...tableRest}
       />
     );

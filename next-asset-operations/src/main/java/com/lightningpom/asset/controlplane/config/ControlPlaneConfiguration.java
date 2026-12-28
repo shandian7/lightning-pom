@@ -27,10 +27,13 @@ import org.springframework.context.annotation.Import;
  * Wires the use cases to their adapters by hand rather than by annotation on the classes, so the core stays
  * free of a container and the assembly graph is readable in one place.
  *
- * <p>The wiring itself lives with its domain - {@link AssetOperationsConfiguration} for the stores,
- * {@link AssetConfiguration} for the machines, {@link TransferConfiguration} for the bytes in motion, and
- * {@link AgentUpgradeConfiguration} for the signed upgrades - and this root imports every configuration class
- * this service owns so there is exactly one entry a reader (or a delivery assertion) walks in through.
+ * <p>The wiring itself lives with its domain - {@link AssetOperationsConfiguration} for the stores and
+ * adapters, {@link AssetTransferOperationsConfiguration} for the agent byte pulls, {@link AssetConfiguration}
+ * for the machines, {@link TransferConfiguration} for the bytes in motion, {@link ServiceConfiguration} for
+ * supervised services, {@link TerminalConfiguration} for terminals, {@link DockerConfiguration} for containers,
+ * {@link ScriptConfiguration} for scripts and commands, and {@link AgentUpgradeConfiguration} for the signed
+ * upgrades - and this root imports every configuration class this service owns so there is exactly one entry a
+ * reader (or a delivery assertion) walks in through.
  *
  * <p>The list is complete for this service on purpose. Spring also finds these classes through component scan
  * (they are {@code @Configuration} classes and this package sits below the application class), so the import is
@@ -47,6 +50,7 @@ import org.springframework.context.annotation.Import;
 @Configuration(proxyBeanMethods = false)
 @Import({
     AssetOperationsConfiguration.class,
+    AssetTransferOperationsConfiguration.class,
     AgentUpgradeConfiguration.class,
     AgentUpgradeObserverConfiguration.class,
     AssetConfiguration.class,

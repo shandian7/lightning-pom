@@ -32,7 +32,7 @@ export function DatasetsDrawer(props: {
         size="small"
         loading={props.loading}
         dataSource={props.datasets}
-        columns={props.columns}
+        {...(props.columns === undefined ? {} : { columns: props.columns })}
         pagination={false}
       />
     </Drawer>

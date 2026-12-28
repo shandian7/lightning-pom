@@ -111,10 +111,23 @@ management:
       # The health endpoint is anonymous, so the status is all a probe gets; the component details (which
       # name internals such as the database and the disk) are shown only to a signed-in operator.
       show-details: when-authorized
+      # Separate liveness and readiness probes (P1-9): orchestrators distinguish a live process from
+      # one that can serve traffic. The anonymous probe subset exposes status only; component details
+      # stay behind the operator roles below.
+      probes:
+        enabled: true
       roles:
         - OWNER
         - OPERATOR
         - OBSERVER
+  tracing:
+    # P1-9: W3C traceparent propagates across outbound HTTP calls; traceId/spanId ride in MDC.
+    sampling:
+      probability: ${LIGHTNINGPOM_TRACING_SAMPLING_PROBABILITY:0.1}
+    baggage:
+      correlation:
+        # The request id from X-Request-Id travels as W3C baggage so one id spans every hop.
+        fields: requestId
 
 # Migrations are run by FlywayMigrator (chosen from the connection metadata), not by Boot's Flyway
 # auto-configuration, so there is deliberately no spring.flyway block here.

@@ -100,7 +100,7 @@ public final class ConstraintViolations {
             return false;
         }
         SQLException sql = rootSqlException(failure);
-        return sql != null && messageOf(sql).toLowerCase().contains("name");
+        return sql != null && messageOf(sql).toLowerCase(Locale.ROOT).contains("name");
     }
 
     /**
@@ -113,7 +113,7 @@ public final class ConstraintViolations {
             return false;
         }
         SQLException sql = rootSqlException(failure);
-        return sql != null && messageOf(sql).toLowerCase().contains("public_key");
+        return sql != null && messageOf(sql).toLowerCase(Locale.ROOT).contains("public_key");
     }
 
     /**
@@ -126,7 +126,7 @@ public final class ConstraintViolations {
             return false;
         }
         SQLException sql = rootSqlException(failure);
-        String message = sql == null ? "" : messageOf(sql).toLowerCase();
+        String message = sql == null ? "" : messageOf(sql).toLowerCase(Locale.ROOT);
         return message.contains("sampled_at") || message.contains("sample_time");
     }
 
@@ -139,7 +139,7 @@ public final class ConstraintViolations {
             return false;
         }
         SQLException sql = rootSqlException(failure);
-        return sql != null && messageOf(sql).toLowerCase().contains("host");
+        return sql != null && messageOf(sql).toLowerCase(Locale.ROOT).contains("host");
     }
 
     /**
@@ -151,7 +151,7 @@ public final class ConstraintViolations {
             return false;
         }
         SQLException sql = rootSqlException(failure);
-        return sql != null && messageOf(sql).toLowerCase().contains("url");
+        return sql != null && messageOf(sql).toLowerCase(Locale.ROOT).contains("url");
     }
 
     /**
@@ -172,7 +172,7 @@ public final class ConstraintViolations {
         if (sql == null) {
             return false;
         }
-        String message = messageOf(sql).toLowerCase();
+        String message = messageOf(sql).toLowerCase(Locale.ROOT);
         return message.contains("foreign key") && message.contains("repository");
     }
 
@@ -186,7 +186,7 @@ public final class ConstraintViolations {
         if (sql == null) {
             return false;
         }
-        String message = messageOf(sql).toLowerCase();
+        String message = messageOf(sql).toLowerCase(Locale.ROOT);
         return message.contains("foreign key") && message.contains("build_run");
     }
 
@@ -201,7 +201,7 @@ public final class ConstraintViolations {
             return false;
         }
         SQLException sql = rootSqlException(failure);
-        return sql != null && messageOf(sql).toLowerCase().contains("running");
+        return sql != null && messageOf(sql).toLowerCase(Locale.ROOT).contains("running");
     }
 
     /**
@@ -218,7 +218,7 @@ public final class ConstraintViolations {
             return false;
         }
         SQLException sql = rootSqlException(failure);
-        return sql != null && messageOf(sql).toLowerCase().contains("path");
+        return sql != null && messageOf(sql).toLowerCase(Locale.ROOT).contains("path");
     }
 
     /**
@@ -233,7 +233,7 @@ public final class ConstraintViolations {
             return false;
         }
         SQLException sql = rootSqlException(failure);
-        return sql != null && messageOf(sql).toLowerCase().contains("running");
+        return sql != null && messageOf(sql).toLowerCase(Locale.ROOT).contains("running");
     }
 
     /**

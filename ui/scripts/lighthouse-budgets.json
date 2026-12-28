@@ -1,0 +1,9 @@
+{
+  "maxLcpMs": 1850,
+  "maxTbtMs": 150,
+  "maxCls": 0.01,
+  "rttMs": 40,
+  "throughputKbps": 10240,
+  "cpuSlowdownMultiplier": 1,
+  "query": ""
+}

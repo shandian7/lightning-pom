@@ -1,0 +1,20 @@
+# Per-package line-coverage floors for the core security, authorization and orchestration packages.
+# Measured by PackageCoverageFloorInventoryTest from target/site/jacoco/jacoco.csv; readings were
+# identical on the standalone and cluster paths on 2026-12-27. Only shrink: raise a floor only
+# together with a fresh reading, and the floor is always reading minus two points truncated.
+# module	package	readingPercent	floor
+next-common	com.lightningpom.core.security	71.24	0.69
+next-common	com.lightningpom.core.usecase	70.73	0.68
+next-common	com.lightningpom.protocol	82.34	0.80
+next-identity-access	com.lightningpom.identity.controlplane.security	83.70	0.81
+next-identity-access	com.lightningpom.identity.infra.jdbc.identity.rbac	89.44	0.87
+next-identity-access	com.lightningpom.identity.core.usecase	75.16	0.73
+next-aigc	com.lightningpom.ai.controlplane.mcp	60.84	0.58
+next-aigc	com.lightningpom.ai.controlplane.ai	72.19	0.70
+next-aigc	com.lightningpom.ai.core.kb	90.26	0.88
+next-asset-operations	com.lightningpom.asset.controlplane.terminal	79.38	0.77
+next-asset-operations	com.lightningpom.asset.core.usecase	86.38	0.84
+next-asset-operations	com.lightningpom.asset.controlplane.docker	81.57	0.79
+next-platform-starter	com.lightningpom.platform.infra.jdbc.identity	88.10	0.86
+next-platform-starter	com.lightningpom.platform.controlplane.observation	92.95	0.90
+next-system-config	com.lightningpom.system.controlplane.application	77.80	0.75

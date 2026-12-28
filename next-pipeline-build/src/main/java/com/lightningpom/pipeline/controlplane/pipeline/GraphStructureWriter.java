@@ -87,39 +87,52 @@ final class GraphStructureWriter {
             List<PipelineGraphPlanner.Ready> readyStages,
             Instant now) {
         for (PipelineGraphPlanner.Ready ready : readyStages) {
-            List<PipelineStageRun> stageRuns = stageStore.stages(run.tenantId(), run.id());
-            long runningKeys = stageRuns.stream()
-                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
-                            && stage.status() == PipelineStageStatus.RUNNING)
-                    .map(PipelineStageRun::stageKey)
-                    .distinct()
-                    .count();
-            boolean alreadyCreated = stageRuns.stream()
-                    .anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                            && stage.stageKey().equals(ready.definition().stageKey()));
-            if (ready.attempt() == 1 && alreadyCreated) {
-                continue;
-            }
-            boolean pipelineBarrier = ready.definition().kind() == PipelineStageKind.APPROVAL
-                    && ready.definition().orchestration().approval() != null
-                    && ready.definition().orchestration().approval().scope() == PipelineApprovalPolicy.Scope.PIPELINE;
-            if (pipelineBarrier && runningKeys > 0) {
-                return;
-            }
-            List<PipelineStageRun> aggregates = aggregatesOf(stageRuns);
-            if (ready.attempt() > 1) {
-                if (graphInstances.isGraphInstanceStage(ready.definition())) {
-                    graphInstances.restartGraphInstanceStage(run, ready, aggregates, stageRuns, now);
-                } else {
-                    launcher.startGraphRetry(run, ready, aggregates, stageRuns, now);
-                }
-            } else {
-                createGraphStage(run, snapshot, ready, aggregates, stageRuns, now);
-            }
-            if (pipelineBarrier) {
+            if (startOneReady(run, snapshot, ready, now)) {
                 return;
             }
         }
+    }
+
+    /** Starts one ready stage; returns true when the whole wave must stop (pipeline approval barrier). */
+    private boolean startOneReady(
+            PipelineRun run, PipelineDefinitionSnapshot snapshot, PipelineGraphPlanner.Ready ready, Instant now) {
+        List<PipelineStageRun> stageRuns = stageStore.stages(run.tenantId(), run.id());
+        boolean alreadyCreated = stageRuns.stream()
+                .anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && stage.stageKey().equals(ready.definition().stageKey()));
+        if (ready.attempt() == 1 && alreadyCreated) {
+            return false;
+        }
+        boolean pipelineBarrier = isPipelineBarrier(ready.definition());
+        if (pipelineBarrier && runningKeyCount(stageRuns) > 0) {
+            return true;
+        }
+        List<PipelineStageRun> aggregates = aggregatesOf(stageRuns);
+        if (ready.attempt() > 1) {
+            if (graphInstances.isGraphInstanceStage(ready.definition())) {
+                graphInstances.restartGraphInstanceStage(run, ready, aggregates, stageRuns, now);
+            } else {
+                launcher.startGraphRetry(run, ready, aggregates, stageRuns, now);
+            }
+        } else {
+            createGraphStage(run, snapshot, ready, aggregates, stageRuns, now);
+        }
+        return pipelineBarrier;
+    }
+
+    private static boolean isPipelineBarrier(PipelineStageSnapshot definition) {
+        return definition.kind() == PipelineStageKind.APPROVAL
+                && definition.orchestration().approval() != null
+                && definition.orchestration().approval().scope() == PipelineApprovalPolicy.Scope.PIPELINE;
+    }
+
+    private static long runningKeyCount(List<PipelineStageRun> stageRuns) {
+        return stageRuns.stream()
+                .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                        && stage.status() == PipelineStageStatus.RUNNING)
+                .map(PipelineStageRun::stageKey)
+                .distinct()
+                .count();
     }
 
     void createGraphTerminal(
@@ -213,67 +226,93 @@ final class GraphStructureWriter {
 
     boolean applyDependencyActions(PipelineRun run, List<PipelineGraphPlanner.DependencyAction> actions, Instant now) {
         for (PipelineGraphPlanner.DependencyAction action : actions) {
-            PipelineStageSnapshot definition = action.definition();
-            List<PipelineStageRun> rows = stageStore.stages(run.tenantId(), run.id());
-            PipelineStageRun aggregate = rows.stream()
-                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                            && stage.stageKey().equals(definition.stageKey())
-                            && stage.execution().parentStageRunId() == null)
-                    .findFirst()
-                    .orElse(null);
-            if (aggregate == null) {
-                createGraphTerminal(
-                        run,
-                        definition,
-                        action.cancel() ? PipelineStageStatus.CANCELLED : PipelineStageStatus.SKIPPED,
-                        null,
-                        null,
-                        action.reason());
+            if (applyOneDependencyAction(run, action, now)) {
                 return true;
-            }
-            if (aggregate.isTerminal()) {
-                continue;
-            }
-            PipelineStageRun attempt = rows.stream()
-                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
-                            && aggregate.id().equals(stage.aggregateStageRunId())
-                            && stage.currentAttempt() == aggregate.currentAttempt())
-                    .findFirst()
-                    .orElse(null);
-            if (attempt != null && attempt.status() == PipelineStageStatus.RUNNING && action.cancel()) {
-                if (stageStore.requestStageCancel(
-                        run.tenantId(), attempt.id(), UUID.randomUUID().toString(), now)) {
-                    cancellations.dispatch(
-                            runQueries.findRun(run.tenantId(), run.id()).orElse(run));
-                    return true;
-                }
-            } else if (attempt != null
-                    && (attempt.status() == PipelineStageStatus.QUEUED
-                            || attempt.status() == PipelineStageStatus.WAITING_APPROVAL)) {
-                PipelineStageStatus status =
-                        action.cancel() ? PipelineStageStatus.CANCELLED : PipelineStageStatus.SKIPPED;
-                stages.finishStage(run, definition, attempt, status, null, null, action.reason());
-                return true;
-            } else if (attempt == null) {
-                PipelineStageStatus status =
-                        action.cancel() ? PipelineStageStatus.CANCELLED : PipelineStageStatus.SKIPPED;
-                if (stageStore.updateStageAggregate(
-                        run.tenantId(),
-                        aggregate.id(),
-                        status,
-                        null,
-                        null,
-                        action.reason(),
-                        aggregate.currentAttempt(),
-                        null,
-                        aggregate.execution().lastFailureCode(),
-                        aggregate.execution().outputsJson(),
-                        now,
-                        now)) {
-                    return true;
-                }
             }
         }
         return false;
+    }
+
+    private boolean applyOneDependencyAction(
+            PipelineRun run, PipelineGraphPlanner.DependencyAction action, Instant now) {
+        PipelineStageSnapshot definition = action.definition();
+        List<PipelineStageRun> rows = stageStore.stages(run.tenantId(), run.id());
+        PipelineStageRun aggregate = rootAggregate(rows, definition.stageKey());
+        if (aggregate == null) {
+            createGraphTerminal(
+                    run,
+                    definition,
+                    action.cancel() ? PipelineStageStatus.CANCELLED : PipelineStageStatus.SKIPPED,
+                    null,
+                    null,
+                    action.reason());
+            return true;
+        }
+        if (aggregate.isTerminal()) {
+            return false;
+        }
+        PipelineStageRun attempt = currentAttemptRow(rows, aggregate);
+        if (attempt != null && attempt.status() == PipelineStageStatus.RUNNING && action.cancel()) {
+            if (stageStore.requestStageCancel(
+                    run.tenantId(), attempt.id(), UUID.randomUUID().toString(), now)) {
+                cancellations.dispatch(
+                        runQueries.findRun(run.tenantId(), run.id()).orElse(run));
+                return true;
+            }
+            return false;
+        }
+        if (isPendingAttempt(attempt)) {
+            stages.finishStage(run, definition, attempt, cancelledOrSkipped(action), null, null, action.reason());
+            return true;
+        }
+        if (attempt == null) {
+            return updateCancelledAggregate(run, aggregate, action, now);
+        }
+        return false;
+    }
+
+    private static PipelineStageStatus cancelledOrSkipped(PipelineGraphPlanner.DependencyAction action) {
+        return action.cancel() ? PipelineStageStatus.CANCELLED : PipelineStageStatus.SKIPPED;
+    }
+
+    private boolean updateCancelledAggregate(
+            PipelineRun run, PipelineStageRun aggregate, PipelineGraphPlanner.DependencyAction action, Instant now) {
+        return stageStore.updateStageAggregate(
+                run.tenantId(),
+                aggregate.id(),
+                cancelledOrSkipped(action),
+                null,
+                null,
+                action.reason(),
+                aggregate.currentAttempt(),
+                null,
+                aggregate.execution().lastFailureCode(),
+                aggregate.execution().outputsJson(),
+                now,
+                now);
+    }
+
+    private static boolean isPendingAttempt(PipelineStageRun attempt) {
+        return attempt != null
+                && (attempt.status() == PipelineStageStatus.QUEUED
+                        || attempt.status() == PipelineStageStatus.WAITING_APPROVAL);
+    }
+
+    private static PipelineStageRun rootAggregate(List<PipelineStageRun> rows, String stageKey) {
+        return rows.stream()
+                .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && stage.stageKey().equals(stageKey)
+                        && stage.execution().parentStageRunId() == null)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static PipelineStageRun currentAttemptRow(List<PipelineStageRun> rows, PipelineStageRun aggregate) {
+        return rows.stream()
+                .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                        && aggregate.id().equals(stage.aggregateStageRunId())
+                        && stage.currentAttempt() == aggregate.currentAttempt())
+                .findFirst()
+                .orElse(null);
     }
 }

@@ -12,7 +12,6 @@ import {
   updatePipelineChain,
   type Failure,
   type Page,
-  type PipelineChainOnBusy,
   type PipelineChainOnStatus,
   type PipelineChainView,
   type PipelineChainWrite,
@@ -23,6 +22,7 @@ import { useReport } from '../../components/FailureReporter';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { usePermissions } from '../../permissions/PermissionProvider';
+import { NEW_CHAIN_FORM, chainFormOf, parseParameterMapping, type ChainForm } from './chainForm';
 
 export const CHAIN_STATUSES: PipelineChainOnStatus[] = [
   'SUCCEEDED',
@@ -48,19 +48,12 @@ export function usePipelineChains(definitionId: string) {
   const [page, setPage] = useState<Page<PipelineChainView> | null>(null);
   const [definitions, setDefinitions] = useState<PipelineDefinitionSummaryView[]>([]);
   const [grants, setGrants] = useState<PipelineGrantView[]>([]);
-  const [grantId, setGrantId] = useState<string | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(10);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<PipelineChainView | 'new' | null>(null);
-  const [downstreamDefinitionId, setDownstreamDefinitionId] = useState<string | undefined>();
-  const [onStatus, setOnStatus] = useState<PipelineChainOnStatus>('SUCCEEDED');
-  const [whenExpression, setWhenExpression] = useState('');
-  const [onBusy, setOnBusy] = useState<PipelineChainOnBusy>('SKIP');
-  const [queueTtlSeconds, setQueueTtlSeconds] = useState(3600);
-  const [enabled, setEnabled] = useState(true);
-  const [parameterMapping, setParameterMapping] = useState('{}');
+  const [form, setForm] = useState<ChainForm>(NEW_CHAIN_FORM);
 
   const mayReadGrants = permissions.can('MANAGE_PIPELINE_GRANTS');
 
@@ -103,31 +96,17 @@ export function usePipelineChains(definitionId: string) {
   // The editor opener only drives setState, so it stays stable across renders.
   const open = useCallback((chain: PipelineChainView | 'new') => {
     setEditing(chain);
-    setGrantId(chain === 'new' ? null : chain.grantId);
-    setDownstreamDefinitionId(chain === 'new' ? undefined : chain.downstreamDefinitionId);
-    setOnStatus(chain === 'new' ? 'SUCCEEDED' : chain.onStatus);
-    setWhenExpression(chain === 'new' ? '' : (chain.whenExpression ?? ''));
-    setOnBusy(chain === 'new' ? 'SKIP' : chain.onBusy);
-    setQueueTtlSeconds(chain === 'new' ? 3600 : chain.queueTtlSeconds);
-    setEnabled(chain === 'new' ? true : chain.enabled);
-    setParameterMapping(chain === 'new' ? '{}' : JSON.stringify(chain.parameterMapping, null, 2));
+    setForm(chainFormOf(chain));
+  }, []);
+
+  const patchForm = useCallback((patch: Partial<ChainForm>) => {
+    setForm((current) => ({ ...current, ...patch }));
   }, []);
 
   const save = async () => {
-    if (!editing || !downstreamDefinitionId) return;
-    let mapping: Record<string, string>;
-    try {
-      const parsed: unknown = JSON.parse(parameterMapping);
-      if (
-        typeof parsed !== 'object' ||
-        parsed === null ||
-        Array.isArray(parsed) ||
-        Object.values(parsed).some((value) => typeof value !== 'string')
-      ) {
-        throw new Error('mapping');
-      }
-      mapping = parsed as Record<string, string>;
-    } catch {
+    if (!editing || !form.downstreamDefinitionId) return;
+    const mapping = parseParameterMapping(form.parameterMapping);
+    if (mapping === null) {
       onWriteFailure({
         kind: 'unknown',
         code: 'PIPELINE_CHAIN_INVALID',
@@ -136,15 +115,15 @@ export function usePipelineChains(definitionId: string) {
       return;
     }
     const body: PipelineChainWrite = {
-      downstreamDefinitionId,
+      downstreamDefinitionId: form.downstreamDefinitionId,
       downstreamDefinitionVersion: editing === 'new' ? null : editing.downstreamDefinitionVersion,
       parameterMapping: mapping,
-      onStatus,
-      whenExpression: whenExpression.trim(),
-      onBusy,
-      queueTtlSeconds,
-      grantId,
-      enabled,
+      onStatus: form.onStatus,
+      whenExpression: form.whenExpression.trim(),
+      onBusy: form.onBusy,
+      queueTtlSeconds: form.queueTtlSeconds,
+      grantId: form.grantId,
+      enabled: form.enabled,
     };
     setBusy(true);
     const answer =
@@ -230,8 +209,8 @@ export function usePipelineChains(definitionId: string) {
     page,
     definitions,
     grants,
-    grantId,
-    setGrantId,
+    ...form,
+    patchForm,
     current,
     setCurrent,
     size,
@@ -240,20 +219,6 @@ export function usePipelineChains(definitionId: string) {
     busy,
     editing,
     setEditing,
-    downstreamDefinitionId,
-    setDownstreamDefinitionId,
-    onStatus,
-    setOnStatus,
-    whenExpression,
-    setWhenExpression,
-    onBusy,
-    setOnBusy,
-    queueTtlSeconds,
-    setQueueTtlSeconds,
-    enabled,
-    setEnabled,
-    parameterMapping,
-    setParameterMapping,
     reload,
     open,
     save,

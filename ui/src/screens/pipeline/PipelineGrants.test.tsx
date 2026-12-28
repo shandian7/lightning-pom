@@ -28,7 +28,7 @@ const GRANT = {
   updatedAtEpochMillis: 1,
 };
 
-const calls: { url: string; method: string; body?: string }[] = [];
+const calls: { url: string; method: string; body?: string | undefined }[] = [];
 const report: Reporter = () => vi.fn();
 
 function json(body: unknown, status = 200): Response {

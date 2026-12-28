@@ -17,7 +17,10 @@ import { useReleasePanel } from './useReleasePanel';
  * <p>A new release starts from a run picker rather than a row: the artifacts belong to a succeeded run, so
  * the tab asks which one before it opens the form.
  */
-export function ReleasePanel(props: { config: BuildConfigView; autoOpenBatchId?: string | null }) {
+export function ReleasePanel(props: {
+  config: BuildConfigView;
+  autoOpenBatchId?: string | null | undefined;
+}) {
   const panel = useReleasePanel(props.config.id, props.autoOpenBatchId);
   return (
     <>

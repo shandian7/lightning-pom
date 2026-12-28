@@ -12,11 +12,11 @@ import { t } from '../i18n/i18n';
  */
 export function TruncationNotice(props: {
   truncated: boolean;
-  total?: number;
-  shown?: number;
-  onLoadMore?: () => void;
+  total?: number | undefined;
+  shown?: number | undefined;
+  onLoadMore?: (() => void) | undefined;
   /** The window ceiling: at it, the button cannot widen anything and is not shown (L3). */
-  maxShown?: number;
+  maxShown?: number | undefined;
   /**
    * Wording for a screen whose cap is not the control plane's own - the shared sentence says which cap
    * was hit, so a screen that was cut by a different limit has to say so itself.

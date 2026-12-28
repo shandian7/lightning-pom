@@ -31,6 +31,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
  */
 public final class OperatorLoginToken extends UsernamePasswordAuthenticationToken {
 
+    private static final long serialVersionUID = 1L;
+
     private final String loginName;
     private final char[] password;
     private final TenantId tenant;

@@ -76,11 +76,12 @@ class RefusalCoverageInventoryTest {
                             + " the rest - is caught in the same method, and never leaves that thread: the"
                             + " operator reads the row's failureReason through the release poll route, not an HTTP"
                             + " status. The return 202 has already been sent before the work starts.",
-            "AgentDockerWorker$StdinBudgetExhaustedException",
-                    "the agent's own stdin-budget terminal (AgentDockerWorker.inputExec). It is "
-                            + "typed so the worker's dockerFailure answers the wire as STDIN_BUDGET on a "
-                            + "DOCKER_FAILED frame - the operator reads capacity, not an engine failure. The "
-                            + "type never leaves the agent JVM, so no HTTP status could name it.",
+            "StdinBudgetExhaustedException",
+                    "the agent's own stdin-budget terminal (AgentDockerWorker.inputExec, classified by "
+                            + "DockerFailureClassifier). It is typed so the worker's failure answer names "
+                            + "STDIN_BUDGET on a DOCKER_FAILED frame - the operator reads capacity, not an "
+                            + "engine failure. The type never leaves the agent JVM, so no HTTP status "
+                            + "could name it.",
             "InvalidFrameException",
                     "the transport's own refusal. Thrown by the codec (FrameCodec) and caught on "
                             + "both ends where the bytes arrive (AgentSessionHandler, AgentSession, AgentSessionClient), "

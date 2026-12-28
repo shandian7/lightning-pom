@@ -32,7 +32,7 @@ export const GraphNodes = memo(function GraphNodes(props: {
   nodes: CanvasNode[];
   selected: Set<string>;
   critical: Set<string>;
-  readOnly?: boolean;
+  readOnly?: boolean | undefined;
   connectFrom: string | null;
   onNodePointerDown: (event: ReactPointerEvent<SVGGElement>, id: string) => void;
   onSelect: (id: string, additive: boolean) => void;

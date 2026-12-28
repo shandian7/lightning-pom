@@ -26,6 +26,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.observation.MetricStep;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.security.Principal;
@@ -201,12 +202,9 @@ public final class McpToolRegistry {
             Object value = handler.apply(new Context(caller, actor, args));
             record(name, actor, caller.tenant(), "OK", started);
             return McpProtocol.CallResult.ok(McpJson.write(value));
-        } catch (Exception failure) {
+        } catch (RuntimeException failure) {
             record(name, actor, caller.tenant(), "FAILED", started);
-            if (failure instanceof RuntimeException runtime) {
-                throw runtime;
-            }
-            throw new IllegalStateException(failure);
+            return Failures.rethrow(failure);
         }
     }
 

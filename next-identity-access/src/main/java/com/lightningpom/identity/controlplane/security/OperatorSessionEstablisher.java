@@ -85,7 +85,10 @@ public final class OperatorSessionEstablisher {
         context.setAuthentication(authenticated);
         contextRepository.saveContext(context, request, response);
 
-        Principal caller = (Principal) authenticated.getPrincipal();
+        Object principal = authenticated.getPrincipal();
+        if (!(principal instanceof Principal caller)) {
+            throw new IllegalStateException("authentication has no operator principal");
+        }
         String digest = SessionTokens.digestOf(token);
         if (via == null) {
             // The password route keeps its historical chain row; only the external transport adds the two extra

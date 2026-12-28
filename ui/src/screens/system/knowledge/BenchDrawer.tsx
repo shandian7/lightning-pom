@@ -98,7 +98,7 @@ export function BenchDrawer(props: {
             size="small"
             loading={props.searching}
             dataSource={props.hits}
-            columns={props.columns}
+            {...(props.columns === undefined ? {} : { columns: props.columns })}
             pagination={false}
             scroll={{ x: 900 }}
             locale={{ emptyText: <Empty description={t('kb.bench.empty')} /> }}

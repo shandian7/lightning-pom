@@ -17,31 +17,20 @@
 package com.lightningpom.agent.session;
 
 import com.lightningpom.core.build.BuildFailedException;
-import com.lightningpom.core.build.BuildJob;
-import com.lightningpom.core.build.BuildOutcome;
-import com.lightningpom.core.build.SvnBuildJob;
-import com.lightningpom.core.build.SvnInfoJob;
 import com.lightningpom.core.port.BuildDaemon;
-import com.lightningpom.protocol.BuildAuth;
 import com.lightningpom.protocol.BuildCancel;
-import com.lightningpom.protocol.BuildEnd;
-import com.lightningpom.protocol.BuildLogChunk;
 import com.lightningpom.protocol.BuildLogStream;
 import com.lightningpom.protocol.BuildOpen;
 import com.lightningpom.protocol.DockerBuildOpen;
 import com.lightningpom.protocol.MsgType;
 import com.lightningpom.protocol.StageActivityEntry;
 import com.lightningpom.protocol.StageActivityKind;
-import com.lightningpom.protocol.StageExitAck;
 import com.lightningpom.protocol.StageExitResult;
 import com.lightningpom.protocol.SvnBuildOpen;
 import com.lightningpom.protocol.SvnInfoRequest;
 import com.lightningpom.protocol.SvnInfoResult;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 
 /**
  * The runner half of the build frames: answers one BUILD_OPEN off the socket thread, on the same
@@ -70,7 +59,7 @@ final class AgentBuildWorker {
     private final AgentFrameSender sender;
 
     /** The one build this runner may run; registered before its long task is submitted. */
-    private final AtomicReference<ActiveBuild> active = new AtomicReference<>();
+    private final AtomicReference<ActiveBuildState> active = new AtomicReference<>();
 
     /** Set before the executor is stopped; no frame may be sent after the session is over. */
     private volatile boolean closing;
@@ -87,14 +76,14 @@ final class AgentBuildWorker {
             return;
         }
         if (daemon == null) {
-            end(open.requestId(), null, "GIT_UNAVAILABLE", false, null, false);
+            unavailable(open.requestId(), "GIT_UNAVAILABLE");
             return;
         }
-        ActiveBuild build = claim(open.requestId());
+        ActiveBuildState build = claim(open.requestId());
         if (build == null) {
             return;
         }
-        commands.submit(() -> run(open, build));
+        commands.execute(() -> run(open, build));
     }
 
     /**
@@ -107,14 +96,14 @@ final class AgentBuildWorker {
             return;
         }
         if (daemon == null || !daemon.supportsDocker()) {
-            end(open.requestId(), null, "DOCKER_UNAVAILABLE", false, null, false);
+            unavailable(open.requestId(), "DOCKER_UNAVAILABLE");
             return;
         }
-        ActiveBuild build = claim(open.requestId());
+        ActiveBuildState build = claim(open.requestId());
         if (build == null) {
             return;
         }
-        commands.submit(() -> runDocker(open, build));
+        commands.execute(() -> runDocker(open, build));
     }
 
     /**
@@ -126,14 +115,14 @@ final class AgentBuildWorker {
             return;
         }
         if (daemon == null || !daemon.supportsSvn()) {
-            end(open.requestId(), null, "SVN_UNAVAILABLE", false, null, false);
+            unavailable(open.requestId(), "SVN_UNAVAILABLE");
             return;
         }
-        ActiveBuild build = claim(open.requestId());
+        ActiveBuildState build = claim(open.requestId());
         if (build == null) {
             return;
         }
-        commands.submit(() -> runSvn(open, build));
+        commands.execute(() -> runSvn(open, build));
     }
 
     /**
@@ -149,20 +138,13 @@ final class AgentBuildWorker {
             sendInfo(SvnInfoResult.failed(request.requestId(), "SVN_UNAVAILABLE"));
             return;
         }
-        commands.submit(() -> runInfo(request));
+        commands.execute(() -> runInfo(request));
     }
 
     private void runInfo(SvnInfoRequest request) {
         SvnInfoResult result;
         try {
-            String revision = daemon.svnRevision(new SvnInfoJob(
-                    request.repositoryUrl(),
-                    request.revision(),
-                    request.auth() == null ? null : request.auth().username(),
-                    request.auth() == null ? null : request.auth().password(),
-                    request.auth() == null ? null : request.auth().privateKey(),
-                    request.trustAnchor(),
-                    request.timeoutMillis()));
+            String revision = daemon.svnRevision(BuildJobFactory.info(request));
             result = SvnInfoResult.answered(request.requestId(), revision);
         } catch (BuildFailedException e) {
             result = SvnInfoResult.failed(request.requestId(), e.reason());
@@ -191,10 +173,10 @@ final class AgentBuildWorker {
      * Takes the one slot, or answers the second open with BUSY. Answers false by returning null after the end
      * frame, because the caller has nothing left to submit.
      */
-    private ActiveBuild claim(String requestId) {
-        ActiveBuild build = new ActiveBuild(requestId);
+    private ActiveBuildState claim(String requestId) {
+        ActiveBuildState build = new ActiveBuildState(requestId);
         if (!active.compareAndSet(null, build)) {
-            end(requestId, null, "BUSY", false, null, false);
+            unavailable(requestId, "BUSY");
             return null;
         }
         if (closing) {
@@ -211,7 +193,7 @@ final class AgentBuildWorker {
      * frame is the only place a runner ever learns the pipeline run, stage run, attempt and token.
      */
     StageActivityEntry activity() {
-        ActiveBuild build = active.get();
+        ActiveBuildState build = active.get();
         if (build == null) {
             return null;
         }
@@ -229,52 +211,19 @@ final class AgentBuildWorker {
 
     /** A cancel names a build; stopping one that already ended is not an error. */
     void cancel(BuildCancel cancel) {
-        ActiveBuild build = active.get();
+        ActiveBuildState build = active.get();
         if (build != null && build.requestId.equals(cancel.requestId())) {
             build.cancel = cancel;
             build.cancelled.set(true);
         } else if (cancel.ackRequired()) {
-            acknowledge(cancel, null, null, true, StageExitResult.ALREADY_EXITED);
-        }
-    }
-
-    private void acknowledge(
-            BuildCancel cancel, Integer exitCode, String failed, boolean descendantsExited, StageExitResult forced) {
-        if (cancel == null || !cancel.ackRequired() || closing) {
-            return;
-        }
-        StageExitResult result = forced != null
-                ? forced
-                : descendantsExited
-                        ? (failed == null || "CANCELLED".equals(failed)
-                                ? StageExitResult.EXITED
-                                : StageExitResult.ALREADY_EXITED)
-                        : StageExitResult.TIMEOUT;
-        try {
-            sender.send(
-                    MsgType.STAGE_EXIT_ACK,
-                    new StageExitAck(
-                            cancel.runId(),
-                            cancel.stageRunId(),
-                            cancel.attempt(),
-                            cancel.ackToken(),
-                            exitCode,
-                            null,
-                            null,
-                            descendantsExited,
-                            result));
-        } catch (RuntimeException e) {
-            // The acknowledgement could not be sent, so the platform will not hear that the tree is gone and
-            // will close the cancellation as a timeout. That is the designed failure, but it is worth saying
-            // out loud: a silent debug line here would leave the operator with a stuck cancellation and no
-            // reason for it.
-            LOG.log(System.Logger.Level.WARNING, "could not acknowledge build cancellation " + cancel.requestId(), e);
+            BuildRunCompletion.acknowledge(
+                    sender, () -> closing, cancel, null, null, true, StageExitResult.ALREADY_EXITED);
         }
     }
 
     /** Ends the build an ended session owned; no end frame is sent on a socket that is gone. */
     void sessionEnded() {
-        ActiveBuild build = active.getAndSet(null);
+        ActiveBuildState build = active.getAndSet(null);
         if (build != null) {
             build.sessionGone = true;
             build.ended = true;
@@ -287,31 +236,26 @@ final class AgentBuildWorker {
         sessionEnded();
     }
 
-    private void run(BuildOpen open, ActiveBuild build) {
+    private void unavailable(String requestId, String reason) {
+        BuildRunCompletion.end(sender, () -> closing, requestId, null, reason, false, null, false);
+    }
+
+    private void run(BuildOpen open, ActiveBuildState build) {
         if (abandoned(build)) {
             return;
         }
-        BuildJob job = new BuildJob(
-                open.configId(),
-                open.buildNo(),
-                open.repositoryUrl(),
-                open.branch(),
-                username(open.auth()),
-                password(open.auth()),
-                privateKey(open.auth()),
-                open.buildCommand(),
-                open.timeoutMillis(),
-                open.expectedCommit(),
-                open.artifactPaths(),
-                open.retentionDays());
-        complete(
+        BuildRunCompletion.complete(
+                sender,
+                () -> closing,
                 open.requestId(),
                 build,
-                () -> daemon.run(job, (stream, text) -> emit(build, stream, text), build.cancelled::get));
+                () -> daemon.run(
+                        BuildJobFactory.git(open), (stream, text) -> emit(build, stream, text), build.cancelled::get),
+                () -> active.compareAndSet(build, null));
     }
 
     /** True when the session is closing or the build already ended; the slot is released without a frame. */
-    private boolean abandoned(ActiveBuild build) {
+    private boolean abandoned(ActiveBuildState build) {
         if (closing || build.ended) {
             active.compareAndSet(build, null);
             return true;
@@ -319,217 +263,39 @@ final class AgentBuildWorker {
         return false;
     }
 
-    private static String username(BuildAuth auth) {
-        return auth == null ? null : auth.username();
-    }
-
-    private static String password(BuildAuth auth) {
-        return auth == null ? null : auth.password();
-    }
-
-    private static String privateKey(BuildAuth auth) {
-        return auth == null ? null : auth.privateKey();
-    }
-
     /** The SVN build: the same workspace and shell, with the svn client instead of git clone. */
-    private void runSvn(SvnBuildOpen open, ActiveBuild build) {
+    private void runSvn(SvnBuildOpen open, ActiveBuildState build) {
         if (abandoned(build)) {
             return;
         }
-        SvnBuildJob job = new SvnBuildJob(
-                open.configId(),
-                open.buildNo(),
-                open.repositoryUrl(),
-                open.revision(),
-                username(open.auth()),
-                password(open.auth()),
-                privateKey(open.auth()),
-                open.buildCommand(),
-                open.timeoutMillis(),
-                open.expectedRevision(),
-                open.artifactPaths(),
-                open.retentionDays(),
-                open.depth(),
-                open.trustAnchor());
-        complete(
+        BuildRunCompletion.complete(
+                sender,
+                () -> closing,
                 open.requestId(),
                 build,
-                () -> daemon.runSvn(job, (stream, text) -> emit(build, stream, text), build.cancelled::get));
+                () -> daemon.runSvn(
+                        BuildJobFactory.svn(open), (stream, text) -> emit(build, stream, text), build.cancelled::get),
+                () -> active.compareAndSet(build, null));
     }
 
     /** The container build: the same clone, the same workspace, the engine instead of the shell. */
-    private void runDocker(DockerBuildOpen open, ActiveBuild build) {
+    private void runDocker(DockerBuildOpen open, ActiveBuildState build) {
         if (abandoned(build)) {
             return;
         }
-        BuildJob job = new BuildJob(
-                open.configId(),
-                open.buildNo(),
-                open.repositoryUrl(),
-                open.branch(),
-                username(open.auth()),
-                password(open.auth()),
-                privateKey(open.auth()),
-                null,
-                new BuildJob.DockerBuild(
-                        open.dockerfile(),
-                        open.imageTag(),
-                        open.pushRegistryHost(),
-                        open.pushAuth() == null ? null : open.pushAuth().username(),
-                        open.pushAuth() == null ? null : open.pushAuth().secret()),
-                open.timeoutMillis(),
-                open.expectedCommit(),
-                open.artifactPaths(),
-                open.retentionDays());
-        complete(
+        BuildRunCompletion.complete(
+                sender,
+                () -> closing,
                 open.requestId(),
                 build,
-                () -> daemon.run(job, (stream, text) -> emit(build, stream, text), build.cancelled::get));
+                () -> daemon.run(
+                        BuildJobFactory.docker(open),
+                        (stream, text) -> emit(build, stream, text),
+                        build.cancelled::get),
+                () -> active.compareAndSet(build, null));
     }
 
-    /** Runs one task to its one terminal, whatever kind it was, and releases the slot before the end frame. */
-    private void complete(String requestId, ActiveBuild build, Supplier<BuildOutcome> task) {
-        BuildOutcome outcome = null;
-        String failed = null;
-        boolean descendantsExited = true;
-        String commitSha = null;
-        String sourceRevision = null;
-        try {
-            outcome = task.get();
-        } catch (BuildFailedException e) {
-            failed = e.reason();
-            descendantsExited = e.descendantsExited();
-            commitSha = e.commitSha();
-            LOG.log(System.Logger.Level.WARNING, "build " + requestId + " ended: " + e.reason());
-        } catch (RuntimeException e) {
-            failed = "RUNNER_ERROR";
-            LOG.log(
-                    System.Logger.Level.WARNING,
-                    "build " + requestId + " failed inside the runner: "
-                            + e.getClass().getSimpleName());
-        } finally {
-            build.ended = true;
-            active.compareAndSet(build, null);
-        }
-        acknowledge(
-                build.cancel,
-                outcome == null ? null : outcome.exitCode(),
-                failed,
-                descendantsExited,
-                build.cancel != null && !descendantsExited ? StageExitResult.TIMEOUT : null);
-        if (!closing && !build.sendFailed && !build.sessionGone) {
-            if (outcome != null) {
-                end(
-                        requestId,
-                        outcome.exitCode(),
-                        null,
-                        build.truncated,
-                        outcome.commitSha(),
-                        outcome.sourceRevision(),
-                        outcome.skipped());
-            } else {
-                end(requestId, null, failed, build.truncated, commitSha, sourceRevision, false);
-            }
-        }
-    }
-
-    /**
-     * Splits one output slice at the chunk ceiling, never between the halves of a surrogate pair, and
-     * numbers the pieces from one across both streams. Past the log budget the chunks stop and the end
-     * frame carries the truncation; the daemon keeps running because the command's outcome still matters.
-     */
-    private void emit(ActiveBuild build, BuildLogStream stream, String text) {
-        int start = 0;
-        while (start < text.length()) {
-            if (closing || build.ended || build.cancelled.get() || build.sendFailed) {
-                return;
-            }
-            int end = Math.min(start + BuildLogChunk.MAX_TEXT_CHARS, text.length());
-            if (end < text.length() && Character.isLowSurrogate(text.charAt(end))) {
-                end--;
-            }
-            String part = text.substring(start, end);
-            start = end;
-            if (part.isEmpty()) {
-                continue;
-            }
-            // Both of the command's pipes call this, so the budget is claimed atomically: two threads
-            // reading and writing a plain long would each see room for their own chunk and the accepted
-            // output could pass the ceiling by however much they overlapped.
-            if (build.bytes.addAndGet(utf8Length(part)) > MAX_LOG_BYTES) {
-                build.truncated = true;
-                return;
-            }
-            try {
-                sender.send(
-                        MsgType.BUILD_LOG_CHUNK,
-                        new BuildLogChunk(build.requestId, build.sequence.incrementAndGet(), stream, part));
-            } catch (RuntimeException e) {
-                build.sendFailed = true;
-                throw e;
-            }
-        }
-    }
-
-    private void end(
-            String requestId, Integer exitCode, String failed, boolean truncated, String commitSha, boolean skipped) {
-        end(requestId, exitCode, failed, truncated, commitSha, null, skipped);
-    }
-
-    private void end(
-            String requestId,
-            Integer exitCode,
-            String failed,
-            boolean truncated,
-            String commitSha,
-            String sourceRevision,
-            boolean skipped) {
-        if (closing) {
-            return;
-        }
-        try {
-            sender.send(
-                    MsgType.BUILD_END,
-                    new BuildEnd(requestId, exitCode, failed, truncated, commitSha, sourceRevision, skipped));
-        } catch (RuntimeException e) {
-            LOG.log(System.Logger.Level.DEBUG, () -> "could not send the end of build " + requestId);
-        }
-    }
-
-    /** Counts without allocating: the reader thread pays this per chunk, the same lesson the exec registry learned. */
-    private static int utf8Length(String text) {
-        int bytes = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c <= 0x7F) {
-                bytes += 1;
-            } else if (c <= 0x7FF) {
-                bytes += 2;
-            } else if (Character.isHighSurrogate(c)) {
-                bytes += 4;
-                i++;
-            } else {
-                bytes += 3;
-            }
-        }
-        return bytes;
-    }
-
-    /** One live build: the cancel flag the daemon polls, the chunk counter and the send state. */
-    private static final class ActiveBuild {
-
-        private final String requestId;
-        private volatile BuildCancel cancel;
-        private final AtomicBoolean cancelled = new AtomicBoolean();
-        private final AtomicLong sequence = new AtomicLong();
-        private final AtomicLong bytes = new AtomicLong();
-        private volatile boolean truncated;
-        private volatile boolean ended;
-        private volatile boolean sendFailed;
-        private volatile boolean sessionGone;
-
-        ActiveBuild(String requestId) {
-            this.requestId = requestId;
-        }
+    private void emit(ActiveBuildState build, BuildLogStream stream, String text) {
+        BuildFrameEmitter.emit(sender, build, stream, text, MAX_LOG_BYTES, () -> closing);
     }
 }

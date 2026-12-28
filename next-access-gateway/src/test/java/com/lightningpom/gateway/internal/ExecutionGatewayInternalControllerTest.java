@@ -43,6 +43,7 @@ import com.lightningpom.core.port.FilePushGateway;
 import com.lightningpom.core.port.FileTransferControl;
 import com.lightningpom.core.port.FileWriteGateway;
 import com.lightningpom.core.port.ServiceGateway;
+import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.protocol.OpaqueBytes;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -96,7 +97,8 @@ class ExecutionGatewayInternalControllerTest {
 
     @Test
     void dockerListingResolvesTheAgentBeforeReachingTheGateway() {
-        DockerGatewayInternalController controller = new DockerGatewayInternalController(docker, swarm, agents);
+        DockerGatewayInternalController controller =
+                new DockerGatewayInternalController(docker, swarm, agents, ControlPlaneMetrics.unrecorded());
         when(docker.containers(agent)).thenReturn(DockerListing.complete(List.of()));
 
         assertEquals(List.of(), controller.containers(ref).items());

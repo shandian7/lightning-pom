@@ -63,7 +63,6 @@ public final class KbService {
     static final int MAX_HITS = 50;
 
     private final KbStore store;
-    private final KbEmbedder embedder;
     private final AuditRecorder audit;
     private final Clock clock;
     private final KbSearchSupport searchSupport;
@@ -71,7 +70,6 @@ public final class KbService {
 
     public KbService(KbStore store, KbEmbedder embedder, AuditRecorder audit, Clock clock) {
         this.store = store;
-        this.embedder = embedder;
         // The store's column is fixed at KbEmbedding.DIMENSIONS on every dialect. An embedder that cannot
         // produce that width would write vectors the ranker cannot compare, so the mismatch is refused when
         // the service is built rather than on the first ingest.

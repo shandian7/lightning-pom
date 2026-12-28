@@ -24,9 +24,9 @@ export function StageConfigEditor(props: {
         aria-label={t('pipelines.buildConfig')}
         style={{ width: '100%' }}
         placeholder={t('pipelines.buildConfig')}
-        value={stage.config.buildConfigId}
+        value={stage.config.buildConfigId ?? undefined}
         options={references.builds.map((build) => ({ value: build.id, label: build.name }))}
-        onChange={(buildConfigId) => updateConfig(index, { buildConfigId })}
+        onChange={(buildConfigId) => updateConfig(index, { buildConfigId: buildConfigId ?? null })}
       />
     );
   }
@@ -37,9 +37,9 @@ export function StageConfigEditor(props: {
           aria-label={t('pipelines.script')}
           style={{ width: '100%' }}
           placeholder={t('pipelines.script')}
-          value={stage.config.scriptId}
+          value={stage.config.scriptId ?? undefined}
           options={references.scripts.map((script) => ({ value: script.id, label: script.name }))}
-          onChange={(scriptId) => updateConfig(index, { scriptId })}
+          onChange={(scriptId) => updateConfig(index, { scriptId: scriptId ?? null })}
         />
         <Select
           mode="multiple"
@@ -50,7 +50,7 @@ export function StageConfigEditor(props: {
           options={references.agents.map((agent) => ({ value: agent.id, label: agent.name }))}
           onChange={(agentIds: string[]) =>
             updateConfig(index, {
-              agentId: agentIds.length === 1 ? agentIds[0] : null,
+              agentId: (agentIds.length === 1 ? agentIds[0] : null) ?? null,
               agentIds: agentIds.length > 1 ? agentIds : [],
             })
           }
@@ -130,15 +130,15 @@ export function StageConfigEditor(props: {
         aria-label={t('pipelines.channel')}
         style={{ width: '100%' }}
         placeholder={t('pipelines.channel')}
-        value={stage.config.channelId}
+        value={stage.config.channelId ?? undefined}
         options={references.channels.map((channel) => ({ value: channel.id, label: channel.name }))}
-        onChange={(channelId) => updateConfig(index, { channelId })}
+        onChange={(channelId) => updateConfig(index, { channelId: channelId ?? null })}
       />
       <Select
         aria-label={t('pipelines.template')}
         style={{ width: '100%' }}
         placeholder={t('pipelines.template')}
-        value={stage.config.templateId}
+        value={stage.config.templateId ?? undefined}
         options={[
           {
             value: 'PIPELINE_RUN_RESULT',
@@ -149,7 +149,7 @@ export function StageConfigEditor(props: {
             label: t('pipelines.notifyTemplate.PIPELINE_RUN_FAILED'),
           },
         ]}
-        onChange={(templateId) => updateConfig(index, { templateId })}
+        onChange={(templateId) => updateConfig(index, { templateId: templateId ?? null })}
       />
       <JsonMapInput
         label={t('pipelines.variables')}

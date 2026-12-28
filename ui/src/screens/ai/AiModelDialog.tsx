@@ -57,21 +57,21 @@ export function AiModelDialog(props: {
         form={form}
         layout="vertical"
         preserve={false}
-        initialValues={
-          editor === null
-            ? {
-                providerId: selectedId,
+        {...(editor === null
+          ? {
+              initialValues: {
+                providerId: selectedId ?? '',
                 modelType: seed?.modelType ?? 'CHAT',
                 modelName: seed?.modelName ?? '',
                 displayName: seed?.modelName ?? '',
                 sortOrder: providerModelsCount,
                 enabled: true,
                 toolCalling: false,
-              }
-            : editor
-              ? modelFormValues(editor)
-              : undefined
-        }
+              },
+            }
+          : editor
+            ? { initialValues: modelFormValues(editor) }
+            : {})}
       >
         <Form.Item
           name="providerId"

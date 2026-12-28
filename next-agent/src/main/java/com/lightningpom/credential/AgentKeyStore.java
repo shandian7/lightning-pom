@@ -38,6 +38,7 @@ import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.Base64;
 import java.util.EnumSet;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -163,8 +164,9 @@ public final class AgentKeyStore {
                 .getBytes(StandardCharsets.UTF_8);
         Path staging;
         try {
+            Path parent = Objects.requireNonNull(file.toAbsolutePath().getParent(), "key file has no parent");
             staging = Files.createTempFile(
-                    file.getParent(),
+                    parent,
                     PRIVATE_FILE,
                     ".tmp",
                     PosixFilePermissions.asFileAttribute(

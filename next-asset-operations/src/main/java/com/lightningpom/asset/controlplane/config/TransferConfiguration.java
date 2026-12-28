@@ -26,7 +26,6 @@ import com.lightningpom.core.port.TransferLedger;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.usecase.PushFileUseCase;
 import com.lightningpom.core.usecase.WriteAgentFileUseCase;
-import java.nio.file.Path;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -41,12 +40,6 @@ public class TransferConfiguration {
         // transfers, both owe the row the same "these bytes arrived" statement, and the floor they write on
         // must not be a second implementation of the answer to "is this stuck".
         return new ProgressWatch(ledger);
-    }
-
-    private static Path spoolDirectory(String configured) {
-        return configured.isBlank()
-                ? Path.of(System.getProperty("java.io.tmpdir"), "lightningpom-file-spool")
-                : Path.of(configured);
     }
 
     @Bean

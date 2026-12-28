@@ -19,7 +19,6 @@ package com.lightningpom.contract.cluster;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.agent.AgentDaemon;
 import com.lightningpom.agent.AgentSettings;
@@ -81,22 +80,25 @@ class AgentDaemonReconnectClusterIT {
             dispatchUntil(console, agent.id(), "daemon under test");
 
             // The daemon notices the close and reconnects immediately, so a displacing handshake can lose the
-            // race for the newest session and be closed before its acknowledgement; retry until one wins.
+            // race for the newest session and be closed before its acknowledgement. Ten back-to-back attempts
+            // lost every race once, so retry on a bounded clock with a small pause between attempts instead.
             URI endpoint = endpoint();
-            boolean displaced = false;
-            for (int attempt = 0; attempt < 10 && !displaced; attempt++) {
-                try (AgentSessionClient displacing = new AgentSessionClient(
-                        endpoint,
-                        name,
-                        new AgentKeyStore(dataDir).loadOrGenerate().publicKey(),
-                        new AgentKeyStore(dataDir).loadOrGenerate().privateKey())) {
-                    displacing.connect(Duration.ofSeconds(20));
-                    displaced = true;
-                } catch (IllegalStateException raced) {
-                    // The daemon reconnected first and took the session back before the acknowledgement.
-                }
-            }
-            assertTrue(displaced, "the daemon's session could not be displaced");
+            await().atMost(Duration.ofSeconds(15))
+                    .pollInterval(Duration.ofMillis(50))
+                    .alias("the daemon's session could not be displaced")
+                    .until(() -> {
+                        try (AgentSessionClient displacing = new AgentSessionClient(
+                                endpoint,
+                                name,
+                                new AgentKeyStore(dataDir).loadOrGenerate().publicKey(),
+                                new AgentKeyStore(dataDir).loadOrGenerate().privateKey())) {
+                            displacing.connect(Duration.ofSeconds(20));
+                            return true;
+                        } catch (IllegalStateException raced) {
+                            // The daemon reconnected first and took the session back before the acknowledgement.
+                            return false;
+                        }
+                    });
 
             dispatchUntil(console, agent.id(), "daemon after displacement");
             assertEquals(1, agents(name).length, "reconnection must not enroll a second agent");

@@ -22,6 +22,7 @@ import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.ResolvedScope;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -40,10 +41,11 @@ public interface BuildConfigStore {
      */
     default PageResult<BuildConfig> page(
             TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
-        String needle = query == null ? null : query.toLowerCase();
+        String needle = query == null ? null : query.toLowerCase(Locale.ROOT);
         List<BuildConfig> visible = list(tenant).stream()
                 .filter(config -> scope.allows(config.id(), config.createdBy(), callerId))
-                .filter(config -> needle == null || config.name().toLowerCase().contains(needle))
+                .filter(config ->
+                        needle == null || config.name().toLowerCase(Locale.ROOT).contains(needle))
                 .toList();
         int from = (int) Math.min(request.offset(), visible.size());
         int to = Math.min(from + request.size(), visible.size());

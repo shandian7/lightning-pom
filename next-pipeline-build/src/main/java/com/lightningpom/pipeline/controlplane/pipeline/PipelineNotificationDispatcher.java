@@ -167,7 +167,7 @@ final class PipelineNotificationDispatcher {
         String body;
         try {
             channelConfig = channelCipher.open(channel.config());
-            body = notificationBody(run, definition);
+            body = notificationBody(run);
         } catch (RuntimeException e) {
             failDelivery(run, stage, definition, delivery, bounded(e.getMessage()), claimUntil, expectedAttempts);
             return;
@@ -183,7 +183,7 @@ final class PipelineNotificationDispatcher {
                     channel, channelConfig, "[LightningPom] Pipeline " + run.runNo(), body, startedAt);
             completeSend(run, stage, delivery, result, attempts, startedAt, claimUntil, expectedAttempts);
         } catch (RuntimeException e) {
-            recordSendFailure(run, stage, delivery, attempts, startedAt, claimUntil, expectedAttempts, e);
+            recordSendFailure(run, delivery, attempts, startedAt, claimUntil, expectedAttempts, e);
         }
     }
 
@@ -204,7 +204,7 @@ final class PipelineNotificationDispatcher {
             String reason,
             Instant claimUntil,
             int expectedAttempts) {
-        dead(run, stage, delivery, reason, claimUntil, expectedAttempts);
+        dead(run, delivery, reason, claimUntil, expectedAttempts);
         host.finishStage(run, definition, stage, PipelineStageStatus.FAILED, "NOTIFY_SUBMIT_FAILED", null, null);
     }
 
@@ -251,7 +251,6 @@ final class PipelineNotificationDispatcher {
 
     private void recordSendFailure(
             PipelineRun run,
-            PipelineStageRun stage,
             PipelineNotificationDelivery delivery,
             int attempts,
             Instant startedAt,
@@ -284,7 +283,6 @@ final class PipelineNotificationDispatcher {
 
     private void dead(
             PipelineRun run,
-            PipelineStageRun stage,
             PipelineNotificationDelivery delivery,
             String reason,
             Instant claimUntil,
@@ -305,7 +303,7 @@ final class PipelineNotificationDispatcher {
         unitOfWork.run(() -> store.updateNotification(updated, run.fencingToken(), claimUntil, expectedAttempts));
     }
 
-    private String notificationBody(PipelineRun run, PipelineStageSnapshot definition) {
+    private String notificationBody(PipelineRun run) {
         String failed = store.stages(run.tenantId(), run.id()).stream()
                 .filter(stage -> stage.status() == PipelineStageStatus.FAILED)
                 .map(PipelineStageRun::stageKey)

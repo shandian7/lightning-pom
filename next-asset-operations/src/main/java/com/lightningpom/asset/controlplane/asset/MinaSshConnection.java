@@ -22,6 +22,7 @@ import com.lightningpom.asset.core.asset.InvalidKeyMaterialException;
 import com.lightningpom.asset.core.asset.SshAuthFailedException;
 import com.lightningpom.core.asset.Asset;
 import com.lightningpom.core.asset.AssetCredentials;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.security.Digests;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -111,9 +112,9 @@ public final class MinaSshConnection implements AutoCloseable {
             opened = true;
             return new MinaSshConnection(client, session, presented.get());
         } catch (SshException e) {
-            throw classify(asset, presented.get(), e);
+            return Failures.rethrow(classify(asset, presented.get(), e));
         } catch (IOException e) {
-            throw unreachableOrChanged(asset, presented.get(), e);
+            return Failures.rethrow(unreachableOrChanged(asset, presented.get(), e));
         } catch (GeneralSecurityException e) {
             throw new InvalidKeyMaterialException("cannot read the stored private key", e);
         } finally {

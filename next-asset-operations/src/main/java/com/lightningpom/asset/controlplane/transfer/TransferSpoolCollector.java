@@ -52,7 +52,11 @@ final class TransferSpoolCollector {
                     if (!Files.isRegularFile(file) || delivering.contains(file)) {
                         continue;
                     }
-                    String transferId = file.getFileName().toString();
+                    Path fileName = file.getFileName();
+                    if (fileName == null) {
+                        continue;
+                    }
+                    String transferId = fileName.toString();
                     if (!stillInFlight.test(transferId)) {
                         continue;
                     }

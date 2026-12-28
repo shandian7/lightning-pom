@@ -30,6 +30,7 @@ import com.lightningpom.core.credential.CredentialRotationStore;
 import com.lightningpom.core.credential.CredentialRotationStore.SecretRow;
 import com.lightningpom.core.credential.CredentialRotationStore.VersionCounts;
 import com.lightningpom.core.docker.DockerRegistryCipher;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.mcp.McpServerSecretCipher;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.observation.AuditGapSupport;
@@ -155,7 +156,7 @@ public final class RotateCredentialKeysUseCase {
             // The rotation rolled back, so nothing was re-sealed. The gap is still recorded: the operator
             // asked for a rotation and the chain cannot show that it did not happen.
             AuditGapSupport.record(auditGaps, LOG, "action=" + VERB, rolledBack);
-            throw rolledBack;
+            return Failures.rethrow(rolledBack);
         }
     }
 
@@ -165,10 +166,10 @@ public final class RotateCredentialKeysUseCase {
             case CredentialRotationStore.DOCKER_REGISTRY -> registries.seal(registries.open(old));
             case CredentialRotationStore.GIT_REPOSITORY, CredentialRotationStore.GIT_REPOSITORY_SVN ->
                 repositories.seal(repositories.open(old));
-            case CredentialRotationStore.BUILD_HOOK -> hooks.seal(hooks.open(old));
+            case CredentialRotationStore.BUILD_HOOK, CredentialRotationStore.PIPELINE_TRIGGER ->
+                hooks.seal(hooks.open(old));
             case CredentialRotationStore.ALERT_CHANNEL -> alertChannels.seal(alertChannels.open(old));
             case CredentialRotationStore.TENANT_VARIABLE -> tenantVariables.seal(tenantVariables.open(old));
-            case CredentialRotationStore.PIPELINE_TRIGGER -> hooks.seal(hooks.open(old));
             case CredentialRotationStore.MCP_SERVER ->
                 mcpServers.seal(row.tenant(), row.handle(), mcpServers.open(row.tenant(), row.handle(), old));
             default -> throw new IllegalArgumentException("unknown credential table " + row.table());

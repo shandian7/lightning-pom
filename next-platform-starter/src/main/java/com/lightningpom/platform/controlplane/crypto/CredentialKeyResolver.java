@@ -66,8 +66,9 @@ public final class CredentialKeyResolver {
             }
             byte[] key = new byte[KEY_BYTES];
             RANDOM.nextBytes(key);
-            if (path.getParent() != null) {
-                Files.createDirectories(path.getParent());
+            Path parent = path.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
             }
             writeNew(path, key);
             log.warn(

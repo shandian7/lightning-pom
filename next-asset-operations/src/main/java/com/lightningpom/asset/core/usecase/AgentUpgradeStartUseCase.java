@@ -27,6 +27,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.AgentUpgradeGateway;
@@ -122,7 +123,7 @@ public final class AgentUpgradeStartUseCase {
         // chain saying someone tried, which is the fact an operator needs.
         auditAttempt(caller, recordTenant, record, upgradeId, now);
         try {
-            return drive(caller, recordTenant, record, owner, upgradeId, now);
+            return drive(recordTenant, record, upgradeId, now);
         } finally {
             // The lease is released whatever happened, so a failed attempt can be started again rather
             // than sitting locked until it expires.
@@ -130,13 +131,7 @@ public final class AgentUpgradeStartUseCase {
         }
     }
 
-    private AgentUpgradeRecord drive(
-            Principal caller,
-            TenantId recordTenant,
-            AgentUpgradeRecord record,
-            String owner,
-            String upgradeId,
-            Instant now) {
+    private AgentUpgradeRecord drive(TenantId recordTenant, AgentUpgradeRecord record, String upgradeId, Instant now) {
         AgentRecord agent = agents.findById(recordTenant, record.agentId())
                 .orElseThrow(() -> new AgentNotFoundException("no such agent in this tenant"));
         byte[] bytes;
@@ -161,40 +156,22 @@ public final class AgentUpgradeStartUseCase {
         try {
             offered = gateway.offer(agent, offer);
         } catch (RuntimeException failed) {
-            fail(
-                    caller,
-                    recordTenant,
-                    record,
-                    upgradeId,
-                    "the agent could not be reached: " + failed.getMessage(),
-                    now);
-            throw failed;
+            fail(recordTenant, record, upgradeId, "the agent could not be reached: " + failed.getMessage(), now);
+            return Failures.rethrow(failed);
         }
         if (!offered.accepted()) {
-            fail(caller, recordTenant, record, upgradeId, "the agent refused the offer: " + offered.reason(), now);
+            fail(recordTenant, record, upgradeId, "the agent refused the offer: " + offered.reason(), now);
             throw new IllegalStateException("the agent refused the offer: " + offered.reason());
         }
         AgentUpgradeReport staged;
         try {
             staged = gateway.push(agent, offer, bytes);
         } catch (RuntimeException failed) {
-            fail(
-                    caller,
-                    recordTenant,
-                    record,
-                    upgradeId,
-                    "the package could not be pushed: " + failed.getMessage(),
-                    now);
-            throw failed;
+            fail(recordTenant, record, upgradeId, "the package could not be pushed: " + failed.getMessage(), now);
+            return Failures.rethrow(failed);
         }
         if (staged.phase() != AgentUpgradePhase.STAGED) {
-            fail(
-                    caller,
-                    recordTenant,
-                    record,
-                    upgradeId,
-                    "the agent did not stage the package: " + staged.reason(),
-                    now);
+            fail(recordTenant, record, upgradeId, "the agent did not stage the package: " + staged.reason(), now);
             throw new IllegalStateException("the agent did not stage the package: " + staged.reason());
         }
         move(recordTenant, upgradeId, AgentUpgradeStatus.PRECHECKED, AgentUpgradeStatus.STAGED, "", now);
@@ -206,14 +183,8 @@ public final class AgentUpgradeStartUseCase {
             // snapshot is still PRECHECKED, and transitioning from that expected state would miss and
             // leave the ledger stuck in STAGED forever.
             AgentUpgradeRecord current = upgrades.find(recordTenant, upgradeId).orElse(record);
-            fail(
-                    caller,
-                    recordTenant,
-                    current,
-                    upgradeId,
-                    "the agent could not be applied: " + failed.getMessage(),
-                    now);
-            throw failed;
+            fail(recordTenant, current, upgradeId, "the agent could not be applied: " + failed.getMessage(), now);
+            return Failures.rethrow(failed);
         }
         AgentUpgradeStatus next = applied.accepted() ? AgentUpgradeStatus.APPLYING : AgentUpgradeStatus.FAILED;
         move(recordTenant, upgradeId, AgentUpgradeStatus.STAGED, next, applied.reason(), now);
@@ -246,13 +217,7 @@ public final class AgentUpgradeStartUseCase {
      * chain is append-only and a drive that never finished is exactly the thing an operator needs to find.
      * What changes here is only the ledger row.
      */
-    private void fail(
-            Principal caller,
-            TenantId tenant,
-            AgentUpgradeRecord record,
-            String upgradeId,
-            String reason,
-            Instant now) {
+    private void fail(TenantId tenant, AgentUpgradeRecord record, String upgradeId, String reason, Instant now) {
         try {
             upgrades.transition(tenant, upgradeId, record.status(), AgentUpgradeStatus.FAILED, reason, null, null, now);
         } catch (RuntimeException bestEffortFailure) {

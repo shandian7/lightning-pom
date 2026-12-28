@@ -44,9 +44,6 @@ import org.springframework.web.client.RestClientException;
  */
 public final class RemoteAgentSessionBroker implements AgentSessionBroker, AutoCloseable {
 
-    /** The service that owns the agent sessions. */
-    private static final String SERVICE = "access-gateway";
-
     /** Where this service receives the broker's callbacks. */
     public static final String CALLBACK_PATH = "/internal/callbacks/agent-session-broker";
 

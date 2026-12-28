@@ -88,8 +88,10 @@ public final class InstalledVersion {
         Path release = releaseDirectoryOf(resolved);
         if (release != null) {
             Path parent = release.getParent();
-            if (parent != null && "releases".equals(parent.getFileName().toString())) {
-                String name = release.getFileName().toString();
+            Path parentName = parent == null ? null : parent.getFileName();
+            if (parentName != null && "releases".equals(parentName.toString())) {
+                Path releaseName = release.getFileName();
+                String name = releaseName == null ? "" : releaseName.toString();
                 if (!name.isBlank()) {
                     return name;
                 }
@@ -100,8 +102,8 @@ public final class InstalledVersion {
             }
         }
         // A flat install: the version is in the jar's own name.
-        String fileName =
-                resolved.getFileName() == null ? null : resolved.getFileName().toString();
+        Path resolvedName = resolved.getFileName();
+        String fileName = resolvedName == null ? null : resolvedName.toString();
         if (fileName != null) {
             Matcher matcher = versionedJar.matcher(fileName);
             if (matcher.matches()) {

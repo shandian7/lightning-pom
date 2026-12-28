@@ -67,7 +67,7 @@ public class JdbcSessionAccountStateStore implements SessionAccountStateStore {
         String accountId = resultSet.getString("account_id");
         boolean accountPresent = accountId != null;
         String mfaUserId = resultSet.getString("mfa_user_id");
-        long confirmedAt = resultSet.getLong("confirmed_at_epoch_millis");
+        resultSet.getLong("confirmed_at_epoch_millis");
         boolean confirmed = !resultSet.wasNull();
         boolean mfaPresent = accountPresent && mfaUserId != null;
         return new SessionAccountState(

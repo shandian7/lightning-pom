@@ -22,7 +22,9 @@ export function ResultView(props: { result: CommandRun }) {
             label: t('result.status'),
             children: (
               <>
-                <Tag color={result.status === 'FAILED' ? 'red' : undefined}>{result.status}</Tag>
+                <Tag {...(result.status === 'FAILED' ? { color: 'red' as const } : {})}>
+                  {result.status}
+                </Tag>
                 {result.failureReason !== null ? ` (${result.failureReason})` : null}
               </>
             ),

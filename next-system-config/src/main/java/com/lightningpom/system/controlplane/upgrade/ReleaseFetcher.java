@@ -153,7 +153,10 @@ public final class ReleaseFetcher implements ReleasePackageStore {
             if (Files.size(source) > MAX_BYTES) {
                 throw new ReleaseChannelException("the package is larger than 1 GiB");
             }
-            Files.createDirectories(target.getParent());
+            Path parent = target.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
             Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException refused) {
             throw new ReleaseChannelException("the package could not be read: " + refused.getMessage(), refused);
@@ -213,7 +216,10 @@ public final class ReleaseFetcher implements ReleasePackageStore {
                     Files.createDirectories(resolved);
                     continue;
                 }
-                Files.createDirectories(resolved.getParent());
+                Path parent = resolved.getParent();
+                if (parent != null) {
+                    Files.createDirectories(parent);
+                }
                 try (OutputStream out = Files.newOutputStream(resolved)) {
                     tar.transferTo(out);
                 }

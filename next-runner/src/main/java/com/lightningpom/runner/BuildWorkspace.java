@@ -93,7 +93,11 @@ final class BuildWorkspace {
                 if (!Files.isDirectory(child)) {
                     continue;
                 }
-                String name = child.getFileName().toString();
+                Path fileName = child.getFileName();
+                if (fileName == null) {
+                    continue;
+                }
+                String name = fileName.toString();
                 if (!name.matches("[0-9]+")) {
                     continue;
                 }

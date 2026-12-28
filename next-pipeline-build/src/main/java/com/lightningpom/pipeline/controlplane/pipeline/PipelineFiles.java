@@ -20,6 +20,7 @@ import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.FilePullGateway;
 import com.lightningpom.pipeline.core.pipeline.ArtifactExpiredException;
 import java.io.IOException;
@@ -115,7 +116,7 @@ public class PipelineFiles {
             return file;
         } catch (RuntimeException e) {
             cleanup(file);
-            throw e;
+            return Failures.rethrow(e);
         }
     }
 
@@ -124,7 +125,10 @@ public class PipelineFiles {
             return;
         }
         Files.deleteIfExists(file);
-        Files.deleteIfExists(file.getParent());
+        Path parent = file.getParent();
+        if (parent != null) {
+            Files.deleteIfExists(parent);
+        }
     }
 
     public AgentRecord runner(UUID tenantId, UUID runnerId) {

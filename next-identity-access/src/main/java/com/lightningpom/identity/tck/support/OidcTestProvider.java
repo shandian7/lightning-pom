@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.Signature;
@@ -85,7 +86,7 @@ public final class OidcTestProvider implements AutoCloseable {
             server.createContext("/token", provider::token);
             server.start();
             return provider;
-        } catch (Exception failed) {
+        } catch (GeneralSecurityException | IOException failed) {
             throw new IllegalStateException("cannot start the test OIDC provider", failed);
         }
     }
@@ -304,7 +305,7 @@ public final class OidcTestProvider implements AutoCloseable {
             signer.initSign((RSAPrivateKey) key.getPrivate());
             signer.update(signed.getBytes(StandardCharsets.US_ASCII));
             return signed + "." + ENCODER.encodeToString(signer.sign());
-        } catch (Exception failed) {
+        } catch (GeneralSecurityException | RuntimeException failed) {
             throw new IllegalStateException("cannot mint a test ID Token", failed);
         }
     }

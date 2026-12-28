@@ -23,6 +23,7 @@ import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.agent.SubjectKind;
 import com.lightningpom.core.port.AgentNotDispatchableException;
 import com.lightningpom.core.port.AgentUnreachableException;
+import java.util.Locale;
 
 /**
  * The one lookup this module's release path shares.
@@ -50,7 +51,7 @@ final class AgentScope {
         }
         if (agent.kind() != SubjectKind.AGENT) {
             throw new AgentNotDispatchableException("agent " + agent.name() + " is a "
-                    + agent.kind().name().toLowerCase() + " runner, not a dispatchable machine");
+                    + agent.kind().name().toLowerCase(Locale.ROOT) + " runner, not a dispatchable machine");
         }
         return agent;
     }

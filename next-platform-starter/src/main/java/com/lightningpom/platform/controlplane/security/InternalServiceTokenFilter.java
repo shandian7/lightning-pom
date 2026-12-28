@@ -17,6 +17,7 @@
 package com.lightningpom.platform.controlplane.security;
 
 import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
+import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -47,23 +48,31 @@ public final class InternalServiceTokenFilter extends OncePerRequestFilter {
     private final byte[] expected;
     private final byte[] previous;
     private final ErrorContractHandlers errorContract;
+    private final ControlPlaneMetrics metrics;
 
     /** A dedicated header keeps the service token apart from an MCP client's Bearer token on the same call. */
     public static final String HEADER = "X-LightningPom-Service-Token";
 
     public InternalServiceTokenFilter(String token, ErrorContractHandlers errorContract) {
-        this(token, null, errorContract);
+        this(token, null, errorContract, ControlPlaneMetrics.unrecorded());
+    }
+
+    public InternalServiceTokenFilter(String token, String previousToken, ErrorContractHandlers errorContract) {
+        this(token, previousToken, errorContract, ControlPlaneMetrics.unrecorded());
     }
 
     /**
      * Accepts either the current token or the previous one so a deployment can rotate the shared secret
      * without restarting every peer at the same instant. Clients always stamp {@code token}; servers accept
-     * both until {@code previousToken} is cleared.
+     * both until {@code previousToken} is cleared. The metrics recorder publishes accepted/rejected door
+     * checks as the internal-call SLO signal (P1-9).
      */
-    public InternalServiceTokenFilter(String token, String previousToken, ErrorContractHandlers errorContract) {
+    public InternalServiceTokenFilter(
+            String token, String previousToken, ErrorContractHandlers errorContract, ControlPlaneMetrics metrics) {
         this.expected = bytes(token);
         this.previous = bytes(previousToken);
         this.errorContract = errorContract;
+        this.metrics = metrics;
     }
 
     @Override
@@ -78,9 +87,11 @@ public final class InternalServiceTokenFilter extends OncePerRequestFilter {
         String header = request.getHeader(HEADER);
         byte[] presented = header == null ? new byte[0] : header.getBytes(StandardCharsets.UTF_8);
         if (!matches(expected, presented) && !matches(previous, presented)) {
+            metrics.internalCall(false);
             errorContract.commence(request, response, (AuthenticationException) null);
             return;
         }
+        metrics.internalCall(true);
         chain.doFilter(request, response);
     }
 

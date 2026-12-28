@@ -24,17 +24,31 @@ public record PipelineOutput(
         String name,
         PipelineParameter.Type type,
         String from,
-        boolean secret,
         String description,
         Map<String, Object> schema,
         PipelineMatrix.Collect collect) {
+
+    /** Wire-compatible constructor accepting the derived secret flag; the type remains authoritative. */
+    public PipelineOutput(
+            String name,
+            PipelineParameter.Type type,
+            String from,
+            boolean secret,
+            String description,
+            Map<String, Object> schema,
+            PipelineMatrix.Collect collect) {
+        this(name, type, from, description, schema, collect);
+    }
 
     public PipelineOutput {
         type = type == null ? PipelineParameter.Type.STRING : type;
         description = description == null ? "" : description;
         schema = PipelineValues.immutableMap(schema);
         collect = collect == null ? PipelineMatrix.Collect.LIST : collect;
-        secret = type == PipelineParameter.Type.SECRET;
+    }
+
+    public boolean secret() {
+        return type == PipelineParameter.Type.SECRET;
     }
 
     public PipelineExpressionType expressionType() {

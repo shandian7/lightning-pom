@@ -46,12 +46,28 @@ export function useMembersCard(epoch: number) {
   const [grantForm] = Form.useForm<MemberGrantValues>();
   const [resetTarget, setResetTarget] = useState<Member | null>(null);
   const [unbindTarget, setUnbindTarget] = useState<Member | null>(null);
-  const [roleTarget, setRoleTarget] = useState<Member | null>(null);
-  const [roleOptions, setRoleOptions] = useState<RoleView[]>([]);
-  const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
-  const [roleBusy, setRoleBusy] = useState(false);
-  const [pageNo, setPageNo] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  // Role assignment is one modal transaction: its target, selectable roles, checked ids and busy flag move
+  // together, so they live in one state object instead of four independently settable atoms.
+  const [role, setRole] = useState<{
+    target: Member | null;
+    options: RoleView[];
+    selected: string[];
+    busy: boolean;
+  }>({ target: null, options: [], selected: [], busy: false });
+  const [paging, setPaging] = useState({ pageNo: 1, pageSize: DEFAULT_PAGE_SIZE });
+
+  const setRoleTarget = useCallback((target: Member | null) => {
+    setRole((current) => ({ ...current, target }));
+  }, []);
+  const setSelectedRoleIds = useCallback((selected: string[]) => {
+    setRole((current) => ({ ...current, selected }));
+  }, []);
+  const setPageNo = useCallback((pageNo: number) => {
+    setPaging((current) => ({ ...current, pageNo }));
+  }, []);
+  const setPageSize = useCallback((pageSize: number) => {
+    setPaging((current) => ({ ...current, pageSize }));
+  }, []);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -59,7 +75,7 @@ export function useMembersCard(epoch: number) {
     // and a readable former list must not erase a refused roster. Only session-level refusals reach the
     // shell, which owns sign-out and reconnect.
     const [roster, removed] = await Promise.all([
-      listMembers(pageNo, pageSize),
+      listMembers(paging.pageNo, paging.pageSize),
       listFormerMembers(),
     ]);
     const failures: { members?: Failure; former?: Failure } = {};
@@ -76,7 +92,7 @@ export function useMembersCard(epoch: number) {
     setReadFailures(failures);
     onReadFailure(escalatedFailure(Object.values(failures)));
     setLoading(false);
-  }, [onReadFailure, pageNo, pageSize]);
+  }, [onReadFailure, paging]);
 
   // The tenant epoch is the trigger, not an input: reload() reads the current rows itself, and a switch must
   // refetch even when the callback identity holds.
@@ -118,45 +134,40 @@ export function useMembersCard(epoch: number) {
 
   const openRoles = useCallback(
     async (member: Member) => {
-      setRoleTarget(member);
-      setRoleBusy(true);
+      setRole((current) => ({ ...current, target: member, busy: true }));
       const [roles, current] = await Promise.all([listRoles(), readMemberRoles(member.id)]);
       if (isFailure(roles)) {
         onWrite(roles);
-        setRoleTarget(null);
-        setRoleBusy(false);
+        setRole((state) => ({ ...state, target: null, busy: false }));
         return;
       }
       if (isFailure(current)) {
         onWrite(current);
-        setRoleTarget(null);
-        setRoleBusy(false);
+        setRole((state) => ({ ...state, target: null, busy: false }));
         return;
       }
-      setRoleOptions(roles);
-      setSelectedRoleIds(current.roleIds);
-      setRoleBusy(false);
+      setRole({ target: member, options: roles, selected: current.roleIds, busy: false });
     },
     [onWrite],
   );
 
   const saveRoles = useCallback(async () => {
-    const target = roleTarget;
+    const target = role.target;
     if (target === null) {
       return;
     }
-    setRoleBusy(true);
-    const answer = await assignMemberRoles(target.id, selectedRoleIds);
-    setRoleBusy(false);
+    setRole((current) => ({ ...current, busy: true }));
+    const answer = await assignMemberRoles(target.id, role.selected);
+    setRole((current) => ({ ...current, busy: false }));
     if (answer !== true) {
       onWrite(answer);
       return;
     }
     onWrite(null);
     setNotice(t('org.members.rolesSaved'));
-    setRoleTarget(null);
+    setRole((current) => ({ ...current, target: null }));
     void reload();
-  }, [onWrite, reload, roleTarget, selectedRoleIds]);
+  }, [onWrite, reload, role]);
 
   const onReset = useCallback(
     async (values: { password: string }) => {
@@ -198,14 +209,14 @@ export function useMembersCard(epoch: number) {
     () =>
       memberColumns({
         acting,
-        roleBusy,
-        roleTargetId: roleTarget?.id ?? null,
+        roleBusy: role.busy,
+        roleTargetId: role.target?.id ?? null,
         act,
         onOpenRoles: (row) => void openRoles(row),
         onResetPassword: setResetTarget,
         onUnbindOidc: setUnbindTarget,
       }),
-    [acting, roleBusy, roleTarget?.id, act, openRoles, setResetTarget, setUnbindTarget],
+    [acting, role.busy, role.target?.id, act, openRoles, setResetTarget, setUnbindTarget],
   );
 
   return {
@@ -223,11 +234,11 @@ export function useMembersCard(epoch: number) {
     setResetTarget,
     unbindTarget,
     setUnbindTarget,
-    roleTarget,
+    roleTarget: role.target,
     setRoleTarget,
-    roleBusy,
-    roleOptions,
-    selectedRoleIds,
+    roleBusy: role.busy,
+    roleOptions: role.options,
+    selectedRoleIds: role.selected,
     setSelectedRoleIds,
     reload,
     onGrant,

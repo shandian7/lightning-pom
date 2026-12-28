@@ -1,0 +1,49 @@
+# Copyright 2026 LightningPom contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# Nightly mutation-testing sweep for the core security and orchestration packages.
+#
+# Mutation testing runs the tests once per surviving mutant, so it never sits on the push path.
+# tools/pitest-nightly.sh bounds the sweep to core authorization (next-common core.security), the
+# MCP SSRF guard (next-aigc McpNetworkGuard/GuardedDnsResolver) and pipeline expression/graph
+# validation (next-pipeline-build), then compares test strength against tools/pitest-baseline.tsv.
+# A red run means the tests still execute a mutated security or orchestration decision without
+# noticing, not that a build broke. Reports are uploaded for the operator to inspect survivors.
+name: pitest
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Nightly 03:45 UTC, after the 02:15 Windows run and the 06:00 weekend soak.
+    - cron: "45 3 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    name: mutation testing (core security, MCP guard, pipeline expressions)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: bounded mutation sweep
+        run: bash tools/pitest-nightly.sh
+      - name: upload PIT reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pitest-reports
+          path: |
+            next-common/target/pit-reports/**
+            next-aigc/target/pit-reports/**
+            next-pipeline-build/target/pit-reports/**
+          if-no-files-found: warn

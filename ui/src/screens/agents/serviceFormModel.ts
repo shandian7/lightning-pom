@@ -12,18 +12,18 @@ export interface ServiceFormValues {
   name: string;
   runMode: ServiceRunMode;
   workingDirectory: string;
-  mainClass?: string;
-  jvmArgs?: string;
-  args?: string;
-  command?: string;
-  scriptId?: string;
+  mainClass?: string | undefined;
+  jvmArgs?: string | undefined;
+  args?: string | undefined;
+  command?: string | undefined;
+  scriptId?: string | undefined;
   restartPolicy: ServiceRestartPolicy;
   autoStart: boolean;
-  logMaxBytes?: number;
-  logKeepFiles?: number;
+  logMaxBytes?: number | undefined;
+  logKeepFiles?: number | undefined;
   probeKind: ServiceProbeKind;
-  probePort?: number;
-  probePath?: string;
+  probePort?: number | undefined;
+  probePath?: string | undefined;
   probeIntervalSeconds: number;
   probeFailureThreshold: number;
 }

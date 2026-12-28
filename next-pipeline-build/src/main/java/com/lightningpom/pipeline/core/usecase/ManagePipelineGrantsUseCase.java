@@ -118,7 +118,7 @@ public final class ManagePipelineGrantsUseCase {
         UUID ownDefinitionId = direction == PipelineGrant.Direction.INBOUND
                 ? body.downstreamDefinitionId()
                 : body.upstreamDefinitionId();
-        PipelineDefinition own = definitions
+        definitions
                 .findDefinition(tenant.value(), ownDefinitionId)
                 .orElseThrow(() -> new PipelineGrantInvalidException("own-side definition does not exist"));
         UUID counterpartyDefinitionId = direction == PipelineGrant.Direction.INBOUND

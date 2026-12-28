@@ -37,8 +37,6 @@ import java.util.UUID;
  */
 public final class StartServiceUseCase {
 
-    private static final System.Logger LOG = System.getLogger(StartServiceUseCase.class.getName());
-
     public static final Action ACTION = Action.MANAGE_SERVICES;
 
     public static final String VERB = "service.start";

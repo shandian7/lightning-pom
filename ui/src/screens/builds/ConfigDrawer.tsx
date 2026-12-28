@@ -90,11 +90,17 @@ export function ConfigDrawer(props: {
         type: values.type,
         artifactPaths,
         retentionDays: values.retentionDays,
-        scheduleCron: values.scheduleCron?.trim() || undefined,
+        ...(values.scheduleCron?.trim() ? { scheduleCron: values.scheduleCron.trim() } : {}),
         newCommitOnly: values.newCommitOnly === true,
-        buildCommand: values.type === 'SHELL' ? values.buildCommand : undefined,
-        dockerfile: values.type === 'DOCKER' ? values.dockerfile : undefined,
-        imageTag: values.type === 'DOCKER' ? values.imageTag : undefined,
+        ...(values.type === 'SHELL' && values.buildCommand !== undefined
+          ? { buildCommand: values.buildCommand }
+          : {}),
+        ...(values.type === 'DOCKER' && values.dockerfile !== undefined
+          ? { dockerfile: values.dockerfile }
+          : {}),
+        ...(values.type === 'DOCKER' && values.imageTag !== undefined
+          ? { imageTag: values.imageTag }
+          : {}),
       };
       setSaving(true);
       try {

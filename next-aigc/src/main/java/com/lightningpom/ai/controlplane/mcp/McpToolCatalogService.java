@@ -142,7 +142,13 @@ public final class McpToolCatalogService {
                 caller.id(),
                 TEST_ACTION,
                 AuditTargets.MCP_SERVER + server.id(),
-                AuditDetails.of("serverId", server.id(), "category", category, "toolCount", count == null ? 0 : count),
+                AuditDetails.of(
+                        "serverId",
+                        server.id(),
+                        "category",
+                        category,
+                        "toolCount",
+                        count == null ? Integer.valueOf(0) : count),
                 clock.instant()));
     }
 

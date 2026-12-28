@@ -21,6 +21,7 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.FilePushGateway;
 import com.lightningpom.core.port.FilePushGateway.FilePush;
@@ -209,7 +210,7 @@ public final class PushFileUseCase {
                     now,
                     () -> ledger.finished(
                             tenant, push.transferId(), TransferRecorder.failedState(failure), 0, null, refused, now));
-            throw failure;
+            return Failures.rethrow(failure);
         }
 
         String finished = "outcome=ok sizeBytes=" + pushed.sizeBytes() + " sha256="

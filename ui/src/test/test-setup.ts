@@ -79,8 +79,11 @@ HTMLCanvasElement.prototype.getContext = (() => ({
 })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
 
 // The locale store reads once at module load; the tests below assume the default reading unless one
-// names another locale, so every run starts from the same place.
+// names another locale, so every run starts from the same place. Tests switch language synchronously, so the
+// lazily split English catalog is fetched here before any test body runs.
 window.localStorage.setItem('lightningpom:v1:locale', 'zh');
+const { ensureEnglishCatalog } = await import('../i18n/i18n');
+await ensureEnglishCatalog();
 
 // React 19 schedules queued work on a MessageChannel task. A single `setTimeout(0)` turn can end before that
 // callback lands, and under coverage instrumentation the two races more often; the environment then tears down

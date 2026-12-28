@@ -22,7 +22,7 @@ export function tenantVariableColumns(input: {
       key: 'secret',
       width: 120,
       render: (value: boolean) => (
-        <Tag color={value ? 'gold' : undefined}>
+        <Tag {...(value ? { color: 'gold' as const } : {})}>
           {t(value ? 'variables.sealed' : 'variables.plain')}
         </Tag>
       ),

@@ -2,8 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { en } from './catalog';
-import { pseudoText, resolve, setLocale, setPseudo, t, type MessageKey } from './i18n';
+import { en } from './catalog-en';
+import {
+  ensureEnglishCatalog,
+  pseudoText,
+  resolve,
+  setLocale,
+  setPseudo,
+  t,
+  type MessageKey,
+} from './i18n';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -43,14 +51,18 @@ describe('switching language', () => {
   });
 
   it('falls back to the Chinese sentence rather than the key name when the English catalog has a hole', () => {
-    const english = en as Record<MessageKey, string | undefined>;
+    const english = en as Partial<Record<MessageKey, string>>;
     const original = english['failure.credentials'];
     try {
       delete english['failure.credentials'];
       setLocale('en');
       expect(t('failure.credentials')).toBe('口令不对，或这个会话没有登录');
     } finally {
-      english['failure.credentials'] = original;
+      if (original === undefined) {
+        delete english['failure.credentials'];
+      } else {
+        english['failure.credentials'] = original;
+      }
       setLocale('zh');
     }
   });
@@ -63,6 +75,18 @@ describe('switching language', () => {
     setLocale('zh');
     expect(document.documentElement.lang).toBe('zh-CN');
     expect(document.title).toBe('LightningPom 控制台');
+  });
+
+  it('loads the English catalog on demand and serves it once loaded', async () => {
+    await ensureEnglishCatalog();
+    await ensureEnglishCatalog();
+    setLocale('zh');
+    expect(t('failure.unreachable')).toBe('控制面没有应答，请确认它在运行');
+    setLocale('en');
+    expect(t('failure.unreachable')).toBe(
+      'The control plane did not answer; check that it is running',
+    );
+    expect(document.documentElement.lang).toBe('en');
   });
 
   it('still publishes the language when storage refuses the write', () => {

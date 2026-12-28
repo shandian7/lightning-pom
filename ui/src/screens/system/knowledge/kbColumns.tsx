@@ -169,7 +169,7 @@ export function useKbColumns(args: {
           return (
             <Typography.Text
               strong={score === row.best}
-              type={score === row.best ? 'success' : undefined}
+              {...(score === row.best ? { type: 'success' as const } : {})}
             >
               {score.toFixed(3)}
             </Typography.Text>

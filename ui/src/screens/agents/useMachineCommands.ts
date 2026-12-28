@@ -167,10 +167,10 @@ export function useMachineCommands(agent: Agent) {
       setDispatching(true);
       const answer = await dispatchCommand(agent.id, {
         argv,
-        rootId: values.rootId?.length ? values.rootId : undefined,
-        relativePath: values.relativePath?.length ? values.relativePath : undefined,
+        ...(values.rootId?.length ? { rootId: values.rootId } : {}),
+        ...(values.relativePath?.length ? { relativePath: values.relativePath } : {}),
         timeoutMillis: values.timeoutMillis,
-        environment: Object.keys(environment).length > 0 ? environment : undefined,
+        ...(Object.keys(environment).length > 0 ? { environment } : {}),
       });
       setDispatching(false);
       if (isFailure(answer)) {

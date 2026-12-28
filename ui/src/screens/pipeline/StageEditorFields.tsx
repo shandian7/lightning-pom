@@ -93,7 +93,7 @@ export function StageEditorFields(props: {
       {props.parallelGroup}
       <Switch
         aria-label={t('pipelines.enabled')}
-        checked={stage.enabled}
+        {...(stage.enabled === undefined ? {} : { checked: stage.enabled })}
         onChange={(value) => updateStage(index, { enabled: value })}
       />
     </Space>

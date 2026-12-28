@@ -91,8 +91,10 @@ export function useTriggersPanel(script: ScriptView) {
         name: values.name,
         agentId: values.agentId,
         variables,
-        minIntervalSeconds: values.minIntervalSeconds,
-        expiresAtEpochMillis,
+        ...(values.minIntervalSeconds === undefined
+          ? {}
+          : { minIntervalSeconds: values.minIntervalSeconds }),
+        ...(expiresAtEpochMillis === undefined ? {} : { expiresAtEpochMillis }),
       });
       setBusy(null);
       if (isScriptFailure(answer)) {

@@ -56,7 +56,7 @@ function GrantDefinitionField(props: {
             value: pipeline.id,
             label: `${pipeline.name} · v${pipeline.definitionVersion}`,
           }))}
-          onChange={(value) => props.onChange(value)}
+          onChange={(value) => props.onChange(value ?? '')}
         />
       ) : (
         <Input
@@ -154,7 +154,7 @@ export function GrantCreateModal(props: {
               value: tenant.tenantId,
               label: `${tenant.displayName} (${tenant.tenantId})`,
             }))}
-            onChange={(value) => onCounterpartyTenantIdChange(value)}
+            onChange={(value) => onCounterpartyTenantIdChange(value ?? '')}
           />
         </label>
         <GrantDefinitionField

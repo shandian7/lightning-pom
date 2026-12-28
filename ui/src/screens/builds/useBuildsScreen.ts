@@ -36,10 +36,11 @@ export function useBuildsScreen(navigate: (path: string, replace?: boolean) => v
   const [configPage, setConfigPage] = useState<Page<BuildConfigView> | null>(null);
   const repositories = repositoryPage?.records ?? null;
   const configs = configPage?.records ?? null;
-  const [repositoryPageNo, setRepositoryPageNo] = useState(1);
-  const [repositoryPageSize, setRepositoryPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [configPageNo, setConfigPageNo] = useState(1);
-  const [configPageSize, setConfigPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [repositoryPaging, setRepositoryPaging] = useState({
+    pageNo: 1,
+    pageSize: DEFAULT_PAGE_SIZE,
+  });
+  const [configPaging, setConfigPaging] = useState({ pageNo: 1, pageSize: DEFAULT_PAGE_SIZE });
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -47,11 +48,28 @@ export function useBuildsScreen(navigate: (path: string, replace?: boolean) => v
   const [repositoryOpen, setRepositoryOpen] = useState(false);
   const [listEpoch, setListEpoch] = useState(0);
 
+  const setRepositoryPageNo = useCallback(
+    (pageNo: number) => setRepositoryPaging((current) => ({ ...current, pageNo })),
+    [],
+  );
+  const setRepositoryPageSize = useCallback(
+    (pageSize: number) => setRepositoryPaging((current) => ({ ...current, pageSize })),
+    [],
+  );
+  const setConfigPageNo = useCallback(
+    (pageNo: number) => setConfigPaging((current) => ({ ...current, pageNo })),
+    [],
+  );
+  const setConfigPageSize = useCallback(
+    (pageSize: number) => setConfigPaging((current) => ({ ...current, pageSize })),
+    [],
+  );
+
   const reload = useCallback(async () => {
     setLoading(true);
     const [repositoryAnswer, configAnswer] = await Promise.all([
-      listBuildRepositories(repositoryPageNo, repositoryPageSize),
-      listBuildConfigs(configPageNo, configPageSize),
+      listBuildRepositories(repositoryPaging.pageNo, repositoryPaging.pageSize),
+      listBuildConfigs(configPaging.pageNo, configPaging.pageSize),
     ]);
     const failures: { configs?: Failure; repositories?: Failure } = {};
     if (isFailure(repositoryAnswer)) {
@@ -68,14 +86,7 @@ export function useBuildsScreen(navigate: (path: string, replace?: boolean) => v
     onReadFailure(escalatedFailure(Object.values(failures)));
     setLoading(false);
     return Object.keys(failures).length === 0;
-  }, [
-    onReadFailure,
-    repositoryPageNo,
-    repositoryPageSize,
-    configPageNo,
-    configPageSize,
-    listEpoch,
-  ]);
+  }, [onReadFailure, repositoryPaging, configPaging, listEpoch]);
 
   const { refresh, lastReadAt, stale } = useLiveRefresh(reload);
 

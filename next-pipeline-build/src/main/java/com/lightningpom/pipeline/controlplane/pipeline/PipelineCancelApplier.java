@@ -28,7 +28,6 @@ import com.lightningpom.pipeline.core.pipeline.PipelineState;
 import com.lightningpom.pipeline.core.pipeline.PipelineStore;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -71,15 +70,12 @@ final class PipelineCancelApplier {
     void apply(
             PipelineRun run,
             PipelineDefinitionSnapshot snapshot,
-            List<PipelineStageRun> rows,
             PipelineCancelPlanner.CancelPlan plan,
             String reason,
             String code,
             String message) {
-        List<PipelineStageRun> working = new ArrayList<>(rows);
         for (PipelineStageRun cancelled : plan.createRows()) {
             unitOfWork.run(() -> store.createStage(cancelled, run.fencingToken()));
-            working.add(cancelled);
         }
         Instant now = clock.instant();
         for (PipelineStageRun aggregate : plan.aggregateUpdates()) {

@@ -26,7 +26,7 @@ export type { ReleasePrefill, ReleaseRun } from './releaseModalModel';
 export function ReleaseModal(props: {
   config: BuildConfigView;
   run: ReleaseRun;
-  initial?: ReleasePrefill;
+  initial?: ReleasePrefill | undefined;
   onClose: () => void;
   onDone: () => void;
 }) {

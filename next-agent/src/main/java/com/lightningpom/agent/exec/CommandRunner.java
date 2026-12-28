@@ -61,7 +61,6 @@ public final class CommandRunner {
 
     private static final System.Logger LOG = System.getLogger(CommandRunner.class.getName());
 
-    private final int maxOutputBytes;
     private final CommandRunPipes pipes;
 
     /**
@@ -95,7 +94,6 @@ public final class CommandRunner {
 
     public CommandRunner(int maxOutputBytes, ExecutionPolicy policy) {
         ExecUser.requireNonRoot();
-        this.maxOutputBytes = maxOutputBytes;
         this.pipes = new CommandRunPipes(maxOutputBytes);
         this.policy = Objects.requireNonNull(policy, "policy");
     }
@@ -179,7 +177,7 @@ public final class CommandRunner {
 
         live.put(commandId, process);
         try {
-            return await(commandId, argv, timeoutMillis, process, output, decision);
+            return await(commandId, timeoutMillis, process, output, decision);
         } finally {
             // Both maps are cleaned on every exit, including the interrupt path: an entry that outlived its
             // process would let a later abort claim it killed something that is already gone.
@@ -190,7 +188,6 @@ public final class CommandRunner {
 
     private CommandResult await(
             String commandId,
-            List<String> argv,
             long timeoutMillis,
             Process process,
             Consumer<CommandOutput> output,

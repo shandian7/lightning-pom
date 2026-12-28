@@ -77,7 +77,7 @@ public final class BoundedContextExecutor implements Executor, AutoCloseable {
         execute(() -> {
             try {
                 result.complete(job.call());
-            } catch (Throwable failure) {
+            } catch (Exception | Error failure) {
                 result.completeExceptionally(failure);
             }
         });

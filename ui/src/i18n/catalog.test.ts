@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from 'vitest';
-import { en, zh, type MessageKey } from './catalog';
+import { zh, type MessageKey } from './catalog';
+import { en } from './catalog-en';
 import { commonZh } from './common/messages-zh';
 import { commonEn } from './common/messages-en';
 import { screensZh } from '../screens/i18n/messages-zh';

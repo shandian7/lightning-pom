@@ -72,12 +72,22 @@ public class BuildGatewayInternalController {
     private final AgentStore agents;
 
     /** Access-ordered so the least recently finished run is the first to go. */
-    private final Map<String, Outcome> outcomes = new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Outcome> eldest) {
-            return size() > MAX_OUTCOMES;
+    private final Map<String, Outcome> outcomes = new BoundedAccessMap<>(MAX_OUTCOMES);
+
+    private static final class BoundedAccessMap<V> extends LinkedHashMap<String, V> {
+        private static final long serialVersionUID = 1L;
+        private final int maxEntries;
+
+        BoundedAccessMap(int maxEntries) {
+            super(16, 0.75f, true);
+            this.maxEntries = maxEntries;
         }
-    };
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, V> eldest) {
+            return size() > maxEntries;
+        }
+    }
 
     public BuildGatewayInternalController(BuildGateway builds, AgentStore agents) {
         this.builds = builds;

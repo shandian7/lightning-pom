@@ -10,7 +10,7 @@ import { t } from '../../../i18n/i18n';
  *  the value through `assets.find`. Picking the asset by name replaces a UUID that nobody can read or copy
  *  correctly, and the row shape keeps the free-form reference name next to its fixed target. */
 export function SecretRefRows(props: {
-  value?: Record<string, string>;
+  value?: Record<string, string> | undefined;
   onChange: (value: Record<string, string>) => void;
   assets: AssetView[];
 }) {

@@ -105,19 +105,32 @@ export function useServiceCard(agent: Agent) {
       workingDirectory: values.workingDirectory,
       restartPolicy: values.restartPolicy,
       autoStart: values.autoStart,
-      logMaxBytes: values.logMaxBytes,
-      logKeepFiles: values.logKeepFiles,
+      ...(values.logMaxBytes === undefined ? {} : { logMaxBytes: values.logMaxBytes }),
+      ...(values.logKeepFiles === undefined ? {} : { logKeepFiles: values.logKeepFiles }),
       probeKind: values.probeKind,
-      ...(values.probeKind !== 'NONE' ? { probePort: values.probePort } : {}),
-      ...(values.probeKind === 'HTTP' ? { probePath: values.probePath } : {}),
+      ...(values.probeKind !== 'NONE' && values.probePort !== undefined
+        ? { probePort: values.probePort }
+        : {}),
+      ...(values.probeKind === 'HTTP' && values.probePath !== undefined
+        ? { probePath: values.probePath }
+        : {}),
       probeIntervalSeconds: values.probeIntervalSeconds,
       probeFailureThreshold: values.probeFailureThreshold,
       ...(values.runMode === 'JAR'
-        ? { mainClass: values.mainClass, jvmArgs: values.jvmArgs, args: values.args }
+        ? {
+            ...(values.mainClass === undefined ? {} : { mainClass: values.mainClass }),
+            ...(values.jvmArgs === undefined ? {} : { jvmArgs: values.jvmArgs }),
+            ...(values.args === undefined ? {} : { args: values.args }),
+          }
         : {}),
-      ...(values.runMode === 'FILE' ? { command: values.command } : {}),
+      ...(values.runMode === 'FILE' && values.command !== undefined
+        ? { command: values.command }
+        : {}),
       ...(values.runMode === 'SCRIPT'
-        ? { scriptId: values.scriptId, command: values.command }
+        ? {
+            ...(values.scriptId === undefined ? {} : { scriptId: values.scriptId }),
+            ...(values.command === undefined ? {} : { command: values.command }),
+          }
         : {}),
     };
     const answer =

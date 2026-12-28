@@ -18,6 +18,7 @@ package com.lightningpom.protocol;
 
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -42,7 +43,7 @@ public record OpaqueBytes(String hex) {
                 throw new IllegalArgumentException("not a hex digit at index " + i);
             }
         }
-        hex = hex.toLowerCase();
+        hex = hex.toLowerCase(Locale.ROOT);
     }
 
     public static OpaqueBytes of(byte[] value) {

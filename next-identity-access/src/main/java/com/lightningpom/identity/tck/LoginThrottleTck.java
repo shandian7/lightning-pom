@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -204,13 +205,12 @@ public abstract class LoginThrottleTck {
     }
 
     @Test
-    void concurrentAcquisitionsCannotPassTheCeiling() throws Exception {
+    void concurrentAcquisitionsCannotPassTheCeiling() throws InterruptedException, ExecutionException {
         LoginThrottle throttle = freshThrottle();
         int ceiling = 8;
         int callers = 32;
-        ExecutorService executor = Executors.newFixedThreadPool(
-                callers, Thread.ofPlatform().name("login-throttle-tck-", 0).factory());
-        try {
+        try (ExecutorService executor = Executors.newFixedThreadPool(
+                callers, Thread.ofPlatform().name("login-throttle-tck-", 0).factory())) {
             List<Callable<Boolean>> attempts = IntStream.range(0, callers)
                     .mapToObj(_ -> (Callable<Boolean>)
                             () -> throttle.tryAcquire(KEY, BASE_INSTANT, ceiling, LoginThrottle.WINDOW) != null)
@@ -222,8 +222,6 @@ public abstract class LoginThrottleTck {
                 }
             }
             assertEquals(ceiling, admitted, "concurrent callers passed the atomic ceiling");
-        } finally {
-            executor.shutdownNow();
         }
     }
 

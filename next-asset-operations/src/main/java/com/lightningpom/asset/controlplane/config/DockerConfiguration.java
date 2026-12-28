@@ -16,8 +16,16 @@
  */
 package com.lightningpom.asset.controlplane.config;
 
+import com.lightningpom.asset.controlplane.docker.DockerExecRegistry;
+import com.lightningpom.asset.controlplane.docker.DockerPullExecutor;
+import com.lightningpom.asset.controlplane.docker.DockerPullRegistry;
+import com.lightningpom.asset.controlplane.docker.DockerPullService;
+import com.lightningpom.asset.core.usecase.CreateDockerRegistryUseCase;
+import com.lightningpom.asset.core.usecase.PullImageUseCase;
+import com.lightningpom.asset.core.usecase.RemoveImageUseCase;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.docker.DockerRegistryCipher;
 import com.lightningpom.core.docker.DockerRegistryStore;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.DockerGateway;
@@ -145,5 +153,54 @@ public class DockerConfiguration {
     @Bean
     OpenSwarmLogsUseCase openSwarmLogsUseCase(AgentStore agents, DockerSwarmGateway swarm) {
         return new OpenSwarmLogsUseCase(agents, swarm);
+    }
+
+    @Bean
+    CreateDockerRegistryUseCase createDockerRegistryUseCase(
+            DockerRegistryStore registries, DockerRegistryCipher cipher, AuditRecorder audit, UnitOfWork unitOfWork) {
+        return new CreateDockerRegistryUseCase(registries, cipher, audit, unitOfWork);
+    }
+
+    @Bean
+    PullImageUseCase pullImageUseCase(
+            AgentStore agents,
+            DockerRegistryStore registries,
+            DockerRegistryCipher cipher,
+            DockerGateway docker,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            AuditGapCounter auditGaps) {
+        return new PullImageUseCase(agents, registries, cipher, docker, audit, unitOfWork, auditGaps);
+    }
+
+    @Bean
+    RemoveImageUseCase removeImageUseCase(
+            AgentStore agents,
+            DockerGateway docker,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            AuditGapCounter auditGaps) {
+        return new RemoveImageUseCase(agents, docker, audit, unitOfWork, auditGaps);
+    }
+
+    @Bean
+    DockerPullRegistry dockerPullRegistry() {
+        return new DockerPullRegistry();
+    }
+
+    @Bean
+    DockerExecRegistry dockerExecRegistry() {
+        return new DockerExecRegistry();
+    }
+
+    @Bean(destroyMethod = "close")
+    DockerPullExecutor dockerPullExecutor() {
+        return new DockerPullExecutor();
+    }
+
+    @Bean
+    DockerPullService dockerPullService(
+            PullImageUseCase pulls, DockerPullRegistry registry, DockerPullExecutor executor) {
+        return new DockerPullService(pulls, registry, executor);
     }
 }

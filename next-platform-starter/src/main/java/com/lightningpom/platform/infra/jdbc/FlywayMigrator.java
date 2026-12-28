@@ -22,6 +22,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
@@ -48,7 +49,7 @@ public final class FlywayMigrator {
         DatabaseVendor vendor = DatabaseVendor.of(dataSource);
         Flyway.configure()
                 .dataSource(vendor == DatabaseVendor.SQLITE ? sqliteMigrationDataSource(dataSource) : dataSource)
-                .locations("classpath:db/migration/" + vendor.name().toLowerCase())
+                .locations("classpath:db/migration/" + vendor.name().toLowerCase(Locale.ROOT))
                 .placeholders(Map.of("quote", quoteFor(dataSource)))
                 .load()
                 .migrate();

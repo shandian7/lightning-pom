@@ -21,13 +21,7 @@ import java.util.Objects;
 
 /** One typed trigger parameter declared by a v2 pipeline definition. */
 public record PipelineParameter(
-        String name,
-        Type type,
-        boolean required,
-        Object defaultValue,
-        List<String> enumValues,
-        String description,
-        boolean secret) {
+        String name, Type type, boolean required, Object defaultValue, List<String> enumValues, String description) {
 
     public enum Type {
         STRING,
@@ -37,11 +31,29 @@ public record PipelineParameter(
         SECRET
     }
 
+    /**
+     * Wire-compatible constructor accepting the derived secret flag; the type remains authoritative so a
+     * payload cannot mark a non-secret parameter as secret.
+     */
+    public PipelineParameter(
+            String name,
+            Type type,
+            boolean required,
+            Object defaultValue,
+            List<String> enumValues,
+            String description,
+            boolean secret) {
+        this(name, type, required, defaultValue, enumValues, description);
+    }
+
     public PipelineParameter {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(type, "type");
         enumValues = enumValues == null ? List.of() : List.copyOf(enumValues);
         description = description == null ? "" : description;
-        secret = type == Type.SECRET;
+    }
+
+    public boolean secret() {
+        return type == Type.SECRET;
     }
 }

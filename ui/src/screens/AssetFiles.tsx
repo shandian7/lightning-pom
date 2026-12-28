@@ -74,7 +74,7 @@ export function AssetFilesScreen(props: {
             <Button
               size="small"
               icon={<FolderAddOutlined />}
-              onClick={() => files.setNewDirOpen(true)}
+              onClick={() => files.setOverlay({ kind: 'newDir' })}
             >
               {t('assets.files.newDir')}
             </Button>
@@ -83,7 +83,7 @@ export function AssetFilesScreen(props: {
             <Button
               size="small"
               disabled={selected.length === 0}
-              onClick={() => files.setCompressOpen(true)}
+              onClick={() => files.setOverlay({ kind: 'compress' })}
             >
               {t('assets.files.compress')}
             </Button>
@@ -160,9 +160,9 @@ export function AssetFilesScreen(props: {
         onEnter={navigate}
         onOpenText={files.openText}
         onDownload={(entry) => void files.download(entry)}
-        onExtract={files.setExtractTarget}
-        onRename={files.setRenaming}
-        onChmod={files.setChmodTarget}
+        onExtract={(entry) => files.setOverlay({ kind: 'extract', entry })}
+        onRename={(entry) => files.setOverlay({ kind: 'rename', entry })}
+        onChmod={(entry) => files.setOverlay({ kind: 'chmod', entry })}
         onRemove={(entry) => void files.remove(entry)}
       />
 

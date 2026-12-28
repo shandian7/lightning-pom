@@ -24,6 +24,7 @@ import com.lightningpom.core.AgentId;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.command.CommandSpecFactory;
 import com.lightningpom.core.credential.CredentialKeyring;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.mcp.McpConfirmationStore;
 import com.lightningpom.core.port.DockerExec;
 import com.lightningpom.core.port.DockerExecListener;
@@ -285,7 +286,7 @@ public final class McpWriteToolRegistry {
         } catch (Exception failure) {
             McpWriteAudit.record(audit, clock, name, caller.tenant(), clientId, entry.destructive(), "FAILED");
             if (failure instanceof RuntimeException runtime) {
-                throw runtime;
+                return Failures.rethrow(runtime);
             }
             throw new IllegalStateException(failure);
         }
@@ -296,7 +297,7 @@ public final class McpWriteToolRegistry {
         List<String> command = args.strings("argv");
         String user = args.optional("user");
         long timeout = args.boundedNumber("timeoutMillis", 5_000, MIN_WAIT_MILLIS, MAX_WAIT_MILLIS);
-        StringBuilder output = new StringBuilder();
+        BoundedOutput output = new BoundedOutput();
         CountDownLatch done = new CountDownLatch(1);
         int[] exit = {-1};
         String[] failure = {null};
@@ -312,11 +313,7 @@ public final class McpWriteToolRegistry {
                     new DockerExecListener() {
                         @Override
                         public void output(DockerExecStream stream, String text) {
-                            synchronized (output) {
-                                if (output.length() < 64_000) {
-                                    output.append(text, 0, Math.min(text.length(), 64_000 - output.length()));
-                                }
-                            }
+                            output.append(text);
                         }
 
                         @Override
@@ -336,10 +333,7 @@ public final class McpWriteToolRegistry {
             if (!finished) {
                 exec.close();
             }
-            String text;
-            synchronized (output) {
-                text = output.toString();
-            }
+            String text = output.snapshot();
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("containerId", containerId);
             result.put("exitCode", exit[0]);
@@ -391,4 +385,25 @@ public final class McpWriteToolRegistry {
             boolean destructive,
             Function<McpToolArgs, Object> executor,
             Function<McpToolArgs, Object> summary) {}
+
+    /** Bounded transcript shared by the exec listener and the caller; owns its own private lock. */
+    private static final class BoundedOutput {
+        private static final int LIMIT = 64_000;
+        private final Object lock = new Object();
+        private final StringBuilder text = new StringBuilder();
+
+        void append(String chunk) {
+            synchronized (lock) {
+                if (text.length() < LIMIT) {
+                    text.append(chunk, 0, Math.min(chunk.length(), LIMIT - text.length()));
+                }
+            }
+        }
+
+        String snapshot() {
+            synchronized (lock) {
+                return text.toString();
+            }
+        }
+    }
 }

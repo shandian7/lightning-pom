@@ -21,6 +21,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.PermissionContext;
@@ -35,6 +36,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -116,13 +118,14 @@ public final class SystemBackupService {
             try {
                 Path dump = databaseDump(temp);
                 Path manifest = temp.resolve("manifest.txt");
-                String manifestText = """
-                        format=%s
-                        createdAt=%s
-                        database=%s
-                        file=%s
-                        sha256=%s
-                        """.formatted(FORMAT, now, databaseName(), dump.getFileName(), sha256(dump));
+                String manifestText = String.join(
+                        "\n",
+                        "format=" + FORMAT,
+                        "createdAt=" + now,
+                        "database=" + databaseName(),
+                        "file=" + dump.getFileName(),
+                        "sha256=" + sha256(dump),
+                        "");
                 Files.writeString(manifest, manifestText, StandardCharsets.UTF_8);
                 byte[] archive = zip(List.of(dump, manifest));
                 byte[] sealed = encrypt(archive, key);
@@ -134,7 +137,7 @@ public final class SystemBackupService {
                         objects.put(remoteKey, sealed);
                     } catch (RuntimeException e) {
                         Files.deleteIfExists(target);
-                        throw e;
+                        return Failures.rethrow(e);
                     }
                 }
                 SystemBackup backup = new SystemBackup(
@@ -313,7 +316,8 @@ public final class SystemBackupService {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(out)) {
             for (Path file : files) {
-                zip.putNextEntry(new ZipEntry(file.getFileName().toString()));
+                Path fileName = file.getFileName();
+                zip.putNextEntry(new ZipEntry(fileName == null ? "" : fileName.toString()));
                 try (InputStream in = Files.newInputStream(file)) {
                     in.transferTo(zip);
                 }
@@ -331,7 +335,10 @@ public final class SystemBackupService {
                 if (!file.startsWith(target)) {
                     throw new IllegalStateException("the backup archive escapes its staging directory");
                 }
-                Files.createDirectories(file.getParent());
+                Path parent = file.getParent();
+                if (parent != null) {
+                    Files.createDirectories(parent);
+                }
                 try (var out = Files.newOutputStream(file)) {
                     zip.transferTo(out);
                 }
@@ -346,10 +353,8 @@ public final class SystemBackupService {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             try (InputStream in = Files.newInputStream(file);
                     DigestInputStream din = new DigestInputStream(in, digest)) {
-                byte[] buffer = new byte[8192];
-                while (din.read(buffer) != -1) {
-                    // the digest stream updates the digest as it reads; the loop only drains the file
-                }
+                // transferTo drains the whole file while the digest stream updates the hash on every read.
+                din.transferTo(OutputStream.nullOutputStream());
             }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {

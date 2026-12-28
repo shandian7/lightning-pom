@@ -96,7 +96,6 @@ public final class ManageCrossTenantInvitesUseCase {
 
     private final CrossTenantInviteStore invites;
     private final PipelineClient pipelines;
-    private final PipelineShareClient shares;
     private final PipelineFeatures features;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
@@ -115,7 +114,6 @@ public final class ManageCrossTenantInvitesUseCase {
             SagaCoordinator saga) {
         this.invites = invites;
         this.pipelines = pipelines;
-        this.shares = shares;
         this.features = features;
         this.audit = audit;
         this.unitOfWork = unitOfWork;

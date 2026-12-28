@@ -18,6 +18,7 @@ package com.lightningpom.asset.controlplane.application;
 
 import com.lightningpom.asset.client.UpgradePackage;
 import com.lightningpom.core.agent.AgentVersions;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.AgentUpgradePackageSource;
 import com.lightningpom.core.port.ReleasePackageStore;
 import com.lightningpom.core.system.PackageCompatibility;
@@ -51,6 +52,7 @@ public final class ChannelAgentUpgradePackage implements AgentUpgradePackageSour
     private final PublicKey trust;
     private final String minVersion;
     private final AtomicReference<Cached> cached = new AtomicReference<>();
+    private final Object loadLock = new Object();
 
     public ChannelAgentUpgradePackage(
             ReleaseChannel channel, ReleasePackageStore packages, Path spool, PublicKey trust, String minVersion) {
@@ -128,7 +130,7 @@ public final class ChannelAgentUpgradePackage implements AgentUpgradePackageSour
         if (current != null) {
             return current;
         }
-        synchronized (cached) {
+        synchronized (loadLock) {
             current = cached.get();
             if (current != null) {
                 return current;
@@ -154,7 +156,7 @@ public final class ChannelAgentUpgradePackage implements AgentUpgradePackageSour
                 cached.set(made);
                 return made;
             } catch (RuntimeException refused) {
-                throw refused;
+                return Failures.rethrow(refused);
             } catch (Exception refused) {
                 throw new IllegalArgumentException("the agent package could not be fetched: " + refused.getMessage());
             }

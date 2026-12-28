@@ -70,7 +70,7 @@ final class RemoteReleaseFilePusher implements ReleaseFilePusher {
                                 tenant.value().toString(),
                                 agent.value().toString(),
                                 transferId.toString(),
-                                rootId.toString(),
+                                rootId,
                                 relativePath,
                                 sizeBytes,
                                 sha256Hex,

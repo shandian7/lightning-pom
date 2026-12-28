@@ -132,17 +132,15 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- DeploymentWarningsConfigurationTest names logback's own types (ListAppender, Level), so
-             the provider is declared here rather than inherited through the starter. -->
+        <!-- JsonLogEncoder (P1-9 structured JSON logs) lives on the main classpath; tests also name
+             logback's own types (ListAppender, Level), so the provider is declared here. -->
         <dependency>
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-classic</artifactId>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-core</artifactId>
-            <scope>test</scope>
         </dependency>
         <!-- The JDBC adapter tests moved here with next-infra-jdbc. Their fixtures open real
              connections, so the driver and pool dependencies move with them. -->
@@ -183,10 +181,10 @@
         </dependency>
     </dependencies>
     <properties>
-        <!-- Coverage floor for this bundle. Measured 69.01% on the standalone reactor at
-             the 2026-12-20 real-engines batch; the floor is that reading minus two points,
+        <!-- Coverage floor for this bundle. Measured 70.30% on the standalone reactor at
+             the 2026-12-26 tech-debt cleanup batch; the floor is that reading minus two points,
              truncated to two decimals, so ordinary drift does not red the gate but a hole does. -->
-        <jacoco.bundle.line.minimum>0.67</jacoco.bundle.line.minimum>
+        <jacoco.bundle.line.minimum>0.68</jacoco.bundle.line.minimum>
     </properties>
 
     <build>

@@ -23,6 +23,7 @@ import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.ResolvedScope;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 public interface AgentStore {
@@ -63,10 +64,11 @@ public interface AgentStore {
      */
     default PageResult<AgentRecord> page(
             TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
-        String needle = query == null ? null : query.toLowerCase();
+        String needle = query == null ? null : query.toLowerCase(Locale.ROOT);
         List<AgentRecord> visible = list(tenant).stream()
                 .filter(agent -> scope.allows(agent.id().value(), null, callerId))
-                .filter(agent -> needle == null || agent.name().toLowerCase().contains(needle))
+                .filter(agent ->
+                        needle == null || agent.name().toLowerCase(Locale.ROOT).contains(needle))
                 .toList();
         int from = (int) Math.min(request.offset(), visible.size());
         int to = Math.min(from + request.size(), visible.size());

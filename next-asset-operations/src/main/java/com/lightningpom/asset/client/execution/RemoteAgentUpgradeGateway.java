@@ -19,6 +19,7 @@ package com.lightningpom.asset.client.execution;
 import com.lightningpom.client.execution.ExecutionErrorDecoder;
 import com.lightningpom.client.execution.RemoteDockerGateway;
 import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.AgentUpgradeGateway;
 import com.lightningpom.protocol.AgentUpgradeApplyAck;
 import com.lightningpom.protocol.AgentUpgradeOffer;
@@ -47,7 +48,7 @@ public final class RemoteAgentUpgradeGateway implements AgentUpgradeGateway {
                     .retrieve()
                     .body(AgentUpgradeOfferAck.class);
         } catch (RestClientException failure) {
-            throw ExecutionErrorDecoder.upgrade("AgentUpgradeGateway.offer", failure);
+            return Failures.rethrow(ExecutionErrorDecoder.upgrade("AgentUpgradeGateway.offer", failure));
         }
     }
 
@@ -61,7 +62,7 @@ public final class RemoteAgentUpgradeGateway implements AgentUpgradeGateway {
                     .retrieve()
                     .body(AgentUpgradeReport.class);
         } catch (RestClientException failure) {
-            throw ExecutionErrorDecoder.upgrade("AgentUpgradeGateway.push", failure);
+            return Failures.rethrow(ExecutionErrorDecoder.upgrade("AgentUpgradeGateway.push", failure));
         }
     }
 
@@ -75,7 +76,7 @@ public final class RemoteAgentUpgradeGateway implements AgentUpgradeGateway {
                     .retrieve()
                     .body(AgentUpgradeApplyAck.class);
         } catch (RestClientException failure) {
-            throw ExecutionErrorDecoder.upgrade("AgentUpgradeGateway.apply", failure);
+            return Failures.rethrow(ExecutionErrorDecoder.upgrade("AgentUpgradeGateway.apply", failure));
         }
     }
 

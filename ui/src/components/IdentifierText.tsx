@@ -18,9 +18,9 @@ import type { ReactNode } from 'react';
  */
 export function IdentifierText(props: {
   id: string | null | undefined;
-  label?: string | null;
-  copyable?: boolean;
-  fallback?: ReactNode;
+  label?: string | null | undefined;
+  copyable?: boolean | undefined;
+  fallback?: ReactNode | undefined;
 }): ReactNode {
   const id = props.id?.trim() ?? '';
   if (id === '') {
@@ -30,13 +30,13 @@ export function IdentifierText(props: {
   const copyable = props.copyable === true ? { text: id } : undefined;
   if (label !== '') {
     return (
-      <Typography.Text title={id} copyable={copyable}>
+      <Typography.Text title={id} {...(copyable === undefined ? {} : { copyable })}>
         {label}
       </Typography.Text>
     );
   }
   return (
-    <Typography.Text code title={id} copyable={copyable}>
+    <Typography.Text code title={id} {...(copyable === undefined ? {} : { copyable })}>
       {shortId(id)}
     </Typography.Text>
   );

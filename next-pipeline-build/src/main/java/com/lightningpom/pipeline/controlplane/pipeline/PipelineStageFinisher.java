@@ -131,7 +131,7 @@ final class PipelineStageFinisher {
                                 || stage.execution().concurrencyKey().isBlank()
                         ? "stage:" + stage.stageKey()
                         : stage.execution().concurrencyKey();
-                boolean released = admissionStore.releaseResourceLock(stage.tenantId(), lockKey, stage.id(), now);
+                admissionStore.releaseResourceLock(stage.tenantId(), lockKey, stage.id(), now);
             }
             if (graphAttempt) {
                 store.setStageOutputs(run.tenantId(), stage.id(), outputsJson, now);

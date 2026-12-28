@@ -18,6 +18,7 @@ package com.lightningpom.agent.docker;
 
 import com.github.dockerjava.api.model.Frame;
 import com.github.dockerjava.api.model.StreamType;
+import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.port.DockerDaemon;
 import com.lightningpom.protocol.DockerExecStream;
 import java.nio.charset.StandardCharsets;
@@ -53,7 +54,7 @@ final class ExecCallback extends StreamCallback {
             // The consumer failed (a dead session, a failed send). Stop the engine stream before the
             // exception travels up, or docker-java keeps reading into a socket nobody drains.
             breakWith(e);
-            throw e;
+            Failures.rethrow(e);
         }
     }
 }

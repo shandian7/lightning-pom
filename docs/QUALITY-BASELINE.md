@@ -38,7 +38,7 @@ generated-contract shape check.
 | Authorization and audit | Action catalog, row-scope inventory, audit vocabulary checks, and the anchor comparison that catches a tail rewritten with its links recomputed |
 | Architecture | Package boundaries, port wiring, lifecycle and resource inventories; source-size ratchets for wide records (`record-shape-baseline.tsv`), oversized controllers (`controller-size-baseline.tsv`), main-source files above 400 lines (`source-size-baseline.tsv`) and empty catch blocks (`empty-catch-baseline.tsv`), all shrinking-only |
 | Documentation | Public API/roadmap/quality claims, repository-path references, runbook link integrity, every `LIGHTNINGPOM_*` key a runbook names existing in the shipped configuration surfaces, the baseline's computable numbers (console test files, bundle bytes and chunks, conditional classes), the roadmap's capability rows being backed by shipped routes, and its stated boundaries still holding |
-| Frontend | Biome, TypeScript, Vitest coverage, production build and chunk budgets |
+| Frontend | Biome, TypeScript, Vitest coverage, production build, chunk budgets and per-route first-paint budgets |
 | Secrets | Full-history and tracked-tree scans with SHA-256-pinned test-only exceptions |
 | Release evidence | CycloneDX SBOM, commit attestation and Ed25519 signatures; the release script verifies the directory it publishes |
 
@@ -49,16 +49,24 @@ generated-contract shape check.
 - Console tests: 131 test files; the case count is a reading from the run rather than a standing
   claim (764 on the last run, measured on 2026-12-17).
 - Console coverage: 74.81% lines, 70.62% functions, 65.58% branches and 74.06% statements (floors: 65% for all four); measured on 2026-12-24 by `pnpm test:coverage`.
-- Console bundle: 3,372,339 bytes across 61 chunks; largest chunk 412,369 bytes. The JS
+- Console bundle: 3,381,826 bytes across 62 chunks; largest chunk 412,369 bytes. Entry first-paint JS: 1,505,989 bytes (English catalog lazy-loaded on demand). The JS
   budget is 3,410,000 bytes, CSS budget 58,000 bytes and per-chunk ceiling 600 KiB in
   `BundleSizeInventoryTest`; `ui/scripts/check-bundle-size.mjs` enforces the same delivery
-  ceilings.
+  ceilings. On 2026-12-27, `ui/scripts/bundle-report.ts` added a build-time visualizer
+  (`ui/reports/`, uploaded as a CI artifact) and `ui/scripts/check-route-budgets.mjs`
+  enforces a separate first-paint ceiling for the shell entry and each of the 15 lazy routes,
+  with 3% headroom over the measured closures in `ui/scripts/route-budget-baseline.json`.
 - Real-engine inventory: 25 MySQL-conditional classes.
 - Release SBOM: 119 components, 105 with hashes; measured on 2026-12-02.
 - Static-analysis and code-health ratchets keep their own shrink-only TSV baselines beside
   the tests in `next-archtests/`: PMD, SpotBugs, clone detection, source size, controller
   size, record shape, empty catch, pipeline-store facade and resource lifecycle. Their rows
   may only decrease; regenerate with the owning test's write flag after a real fix.
+- Maven bootstrap: `.mvn/wrapper/maven-wrapper.properties` pins `distributionSha256Sum`
+  (verified against the official Maven Central SHA-512 for 3.9.16), guarded by
+  `MavenBootstrapInventoryTest`. `tools/mvnw-with-fallback.sh` probes the Aliyun proxy once
+  before starting Maven and falls back to `tools/maven-settings-central.xml` (direct Central)
+  when the mirror is unreachable; CI keeps its explicit `-s tools/maven-settings.xml`.
 
 ## Test coverage
 
@@ -73,6 +81,29 @@ for it. The deliberate exceptions are the shared store contracts: the `*.tck` pa
 The MySQL and PostgreSQL store TCK subclasses (`Mysql*TckTest`, `Postgres*TckTest`) step
 aside unless their engine properties name a server. Their claim is owned by the real-engine
 gate rather than either delivery profile: that skip is the design, not a gap.
+
+Module-level JaCoCo floors are backed by per-package floors for the core security,
+authorization, identity/RBAC, MCP and orchestration packages, recorded in
+`next-archtests/package-coverage-floors.tsv` (15 rows, reading minus two points truncated to
+two decimals; standalone and cluster readings agreed on 2026-12-27).
+`PackageCoverageFloorInventoryTest` validates the derivation and package existence on every
+run and, when a module's `target/site/jacoco/jacoco.csv` exists (as it does in `verify`),
+fails if any listed package drops below its floor or vanishes from the report.
+
+Mutation testing is the opt-in nightly complement (`tools/pitest-nightly.sh`,
+`.github/workflows/pitest.yml`): PIT runs over `next-common` `core.security`, the `next-aigc`
+MCP network guard and the `next-pipeline-build` expression/graph validators. The 2026-12-27
+sweep generated 1083 mutations with 567 killed or timed out (overall test strength 75.70%);
+per-scope strength floors live in `tools/pitest-baseline.tsv` (reading minus two points
+truncated: 0.79, 0.75, 0.72). PIT never sits on the push path; the nightly job fails when a
+scope drops below its floor and uploads the HTML/XML reports as an artifact.
+
+Seeded property-based / fuzz tests (`FrameCodecPropertyFuzzTest`, `PipelinePropertyFuzzTest`)
+exercise round-trip, monotonicity, cycle and exception-shape invariants over hundreds of
+deterministic generated inputs without adding a test dependency, so failures reproduce from the
+fixed seed. `tools/test-flaky-report.sh` reads the surefire/failsafe XML after both verify runs
+and prints retry counters and the slowest suites into the CI log and GitHub step summary; it
+reports stability without relaxing either gate.
 
 ## Real-engine gates
 

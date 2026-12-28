@@ -33,6 +33,7 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Enumeration;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.http.MediaType;
@@ -106,7 +107,7 @@ public final class GatewayProxyFilter extends OncePerRequestFilter {
 
         response.setStatus(answer.statusCode());
         answer.headers().map().forEach((name, values) -> {
-            if (!STRIPPED.contains(name.toLowerCase()) && !CONTENT_LENGTH.equalsIgnoreCase(name)) {
+            if (!STRIPPED.contains(name.toLowerCase(Locale.ROOT)) && !CONTENT_LENGTH.equalsIgnoreCase(name)) {
                 values.forEach(value -> response.addHeader(name, value));
             }
         });
@@ -139,7 +140,8 @@ public final class GatewayProxyFilter extends OncePerRequestFilter {
         Enumeration<String> names = request.getHeaderNames();
         while (names.hasMoreElements()) {
             String name = names.nextElement();
-            if (STRIPPED.contains(name.toLowerCase()) || ORIGIN_BOUND.contains(name.toLowerCase())) {
+            if (STRIPPED.contains(name.toLowerCase(Locale.ROOT))
+                    || ORIGIN_BOUND.contains(name.toLowerCase(Locale.ROOT))) {
                 continue;
             }
             Enumeration<String> values = request.getHeaders(name);

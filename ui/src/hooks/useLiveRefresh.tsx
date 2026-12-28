@@ -27,13 +27,13 @@ export type LiveReading = {
 
 export type LiveRefreshOptions = {
   /** Poll every `pollMillis` while true and the tab is visible. */
-  active?: boolean;
+  active?: boolean | undefined;
   /** Run the initial read again whenever this value changes. */
-  subject?: string | null;
+  subject?: string | null | undefined;
   /** A smaller read for interval ticks; mount, focus and manual refresh still use `read`. */
-  pollRead?: () => Promise<boolean>;
+  pollRead?: (() => Promise<boolean>) | undefined;
   /** Interval between poll reads. Defaults to `LIVE_POLL_MILLIS`. */
-  pollMillis?: number;
+  pollMillis?: number | undefined;
 };
 
 type RefreshPass = 'full' | 'poll';

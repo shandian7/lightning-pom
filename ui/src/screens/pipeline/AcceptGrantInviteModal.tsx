@@ -45,7 +45,7 @@ export function AcceptGrantInviteModal(props: { onClose: () => void; onDone: () 
     setBusy(true);
     const answer = await redeemCrossTenantInvite({
       token: token.trim(),
-      localDefinitionId: localDefinitionId === '' ? undefined : localDefinitionId,
+      ...(localDefinitionId === '' ? {} : { localDefinitionId }),
     });
     setBusy(false);
     const failure = asInviteFailure(answer);

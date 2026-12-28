@@ -131,8 +131,15 @@
         <module>next-audit-service</module>
         <module>next-agent</module>
         <module>next-runner</module>
-        <module>next-archtests</module>
+        <!--
+          The wire contract tests are declared before the architecture tests on purpose: AdapterConformance-
+          InventoryTest walks the compiled test-classes of the repository to decide which conformance-suite
+          runs exist, and it can only see a run that a module has already compiled. Declared after the
+          archtests, every suite run that lives here was invisible on a clean build - `mvn clean verify`
+          failed on JdbcLoginThrottle even though the run that covers it was in this module.
+        -->
         <module>next-contract-tests</module>
+        <module>next-archtests</module>
         <module>next-dist</module>
     </modules>
 

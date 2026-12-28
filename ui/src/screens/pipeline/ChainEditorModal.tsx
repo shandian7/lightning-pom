@@ -29,9 +29,12 @@ export function ChainEditorModal(props: { chain: PipelineChainsModel }) {
             placeholder={t('pipelines.chains.sameTenant')}
             onChange={(value) => {
               const next = value ?? null;
-              chain.setGrantId(next);
               const grant = grants.find((item) => item.id === next);
-              if (grant) chain.setDownstreamDefinitionId(grant.downstreamDefinitionId);
+              chain.patchForm(
+                grant
+                  ? { grantId: next, downstreamDefinitionId: grant.downstreamDefinitionId }
+                  : { grantId: next },
+              );
             }}
             options={chain.selectableGrants.map((grant) => ({
               value: grant.id,
@@ -52,7 +55,7 @@ export function ChainEditorModal(props: { chain: PipelineChainsModel }) {
             style={{ width: '100%' }}
             value={downstreamDefinitionId}
             disabled={grantId != null}
-            onChange={chain.setDownstreamDefinitionId}
+            onChange={(value) => chain.patchForm({ downstreamDefinitionId: value })}
             options={definitions.map((definition) => ({
               value: definition.id,
               label: definition.name,
@@ -66,7 +69,7 @@ export function ChainEditorModal(props: { chain: PipelineChainsModel }) {
             id="chain-status"
             style={{ width: '100%' }}
             value={chain.onStatus}
-            onChange={chain.setOnStatus}
+            onChange={(value) => chain.patchForm({ onStatus: value })}
             options={CHAIN_STATUSES.map((status) => ({
               value: status,
               label: t(runStatusKey(status)),
@@ -78,7 +81,7 @@ export function ChainEditorModal(props: { chain: PipelineChainsModel }) {
           <Input.TextArea
             id="chain-when"
             value={chain.whenExpression}
-            onChange={(event) => chain.setWhenExpression(event.target.value)}
+            onChange={(event) => chain.patchForm({ whenExpression: event.target.value })}
             placeholder="outputs.deploy == 'success'"
             autoSize={{ minRows: 2, maxRows: 4 }}
           />
@@ -88,7 +91,7 @@ export function ChainEditorModal(props: { chain: PipelineChainsModel }) {
           <Input.TextArea
             id="chain-mapping"
             value={chain.parameterMapping}
-            onChange={(event) => chain.setParameterMapping(event.target.value)}
+            onChange={(event) => chain.patchForm({ parameterMapping: event.target.value })}
             autoSize={{ minRows: 3, maxRows: 6 }}
           />
         </label>
@@ -98,7 +101,7 @@ export function ChainEditorModal(props: { chain: PipelineChainsModel }) {
             <Select
               id="chain-busy"
               value={chain.onBusy}
-              onChange={chain.setOnBusy}
+              onChange={(value) => chain.patchForm({ onBusy: value })}
               options={[
                 { value: 'SKIP', label: t(onBusyKey('SKIP')) },
                 { value: 'QUEUE', label: t(onBusyKey('QUEUE')) },
@@ -112,11 +115,14 @@ export function ChainEditorModal(props: { chain: PipelineChainsModel }) {
               min={1}
               max={86400}
               value={chain.queueTtlSeconds}
-              onChange={(value) => chain.setQueueTtlSeconds(value ?? 3600)}
+              onChange={(value) => chain.patchForm({ queueTtlSeconds: value ?? 3600 })}
             />
           </label>
           <span>{t('pipelines.enabled')}</span>
-          <Switch checked={chain.enabled} onChange={chain.setEnabled} />
+          <Switch
+            checked={chain.enabled}
+            onChange={(value) => chain.patchForm({ enabled: value })}
+          />
         </Space>
       </Space>
     </Modal>

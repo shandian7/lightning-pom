@@ -11,7 +11,6 @@ import {
   viewBuildRelease,
   type Agent,
   type BuildReleaseView,
-  type BuildReleaseWrite,
   type Failure,
   type ScriptView,
 } from '../../api/api';
@@ -21,14 +20,18 @@ import { t } from '../../i18n/i18n';
 import type { ReleaseTargetForm } from './ReleaseFormBody';
 import {
   LAST_FORM_KEY,
-  RECENT_LIMIT,
   RECENT_TARGETS_KEY,
   RELEASE_POLL_MILLIS,
+  mergeRecent,
   readStored,
+  releaseFormValues,
+  releaseRequestOf,
   store,
+  withoutReleaseFailure,
   type RecentTarget,
   type ReleaseForm,
   type ReleasePrefill,
+  type ReleaseReadFailures,
 } from './releaseModalModel';
 
 /** The release modal's catalogue reads, remembered targets, submit and batch polling. */
@@ -36,11 +39,7 @@ export function useReleaseModal(configId: string, runId: string, initial?: Relea
   const onReadFailure = useReport('build-release-read');
   const onWriteFailure = useReport('build-release');
 
-  const [readFailures, setReadFailures] = useState<{
-    agents?: Failure;
-    scripts?: Failure;
-    release?: Failure;
-  }>({});
+  const [readFailures, setReadFailures] = useState<ReleaseReadFailures>({});
   const [readEpoch, setReadEpoch] = useState(0);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [scripts, setScripts] = useState<ScriptView[]>([]);
@@ -92,19 +91,7 @@ export function useReleaseModal(configId: string, runId: string, initial?: Relea
       const remembered = (initial?.targets ?? stored?.targets ?? []).filter((target) =>
         targets.some((agent) => agent.id === target.targetAgentId),
       );
-      const first = targets[0];
-      form.setFieldsValue({
-        targets:
-          remembered.length > 0
-            ? remembered
-            : first === undefined
-              ? []
-              : [{ targetAgentId: first.id, rootId: 'files', path: '' }],
-        preScriptId:
-          initial === undefined ? stored?.preScriptId : (initial.preScriptId ?? undefined),
-        postScriptId:
-          initial === undefined ? stored?.postScriptId : (initial.postScriptId ?? undefined),
-      });
+      form.setFieldsValue(releaseFormValues(remembered, targets[0]?.id, initial, stored));
       setRecent(readStored<RecentTarget[]>(RECENT_TARGETS_KEY) ?? []);
       if (!isFailure(scriptAnswer)) {
         setScripts(scriptAnswer.records);
@@ -126,14 +113,7 @@ export function useReleaseModal(configId: string, runId: string, initial?: Relea
         onReadFailure(escalatedFailure([answer]));
         return null;
       }
-      setReadFailures((current) => {
-        if (current.release === undefined) {
-          return current;
-        }
-        const next = { ...current };
-        delete next.release;
-        return next;
-      });
+      setReadFailures((current) => withoutReleaseFailure(current, 'release'));
       onReadFailure(null);
       setRelease(answer);
       return answer;
@@ -214,27 +194,12 @@ export function useReleaseModal(configId: string, runId: string, initial?: Relea
 
   const onSubmit = useCallback(
     async (values: ReleaseForm) => {
-      const targets = (values.targets ?? []).filter(
-        (target) => target.targetAgentId && target.rootId && target.path,
-      );
-      const keys = targets.map(
-        (target) => `${target.targetAgentId}\u0000${target.rootId}\u0000${target.path}`,
-      );
-      if (new Set(keys).size !== keys.length) {
+      const request = releaseRequestOf(values);
+      if (request === null) {
         setDuplicateError(t('builds.release.duplicate'));
         return;
       }
       setDuplicateError(null);
-      const request: BuildReleaseWrite = {
-        targets: targets.map((target) => ({
-          targetAgentId: target.targetAgentId,
-          rootId: target.rootId,
-          path: target.path,
-          replaceExisting: target.replaceExisting === true,
-        })),
-        ...(values.preScriptId === undefined ? {} : { preScriptId: values.preScriptId }),
-        ...(values.postScriptId === undefined ? {} : { postScriptId: values.postScriptId }),
-      };
       setSubmitting(true);
       const answer = await startBuildRelease(configId, runId, request);
       setSubmitting(false);
@@ -254,16 +219,7 @@ export function useReleaseModal(configId: string, runId: string, initial?: Relea
         rootId: target.rootId,
         path: target.path,
       }));
-      const merged = [...used, ...recent].filter(
-        (target, index, all) =>
-          all.findIndex(
-            (other) =>
-              other.targetAgentId === target.targetAgentId &&
-              other.rootId === target.rootId &&
-              other.path === target.path,
-          ) === index,
-      );
-      const trimmed = merged.slice(0, RECENT_LIMIT);
+      const trimmed = mergeRecent(used, recent);
       setRecent(trimmed);
       store(RECENT_TARGETS_KEY, trimmed);
       setReleaseId(answer.releaseId);

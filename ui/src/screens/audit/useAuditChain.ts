@@ -7,14 +7,21 @@ import {
   readAuditHealth,
   readAuditPage,
   readAuditTail,
-  type AuditEntry,
   type AuditHealth,
   type Failure,
 } from '../../api/api';
 import { useReport } from '../../components/FailureReporter';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
+import {
+  EMPTY_WINDOW,
+  mergeTail,
+  snapshotOf,
+  windowOfSnapshot,
+  type ChainWindow,
+} from './auditChainWindow';
 import { PAGE, type ChainMode, type WindowSnapshot } from './chainReading';
+import { useAuditChainPaging } from './useAuditChainPaging';
 
 /**
  * The audit chain window's state and reads. A jump moves the cursor, not the window's size; the window
@@ -24,12 +31,7 @@ export function useAuditChain() {
   const onReadFailure = useReport('chain');
   const onOperationFailure = useReport('chain-op');
   const [mode, setMode] = useState<ChainMode>('tail');
-  const [entries, setEntries] = useState<AuditEntry[] | null>(null);
-  const [intact, setIntact] = useState(true);
-  const [brokenAtSeq, setBrokenAtSeq] = useState<number | null>(null);
-  const [hasOlder, setHasOlder] = useState(false);
-  const [possiblyMore, setPossiblyMore] = useState(false);
-  const [unread, setUnread] = useState(false);
+  const [window, setWindow] = useState<ChainWindow>(EMPTY_WINDOW);
   const [health, setHealth] = useState<AuditHealth | null>(null);
   const [readFailures, setReadFailures] = useState<{
     window?: Failure;
@@ -61,8 +63,8 @@ export function useAuditChain() {
   const [beforeJump, setBeforeJump] = useState<WindowSnapshot | null>(null);
   // The cursor for a page has to come from the window in hand at the moment of the click, not from the
   // closure of whichever render scheduled it: a refresh can land in between.
-  const entriesRef = useRef(entries);
-  entriesRef.current = entries;
+  const entriesRef = useRef(window.entries);
+  entriesRef.current = window.entries;
   const pageInFlight = useRef(false);
 
   const reload = useCallback(async () => {
@@ -71,15 +73,18 @@ export function useAuditChain() {
       const [page, check] = await Promise.all([readAuditPage(headStart, PAGE), readAuditHealth()]);
       if (isFailure(page)) {
         noteRead('window', page);
-        setUnread(true);
+        setWindow((current) => ({ ...current, unread: true }));
         setLoading(false);
         return false;
       }
-      setEntries(page.entries);
-      setIntact(page.intact);
-      setBrokenAtSeq(page.brokenAtSeq);
-      setPossiblyMore(page.possiblyMore);
-      setUnread(false);
+      setWindow((current) => ({
+        ...current,
+        entries: page.entries,
+        intact: page.intact,
+        brokenAtSeq: page.brokenAtSeq,
+        possiblyMore: page.possiblyMore,
+        unread: false,
+      }));
       noteRead('window', null);
       if (isFailure(check)) {
         noteRead('health', check);
@@ -93,27 +98,20 @@ export function useAuditChain() {
     const [tail, check] = await Promise.all([readAuditTail(tailAnchor, PAGE), readAuditHealth()]);
     if (isFailure(tail)) {
       noteRead('window', tail);
-      setUnread(true);
+      setWindow((current) => ({ ...current, unread: true }));
       setLoading(false);
       return false;
     }
-    // A refresh re-reads the window's own page; it must not discard the older pages the operator asked for. This
-    // and loadOlder both update through the functional form, so whichever answer lands last composes with
-    // the other instead of overwriting it.
-    setEntries((current) => {
-      if (current === null) {
-        return tail.entries;
-      }
-      if (tail.entries.length === 0) {
-        return current;
-      }
-      const oldestFresh = Math.min(...tail.entries.map((row) => row.seq));
-      return [...tail.entries, ...current.filter((row) => row.seq < oldestFresh)];
-    });
-    setIntact(tail.intact);
-    setBrokenAtSeq(tail.brokenAtSeq);
-    setHasOlder(tail.hasOlder);
-    setUnread(false);
+    // A refresh re-reads the window's own page; mergeTail keeps older pages already fetched and composes
+    // two answers by landing order instead of letting the last overwrite the other.
+    setWindow((current) => ({
+      ...current,
+      entries: mergeTail(current.entries, tail.entries),
+      intact: tail.intact,
+      brokenAtSeq: tail.brokenAtSeq,
+      hasOlder: tail.hasOlder,
+      unread: false,
+    }));
     noteRead('window', null);
     if (isFailure(check)) {
       noteRead('health', check);
@@ -127,89 +125,14 @@ export function useAuditChain() {
 
   const { refresh, lastReadAt, stale } = useLiveRefresh(reload, { subject: mode });
 
-  const loadOlder = useCallback(async () => {
-    // The cursor is the oldest seq of the window in hand; the first request omits beforeSeq and the server
-    // starts at its own Long.MAX_VALUE, which is a number this side cannot represent and must never invent.
-    const held = entriesRef.current;
-    if (held === null || held.length === 0) {
-      onOperationFailure({
-        kind: 'unknown',
-        code: null,
-        message: { key: 'chain.noCursor' },
-        detail: { key: 'common.noRequestSent' },
-      });
-      return;
-    }
-    if (pageInFlight.current) {
-      return;
-    }
-    pageInFlight.current = true;
-    const oldest = held.reduce((min, row) => Math.min(min, row.seq), Number.MAX_SAFE_INTEGER);
-    setLoading(true);
-    try {
-      const answer = await readAuditTail(oldest, PAGE);
-      if (isFailure(answer)) {
-        noteRead('window', answer);
-      } else {
-        setEntries((current) => {
-          if (current === null) {
-            return answer.entries;
-          }
-          const floor = current.reduce(
-            (min, row) => Math.min(min, row.seq),
-            Number.MAX_SAFE_INTEGER,
-          );
-          return [...current, ...answer.entries.filter((row) => row.seq < floor)];
-        });
-        setIntact(answer.intact);
-        setBrokenAtSeq(answer.brokenAtSeq);
-        setHasOlder(answer.hasOlder);
-        noteRead('window', null);
-      }
-    } finally {
-      pageInFlight.current = false;
-      setLoading(false);
-    }
-  }, [noteRead, onOperationFailure]);
-
-  const loadNext = useCallback(async () => {
-    const held = entriesRef.current;
-    if (held === null || held.length === 0) {
-      onOperationFailure({
-        kind: 'unknown',
-        code: null,
-        message: { key: 'chain.noCursor' },
-        detail: { key: 'common.noRequestSent' },
-      });
-      return;
-    }
-    if (pageInFlight.current) {
-      return;
-    }
-    pageInFlight.current = true;
-    const newest = held.reduce((max, row) => Math.max(max, row.seq), 0);
-    setLoading(true);
-    try {
-      const answer = await readAuditPage(newest, PAGE);
-      if (isFailure(answer)) {
-        noteRead('window', answer);
-      } else {
-        setEntries((current) => {
-          if (current === null) {
-            return answer.entries;
-          }
-          return [...current, ...answer.entries.filter((row) => row.seq > newest)];
-        });
-        setIntact(answer.intact);
-        setBrokenAtSeq(answer.brokenAtSeq);
-        setPossiblyMore(answer.possiblyMore);
-        noteRead('window', null);
-      }
-    } finally {
-      pageInFlight.current = false;
-      setLoading(false);
-    }
-  }, [noteRead, onOperationFailure]);
+  const { loadOlder, loadNext } = useAuditChainPaging({
+    entriesRef,
+    pageInFlight,
+    noteRead,
+    onOperationFailure,
+    setWindow,
+    setLoading,
+  });
 
   /**
    * Replaces the window instead of extending it, because a jump is "show me that part of the chain", not
@@ -222,20 +145,7 @@ export function useAuditChain() {
     }
     // Captured before the request: a read landing while the jump is in flight must not change what "back"
     // returns to, and a refused jump must leave the previous window as it was.
-    const previous: WindowSnapshot | null =
-      entries === null
-        ? null
-        : {
-            mode,
-            entries,
-            intact,
-            brokenAtSeq,
-            hasOlder,
-            possiblyMore,
-            unread,
-            tailAnchor,
-            headStart,
-          };
+    const previous = snapshotOf(window, mode, tailAnchor, headStart);
     pageInFlight.current = true;
     setLoading(true);
     try {
@@ -244,10 +154,13 @@ export function useAuditChain() {
         if (isFailure(answer)) {
           noteRead('window', answer);
         } else {
-          setEntries(answer.entries);
-          setIntact(answer.intact);
-          setBrokenAtSeq(answer.brokenAtSeq);
-          setHasOlder(answer.hasOlder);
+          setWindow((current) => ({
+            ...current,
+            entries: answer.entries,
+            intact: answer.intact,
+            brokenAtSeq: answer.brokenAtSeq,
+            hasOlder: answer.hasOlder,
+          }));
           setTailAnchor(jumpSeq + 1);
           setBeforeJump(previous);
           noteRead('window', null);
@@ -259,10 +172,13 @@ export function useAuditChain() {
       if (isFailure(answer)) {
         noteRead('window', answer);
       } else {
-        setEntries(answer.entries);
-        setIntact(answer.intact);
-        setBrokenAtSeq(answer.brokenAtSeq);
-        setPossiblyMore(answer.possiblyMore);
+        setWindow((current) => ({
+          ...current,
+          entries: answer.entries,
+          intact: answer.intact,
+          brokenAtSeq: answer.brokenAtSeq,
+          possiblyMore: answer.possiblyMore,
+        }));
         setHeadStart(start);
         setBeforeJump(previous);
         noteRead('window', null);
@@ -271,38 +187,20 @@ export function useAuditChain() {
       pageInFlight.current = false;
       setLoading(false);
     }
-  }, [
-    brokenAtSeq,
-    entries,
-    hasOlder,
-    headStart,
-    intact,
-    jumpSeq,
-    mode,
-    noteRead,
-    possiblyMore,
-    tailAnchor,
-    unread,
-  ]);
+  }, [headStart, jumpSeq, mode, noteRead, tailAnchor, window]);
 
   const restore = useCallback(() => {
     if (beforeJump === null) {
       return;
     }
-    setEntries(beforeJump.entries);
-    setIntact(beforeJump.intact);
-    setBrokenAtSeq(beforeJump.brokenAtSeq);
-    setHasOlder(beforeJump.hasOlder);
-    setPossiblyMore(beforeJump.possiblyMore);
-    setUnread(beforeJump.unread);
+    setWindow(windowOfSnapshot(beforeJump));
     setTailAnchor(beforeJump.tailAnchor);
     setHeadStart(beforeJump.headStart);
     setBeforeJump(null);
   }, [beforeJump]);
 
   const switchMode = useCallback((next: ChainMode) => {
-    setEntries(null);
-    setUnread(false);
+    setWindow((current) => ({ ...current, entries: null, unread: false }));
     setTailAnchor(null);
     setHeadStart(0);
     setMode(next);
@@ -310,12 +208,7 @@ export function useAuditChain() {
 
   return {
     mode,
-    entries,
-    intact,
-    brokenAtSeq,
-    hasOlder,
-    possiblyMore,
-    unread,
+    ...window,
     health,
     readFailures,
     loading,

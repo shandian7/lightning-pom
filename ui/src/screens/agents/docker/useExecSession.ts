@@ -13,25 +13,23 @@ import {
   type ExecChunk,
 } from '../../../api/api';
 import { useReport } from '../../../components/FailureReporter';
+import {
+  cancelStoredSession,
+  forgetExecSession,
+  readStoredSession,
+  storeExecSession,
+} from './execSessionStorage';
+import { appendChunks } from './execTranscript';
 
 /** The poll cadence is an operator's typing latency, not a heartbeat; the backend answers incrementally. */
 const POLL_MILLIS = 800;
 
-/** The transcript stops growing long before the DOM complains, for the same reason the log pane caps itself. */
-const DISPLAY_LIMIT = 512 * 1024;
-
 /**
- * Where an open session survives the pane unmounting, keyed per agent: switching machines, or closing the
- * console, is not an operator's verdict on the session, but the pane is gone either way - without this the
- * agent's one exec slot would stay taken by a session nobody could name, let alone cancel. The pane writes
- * the id the moment it opens and reads it back on the next mount, so a return re-attaches instead of
- * opening a second session onto a slot that is already busy.
+ * State, poll scheduling and write actions of one interactive exec session. An open session survives the
+ * pane unmounting (see `execSessionStorage`): switching machines, or closing the console, is not an
+ * operator's verdict on the session, but without the stored id the agent's one exec slot stays taken by
+ * a session nobody could name, let alone cancel.
  */
-function storageKey(agentId: string): string {
-  return `lightningpom.exec.${agentId}`;
-}
-
-/** State, poll scheduling and write actions of one interactive exec session. */
 export function useExecSession(agent: Agent) {
   const onFailure = useReport('docker.exec');
   const [containerId, setContainerId] = useState('');
@@ -56,7 +54,7 @@ export function useExecSession(agent: Agent) {
   }, []);
 
   const forgetSession = useCallback(() => {
-    window.sessionStorage.removeItem(storageKey(agent.id));
+    forgetExecSession(agent.id);
   }, [agent.id]);
 
   /** One answer fully handled; the next ask only exists once this has run. */
@@ -93,23 +91,7 @@ export function useExecSession(agent: Agent) {
           const newest = answer.chunks[answer.chunks.length - 1];
           if (newest !== undefined) {
             lastSeqRef.current = newest.seq;
-            setChunks((current) => {
-              // A running sum instead of a per-drop re-total: a transcript thousands of small chunks long
-              // paid a full pass over the array for every chunk the display limit removed.
-              let next = [...current, ...answer.chunks];
-              for (const chunk of answer.chunks) {
-                transcriptBytes.current += chunk.text.length;
-              }
-              while (transcriptBytes.current > DISPLAY_LIMIT && next.length > 1) {
-                const first = next[0];
-                if (first === undefined) {
-                  break;
-                }
-                transcriptBytes.current -= first.text.length;
-                next = next.slice(1);
-              }
-              return next;
-            });
+            setChunks((current) => appendChunks(current, answer.chunks, transcriptBytes));
           }
           if (!answer.running) {
             clearPoll();
@@ -143,17 +125,7 @@ export function useExecSession(agent: Agent) {
   useEffect(() => {
     // A session this pane opened on an earlier mount: re-attach instead of leaving it unnamed. The view
     // answers with the chunks after the stored sequence, so a fresh poll lands exactly where leaving did.
-    const read = (): { execId: string; containerId: string; lastSeq: number } | null => {
-      try {
-        const raw = window.sessionStorage.getItem(storageKey(agent.id));
-        return raw === null
-          ? null
-          : (JSON.parse(raw) as { execId: string; containerId: string; lastSeq: number });
-      } catch {
-        return null;
-      }
-    };
-    const stored = read();
+    const stored = readStoredSession(agent.id);
     if (stored === null || stored.execId.length === 0 || stored.containerId.length === 0) {
       return () => undefined;
     }
@@ -177,17 +149,7 @@ export function useExecSession(agent: Agent) {
     // end, which clears the entry then.
     return () => {
       clearPoll();
-      const raw = window.sessionStorage.getItem(storageKey(agent.id));
-      if (raw !== null) {
-        try {
-          const stored = JSON.parse(raw) as { execId: string; containerId: string };
-          if (stored.execId.length > 0 && stored.containerId.length > 0) {
-            void cancelExec(agent.id, stored.containerId, stored.execId);
-          }
-        } catch {
-          // A half-written entry cancels nothing; there is nothing left to name.
-        }
-      }
+      cancelStoredSession(agent.id);
     };
   }, [agent.id, clearPoll]);
 
@@ -214,10 +176,7 @@ export function useExecSession(agent: Agent) {
     setExit(null);
     setExecId(answer.execId);
     setRunning(true);
-    window.sessionStorage.setItem(
-      storageKey(agent.id),
-      JSON.stringify({ execId: answer.execId, containerId: id, lastSeq: 0 }),
-    );
+    storeExecSession(agent.id, { execId: answer.execId, containerId: id, lastSeq: 0 });
     schedule(answer.execId, id, POLL_MILLIS);
   }, [agent.id, argv, containerId, onFailure, schedule, user]);
 

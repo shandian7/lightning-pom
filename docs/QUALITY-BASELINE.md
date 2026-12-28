@@ -49,7 +49,7 @@ generated-contract shape check.
 - Console tests: 131 test files; the case count is a reading from the run rather than a standing
   claim (764 on the last run, measured on 2026-12-17).
 - Console coverage: 74.81% lines, 70.62% functions, 65.58% branches and 74.06% statements (floors: 65% for all four); measured on 2026-12-24 by `pnpm test:coverage`.
-- Console bundle: 3,374,871 bytes across 61 chunks; largest chunk 412,369 bytes. The JS
+- Console bundle: 3,381,221 bytes across 61 chunks; largest chunk 412,369 bytes. The JS
   budget is 3,410,000 bytes, CSS budget 58,000 bytes and per-chunk ceiling 600 KiB in
   `BundleSizeInventoryTest`; `ui/scripts/check-bundle-size.mjs` enforces the same delivery
   ceilings. On 2026-12-27, `ui/scripts/bundle-report.ts` added a build-time visualizer

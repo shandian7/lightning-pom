@@ -13,7 +13,7 @@ export function AssetFilesDialogs(props: { assetId: string; files: AssetFilesMod
         assetId={assetId}
         path={files.textPath}
         canWrite={files.canWrite}
-        onClose={() => files.setTextPath(null)}
+        onClose={() => files.setOverlay(null)}
         onSaved={files.onSaved}
         onLoaded={files.onLoaded}
       />
@@ -21,28 +21,28 @@ export function AssetFilesDialogs(props: { assetId: string; files: AssetFilesMod
         assetId={assetId}
         directory={files.directory}
         open={files.newDirOpen}
-        onClose={() => files.setNewDirOpen(false)}
+        onClose={() => files.setOverlay(null)}
         onCreated={files.onCreated}
       />
       <RenameModal
         assetId={assetId}
         directory={files.directory}
         entry={files.renaming}
-        onClose={() => files.setRenaming(null)}
+        onClose={() => files.setOverlay(null)}
         onRenamed={files.onRenamed}
       />
       <ChmodModal
         assetId={assetId}
         directory={files.directory}
         entry={files.chmodTarget}
-        onClose={() => files.setChmodTarget(null)}
+        onClose={() => files.setOverlay(null)}
         onDone={files.onChmodDone}
       />
       <ExtractModal
         assetId={assetId}
         directory={files.directory}
         entry={files.extractTarget}
-        onClose={() => files.setExtractTarget(null)}
+        onClose={() => files.setOverlay(null)}
         onDone={files.onExtracted}
       />
       <CompressModal
@@ -50,7 +50,7 @@ export function AssetFilesDialogs(props: { assetId: string; files: AssetFilesMod
         directory={files.directory}
         open={files.compressOpen}
         entries={files.selectedEntries}
-        onClose={() => files.setCompressOpen(false)}
+        onClose={() => files.setOverlay(null)}
         onDone={files.onCompressed}
       />
     </>

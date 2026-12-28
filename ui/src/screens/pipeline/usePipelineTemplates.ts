@@ -28,6 +28,13 @@ import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { EMPTY_CATALOG, bindingSlots, type BindingCatalog } from './templateBindings';
+import {
+  IDLE_INSTANTIATE,
+  openedInstantiate,
+  parseParameterObject,
+  withoutFailure,
+  type InstantiateForm,
+} from './templateState';
 
 /**
  * The templates catalogue's reads, writes and dialog state. The component renders the table and the
@@ -39,45 +46,41 @@ export function usePipelineTemplates(onOpenDefinition: (id: string) => void) {
   const [readFailures, setReadFailures] = useState<{ list?: Failure; template?: Failure }>({});
   const retryOpenRef = useRef<(() => void) | null>(null);
   const [page, setPage] = useState<Page<PipelineTemplateSummaryView> | null>(null);
-  const [current, setCurrent] = useState(1);
-  const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
+  const [paging, setPaging] = useState({ current: 1, size: DEFAULT_PAGE_SIZE });
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(true);
   const [editor, setEditor] = useState<PipelineTemplateView | 'new' | null>(null);
   const [portable, setPortable] = useState<PipelineTemplatePortableView | null>(null);
-  const [instantiating, setInstantiating] = useState<PipelineTemplateSummaryView | null>(null);
-  const [instantiatingPortable, setInstantiatingPortable] =
-    useState<PipelineTemplatePortableView | null>(null);
+  const [instantiateForm, setInstantiateForm] = useState<InstantiateForm>(IDLE_INSTANTIATE);
   const [sharing, setSharing] = useState<PipelineTemplateSummaryView | null>(null);
-  const [instanceName, setInstanceName] = useState('');
-  const [bindingValues, setBindingValues] = useState<Record<string, string>>({});
   // The catalogues behind the binding slots; each read degrades to an empty picker on its own.
   const [bindingCatalog, setBindingCatalog] = useState<BindingCatalog>(EMPTY_CATALOG);
-  const [parameterJson, setParameterJson] = useState('{}');
-  const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+
+  const setCurrent = useCallback((current: number) => {
+    setPaging((state) => ({ ...state, current }));
+  }, []);
+  const setSize = useCallback((size: number) => {
+    setPaging((state) => ({ ...state, size }));
+  }, []);
+  const patchInstantiate = useCallback((patch: Partial<InstantiateForm>) => {
+    setInstantiateForm((state) => ({ ...state, ...patch }));
+  }, []);
 
   const reload = useCallback(async () => {
     setLoading(true);
-    const answer = await listPipelineTemplates(current, size, name || undefined);
+    const answer = await listPipelineTemplates(paging.current, paging.size, name || undefined);
     if (isFailure(answer)) {
       setReadFailures((current) => ({ ...current, list: answer }));
       onReadFailure(escalatedFailure([answer]));
     } else {
-      setReadFailures((current) => {
-        if (current.list === undefined) {
-          return current;
-        }
-        const next = { ...current };
-        delete next.list;
-        return next;
-      });
+      setReadFailures((current) => withoutFailure(current, 'list'));
       setPage(answer);
       onReadFailure(null);
     }
     setLoading(false);
     return !isFailure(answer);
-  }, [current, size, name, onReadFailure]);
+  }, [paging, name, onReadFailure]);
 
   const { refresh, lastReadAt, stale } = useLiveRefresh(reload);
 
@@ -113,7 +116,7 @@ export function usePipelineTemplates(onOpenDefinition: (id: string) => void) {
   // they stand in as the effect's signal.
   useEffect(() => {
     void refresh();
-  }, [refresh, current, size, name]);
+  }, [refresh, paging, name]);
 
   const remove = useCallback(
     async (id: string) => {
@@ -136,14 +139,7 @@ export function usePipelineTemplates(onOpenDefinition: (id: string) => void) {
         onReadFailure(escalatedFailure([answer]));
         return;
       }
-      setReadFailures((current) => {
-        if (current.template === undefined) {
-          return current;
-        }
-        const next = { ...current };
-        delete next.template;
-        return next;
-      });
+      setReadFailures((current) => withoutFailure(current, 'template'));
       onReadFailure(null);
       if (row.shared) setPortable(answer as PipelineTemplatePortableView);
       else setEditor(answer as PipelineTemplateView);
@@ -153,64 +149,50 @@ export function usePipelineTemplates(onOpenDefinition: (id: string) => void) {
 
   const openInstantiate = useCallback(
     async (row: PipelineTemplateSummaryView) => {
-      setInstantiating(row);
-      setInstanceName(`${row.name}-instance`);
-      setBindingValues({});
-      setParameterJson('{}');
-      setFormError(null);
-      setInstantiatingPortable(null);
+      setInstantiateForm(openedInstantiate(row));
       if (!row.shared) return;
       setBusy(row.id);
       const answer = await getPipelineTemplate(row.id);
       setBusy(null);
       if (isFailure(answer)) {
-        setInstantiating(null);
+        setInstantiateForm((current) => ({ ...current, target: null }));
         retryOpenRef.current = () => void openInstantiate(row);
         setReadFailures((current) => ({ ...current, template: answer }));
         onReadFailure(escalatedFailure([answer]));
         return;
       }
-      setReadFailures((current) => {
-        if (current.template === undefined) {
-          return current;
-        }
-        const next = { ...current };
-        delete next.template;
-        return next;
-      });
+      setReadFailures((current) => withoutFailure(current, 'template'));
       onReadFailure(null);
-      setInstantiatingPortable(answer as PipelineTemplatePortableView);
+      setInstantiateForm((current) => ({
+        ...current,
+        portable: answer as PipelineTemplatePortableView,
+      }));
     },
     [onReadFailure],
   );
 
   const instantiate = async () => {
-    if (!instantiating) return;
-    const slots = bindingSlots(instantiatingPortable);
-    const missing = slots.filter((slot) => !bindingValues[slot.placeholder]?.trim());
+    const current = instantiateForm;
+    if (!current.target) return;
+    const slots = bindingSlots(current.portable);
+    const missing = slots.filter((slot) => !current.bindingValues[slot.placeholder]?.trim());
     if (missing.length > 0) {
-      setFormError(t('pipelines.templates.bindingRequired'));
+      patchInstantiate({ formError: t('pipelines.templates.bindingRequired') });
       return;
     }
-    let parameterValues: Record<string, unknown>;
-    try {
-      const parsed: unknown = JSON.parse(parameterJson);
-      if (parsed == null || Array.isArray(parsed) || typeof parsed !== 'object') {
-        throw new Error('parameters must be an object');
-      }
-      parameterValues = parsed as Record<string, unknown>;
-    } catch {
-      setFormError(t('pipelines.templates.parametersInvalid'));
+    const parameterValues = parseParameterObject(current.parameterJson);
+    if (parameterValues === null) {
+      patchInstantiate({ formError: t('pipelines.templates.parametersInvalid') });
       return;
     }
     const resourceBindings: PipelineTemplateResourceBinding[] = slots.map((slot) => ({
       ...slot,
-      resourceId: (bindingValues[slot.placeholder] ?? '').trim(),
+      resourceId: (current.bindingValues[slot.placeholder] ?? '').trim(),
     }));
-    setBusy(instantiating.id);
+    setBusy(current.target.id);
     const answer = await instantiatePipelineTemplate(
-      instantiating.id,
-      instanceName,
+      current.target.id,
+      current.instanceName,
       true,
       resourceBindings,
       parameterValues,
@@ -218,8 +200,7 @@ export function usePipelineTemplates(onOpenDefinition: (id: string) => void) {
     setBusy(null);
     if (isFailure(answer)) return onWriteFailure(answer);
     onWriteFailure(null);
-    setInstantiating(null);
-    setInstantiatingPortable(null);
+    setInstantiateForm(IDLE_INSTANTIATE);
     onOpenDefinition(answer.id);
   };
 
@@ -228,35 +209,30 @@ export function usePipelineTemplates(onOpenDefinition: (id: string) => void) {
     void refresh();
   };
 
-  const closeInstantiate = () => {
-    setInstantiating(null);
-    setInstantiatingPortable(null);
-  };
+  const closeInstantiate = () => setInstantiateForm(IDLE_INSTANTIATE);
 
   return {
     readFailures,
     page,
-    current,
-    size,
+    current: paging.current,
+    size: paging.size,
     name,
     loading,
     editor,
     setEditor,
     portable,
     setPortable,
-    instantiating,
+    instantiating: instantiateForm.target,
     closeInstantiate,
-    instantiatingPortable,
+    instantiatingPortable: instantiateForm.portable,
+    instanceName: instantiateForm.instanceName,
+    bindingValues: instantiateForm.bindingValues,
+    parameterJson: instantiateForm.parameterJson,
+    formError: instantiateForm.formError,
+    patchInstantiate,
     sharing,
     setSharing,
-    instanceName,
-    setInstanceName,
-    bindingValues,
-    setBindingValues,
     bindingCatalog,
-    parameterJson,
-    setParameterJson,
-    formError,
     busy,
     refresh,
     lastReadAt,

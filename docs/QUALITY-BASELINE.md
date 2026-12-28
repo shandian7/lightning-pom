@@ -62,6 +62,12 @@ generated-contract shape check.
   the tests in `next-archtests/`: PMD, SpotBugs, clone detection, source size, controller
   size, record shape, empty catch, pipeline-store facade and resource lifecycle. Their rows
   may only decrease; regenerate with the owning test's write flag after a real fix.
+- Virtual-thread pinning: the build targets JDK 25, where JEP 491 removed `synchronized` and
+  `Object.wait()` pinning. `VirtualThreadPinningInventoryTest` guards the remaining first-party
+  sources — no `native` method, no `System.load*`/FFM use, and no blocking wait inside a
+  `static { ... }` initializer — and asserts the compiler release stays at 24+. `sqlite-jdbc`
+  is the documented native boundary for the standalone profile; MySQL and PostgreSQL drivers
+  are pure Java.
 - Maven bootstrap: `.mvn/wrapper/maven-wrapper.properties` pins `distributionSha256Sum`
   (verified against the official Maven Central SHA-512 for 3.9.16), guarded by
   `MavenBootstrapInventoryTest`. `tools/mvnw-with-fallback.sh` probes the Aliyun proxy once

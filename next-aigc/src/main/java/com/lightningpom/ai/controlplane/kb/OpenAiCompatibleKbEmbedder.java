@@ -81,6 +81,19 @@ public final class OpenAiCompatibleKbEmbedder implements KbEmbedder {
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("cannot embed blank text");
         }
+        EmbeddingConfig config = resolveConfig(tenant);
+        URI endpoint = requireAllowedEndpoint(config.baseUrl());
+        HttpRequest request = embeddingRequest(endpoint, config.model(), text, config.key());
+        HttpResponse<String> response = send(request);
+        if (response.statusCode() != 200) {
+            throw new IllegalStateException("the embedding endpoint answered " + response.statusCode());
+        }
+        return parse(response.body());
+    }
+
+    private record EmbeddingConfig(String model, String baseUrl, String key) {}
+
+    private EmbeddingConfig resolveConfig(TenantId tenant) {
         String model;
         String baseUrl;
         String key;
@@ -103,37 +116,42 @@ public final class OpenAiCompatibleKbEmbedder implements KbEmbedder {
         if (key == null || key.isBlank()) {
             throw new IllegalStateException("no AI API key is configured for this tenant");
         }
+        return new EmbeddingConfig(model, baseUrl, key);
+    }
 
+    private static URI requireAllowedEndpoint(String baseUrl) {
         URI endpoint = URI.create(baseUrl.replaceAll("/+$", "") + "/embeddings");
         if (!endpoint.getScheme().equalsIgnoreCase("https")
                 && !endpoint.getHost().equals("localhost")
                 && !endpoint.getHost().equals("127.0.0.1")) {
             throw new IllegalStateException("the embedding endpoint must be https or loopback");
         }
+        return endpoint;
+    }
+
+    private HttpRequest embeddingRequest(URI endpoint, String model, String text, String key) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("input", text);
         body.put("dimensions", dimensions());
         body.put("encoding_format", "float");
-        HttpRequest request = HttpRequest.newBuilder(endpoint)
+        return HttpRequest.newBuilder(endpoint)
                 .timeout(timeout)
                 .header("Authorization", "Bearer " + key)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body), StandardCharsets.UTF_8))
                 .build();
-        HttpResponse<String> response;
+    }
+
+    private HttpResponse<String> send(HttpRequest request) {
         try {
-            response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            return http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("the embedding call was interrupted", interrupted);
         } catch (IOException failure) {
             throw new IllegalStateException("the embedding endpoint could not be reached", failure);
         }
-        if (response.statusCode() != 200) {
-            throw new IllegalStateException("the embedding endpoint answered " + response.statusCode());
-        }
-        return parse(response.body());
     }
 
     private float[] parse(String payload) {

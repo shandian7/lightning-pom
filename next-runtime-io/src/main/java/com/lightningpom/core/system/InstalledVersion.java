@@ -87,14 +87,9 @@ public final class InstalledVersion {
         Path resolved = resolveLinks(jar);
         Path release = releaseDirectoryOf(resolved);
         if (release != null) {
-            Path parent = release.getParent();
-            Path parentName = parent == null ? null : parent.getFileName();
-            if (parentName != null && "releases".equals(parentName.toString())) {
-                Path releaseName = release.getFileName();
-                String name = releaseName == null ? "" : releaseName.toString();
-                if (!name.isBlank()) {
-                    return name;
-                }
+            String fromDirectory = releaseNameFrom(release);
+            if (fromDirectory != null) {
+                return fromDirectory;
             }
             String fromFile = versionInFile(release.resolve("VERSION"));
             if (fromFile != null) {
@@ -110,14 +105,18 @@ public final class InstalledVersion {
                 return matcher.group(1);
             }
         }
-        // A flat install keeps its VERSION beside app/, so look there too.
-        if (release != null) {
-            String fromFile = versionInFile(release.resolve("VERSION"));
-            if (fromFile != null) {
-                return fromFile;
-            }
-        }
         return fallback;
+    }
+
+    private static String releaseNameFrom(Path release) {
+        Path parent = release.getParent();
+        Path parentName = parent == null ? null : parent.getFileName();
+        if (parentName == null || !"releases".equals(parentName.toString())) {
+            return null;
+        }
+        Path releaseName = release.getFileName();
+        String name = releaseName == null ? "" : releaseName.toString();
+        return name.isBlank() ? null : name;
     }
 
     /**

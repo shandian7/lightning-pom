@@ -134,44 +134,49 @@ public final class SystemSettingsService {
         }
         Map<String, String> checked = new LinkedHashMap<>();
         for (Map.Entry<String, String> entry : values.entrySet()) {
-            String key = entry.getKey();
-            String value = entry.getValue() == null ? "" : entry.getValue().trim();
-            switch (key) {
-                case "site.name" -> {
-                    if (value.isEmpty() || value.length() > 64 || value.chars().anyMatch(Character::isISOControl)) {
-                        throw new IllegalArgumentException("site.name must be 1 to 64 printable characters");
-                    }
-                    checked.put(key, value);
-                }
-                case "site.base-url" -> {
-                    if (!value.isEmpty()) {
-                        URI uri = URI.create(value);
-                        if (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme())) {
-                            throw new IllegalArgumentException("site.base-url must be an http(s) URL");
-                        }
-                    }
-                    checked.put(key, value);
-                }
-                case "metrics.raw-retention-hours" ->
-                    checked.put(key, integer(value, 1, 168, "metrics.raw-retention-hours must be 1 to 168"));
-                case "metrics.rollup-retention-days" ->
-                    checked.put(key, integer(value, 2, 30, "metrics.rollup-retention-days must be 2 to 30"));
-                default -> throw new IllegalArgumentException("unknown setting " + key);
-            }
+            checked.put(entry.getKey(), validateSetting(entry.getKey(), entry.getValue()));
         }
-        unitOfWork.run(() -> {
-            for (Map.Entry<String, String> entry : checked.entrySet()) {
-                settings.write(entry.getKey(), entry.getValue(), actor, now);
-            }
-            audit.append(AuditEvent.of(
-                    TenantId.STANDALONE,
-                    actor,
-                    UPDATE_ACTION,
-                    AuditTargets.SYSTEM_CONFIG,
-                    AuditDetails.of("count", Integer.toString(checked.size())),
-                    now));
-        });
+        unitOfWork.run(() -> persistSettings(checked, actor, now));
         return config();
+    }
+
+    private static String validateSetting(String key, String raw) {
+        String value = raw == null ? "" : raw.trim();
+        return switch (key) {
+            case "site.name" -> {
+                if (value.isEmpty() || value.length() > 64 || value.chars().anyMatch(Character::isISOControl)) {
+                    throw new IllegalArgumentException("site.name must be 1 to 64 printable characters");
+                }
+                yield value;
+            }
+            case "site.base-url" -> {
+                if (!value.isEmpty()) {
+                    URI uri = URI.create(value);
+                    if (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme())) {
+                        throw new IllegalArgumentException("site.base-url must be an http(s) URL");
+                    }
+                }
+                yield value;
+            }
+            case "metrics.raw-retention-hours" ->
+                integer(value, 1, 168, "metrics.raw-retention-hours must be 1 to 168");
+            case "metrics.rollup-retention-days" ->
+                integer(value, 2, 30, "metrics.rollup-retention-days must be 2 to 30");
+            default -> throw new IllegalArgumentException("unknown setting " + key);
+        };
+    }
+
+    private void persistSettings(Map<String, String> checked, String actor, Instant now) {
+        for (Map.Entry<String, String> entry : checked.entrySet()) {
+            settings.write(entry.getKey(), entry.getValue(), actor, now);
+        }
+        audit.append(AuditEvent.of(
+                TenantId.STANDALONE,
+                actor,
+                UPDATE_ACTION,
+                AuditTargets.SYSTEM_CONFIG,
+                AuditDetails.of("count", Integer.toString(checked.size())),
+                now));
     }
 
     private void requirePlatformAdmin() {

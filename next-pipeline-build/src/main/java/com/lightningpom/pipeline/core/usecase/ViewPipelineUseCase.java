@@ -184,51 +184,65 @@ public final class ViewPipelineUseCase {
             Principal caller, TenantId tenant, UUID runId, UUID stageRunId, Integer attempt, long afterSeq, int limit) {
         PipelineRun run = resolveForScope(caller, tenant, runId, PipelineGrant.Scope.READ_LOG);
         UUID ownerTenant = run.tenantId();
-        PipelineStageRun stage = stages.findStage(ownerTenant, stageRunId)
-                .filter(found -> found.runId().equals(runId))
-                .orElseThrow(() -> new PipelineNotFoundException("pipeline stage " + stageRunId + " not found"));
+        PipelineStageRun stage = requireVisibleStage(ownerTenant, tenant, runId, stageRunId);
         boolean crossTenant = !ownerTenant.equals(tenant.value());
-        if (crossTenant
-                && !SHARED_LOG_KINDS.contains(stages.stageSnapshot(ownerTenant, runId, stage.stageKey())
-                        .kind())) {
-            throw new PipelineNotFoundException("pipeline stage " + stageRunId + " not found");
+        LogSelection selection = selectLogStage(stage, attempt);
+        if (selection.logStage() == null) {
+            requireCursor(stage, afterSeq, limit);
+            return new LogRead(List.of(), afterSeq, stage.isTerminal(), stage.logTruncated(), crossTenant);
         }
-        PipelineStageRun logStage = stage;
-        Integer selectedAttempt = attempt;
-        if (stage.rowRole() == PipelineStageRowRole.AGGREGATE) {
-            int requestedAttempt = selectedAttempt == null ? stage.currentAttempt() : selectedAttempt;
-            logStage = stages.stages(ownerTenant, runId).stream()
-                    .filter(found -> found.rowRole() == PipelineStageRowRole.ATTEMPT
-                            && stage.id().equals(found.aggregateStageRunId())
-                            && found.currentAttempt() == requestedAttempt)
-                    .findFirst()
-                    .orElse(null);
-            if (logStage == null) {
-                if (selectedAttempt != null) {
-                    throw new PipelineNotFoundException("pipeline stage attempt " + requestedAttempt + " not found");
-                }
-                if (afterSeq < 1 || afterSeq > stage.logCursor() || limit < 1 || limit > 1000) {
-                    throw new LogCursorInvalidException("log cursor or limit is invalid");
-                }
-                return new LogRead(List.of(), afterSeq, stage.isTerminal(), stage.logTruncated(), crossTenant);
-            }
-            selectedAttempt = requestedAttempt;
-        } else if (selectedAttempt != null && !selectedAttempt.equals(stage.currentAttempt())) {
-            throw new PipelineNotFoundException("pipeline stage attempt " + selectedAttempt + " not found");
-        }
-        if (afterSeq < 1 || afterSeq > logStage.logCursor() || limit < 1 || limit > 1000) {
-            throw new LogCursorInvalidException("log cursor or limit is invalid");
-        }
+        PipelineStageRun logStage = selection.logStage();
+        requireCursor(logStage, afterSeq, limit);
         List<PipelineStageLogChunk> chunks = logs.logs(
                 ownerTenant,
                 logStage.id(),
-                selectedAttempt == null ? Integer.valueOf(logStage.currentAttempt()) : selectedAttempt,
+                selection.attempt() == null ? Integer.valueOf(logStage.currentAttempt()) : selection.attempt(),
                 afterSeq,
                 limit + 1);
         boolean more = chunks.size() > limit;
         List<PipelineStageLogChunk> page = more ? chunks.subList(0, limit) : chunks;
         long next = page.isEmpty() ? afterSeq : page.getLast().seqEnd() + 1;
         return new LogRead(page, next, logStage.isTerminal() && !more, logStage.logTruncated(), crossTenant);
+    }
+
+    private record LogSelection(PipelineStageRun logStage, Integer attempt) {}
+
+    private PipelineStageRun requireVisibleStage(UUID ownerTenant, TenantId tenant, UUID runId, UUID stageRunId) {
+        PipelineStageRun stage = stages.findStage(ownerTenant, stageRunId)
+                .filter(found -> found.runId().equals(runId))
+                .orElseThrow(() -> new PipelineNotFoundException("pipeline stage " + stageRunId + " not found"));
+        if (!ownerTenant.equals(tenant.value())
+                && !SHARED_LOG_KINDS.contains(stages.stageSnapshot(ownerTenant, runId, stage.stageKey())
+                        .kind())) {
+            throw new PipelineNotFoundException("pipeline stage " + stageRunId + " not found");
+        }
+        return stage;
+    }
+
+    private LogSelection selectLogStage(PipelineStageRun stage, Integer attempt) {
+        if (stage.rowRole() == PipelineStageRowRole.AGGREGATE) {
+            int requestedAttempt = attempt == null ? stage.currentAttempt() : attempt;
+            PipelineStageRun logStage = stages.stages(stage.tenantId(), stage.runId()).stream()
+                    .filter(found -> found.rowRole() == PipelineStageRowRole.ATTEMPT
+                            && stage.id().equals(found.aggregateStageRunId())
+                            && found.currentAttempt() == requestedAttempt)
+                    .findFirst()
+                    .orElse(null);
+            if (logStage == null && attempt != null) {
+                throw new PipelineNotFoundException("pipeline stage attempt " + requestedAttempt + " not found");
+            }
+            return new LogSelection(logStage, requestedAttempt);
+        }
+        if (attempt != null && !attempt.equals(stage.currentAttempt())) {
+            throw new PipelineNotFoundException("pipeline stage attempt " + attempt + " not found");
+        }
+        return new LogSelection(stage, attempt);
+    }
+
+    private static void requireCursor(PipelineStageRun stage, long afterSeq, int limit) {
+        if (afterSeq < 1 || afterSeq > stage.logCursor() || limit < 1 || limit > 1000) {
+            throw new LogCursorInvalidException("log cursor or limit is invalid");
+        }
     }
 
     public List<PipelineArtifactIndex> artifacts(Principal caller, TenantId tenant, UUID runId, Instant now) {

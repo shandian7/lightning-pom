@@ -24,6 +24,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -371,7 +372,7 @@ public class JdbcAiCatalogStore implements AiCatalogStore {
         }
         for (Throwable current = failure; current != null; current = current.getCause()) {
             if (current instanceof SQLException sql) {
-                if ("23503".equals(sql.getSQLState()) || sql.getErrorCode() == 1451 || sql.getErrorCode() == 1452) {
+                if ("23503".equals(sql.getSQLState()) || Set.of(1451, 1452).contains(sql.getErrorCode())) {
                     return true;
                 }
                 String message = sql.getMessage();

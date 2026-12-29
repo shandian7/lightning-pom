@@ -78,6 +78,23 @@ public final class ReadMetricHistoryUseCase {
             Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         RoleBasedAuthorizer.requireRow(caller, ACTION, ResourceType.AGENT, tenant, agentId.value(), null);
+        validateWindow(from, to, step, now);
+        AgentRecord agent = agents.findById(tenant, agentId)
+                .orElseThrow(() -> new AgentNotFoundException("no machine " + agentId + " in this tenant"));
+        List<MetricPoint> points = loadPoints(tenant, agent.id(), from, to, step);
+        if (points.size() > MAX_POINTS) {
+            throw new IllegalArgumentException(
+                    "the metric window asks for " + points.size() + " points; the response budget is " + MAX_POINTS);
+        }
+        return new History(agent.id(), step.wireName(), from, to, points);
+    }
+
+    private static void validateWindow(Instant from, Instant to, MetricStep step, Instant now) {
+        validateWindowShape(from, to, step);
+        validateRetention(from, to, step, now);
+    }
+
+    private static void validateWindowShape(Instant from, Instant to, MetricStep step) {
         if (from == null || to == null || !from.isBefore(to)) {
             throw new IllegalArgumentException("from must be before to");
         }
@@ -90,31 +107,26 @@ public final class ReadMetricHistoryUseCase {
         if (Duration.between(from, to).compareTo(MAX_WINDOW) > 0) {
             throw new IllegalArgumentException("the metric window is at most seven days");
         }
+    }
+
+    private static void validateRetention(Instant from, Instant to, MetricStep step, Instant now) {
         // Both ends inclusive and the retention is judged at the end of the window: the request was
         // generated before this machine saw it, so a start measured against this server's now walks the
         // boundary forward with every millisecond in flight and would refuse the windows the console asks
         // for - a full seven days at five-minute buckets is 2,016 points, exactly the response budget.
         if (step == MetricStep.RAW) {
-            if (Duration.between(from, to).compareTo(RAW_WINDOW) > 0) {
-                throw new IllegalArgumentException("raw samples are available for the last 24 hours only");
-            }
-            if (to.isBefore(now.minus(RAW_WINDOW))) {
+            if (Duration.between(from, to).compareTo(RAW_WINDOW) > 0 || to.isBefore(now.minus(RAW_WINDOW))) {
                 throw new IllegalArgumentException("raw samples are available for the last 24 hours only");
             }
         } else if (to.isBefore(now.minus(MAX_WINDOW))) {
             throw new IllegalArgumentException("rollups are available for the last seven days only");
         }
+    }
 
-        AgentRecord agent = agents.findById(tenant, agentId)
-                .orElseThrow(() -> new AgentNotFoundException("no machine " + agentId + " in this tenant"));
-        List<MetricPoint> points = step == MetricStep.RAW
-                ? history.samples(tenant, agent.id(), from, to, MAX_POINTS + 2)
-                : history.rollups(tenant, agent.id(), from, to, MAX_POINTS + 2);
-        if (points.size() > MAX_POINTS) {
-            throw new IllegalArgumentException(
-                    "the metric window asks for " + points.size() + " points; the response budget is " + MAX_POINTS);
-        }
-        return new History(agent.id(), step.wireName(), from, to, points);
+    private List<MetricPoint> loadPoints(TenantId tenant, AgentId agentId, Instant from, Instant to, MetricStep step) {
+        return step == MetricStep.RAW
+                ? history.samples(tenant, agentId, from, to, MAX_POINTS + 2)
+                : history.rollups(tenant, agentId, from, to, MAX_POINTS + 2);
     }
 
     /** One answer: the echo of the window and the points it held. */

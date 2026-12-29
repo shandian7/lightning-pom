@@ -19,7 +19,6 @@ package com.lightningpom.pipeline.core.pipeline;
 import com.lightningpom.core.pipeline.PipelineDependency;
 import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineStageKind;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -32,52 +31,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /** Indexes stages and validates the dependency graph shape of a v2 definition. */
 final class PipelineGraphTopology {
-
-    private static final Pattern STAGE_KEY = Pattern.compile("[a-z][a-z0-9_-]{0,63}");
-
-    private PipelineGraphTopology() {}
 
     static Map<String, PipelineDraft.Stage> indexStages(List<PipelineDraft.Stage> stages) {
         Map<String, PipelineDraft.Stage> byKey = new LinkedHashMap<>();
         Set<Integer> positions = new HashSet<>();
         for (PipelineDraft.Stage stage : stages) {
-            validateStageEntry(stage, byKey, positions);
+            PipelineGraphStageChecks.validateStageEntry(stage, byKey, positions);
             byKey.put(stage.stageKey(), stage);
         }
         return Map.copyOf(byKey);
-    }
-
-    private static void validateStageEntry(
-            PipelineDraft.Stage stage, Map<String, PipelineDraft.Stage> byKey, Set<Integer> positions) {
-        if (stage == null
-                || stage.stageKey() == null
-                || !STAGE_KEY.matcher(stage.stageKey()).matches()
-                || byKey.containsKey(stage.stageKey())) {
-            throw new PipelineGraphInvalidException("stageKey must be unique and match [a-z][a-z0-9_-]{0,63}");
-        }
-        if (!positions.add(stage.positionIndex())) {
-            throw new PipelineGraphInvalidException("positionIndex must be unique");
-        }
-        validateStageContent(stage);
-    }
-
-    private static void validateStageContent(PipelineDraft.Stage stage) {
-        if (stage.kind() == null || stage.config() == null || stage.configJson() == null) {
-            throw new PipelineGraphInvalidException("every stage needs kind, config and configJson");
-        }
-        if (stage.configJson().getBytes(StandardCharsets.UTF_8).length > PipelineValidator.MAX_CONFIG_BYTES) {
-            throw new PipelineLimitExceededException("stage config_json exceeds 16 KiB");
-        }
-        if (stage.parallelGroup() != null && !stage.parallelGroup().isBlank()) {
-            throw new PipelineGraphInvalidException("v2 stages cannot declare parallelGroup");
-        }
-        if (!PipelineGraphLimits.FAILURE_POLICIES.contains(stage.failurePolicy())) {
-            throw new PipelineGraphInvalidException("v2 stage failurePolicy is invalid");
-        }
     }
 
     static void validateEdges(Map<String, PipelineDraft.Stage> byKey) {

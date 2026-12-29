@@ -39,6 +39,16 @@ public final class PipelineParameterResolver {
         Map<String, Object> input = provided == null ? Map.of() : provided;
         Map<String, PipelineParameter> declarations = declarations(options);
         validateProvided(declarations, input);
+        Map<String, Object> values = resolvedValues(options, input);
+        String key = concurrencyKey(options, definitionId, values);
+        String json = PipelineJson.writeValue(values);
+        if (json.getBytes(StandardCharsets.UTF_8).length > 1024 * 1024) {
+            throw new PipelineLimitExceededException("pipeline parameters exceed 1 MiB");
+        }
+        return new Resolved(Map.copyOf(values), json, key);
+    }
+
+    private static Map<String, Object> resolvedValues(PipelineDefinitionOptions options, Map<String, Object> input) {
         Map<String, Object> values = new LinkedHashMap<>();
         for (PipelineParameter parameter : options.parameters()) {
             Object value = input.containsKey(parameter.name()) ? input.get(parameter.name()) : parameter.defaultValue();
@@ -53,17 +63,18 @@ public final class PipelineParameterResolver {
                     parameter.name(),
                     parameter.type() == PipelineParameter.Type.SECRET ? parameterSecretReference(value) : value);
         }
+        return values;
+    }
+
+    private static String concurrencyKey(
+            PipelineDefinitionOptions options, UUID definitionId, Map<String, Object> values) {
         String key = options.concurrency() == null || options.concurrency().key() == null
                 ? "definition:" + definitionId
                 : interpolate(options.concurrency().key(), values);
         if (key.isBlank() || key.length() > 128) {
             throw new PipelineConditionInvalidException("resolved concurrency key is invalid");
         }
-        String json = PipelineJson.writeValue(values);
-        if (json.getBytes(StandardCharsets.UTF_8).length > 1024 * 1024) {
-            throw new PipelineLimitExceededException("pipeline parameters exceed 1 MiB");
-        }
-        return new Resolved(Map.copyOf(values), json, key);
+        return key;
     }
 
     /** Template instantiation turns supplied values into defaults on the receiving tenant's copy. */

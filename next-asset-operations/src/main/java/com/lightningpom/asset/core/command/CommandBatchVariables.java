@@ -38,39 +38,54 @@ public final class CommandBatchVariables {
     private CommandBatchVariables() {}
 
     public static void validate(Map<String, String> variables, Map<String, String> secretRefs) {
-        if (variables != null) {
-            if (variables.size() > MAX_VARIABLES) {
-                throw new IllegalArgumentException("variables may carry at most " + MAX_VARIABLES + " entries");
+        validateVariables(variables);
+        validateSecretRefs(secretRefs);
+        requireDisjoint(variables, secretRefs);
+    }
+
+    private static void validateVariables(Map<String, String> variables) {
+        if (variables == null) {
+            return;
+        }
+        if (variables.size() > MAX_VARIABLES) {
+            throw new IllegalArgumentException("variables may carry at most " + MAX_VARIABLES + " entries");
+        }
+        for (Map.Entry<String, String> entry : variables.entrySet()) {
+            requireName(entry.getKey(), "variable");
+            String value = entry.getValue();
+            if (value == null || value.length() > MAX_VALUE_CHARS) {
+                throw new IllegalArgumentException("variable '" + entry.getKey() + "' is missing or too long");
             }
-            for (Map.Entry<String, String> entry : variables.entrySet()) {
-                requireName(entry.getKey(), "variable");
-                String value = entry.getValue();
-                if (value == null || value.length() > MAX_VALUE_CHARS) {
-                    throw new IllegalArgumentException("variable '" + entry.getKey() + "' is missing or too long");
-                }
-                if (value.indexOf('\0') >= 0) {
-                    throw new IllegalArgumentException("variable values cannot contain NUL");
-                }
+            if (value.indexOf('\0') >= 0) {
+                throw new IllegalArgumentException("variable values cannot contain NUL");
             }
         }
-        if (secretRefs != null) {
-            if (secretRefs.size() > MAX_SECRET_REFS) {
-                throw new IllegalArgumentException("secretRefs may carry at most " + MAX_SECRET_REFS + " entries");
-            }
-            for (Map.Entry<String, String> entry : secretRefs.entrySet()) {
-                requireName(entry.getKey(), "secretRef");
-                try {
-                    UUID.fromString(Objects.requireNonNullElse(entry.getValue(), ""));
-                } catch (IllegalArgumentException _) {
-                    throw new IllegalArgumentException("secretRefs." + entry.getKey() + " must be an asset id");
-                }
+    }
+
+    private static void validateSecretRefs(Map<String, String> secretRefs) {
+        if (secretRefs == null) {
+            return;
+        }
+        if (secretRefs.size() > MAX_SECRET_REFS) {
+            throw new IllegalArgumentException("secretRefs may carry at most " + MAX_SECRET_REFS + " entries");
+        }
+        for (Map.Entry<String, String> entry : secretRefs.entrySet()) {
+            requireName(entry.getKey(), "secretRef");
+            try {
+                UUID.fromString(Objects.requireNonNullElse(entry.getValue(), ""));
+            } catch (IllegalArgumentException _) {
+                throw new IllegalArgumentException("secretRefs." + entry.getKey() + " must be an asset id");
             }
         }
-        if (variables != null && secretRefs != null) {
-            for (String name : variables.keySet()) {
-                if (secretRefs.containsKey(name)) {
-                    throw new IllegalArgumentException("'" + name + "' is supplied as both a variable and a secret");
-                }
+    }
+
+    private static void requireDisjoint(Map<String, String> variables, Map<String, String> secretRefs) {
+        if (variables == null || secretRefs == null) {
+            return;
+        }
+        for (String name : variables.keySet()) {
+            if (secretRefs.containsKey(name)) {
+                throw new IllegalArgumentException("'" + name + "' is supplied as both a variable and a secret");
             }
         }
     }

@@ -19,6 +19,7 @@ package com.lightningpom.agent.docker;
 import com.github.dockerjava.api.exception.BadRequestException;
 import com.github.dockerjava.api.exception.ConflictException;
 import com.github.dockerjava.api.exception.NotAcceptableException;
+import com.github.dockerjava.api.model.Service;
 import com.github.dockerjava.api.model.SwarmNode;
 import com.github.dockerjava.api.model.SwarmNodeAvailability;
 import com.github.dockerjava.api.model.SwarmNodeRole;
@@ -54,18 +55,20 @@ final class DockerSwarmAdmin {
         return readingSwarm(
                 "nodes",
                 () -> clients.listing().listSwarmNodesCmd().exec().stream()
-                        .map(node -> {
-                            var spec = node.getSpec();
-                            var status = node.getStatus();
-                            return new SwarmNodesResult.Node(
-                                    DockerListings.text(node.getId()),
-                                    DockerListings.text(spec == null ? null : spec.getName()),
-                                    DockerListings.text(status == null ? null : status.getAddress()),
-                                    name(status == null ? null : status.getState()),
-                                    name(spec == null ? null : spec.getRole()),
-                                    name(spec == null ? null : spec.getAvailability()));
-                        })
+                        .map(DockerSwarmAdmin::nodeRow)
                         .toList());
+    }
+
+    private static SwarmNodesResult.Node nodeRow(SwarmNode node) {
+        var spec = node.getSpec();
+        var status = node.getStatus();
+        return new SwarmNodesResult.Node(
+                DockerListings.text(node.getId()),
+                DockerListings.text(spec == null ? null : spec.getName()),
+                DockerListings.text(status == null ? null : status.getAddress()),
+                name(status == null ? null : status.getState()),
+                name(spec == null ? null : spec.getRole()),
+                name(spec == null ? null : spec.getAvailability()));
     }
 
     /** The services the cluster runs, as the manager's engine describes them. */
@@ -120,43 +123,46 @@ final class DockerSwarmAdmin {
         changingSwarm(action.name().toLowerCase(Locale.ROOT) + " " + serviceId, () -> {
             var service = clients.listing().inspectServiceCmd(serviceId).exec();
             switch (action) {
-                case REMOVE -> {
-                    var spec = service.getSpec();
-                    String actual = spec == null ? "" : DockerListings.text(spec.getName());
-                    if (!actual.equals(confirmName)) {
-                        throw new DockerSwarmException(
-                                DockerSwarmException.Reason.REJECTED, "confirmName does not name this service");
-                    }
-                    clients.listing().removeServiceCmd(serviceId).exec();
-                }
-                case IMAGE_UPDATE -> {
-                    var currentVersion = service.getVersion();
-                    Long index = currentVersion == null ? null : currentVersion.getIndex();
-                    long current = index == null ? -1 : index;
-                    if (current != version) {
-                        throw new DockerSwarmException(
-                                DockerSwarmException.Reason.REJECTED,
-                                "the service changed while the update was in flight");
-                    }
-                    var spec = service.getSpec();
-                    var task = spec == null ? null : spec.getTaskTemplate();
-                    var containerSpec = task == null ? null : task.getContainerSpec();
-                    if (spec == null || task == null || containerSpec == null) {
-                        throw new DockerSwarmException(
-                                DockerSwarmException.Reason.REJECTED, "the service has no image to replace");
-                    }
-                    var container = containerSpec.withImage(image);
-                    var changed = spec.withTaskTemplate(task.withContainerSpec(container));
-                    clients.listing()
-                            .updateServiceCmd(serviceId, changed)
-                            .withVersion(version)
-                            .exec();
-                }
+                case REMOVE -> removeService(clients, serviceId, confirmName, service);
+                case IMAGE_UPDATE -> updateServiceImage(clients, serviceId, image, version, service);
                 default ->
                     throw new DockerSwarmException(
                             DockerSwarmException.Reason.REJECTED, action + " is not a service action");
             }
         });
+    }
+
+    private static void removeService(DockerClientPool clients, String serviceId, String confirmName, Service service) {
+        var spec = service.getSpec();
+        String actual = spec == null ? "" : DockerListings.text(spec.getName());
+        if (!actual.equals(confirmName)) {
+            throw new DockerSwarmException(
+                    DockerSwarmException.Reason.REJECTED, "confirmName does not name this service");
+        }
+        clients.listing().removeServiceCmd(serviceId).exec();
+    }
+
+    private static void updateServiceImage(
+            DockerClientPool clients, String serviceId, String image, long version, Service service) {
+        var currentVersion = service.getVersion();
+        Long index = currentVersion == null ? null : currentVersion.getIndex();
+        long current = index == null ? -1 : index;
+        if (current != version) {
+            throw new DockerSwarmException(
+                    DockerSwarmException.Reason.REJECTED, "the service changed while the update was in flight");
+        }
+        var spec = service.getSpec();
+        var task = spec == null ? null : spec.getTaskTemplate();
+        var containerSpec = task == null ? null : task.getContainerSpec();
+        if (spec == null || task == null || containerSpec == null) {
+            throw new DockerSwarmException(DockerSwarmException.Reason.REJECTED, "the service has no image to replace");
+        }
+        var container = containerSpec.withImage(image);
+        var changed = spec.withTaskTemplate(task.withContainerSpec(container));
+        clients.listing()
+                .updateServiceCmd(serviceId, changed)
+                .withVersion(version)
+                .exec();
     }
 
     /** Creates a service from the whole spec, or rewrites one at the version it was read at. */

@@ -35,22 +35,28 @@ public final class RolePolicy {
             }
         }
         for (Map.Entry<ResourceType, ScopeSpec> entry : scopes.entrySet()) {
-            ResolvedScope allowed = actor.scopeOf(entry.getKey());
-            if (allowed.none()) {
-                throw new RoleEscalationException("role grants " + entry.getKey() + " rows the actor cannot see");
-            }
-            ScopeSpec target = entry.getValue();
-            if (target.kind() == ScopeKind.TENANT && !allowed.tenantWide()) {
-                throw new RoleEscalationException("role grants tenant-wide " + entry.getKey() + " rows");
-            }
-            if (target.kind() == ScopeKind.SELF && !(allowed.self() || allowed.tenantWide())) {
-                throw new RoleEscalationException("role grants own " + entry.getKey() + " rows the actor cannot see");
-            }
-            if (target.kind() == ScopeKind.CUSTOM
-                    && !allowed.tenantWide()
-                    && !allowed.ids().containsAll(target.ids())) {
-                throw new RoleEscalationException("role grants " + entry.getKey() + " ids the actor cannot see");
-            }
+            requireScopeSubset(entry.getKey(), actor.scopeOf(entry.getKey()), entry.getValue());
+        }
+    }
+
+    private static void requireScopeSubset(ResourceType type, ResolvedScope allowed, ScopeSpec target) {
+        if (allowed.none()) {
+            throw new RoleEscalationException("role grants " + type + " rows the actor cannot see");
+        }
+        if (target.kind() == ScopeKind.TENANT && !allowed.tenantWide()) {
+            throw new RoleEscalationException("role grants tenant-wide " + type + " rows");
+        }
+        requireScopeWithin(type, allowed, target);
+    }
+
+    private static void requireScopeWithin(ResourceType type, ResolvedScope allowed, ScopeSpec target) {
+        if (target.kind() == ScopeKind.SELF && !(allowed.self() || allowed.tenantWide())) {
+            throw new RoleEscalationException("role grants own " + type + " rows the actor cannot see");
+        }
+        if (target.kind() == ScopeKind.CUSTOM
+                && !allowed.tenantWide()
+                && !allowed.ids().containsAll(target.ids())) {
+            throw new RoleEscalationException("role grants " + type + " ids the actor cannot see");
         }
     }
 

@@ -94,28 +94,30 @@ public final class EnvironmentPolicy {
         }
         int total = 0;
         for (Map.Entry<String, String> entry : environment.entrySet()) {
-            String name = entry.getKey();
-            if (name == null
-                    || name.length() > MAX_KEY_CHARS
-                    || !LEGAL_NAME.matcher(name).matches()) {
-                throw new IllegalArgumentException("environment keys are shell-safe names");
-            }
-            if (name.toUpperCase(Locale.ROOT).startsWith(RESERVED_PREFIX)) {
-                throw new IllegalArgumentException(
-                        "environment names starting with " + RESERVED_PREFIX + " are reserved for the platform");
-            }
-            String value = entry.getValue();
-            if (value == null || value.length() > MAX_VALUE_CHARS) {
-                throw new IllegalArgumentException("environment values are bounded");
-            }
-            if (value.indexOf('\0') >= 0) {
-                throw new IllegalArgumentException("environment values cannot contain NUL");
-            }
-            total += name.length() + value.length();
+            total += checkedEntryLength(entry.getKey(), entry.getValue());
         }
         if (total > MAX_TOTAL_CHARS) {
             throw new IllegalArgumentException("environment is too large");
         }
         return Map.copyOf(environment);
+    }
+
+    private static int checkedEntryLength(String name, String value) {
+        if (name == null
+                || name.length() > MAX_KEY_CHARS
+                || !LEGAL_NAME.matcher(name).matches()) {
+            throw new IllegalArgumentException("environment keys are shell-safe names");
+        }
+        if (name.toUpperCase(Locale.ROOT).startsWith(RESERVED_PREFIX)) {
+            throw new IllegalArgumentException(
+                    "environment names starting with " + RESERVED_PREFIX + " are reserved for the platform");
+        }
+        if (value == null || value.length() > MAX_VALUE_CHARS) {
+            throw new IllegalArgumentException("environment values are bounded");
+        }
+        if (value.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("environment values cannot contain NUL");
+        }
+        return name.length() + value.length();
     }
 }

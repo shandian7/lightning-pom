@@ -44,15 +44,24 @@ public final class AssetPath {
         if (raw == null || raw.isEmpty()) {
             return "/";
         }
+        requireSafeCharacters(raw);
+        if (!raw.startsWith("/")) {
+            throw new IllegalArgumentException("a remote path must be absolute and start with /; got: " + raw);
+        }
+        Deque<String> segments = normalizedSegments(raw);
+        return segments.isEmpty() ? "/" : "/" + String.join("/", segments);
+    }
+
+    private static void requireSafeCharacters(String raw) {
         for (int i = 0; i < raw.length(); i++) {
             char c = raw.charAt(i);
             if (c == '\0' || c == '\n' || c == '\r') {
                 throw new IllegalArgumentException("a remote path must not contain NUL or a line break");
             }
         }
-        if (!raw.startsWith("/")) {
-            throw new IllegalArgumentException("a remote path must be absolute and start with /; got: " + raw);
-        }
+    }
+
+    private static Deque<String> normalizedSegments(String raw) {
         Deque<String> segments = new ArrayDeque<>();
         for (String segment : raw.split("/", -1)) {
             if (segment.isEmpty() || ".".equals(segment)) {
@@ -66,7 +75,7 @@ public final class AssetPath {
             }
             segments.addLast(segment);
         }
-        return segments.isEmpty() ? "/" : "/" + String.join("/", segments);
+        return segments;
     }
 
     /** The parent of a normalised absolute path, or {@code null} for the root itself. */

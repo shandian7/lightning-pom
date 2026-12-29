@@ -16,6 +16,9 @@
  */
 package com.lightningpom.core.security;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 /** One kind of row a data scope can restrict. The owner column is what SELF means for that kind. */
 public enum ResourceType {
     AGENT,
@@ -33,22 +36,22 @@ public enum ResourceType {
     USER_IDENTITY,
     TENANT;
 
+    private static final Set<ResourceType> WITH_DIRECTORY =
+            EnumSet.of(AGENT, ASSET, SCRIPT, BUILD_CONFIG, DOCKER_REGISTRY, GIT_REPOSITORY, MEMBERSHIP, USER_IDENTITY);
+
+    private static final Set<ResourceType> SELF_SUPPORTED =
+            EnumSet.of(SCRIPT, BUILD_CONFIG, DOCKER_REGISTRY, GIT_REPOSITORY, SESSION, USER_IDENTITY, MEMBERSHIP);
+
     /**
      * Whether CUSTOM ids of this type are checked against a tenant-scoped directory at role-write time.
      * History and ephemeral rows are deliberately excluded: an id that no longer exists is not a foreign id.
      */
     public boolean hasDirectory() {
-        return switch (this) {
-            case AGENT, ASSET, SCRIPT, BUILD_CONFIG, DOCKER_REGISTRY, GIT_REPOSITORY, MEMBERSHIP, USER_IDENTITY -> true;
-            case BUILD_RUN, TRANSFER, AUDIT_EVENT, SESSION, INVITATION, TENANT -> false;
-        };
+        return WITH_DIRECTORY.contains(this);
     }
 
     /** BUILD_RUN is derived from BUILD_CONFIG; it has no independent SELF rule. */
     public boolean supportsSelf() {
-        return switch (this) {
-            case SCRIPT, BUILD_CONFIG, DOCKER_REGISTRY, GIT_REPOSITORY, SESSION, USER_IDENTITY, MEMBERSHIP -> true;
-            case AGENT, ASSET, BUILD_RUN, TRANSFER, AUDIT_EVENT, INVITATION, TENANT -> false;
-        };
+        return SELF_SUPPORTED.contains(this);
     }
 }

@@ -19,6 +19,7 @@ package com.lightningpom.core.build;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * The shape an SVN repository URL may take before it becomes a key and the address a build checks out.
@@ -32,9 +33,22 @@ public final class SvnUrls {
 
     public static final int MAX_CHARS = 512;
 
+    private static final Set<String> SCHEMES = Set.of("http", "https", "svn", "svn+ssh");
+
     private SvnUrls() {}
 
     public static String require(String url) {
+        String trimmed = requireTrimmed(url);
+        URI parsed = parse(trimmed);
+        String scheme = requireScheme(parsed);
+        requireNoCredentials(parsed, scheme);
+        if (parsed.getRawQuery() != null || parsed.getRawFragment() != null) {
+            throw new IllegalArgumentException("an svn repository url cannot carry a query or fragment");
+        }
+        return canonical(scheme, parsed);
+    }
+
+    private static String requireTrimmed(String url) {
         if (url == null || url.isBlank()) {
             throw new IllegalArgumentException("an svn repository url is required");
         }
@@ -45,28 +59,37 @@ public final class SvnUrls {
         if (trimmed.chars().anyMatch(Character::isWhitespace) || trimmed.contains("\\")) {
             throw new IllegalArgumentException("an svn repository url cannot contain whitespace or backslashes");
         }
-        URI parsed;
+        return trimmed;
+    }
+
+    private static URI parse(String trimmed) {
         try {
-            parsed = new URI(trimmed);
+            return new URI(trimmed);
         } catch (URISyntaxException malformed) {
             throw new IllegalArgumentException("an svn repository url is not a valid URL", malformed);
         }
+    }
+
+    private static String requireScheme(URI parsed) {
         String scheme = parsed.getScheme() == null ? "" : parsed.getScheme().toLowerCase(Locale.ROOT);
-        if (!scheme.equals("http") && !scheme.equals("https") && !scheme.equals("svn") && !scheme.equals("svn+ssh")) {
+        if (!SCHEMES.contains(scheme)) {
             throw new IllegalArgumentException("an svn repository url uses http, https, svn or svn+ssh");
         }
         if (parsed.getHost() == null || parsed.getHost().isBlank()) {
             throw new IllegalArgumentException("an svn repository url names a host");
         }
-        if (parsed.getRawUserInfo() != null) {
-            if (!scheme.equals("svn+ssh") || parsed.getRawUserInfo().contains(":")) {
-                throw new IllegalArgumentException(
-                        "an svn repository url does not carry credentials - record them on the repository row instead");
-            }
+        return scheme;
+    }
+
+    private static void requireNoCredentials(URI parsed, String scheme) {
+        if (parsed.getRawUserInfo() != null
+                && (!scheme.equals("svn+ssh") || parsed.getRawUserInfo().contains(":"))) {
+            throw new IllegalArgumentException(
+                    "an svn repository url does not carry credentials - record them on the repository row instead");
         }
-        if (parsed.getRawQuery() != null || parsed.getRawFragment() != null) {
-            throw new IllegalArgumentException("an svn repository url cannot carry a query or fragment");
-        }
+    }
+
+    private static String canonical(String scheme, URI parsed) {
         String user = parsed.getRawUserInfo() == null ? "" : parsed.getRawUserInfo() + "@";
         String path = parsed.getRawPath() == null ? "" : parsed.getRawPath();
         return scheme + "://" + user + parsed.getHost().toLowerCase(Locale.ROOT)

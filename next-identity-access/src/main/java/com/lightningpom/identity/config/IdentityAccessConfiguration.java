@@ -47,7 +47,6 @@ import com.lightningpom.identity.infra.jdbc.invite.JdbcCrossTenantInviteStore;
 import com.lightningpom.identity.infra.standalone.throttle.InMemoryLoginThrottle;
 import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
 import com.lightningpom.platform.controlplane.config.SpaShellConfiguration;
-import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.platform.controlplane.security.AccountSecurityPolicy;
 import com.lightningpom.platform.controlplane.security.InternalServiceTokenFilter;
 import com.lightningpom.platform.controlplane.security.MetricsScrapeTokenFilter;
@@ -191,9 +190,7 @@ public class IdentityAccessConfiguration {
             TenantStore tenants,
             @Value("${lightningpom.metrics.token:}") String metricsToken,
             Clock clock,
-            @Value("${lightningpom.internal.token:}") String internalToken,
-            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken,
-            ControlPlaneMetrics observation) {
+            InternalServiceTokenFilter internalServiceTokenFilter) {
         RequestMatcher agentSession = PathPatternRequestMatcher.pathPattern(SessionPaths.AGENT_SESSION);
         // A never-enrolled machine has no session for a CSRF token and nothing to forge: its code is spent once.
         RequestMatcher agentEnrollment =
@@ -211,10 +208,7 @@ public class IdentityAccessConfiguration {
         OperatorSessionLogoutHandler logoutHandler = new OperatorSessionLogoutHandler(sessions);
         PermissionContextFilter permissionContextFilter = new PermissionContextFilter(permissions, tenants);
 
-        http.addFilterBefore(
-                        new InternalServiceTokenFilter(
-                                internalToken, previousInternalToken, errorContract, observation),
-                        AuthorizationFilter.class)
+        http.addFilterBefore(internalServiceTokenFilter, AuthorizationFilter.class)
                 .addFilterBefore(new RequestIdFilter(), SecurityContextHolderFilter.class)
                 .addFilterBefore(new MetricsScrapeTokenFilter(metricsToken), AuthorizationFilter.class)
                 .addFilterBefore(sessionFilter, AuthorizationFilter.class)

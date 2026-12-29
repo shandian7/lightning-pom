@@ -57,18 +57,7 @@ final class KbIngestSupport {
         KbService.requireManage(caller);
         KbDataset dataset =
                 datasetId == null ? host.ensureDefaultDataset(caller) : host.requireDataset(caller, datasetId);
-        if (title == null || title.isBlank() || title.length() > 200) {
-            throw new IllegalArgumentException("a document title is required and at most 200 characters");
-        }
-        if (content == null || content.isBlank() || content.length() > KbService.MAX_CONTENT_CHARS) {
-            throw new IllegalArgumentException("document content is required and at most 1 MiB");
-        }
-        if (sourceType == null) {
-            throw new IllegalArgumentException("a document source type is required");
-        }
-        if (sourceRef != null && sourceRef.length() > 200) {
-            throw new IllegalArgumentException("a source reference is at most 200 characters");
-        }
+        requireDocumentInput(title, content, sourceType, sourceRef);
         Instant now = clock.instant();
         UUID documentId = UUID.randomUUID();
         List<KbEmbedding.Split> splits = KbEmbedding.split(title, content);
@@ -116,5 +105,20 @@ final class KbIngestSupport {
                         "datasetId", dataset.id().toString()),
                 now));
         return DocumentView.of(document);
+    }
+
+    private static void requireDocumentInput(String title, String content, KbSourceType sourceType, String sourceRef) {
+        if (title == null || title.isBlank() || title.length() > 200) {
+            throw new IllegalArgumentException("a document title is required and at most 200 characters");
+        }
+        if (content == null || content.isBlank() || content.length() > KbService.MAX_CONTENT_CHARS) {
+            throw new IllegalArgumentException("document content is required and at most 1 MiB");
+        }
+        if (sourceType == null) {
+            throw new IllegalArgumentException("a document source type is required");
+        }
+        if (sourceRef != null && sourceRef.length() > 200) {
+            throw new IllegalArgumentException("a source reference is at most 200 characters");
+        }
     }
 }

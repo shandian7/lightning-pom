@@ -49,6 +49,18 @@ public final class PipelineChainValidator {
             PipelineDefinition downstream,
             PipelineDefinitionOptions downstreamOptions,
             PipelineChainTrigger chain) {
+        requireTenantEdge(upstream, downstream, chain);
+        requireDefinitions(upstream, downstream, chain);
+        Map<String, PipelineExpressionType> parameters =
+                parameterTypes(upstream.options().parameters());
+        PipelineExpressionScope scope = new PipelineExpressionScope(parameters, Map.of(), false, false);
+        Set<String> secretOutputs = secretOutputs(upstream);
+        validateWhen(chain, scope, secretOutputs);
+        validateMapping(chain, downstreamOptions, scope, secretOutputs);
+    }
+
+    private static void requireTenantEdge(
+            PipelineDefinition upstream, PipelineDefinition downstream, PipelineChainTrigger chain) {
         if (chain.grantId() == null
                 && (!upstream.tenantId().equals(chain.tenantId())
                         || !downstream.tenantId().equals(chain.tenantId()))) {
@@ -56,6 +68,10 @@ public final class PipelineChainValidator {
         }
         // A grant-backed edge crosses tenants by design; the grant itself is validated by the use case
         // and re-validated at dispatch, so only the shape checks below apply here.
+    }
+
+    private static void requireDefinitions(
+            PipelineDefinition upstream, PipelineDefinition downstream, PipelineChainTrigger chain) {
         if (!upstream.id().equals(chain.upstreamDefinitionId())
                 || !downstream.id().equals(chain.downstreamDefinitionId())) {
             throw new PipelineChainInvalidException("pipeline chain definitions do not match");
@@ -64,10 +80,10 @@ public final class PipelineChainValidator {
                 && chain.downstreamDefinitionVersion() > downstream.definitionVersion()) {
             throw new PipelineChainInvalidException("downstream definition revision does not exist");
         }
-        Map<String, PipelineExpressionType> parameters =
-                parameterTypes(upstream.options().parameters());
-        PipelineExpressionScope scope = new PipelineExpressionScope(parameters, Map.of(), false, false);
-        Set<String> secretOutputs = secretOutputs(upstream);
+    }
+
+    private static void validateWhen(
+            PipelineChainTrigger chain, PipelineExpressionScope scope, Set<String> secretOutputs) {
         if (chain.whenExpression() != null && !chain.whenExpression().isBlank()) {
             PipelineCompiledExpression when = PipelineExpressionCompiler.compile(chain.whenExpression(), scope);
             if (when.type() != PipelineExpressionType.BOOLEAN) {
@@ -75,24 +91,39 @@ public final class PipelineChainValidator {
             }
             validateReferences(when, secretOutputs);
         }
+    }
+
+    private static void validateMapping(
+            PipelineChainTrigger chain,
+            PipelineDefinitionOptions downstreamOptions,
+            PipelineExpressionScope scope,
+            Set<String> secretOutputs) {
         Map<String, PipelineParameter> downstreamParameters = new HashMap<>();
         for (PipelineParameter parameter : downstreamOptions.parameters()) {
             downstreamParameters.put(parameter.name(), parameter);
         }
         for (Map.Entry<String, String> mapping : chain.parameterMapping().entrySet()) {
-            PipelineParameter target = downstreamParameters.get(mapping.getKey());
-            if (target == null) {
-                throw new PipelineChainInvalidException("unknown downstream chain parameter " + mapping.getKey());
-            }
-            if (target.secret()) {
-                throw new PipelineChainInvalidException("secret parameters cannot be passed through a chain");
-            }
-            PipelineCompiledExpression expression = PipelineExpressionCompiler.compile(mapping.getValue(), scope);
-            if (expression.type() == PipelineExpressionType.SECRET) {
-                throw new PipelineChainInvalidException("secret values cannot be passed through a chain");
-            }
-            validateReferences(expression, secretOutputs);
+            validateMapping(mapping, downstreamParameters, scope, secretOutputs);
         }
+    }
+
+    private static void validateMapping(
+            Map.Entry<String, String> mapping,
+            Map<String, PipelineParameter> downstreamParameters,
+            PipelineExpressionScope scope,
+            Set<String> secretOutputs) {
+        PipelineParameter target = downstreamParameters.get(mapping.getKey());
+        if (target == null) {
+            throw new PipelineChainInvalidException("unknown downstream chain parameter " + mapping.getKey());
+        }
+        if (target.secret()) {
+            throw new PipelineChainInvalidException("secret parameters cannot be passed through a chain");
+        }
+        PipelineCompiledExpression expression = PipelineExpressionCompiler.compile(mapping.getValue(), scope);
+        if (expression.type() == PipelineExpressionType.SECRET) {
+            throw new PipelineChainInvalidException("secret values cannot be passed through a chain");
+        }
+        validateReferences(expression, secretOutputs);
     }
 
     public static void validateGraph(List<PipelineChainTrigger> chains) {

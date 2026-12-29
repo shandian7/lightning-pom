@@ -191,17 +191,31 @@ final class BuildWorkspace {
     private static void packDirectory(
             Path source, String relativePath, Path archive, Instant deadline, BooleanSupplier cancelled)
             throws IOException, InterruptedException {
+        Process process = startTar(source, relativePath, archive);
+        StringBuilder refusal = new StringBuilder();
+        Thread drain = drainOutput(process, refusal);
+        try {
+            int exit = awaitExit(process, deadline, cancelled);
+            requirePackResult(exit, archive, refusal, relativePath);
+        } finally {
+            drain.interrupt();
+            BuildProcesses.closePipes(process);
+        }
+    }
+
+    private static Process startTar(Path source, String relativePath, Path archive) {
         ProcessBuilder builder =
                 new ProcessBuilder("tar", "-czf", archive.toString(), "-C", source.toString(), relativePath);
         builder.redirectErrorStream(true);
-        Process process;
         try {
-            process = builder.start();
+            return builder.start();
         } catch (IOException e) {
             throw new BuildFailedException("ARTIFACT_FAILED", "this runner machine has no tar to pack a directory", e);
         }
-        StringBuilder refusal = new StringBuilder();
-        Thread drain = Thread.ofVirtual().name("build-tar-output").start(() -> {
+    }
+
+    private static Thread drainOutput(Process process, StringBuilder refusal) {
+        return Thread.ofVirtual().name("build-tar-output").start(() -> {
             try (InputStreamReader reader = new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8)) {
                 char[] buffer = new char[2_048];
                 int read;
@@ -212,34 +226,37 @@ final class BuildWorkspace {
                 }
             } catch (IOException bestEffortFailure) {
                 // The process is gone; its exit code is the answer.
-
                 System.getLogger(BuildWorkspace.class.getName())
                         .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
             }
         });
-        try {
-            while (!process.waitFor(200, TimeUnit.MILLISECONDS)) {
-                if (cancelled.getAsBoolean()) {
-                    BuildProcesses.killTree(process);
-                    throw new BuildFailedException("CANCELLED", "the control plane cancelled the build");
-                }
-                if (Instant.now().isAfter(deadline)) {
-                    BuildProcesses.killTree(process);
-                    throw new BuildFailedException("TIMED_OUT", "the deadline killed the build");
-                }
+    }
+
+    /** Waits out the bounded poll, killing the process on cancellation or deadline; returns its exit code. */
+    private static int awaitExit(Process process, Instant deadline, BooleanSupplier cancelled)
+            throws InterruptedException {
+        while (!process.waitFor(200, TimeUnit.MILLISECONDS)) {
+            if (cancelled.getAsBoolean()) {
+                BuildProcesses.killTree(process);
+                throw new BuildFailedException("CANCELLED", "the control plane cancelled the build");
             }
-            if (process.exitValue() != 0) {
-                throw new BuildFailedException(
-                        "ARTIFACT_FAILED",
-                        "tar exited " + process.exitValue() + ": "
-                                + refusal.toString().trim());
+            if (Instant.now().isAfter(deadline)) {
+                BuildProcesses.killTree(process);
+                throw new BuildFailedException("TIMED_OUT", "the deadline killed the build");
             }
-            if (!Files.isRegularFile(archive)) {
-                throw new BuildFailedException("ARTIFACT_FAILED", "tar produced no archive for " + relativePath);
-            }
-        } finally {
-            drain.interrupt();
-            BuildProcesses.closePipes(process);
+        }
+        return process.exitValue();
+    }
+
+    private static void requirePackResult(int exit, Path archive, StringBuilder refusal, String relativePath)
+            throws IOException {
+        if (exit != 0) {
+            throw new BuildFailedException(
+                    "ARTIFACT_FAILED",
+                    "tar exited " + exit + ": " + refusal.toString().trim());
+        }
+        if (!Files.isRegularFile(archive)) {
+            throw new BuildFailedException("ARTIFACT_FAILED", "tar produced no archive for " + relativePath);
         }
     }
 }

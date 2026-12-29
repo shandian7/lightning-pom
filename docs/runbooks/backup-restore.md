@@ -49,3 +49,18 @@ GET /api/v1/system/backups
 - MySQL 或 PostgreSQL 快照返回 409（`SYSTEM_BACKUP_UNSUPPORTED`）：请用运维的 `mysqldump` / `pg_dump` 或一致性快照，并自行加密保存；平台不代跑。
 - 没有定时备份、保留策略、下载/上传、对象存储 UI。
 - 恢复演练必须在维护窗口执行；自动化只覆盖“创建→解密→staging”round-trip。
+
+### 6.1 本地自动演练
+
+`tools/sqlite-backup-restore-drill.sh` 用一次性 `STANDALONE_HOME` 起 8 个 standalone 进程（要求
+18081–18088 端口空闲），以 bootstrap 账号登录并按部署配置授予 platform-admin，随后通过平台 API
+走完整条链路：创建加密备份 → 恢复解密到 `backups/restore/<id>/` → `PRAGMA integrity_check` 与
+表数量对比（live vs staged）→ 删除备份并确认密封文件被移除；退出时停进程并清理临时目录。
+
+```bash
+bash tools/sqlite-backup-restore-drill.sh
+```
+
+2026-12-28 本地实测：`SQLite backup/restore drill PASS`，密封备份 78,778 bytes、`integrity_check=ok`、
+源库与 staging 均为 120 张表、删除备份后密封文件不存在。该演练证明 API 的创建/解密/校验/staging
+往返可用，不替代停机窗口内“替换库文件并重启”的真实恢复演练。

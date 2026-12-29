@@ -73,9 +73,19 @@ public final class AiToolLoop {
             Consumer<String> delta,
             Consumer<McpToolEvent> eventSink,
             ChatRunContext run) {
+        ToolBindings bindings = bindTools(chatTools);
+        return new LoopState(history).loop(caller, model, bindings, delta, eventSink, run);
+    }
+
+    private record Bound(ChatTool tool, String internalName) {}
+
+    private record ToolBindings(List<AiToolDefinition> definitions, List<Bound> bound) {}
+
+    private record CallOutcome(McpToolGateway.McpToolObservation observation, boolean cancelled) {}
+
+    private ToolBindings bindTools(List<ChatTool> chatTools) {
         McpToolNameMapper names = new McpToolNameMapper();
         List<AiToolDefinition> definitions = new ArrayList<>();
-        record Bound(ChatTool tool, String internalName) {}
         List<Bound> bound = new ArrayList<>();
         Set<String> internalNames = new HashSet<>();
         int serverIndex = 0;
@@ -96,88 +106,142 @@ public final class AiToolLoop {
                     new AiToolDefinition(internalName, tool.description(), schemaPolicy.project(tool.inputSchema())));
             bound.add(new Bound(tool, internalName));
         }
+        return new ToolBindings(definitions, bound);
+    }
 
-        List<AiToolMessage> messages = new ArrayList<>();
-        for (AiChatMessage message : history) {
-            messages.add(AiToolMessage.plain(message.role(), message.content()));
+    /** One serial ReAct conversation: the message list, streamed text, counters and the tool-call rounds. */
+    private final class LoopState {
+
+        private final List<AiToolMessage> messages;
+        private final StringBuilder allText = new StringBuilder();
+        private int rounds;
+        private int callsTotal;
+        private int failures;
+        private boolean cancelled;
+
+        private LoopState(List<AiChatMessage> history) {
+            messages = new ArrayList<>();
+            for (AiChatMessage message : history) {
+                messages.add(AiToolMessage.plain(message.role(), message.content()));
+            }
         }
-        StringBuilder allText = new StringBuilder();
-        int rounds = 0;
-        int callsTotal = 0;
-        int failures = 0;
 
-        while (true) {
-            if (run.cancelled()) {
-                return new Result(allText.toString(), rounds, callsTotal, failures, true);
-            }
-            if (rounds >= maxRounds) {
-                throw new AiToolChatException("MCP_ROUND_LIMIT", "the model reached the maximum number of rounds");
-            }
-            rounds++;
-            AiToolCompletion completion = client.completeWithTools(
-                    model.baseUrl(),
-                    model.apiKey(),
-                    model.model(),
-                    messages,
-                    definitions,
-                    fragment -> {
-                        allText.append(fragment);
-                        delta.accept(fragment);
-                    },
-                    run);
-            if (completion.toolCalls().isEmpty()) {
-                run.finish();
-                return new Result(allText.toString(), rounds, callsTotal, failures, false);
-            }
-            messages.add(AiToolMessage.assistantWithCalls(completion.content(), completion.toolCalls()));
-            if (completion.toolCalls().size() > maxCallsPerRound
-                    || callsTotal + completion.toolCalls().size() > maxCallsTotal) {
-                throw new AiToolChatException("MCP_TOOL_BUDGET_EXCEEDED", "the model requested too many tool calls");
-            }
-            for (AiToolCall call : completion.toolCalls()) {
+        private Result loop(
+                Principal caller,
+                AiService.EffectiveConfig model,
+                ToolBindings bindings,
+                Consumer<String> delta,
+                Consumer<McpToolEvent> eventSink,
+                ChatRunContext run) {
+            while (true) {
                 if (run.cancelled()) {
-                    return new Result(allText.toString(), rounds, callsTotal, failures, true);
+                    return result(true);
                 }
-                Bound target = bound.stream()
-                        .filter(candidate -> candidate.internalName().equals(call.name()))
-                        .findFirst()
-                        .orElseThrow(() -> new AiToolChatException(
-                                "MCP_TOOL_NOT_ALLOWED", "the model requested a tool outside the run allowlist"));
+                if (rounds >= maxRounds) {
+                    throw new AiToolChatException("MCP_ROUND_LIMIT", "the model reached the maximum number of rounds");
+                }
+                rounds++;
+                AiToolCompletion completion = client.completeWithTools(
+                        model.baseUrl(),
+                        model.apiKey(),
+                        model.model(),
+                        messages,
+                        bindings.definitions(),
+                        fragment -> {
+                            allText.append(fragment);
+                            delta.accept(fragment);
+                        },
+                        run);
+                if (completion.toolCalls().isEmpty()) {
+                    run.finish();
+                    return result(false);
+                }
+                messages.add(AiToolMessage.assistantWithCalls(completion.content(), completion.toolCalls()));
+                if (completion.toolCalls().size() > maxCallsPerRound
+                        || callsTotal + completion.toolCalls().size() > maxCallsTotal) {
+                    throw new AiToolChatException(
+                            "MCP_TOOL_BUDGET_EXCEEDED", "the model requested too many tool calls");
+                }
+                runCalls(caller, bindings.bound(), completion.toolCalls(), run, eventSink);
+                if (cancelled) {
+                    return result(true);
+                }
+            }
+        }
+
+        private void runCalls(
+                Principal caller,
+                List<Bound> bound,
+                List<AiToolCall> calls,
+                ChatRunContext run,
+                Consumer<McpToolEvent> eventSink) {
+            for (AiToolCall call : calls) {
+                if (run.cancelled()) {
+                    cancelled = true;
+                    return;
+                }
+                Bound target = resolveBound(bound, call.name());
                 callsTotal++;
-                int callIndex = callsTotal;
-                String callId = call.id();
-                String masked = maskArguments(call.arguments());
-                eventSink.accept(McpToolEvent.started(
-                        callId,
-                        target.tool().serverId(),
-                        target.tool().serverName(),
-                        target.tool().name(),
-                        masked));
-                McpToolGateway.McpToolObservation observation;
-                if (!validArguments(call.arguments())) {
-                    observation = new McpToolGateway.McpToolObservation(
-                            "{\"error\":\"arguments must be a valid JSON object\"}",
-                            "arguments must be a valid JSON object",
-                            "ERROR",
-                            true,
-                            0);
-                } else {
-                    try {
-                        observation = target.tool().execute(caller, call.arguments(), run, callId, callIndex);
-                    } catch (AiStreamCancelledException failure) {
-                        return new Result(allText.toString(), rounds, callsTotal, failures, true);
-                    } catch (McpTransportException | IllegalArgumentException | JacksonException failure) {
-                        observation = new McpToolGateway.McpToolObservation(
-                                "{\"error\":\"tool execution failed\"}", "tool execution failed", "ERROR", true, 0);
-                    }
+                CallOutcome outcome = processCall(caller, target, call, run, eventSink, callsTotal);
+                if (outcome.cancelled()) {
+                    cancelled = true;
+                    return;
                 }
-                if (observation.error()) {
+                if (outcome.observation().error()) {
                     failures++;
                 }
-                eventSink.accept(target.tool().event(callId, observation.status(), masked, observation));
-                messages.add(AiToolMessage.toolResult(callId, observation.content()));
             }
         }
+
+        private CallOutcome processCall(
+                Principal caller,
+                Bound target,
+                AiToolCall call,
+                ChatRunContext run,
+                Consumer<McpToolEvent> eventSink,
+                int callIndex) {
+            String callId = call.id();
+            String masked = maskArguments(call.arguments());
+            eventSink.accept(McpToolEvent.started(
+                    callId,
+                    target.tool().serverId(),
+                    target.tool().serverName(),
+                    target.tool().name(),
+                    masked));
+            McpToolGateway.McpToolObservation observation;
+            if (!validArguments(call.arguments())) {
+                observation = new McpToolGateway.McpToolObservation(
+                        "{\"error\":\"arguments must be a valid JSON object\"}",
+                        "arguments must be a valid JSON object",
+                        "ERROR",
+                        true,
+                        0);
+            } else {
+                try {
+                    observation = target.tool().execute(caller, call.arguments(), run, callId, callIndex);
+                } catch (AiStreamCancelledException failure) {
+                    return new CallOutcome(null, true);
+                } catch (McpTransportException | IllegalArgumentException | JacksonException failure) {
+                    observation = new McpToolGateway.McpToolObservation(
+                            "{\"error\":\"tool execution failed\"}", "tool execution failed", "ERROR", true, 0);
+                }
+            }
+            eventSink.accept(target.tool().event(callId, observation.status(), masked, observation));
+            messages.add(AiToolMessage.toolResult(callId, observation.content()));
+            return new CallOutcome(observation, false);
+        }
+
+        private Result result(boolean isCancelled) {
+            return new Result(allText.toString(), rounds, callsTotal, failures, isCancelled);
+        }
+    }
+
+    private static Bound resolveBound(List<Bound> bound, String name) {
+        return bound.stream()
+                .filter(candidate -> candidate.internalName().equals(name))
+                .findFirst()
+                .orElseThrow(() -> new AiToolChatException(
+                        "MCP_TOOL_NOT_ALLOWED", "the model requested a tool outside the run allowlist"));
     }
 
     private static int incrementIndex(int current, String serverId, String previousServer) {

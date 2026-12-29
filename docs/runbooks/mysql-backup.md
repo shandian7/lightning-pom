@@ -103,29 +103,43 @@ gunzip -c /var/backups/lightningpom/mysql-20261121T041500Z.sql.gz | mysql --defa
 
 ## 8. PostgreSQL 集群形态
 
-PostgreSQL 的升级前置备份走同一个 `lightningpom.upgrade.backup-command` 契约，只是把 dump 命令换成
-`pg_dump`。凭据放在 `PGPASSFILE`（权限 `0600`）里，不要写进命令行：
+PostgreSQL 的升级前置备份走同一个 `lightningpom.upgrade.backup-command` 契约，仓库提供
+`tools/postgres-backup.sh` 直接作为该命令指向的脚本。凭据放在 `PGPASSFILE`（权限 `0600`）里，不要写进命令行：
 
 ```bash
-#!/usr/bin/env bash
-set -euo pipefail
-STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-OUT="${PG_BACKUP_DIR:-/var/backups/lightningpom}/postgres-${STAMP}.dump"
-mkdir -p "$(dirname "$OUT")"
-
-PGPASSFILE=/etc/lightningpom/pgpass pg_dump \
-  --format=custom \
-  --no-owner --no-privileges \
-  --dbname="postgresql://lightningpom_backup@127.0.0.1:5432/lightningpom_cluster" \
-  --file="$OUT"
-
-test -s "$OUT"
-echo "$OUT"
+PGPASSFILE=/etc/lightningpom/pgpass \
+PG_BACKUP_DIR=/var/backups/lightningpom \
+PG_DATABASE_URL='postgresql://lightningpom_backup@127.0.0.1:5432/lightningpom_cluster' \
+  tools/postgres-backup.sh
 ```
 
-- `--format=custom` 让 `pg_restore` 可以选择性恢复，也保留压缩；脚本最后一行仍必须打印产物路径。
-- 恢复是 `pg_restore --clean --if-exists --dbname=… "$OUT"`，同样必须先停平台。
+```yaml
+lightningpom:
+  upgrade:
+    backup-command: /opt/lightningpom/bin/postgres-backup.sh
+    require-backup: true
+```
+
+脚本把进度写到 stderr，stdout 只打印最终产物路径（执行器把它记成这次升级对应的备份），退出码非 0 表示没有可用备份。
+`--format=custom` 让 `pg_restore` 可以选择性恢复，也保留压缩。
+
+- 恢复是 `pg_restore --clean --if-exists --no-owner --no-privileges --dbname=… "$OUT"`，同样必须先停平台。
 - 目标库要先有 pgvector 扩展（`CREATE EXTENSION IF NOT EXISTS vector`）；`pg_dump` 带的是扩展声明，
   不会替你安装系统包。
 - 与 MySQL 一样，这份 dump 只含数据库；`releases/`、`current` 指针与 `run/upgrade-result.json` 要按
   [升级与回滚](upgrade-rollback.md)单独恢复。
+
+### 8.1 自动演练
+
+`tools/postgres-restore-drill.sh` 在一次性 `pgvector/pgvector:pg17` 容器上跑完整往返（需要 Docker 与主版本 ≥ 17
+的 `pg_dump`/`pg_restore`/`psql`）：建带 `vector(3)` 列与审计表的小库 → 调 `tools/postgres-backup.sh` 生成
+custom-format dump → 用 `pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error` 导入新库 →
+比对两张表的行数与内容指纹 → 检查 pgvector 扩展存在。容器与临时 dump 退出时清理（`DRILL_KEEP=1` 可保留现场）。
+
+```bash
+bash tools/postgres-restore-drill.sh
+```
+
+2026-12-28 本地实测：`PostgreSQL restore drill PASS`，dump 3,172 bytes，源库与恢复库指纹一致
+（`3:2:a20d491c19ac975b99373ac849407d5a:d8155a6340c32da6e17a8c4dc2cbb803`），pgvector 1.0.0。该演练覆盖
+dump/restore 通道与备份脚本契约，不替代生产维护窗口中的真实升级演练。

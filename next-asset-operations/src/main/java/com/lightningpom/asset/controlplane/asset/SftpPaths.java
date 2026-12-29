@@ -117,6 +117,16 @@ final class SftpPaths {
      * the platform takes the safe direction, and the price is stated rather than silently paid.
      */
     static String safeRelative(String raw, String format) {
+        requireSafeEntryName(raw, format);
+        Deque<String> parts = archiveSegments(raw, format);
+        if (parts.size() > AssetFileGateway.MAX_ARCHIVE_DEPTH) {
+            throw new IllegalArgumentException("the " + format + " entry " + raw + " nests deeper than "
+                    + AssetFileGateway.MAX_ARCHIVE_DEPTH + " levels");
+        }
+        return parts.isEmpty() ? null : String.join("/", parts);
+    }
+
+    private static void requireSafeEntryName(String raw, String format) {
         if (raw == null) {
             throw new IllegalArgumentException("the " + format + " archive holds an entry without a name");
         }
@@ -132,6 +142,9 @@ final class SftpPaths {
         if (raw.startsWith("/")) {
             throw new IllegalArgumentException("the " + format + " entry " + raw + " is absolute");
         }
+    }
+
+    private static Deque<String> archiveSegments(String raw, String format) {
         Deque<String> parts = new ArrayDeque<>();
         for (String segment : raw.split("/")) {
             if (segment.isEmpty() || ".".equals(segment)) {
@@ -147,11 +160,7 @@ final class SftpPaths {
             }
             parts.addLast(segment);
         }
-        if (parts.size() > AssetFileGateway.MAX_ARCHIVE_DEPTH) {
-            throw new IllegalArgumentException("the " + format + " entry " + raw + " nests deeper than "
-                    + AssetFileGateway.MAX_ARCHIVE_DEPTH + " levels");
-        }
-        return parts.isEmpty() ? null : String.join("/", parts);
+        return parts;
     }
 
     /**

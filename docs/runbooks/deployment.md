@@ -41,12 +41,27 @@
 - 每个服务的 HTTP 端口由 `server.port`（默认即上表）决定；容器形态用 `SERVER_PORT` 覆盖。
 - 网关的路由表把 `/api/v1/ops/**` 留在本地，其余 `/api/**` 按前缀转发：身份与租户（含 users/tenants/session）、
   资产与终端与命令与文件、流水线与构建、AI/知识库/MCP、告警与指标、系统设置与升级、审计读侧。
-- 服务间调用一律走 `/internal/**`，并带 `X-LightningPOM-Service-Token`。所有控制面进程必须设置同一个
-  `LIGHTNINGPOM_INTERNAL_TOKEN`；留空表示不校验，只适用于可信单盒（`standalone`）。启用 `cluster` profile 时，
-  声明了该属性却留空会导致服务**启动失败**（`ClusterInternalTokenGuard`），避免把内网路由暴露出去。
+- 服务间调用一律走 `/internal/**`，并带 `X-LightningPOM-Service-Token`。每次出站调用由
+  `InternalServiceAuth` 签发一个 HMAC-SHA256 短期令牌（`v1.<payload>.<sig>`），绑定调用方 `iss`、目标方 `aud`、
+  精确的 `METHOD /path` `scope` 与 2 分钟有效期（最长接受 5 分钟）；服务端经 `InternalServiceTokenFilter`
+  校验签名、目标、作用域与时效（允许 30 秒时钟偏差）。所有控制面进程必须配置 `LIGHTNINGPOM_INTERNAL_TOKEN`
+  作为部署签名密钥；留空表示不校验，只适用于可信单盒（`standalone`）。启用 `cluster` profile 时，声明了该属性却留空
+  会导致服务**启动失败**（`ClusterInternalTokenGuard`），避免把内网路由暴露出去。详见 ADR 0014。
+- **旧令牌迁移与强制执行**：默认同时接受签名令牌和旧静态令牌，因此滚动升级无需同时重启；所有对端升级完成后设置
+  `LIGHTNINGPOM_INTERNAL_SIGNED_ONLY=true`（`compose-cluster.yaml` 默认 true）即可拒绝旧静态令牌，旧客户端会收到
+  401 并在内部门指标与日志中留下 `signed_required` 原因。
+- **每服务独立凭据（可选）**：配置 `LIGHTNINGPOM_INTERNAL_PEER_TOKENS=identity-access=<key>,access-gateway=<key>,...`
+  后，服务端按令牌 `iss` 选用对端独立密钥校验（每个服务自己的 `LIGHTNINGPOM_INTERNAL_TOKEN` 就是它的出站凭据），
+  未登记的 `iss` 直接拒绝；不配置时沿用共享部署密钥。
+- **内部路由限流与审计**：每个已认证调用方默认每分钟 12000 次上限
+  （`LIGHTNINGPOM_INTERNAL_RATE_LIMIT_PER_MINUTE`，0 关闭），超限返回 429 与契约错误码 `RATE_LIMITED`，并计入
+  `lightningpom.internal.rate_limited`；通过的调用在请求属性 `lightningpom.internal.caller` 记录认证调用方，
+  拒绝日志只记录稳定原因与请求行，绝不记录令牌或密钥。出站内部 `RestClient` 还带连接/读取超时
+  （`LIGHTNINGPOM_INTERNAL_CONNECT_TIMEOUT_MILLIS` 默认 5000、`LIGHTNINGPOM_INTERNAL_REQUEST_TIMEOUT_MILLIS`
+  默认 300000）。
 - **不停机轮换**：① 为所有服务同时设置 `LIGHTNINGPOM_INTERNAL_TOKEN=<新值>` 与
-  `LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS=<旧值>` 并滚动重启，此时服务端同时接受新旧两个 token，客户端只发送新值；
-  ② 全部实例就绪后清空 `LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS` 并再次滚动重启。轮换期间新旧 token 仅存在于
+  `LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS=<旧值>` 并滚动重启，此时服务端同时接受新旧两个签名密钥，客户端只发送新值；
+  ② 全部实例就绪后清空 `LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS` 并再次滚动重启。轮换期间新旧密钥仅存在于
   进程环境与内网请求头，不写入会话、数据库或审计事件。
 - 客户端地址属性形如 `LIGHTNINGPOM_REMOTE_<服务名>_URL`（如 `LIGHTNINGPOM_REMOTE_SYSTEM_CONFIG_URL`）。
   各服务的兜底默认值是上表的本机端口（`http://127.0.0.1:<端口>`），因此在一台机器上直接启动全部服务
@@ -97,7 +112,29 @@ RestartSec=10
 - 明文 `ws://` 仅允许回环地址；跨主机一律 `wss://`。
 - 安装步骤按单元头部注释：替换占位符 → 拷到 `/etc/systemd/system/` → `daemon-reload` → `enable --now`。
 
-### 2.1 agent：执行边界与宿主加固
+### 2.1 JVM 参数与冷启动加速
+
+八个控制面服务的 `bin/start.sh` 已带默认 JVM 参数，不需要在单元里重复：
+
+- `-XX:MaxRAMPercentage=75.0`：按 cgroup 限额（容器）或物理内存（裸机）取 75% 作为堆上限；
+- `-XX:+ExitOnOutOfMemoryError`：OOM 直接退出，交给 systemd `Restart=on-failure` 拉起，而不是留一个半死进程；
+- `-XX:+AutoCreateSharedArchive -XX:SharedArchiveFile=$APP_HOME/run/<service>.jsa`：按 JAR 生成并复用
+  AppCDS 类数据归档。
+
+两个开关覆盖默认行为：
+
+| 变量 | 作用 |
+| --- | --- |
+| `LIGHTNINGPOM_JVM_OPTS` | **整体替换**上面的参数串（想保留 CDS 就自己带上 `-XX:+AutoCreateSharedArchive …`） |
+| `LIGHTNINGPOM_CDS=off` | 只关掉归档，保留内存与 OOM 参数；适用于 `run/` 只读、NFS/tmpfs 或审计要求不得写额外文件的环境 |
+
+实测（Java 25.0.5、SQLite、identity-access、以 `/actuator/health` 返回 `UP` 计时，同机交替各跑两次）：
+无归档 `2.00s / 2.00s`，有归档 `1.71s / 1.71s`，约快 15%；首次运行（写归档）`1.99s`，没有额外慢启动。
+代价是每个服务约 62 MB 归档，八个服务合计约 0.5 GB，且**每次换 JAR 后自动重建**（旧归档不会被复用，
+无需手工清理）。若 `run/` 挂在 tmpfs 上，归档每次重启都会重建——这类部署建议 `LIGHTNINGPOM_CDS=off`。
+`run/` 只读时启动仍然成功（实测退出码 0、健康检查 `UP`），只是不写归档。
+
+### 2.2 agent：执行边界与宿主加固
 
 agent 的单元模板是 `next-dist/src/main/distribution/bin/agent/lightningpom-agent.service`，头部注释是安装步骤。
 可选开关以注释形式列在单元里，取消注释即生效，名字与 `AgentSettings` 读的完全一致。
@@ -166,7 +203,7 @@ systemctl daemon-reload && systemctl restart lightningpom-agent
 
 ## 3. 形态 B：容器（Compose）
 
-仓库根目录 `compose.yaml` + `Dockerfile` 提供**单盒八服务**（外加可选的 runner / agent）形态，数据全在命名卷 `lightningpom-data`（挂 `/data`）。同一个镜像用 `LIGHTNINGPOM_SERVICE` 选择要启动的 jar。
+仓库根目录 `compose.yaml` + `Dockerfile` 提供**单盒八服务**（外加可选的 runner / agent）形态，数据全在命名卷 `lightningpom-data`（挂 `/data`）。同一个镜像用 `LIGHTNINGPOM_SERVICE` 选择要启动的服务：八个控制面服务按 Spring Boot `layers.idx` 分层解包到 `/app/<服务>/`（依赖层先于应用层复制，改业务代码时复用依赖层缓存），runner/agent 仍为 `/app/<服务>.jar`。
 
 ```bash
 cp .env.example .env          # 改掉默认口令
@@ -188,6 +225,26 @@ docker compose --profile pg up -d postgres
 
 该 profile 默认不启动，普通 `docker compose up` 仍是 standalone/SQLite。集群形态可以用镜像滚动替代目录切换，
 但升级执行器的契约不变（见[升级与回滚](upgrade-rollback.md) §6）。
+
+### 3.1 本地/评测一键编排（standalone-up.sh）
+
+本地评测或开发不需要逐进程开八个终端，仓库提供 `tools/standalone-up.sh`（决策见
+[ADR 0013](../adr/0013-standalone-orchestration-and-footprint.md)）：
+
+```bash
+bash tools/standalone-up.sh up      # 缺 jar 时先打包；identity → gateway → 其余六个，逐个等就绪
+bash tools/standalone-up.sh status
+bash tools/standalone-up.sh logs [service]
+bash tools/standalone-up.sh down    # 逆序 SIGTERM，最多等 35s 后 SIGKILL
+```
+
+- 共享 SQLite 库、内部 token、asset key、备份、spool、pid 与每服务日志都在 `work/standalone/`
+  （`STANDALONE_HOME` 可覆盖，目录已被 git 忽略）。
+- 默认引导账号 `admin` / `admin1234567` 且首次登录强制改密（与 `compose.yaml` 一致）；可用
+  `LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN`、`LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD`
+  覆盖，密码须至少 12 位。
+- 只用于本地评测/开发，不是生产守护进程；生产用 §2 的 systemd 单元或 §3 的集群编排。最低资源规格见
+  [容量规划](capacity-planning.md) §1.1。
 
 ## 4. 形态 C：反向代理与 TLS
 

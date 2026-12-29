@@ -145,7 +145,12 @@ final class TerminalSessionState {
         }
     }
 
-    /** Opens the SSH terminal, registers the audit event and starts the output pumps; false if already closed. */
+    /**
+     * Opens the SSH terminal, registers the audit event and starts the output pumps; false if already closed.
+     * The newly opened terminal is either stored on this state (whose close() owns it) or closed here when the
+     * socket vanished during the handshake.
+     */
+    @SuppressWarnings("PMD.CloseResource")
     private boolean openSession() {
         AssetCredentials credentials = cipher.open(asset.secret());
         TerminalSession opened = TerminalSession.open(asset, credentials, 80, 24);
@@ -232,6 +237,9 @@ final class TerminalSessionState {
         }
     }
 
+    // PMD.CloseResource: the terminal and its input stream are borrowed from this live state; closing either
+    // would end the SSH session and is owned by close().
+    @SuppressWarnings("PMD.CloseResource")
     void write(String data) {
         TerminalSession open = terminal;
         if (open == null) {
@@ -246,6 +254,8 @@ final class TerminalSessionState {
         }
     }
 
+    // PMD.CloseResource: the terminal snapshot is borrowed; closing it is owned by close().
+    @SuppressWarnings("PMD.CloseResource")
     void resize(int columns, int rows) {
         TerminalSession open = terminal;
         if (open == null) {
@@ -263,6 +273,9 @@ final class TerminalSessionState {
         close("closed");
     }
 
+    // PMD.CloseResource: the detached terminal snapshot is closed below before the audit/unregister finally;
+    // PMD does not follow the conditional close after leaving the lock.
+    @SuppressWarnings("PMD.CloseResource")
     void close(String reason) {
         TerminalSession toClose;
         boolean auditClose;

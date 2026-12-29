@@ -60,6 +60,9 @@ public final class RunnerDaemon {
         this.settings = settings;
     }
 
+    // PMD.CloseResource: the engine is closed on probe failure and in the finally that owns it once the
+    // session loop is entered; the local declaration is not the end of its lifecycle.
+    @SuppressWarnings("PMD.CloseResource")
     public void run() {
         AgentKeyStore.AgentIdentity identity = DaemonSupport.loadIdentity(settings.dataDirectory());
         ReconnectPolicy policy = ReconnectPolicy.standard();
@@ -160,6 +163,9 @@ public final class RunnerDaemon {
         return false;
     }
 
+    // PMD.CloseResource: the scheduler is stopped with shutdownNow() so a heartbeat blocked on a dead
+    // transport cannot hold session teardown; close() would wait for that task to finish.
+    @SuppressWarnings("PMD.CloseResource")
     private void runSession(AgentSessionClient client, HelloAck ack) {
         ScheduledExecutorService beats = beatScheduler();
         Instant episodeStartedAt = Instant.now();

@@ -298,28 +298,14 @@ final class AgentDockerWorker {
                 DockerExecFrames.stopExec(exec);
                 return;
             }
-            pump = Thread.ofVirtual()
-                    .name("docker-exec-stdin-" + open.requestId(), 0)
-                    .start(() -> DockerExecFrames.pumpStdin(exec));
-            exec.stdinPump = pump;
+            pump = startStdinPump(open, exec);
             session.start();
-            if (exec.stdinFailure != null) {
-                DockerExecFrames.sendFailure(sender, () -> closing, open.requestId(), exec, exec.stdinFailure);
-            } else {
-                DockerExecFrames.sendExit(sender, () -> closing, open.requestId(), exec);
-            }
+            sendTerminalFrame(open.requestId(), exec, null);
         } catch (RuntimeException e) {
             if (exec.ended || closing || exec.sendFailed) {
                 return;
             }
-            if (exec.stdinFailure != null) {
-                DockerExecFrames.sendFailure(sender, () -> closing, open.requestId(), exec, exec.stdinFailure);
-            } else if (exec.cancelled.get()) {
-                // A daemon that reports the closed attach as an error is describing the stop we asked for.
-                DockerExecFrames.sendExit(sender, () -> closing, open.requestId(), exec);
-            } else {
-                DockerExecFrames.sendFailure(sender, () -> closing, open.requestId(), exec, e);
-            }
+            sendTerminalFrame(open.requestId(), exec, e);
         } finally {
             exec.ended = true;
             if (pump != null) {
@@ -336,6 +322,28 @@ final class AgentDockerWorker {
                                     + e.getClass().getSimpleName());
                 }
             }
+        }
+    }
+
+    private Thread startStdinPump(DockerExecOpen open, ActiveExecState exec) {
+        Thread pump = Thread.ofVirtual()
+                .name("docker-exec-stdin-" + open.requestId(), 0)
+                .start(() -> DockerExecFrames.pumpStdin(exec));
+        exec.stdinPump = pump;
+        return pump;
+    }
+
+    /**
+     * Sends the frame that ends an exec: a stdin failure owns the body, a cancellation still reports the exit it
+     * asked for, and any other runtime failure travels as the engine's own refusal.
+     */
+    private void sendTerminalFrame(String requestId, ActiveExecState exec, RuntimeException failure) {
+        if (exec.stdinFailure != null) {
+            DockerExecFrames.sendFailure(sender, () -> closing, requestId, exec, exec.stdinFailure);
+        } else if (failure == null || exec.cancelled.get()) {
+            DockerExecFrames.sendExit(sender, () -> closing, requestId, exec);
+        } else {
+            DockerExecFrames.sendFailure(sender, () -> closing, requestId, exec, failure);
         }
     }
 

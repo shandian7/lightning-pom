@@ -17,6 +17,10 @@ on:
     # Nightly 03:45 UTC, after the 02:15 Windows run and the 06:00 weekend soak.
     - cron: "45 3 * * *"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

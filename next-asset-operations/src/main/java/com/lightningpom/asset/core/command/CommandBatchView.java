@@ -52,6 +52,26 @@ public record CommandBatchView(
 
     /** Derives the batch status from its already-derived target states. */
     public static CommandBatchView of(CommandBatch batch, List<CommandBatchTargetView> targets) {
+        Tally tally = tallyTargets(targets);
+        String status = deriveStatus(batch.cancelRequested(), tally);
+        return new CommandBatchView(
+                batch.id(),
+                batch.scriptId().toString(),
+                batch.requestedBy(),
+                status,
+                batch.targetCount(),
+                batch.concurrency(),
+                batch.timeoutMillis(),
+                batch.cancelRequested(),
+                batch.createdAt().toEpochMilli(),
+                batch.variables().size(),
+                batch.secretRefs().size(),
+                targets);
+    }
+
+    private record Tally(int total, int running, int succeeded, boolean allStopped) {}
+
+    private static Tally tallyTargets(List<CommandBatchTargetView> targets) {
         int running = 0;
         int succeeded = 0;
         boolean allStopped = true;
@@ -67,31 +87,22 @@ public record CommandBatchView(
                 allStopped = false;
             }
         }
-        int total = targets.size();
-        String status;
-        if (running > 0) {
-            status = RUNNING;
-        } else if (batch.cancelRequested()) {
-            status = allStopped ? CANCELLED : PARTIAL;
-        } else if (succeeded == total) {
-            status = SUCCEEDED;
-        } else if (succeeded == 0) {
-            status = FAILED;
-        } else {
-            status = PARTIAL;
+        return new Tally(targets.size(), running, succeeded, allStopped);
+    }
+
+    private static String deriveStatus(boolean cancelRequested, Tally tally) {
+        if (tally.running() > 0) {
+            return RUNNING;
         }
-        return new CommandBatchView(
-                batch.id(),
-                batch.scriptId().toString(),
-                batch.requestedBy(),
-                status,
-                batch.targetCount(),
-                batch.concurrency(),
-                batch.timeoutMillis(),
-                batch.cancelRequested(),
-                batch.createdAt().toEpochMilli(),
-                batch.variables().size(),
-                batch.secretRefs().size(),
-                targets);
+        if (cancelRequested) {
+            return tally.allStopped() ? CANCELLED : PARTIAL;
+        }
+        if (tally.succeeded() == tally.total()) {
+            return SUCCEEDED;
+        }
+        if (tally.succeeded() == 0) {
+            return FAILED;
+        }
+        return PARTIAL;
     }
 }

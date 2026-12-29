@@ -47,20 +47,7 @@ final class AlertRuleParamsCodec {
     }
 
     static AlertRuleParams decode(AlertRuleType type, String text) {
-        Map<String, Integer> values = new LinkedHashMap<>();
-        if (text != null && !text.isBlank()) {
-            for (String part : text.split(";")) {
-                int split = part.indexOf('=');
-                if (split <= 0) {
-                    throw new IllegalStateException("stored rule parameters are malformed");
-                }
-                try {
-                    values.put(part.substring(0, split), Integer.parseInt(part.substring(split + 1)));
-                } catch (NumberFormatException e) {
-                    throw new IllegalStateException("stored rule parameters are malformed", e);
-                }
-            }
-        }
+        Map<String, Integer> values = parseValues(text);
         try {
             return switch (type) {
                 case AGENT_STALE -> {
@@ -104,6 +91,26 @@ final class AlertRuleParamsCodec {
         } catch (IllegalArgumentException e) {
             throw new IllegalStateException("stored rule parameters are outside their bounds", e);
         }
+    }
+
+    /** Reads the {@code key=value;...} column into insertion order; a malformed pair is refused. */
+    private static Map<String, Integer> parseValues(String text) {
+        Map<String, Integer> values = new LinkedHashMap<>();
+        if (text == null || text.isBlank()) {
+            return values;
+        }
+        for (String part : text.split(";")) {
+            int split = part.indexOf('=');
+            if (split <= 0) {
+                throw new IllegalStateException("stored rule parameters are malformed");
+            }
+            try {
+                values.put(part.substring(0, split), Integer.parseInt(part.substring(split + 1)));
+            } catch (NumberFormatException e) {
+                throw new IllegalStateException("stored rule parameters are malformed", e);
+            }
+        }
+        return values;
     }
 
     private static void requireOnly(Map<String, Integer> values, String... keys) {

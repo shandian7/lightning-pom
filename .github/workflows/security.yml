@@ -23,6 +23,10 @@ on:
     # Thursday 04:00 UTC, offset from the MySQL job so the two weekly sweeps do not queue together.
     - cron: "0 4 * * 4"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   dependency-check:
     name: OWASP dependency-check (fail on CVSS >= 7)

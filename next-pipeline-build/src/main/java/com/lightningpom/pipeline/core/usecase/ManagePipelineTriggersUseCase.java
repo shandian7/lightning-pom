@@ -93,24 +93,24 @@ public final class ManagePipelineTriggersUseCase {
             Instant now) {
         RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINE_TRIGGERS, tenant);
         require(tenant, definitionId);
+        requireNoExistingKind(tenant, definitionId, kind);
+        int interval = minIntervalSeconds == null ? 0 : minIntervalSeconds;
+        boolean on = enabled == null || enabled;
+        if (kind == PipelineTriggerKind.CRON) {
+            TriggerScheduleRules.requireCronExpression(cronExpression, timezone);
+            return cron(caller, tenant, definitionId, cronExpression, timezone, on, interval, now);
+        }
+        TriggerScheduleRules.requireNoHookExpression(cronExpression, timezone);
+        return hook(caller, tenant, definitionId, on, interval, now);
+    }
+
+    private void requireNoExistingKind(TenantId tenant, UUID definitionId, PipelineTriggerKind kind) {
         boolean exists =
                 triggers.triggers(tenant.value(), definitionId).stream().anyMatch(trigger -> trigger.kind() == kind);
         if (exists) {
             throw new PipelineTriggerConflictException(
                     "pipeline " + kind.name().toLowerCase(Locale.ROOT) + " trigger already exists");
         }
-        int interval = minIntervalSeconds == null ? 0 : minIntervalSeconds;
-        boolean on = enabled == null || enabled;
-        if (kind == PipelineTriggerKind.CRON) {
-            if (cronExpression == null || cronExpression.isBlank() || timezone == null || timezone.isBlank()) {
-                throw new StageRefInvalidException("a cron trigger requires cronExpression and timezone");
-            }
-            return cron(caller, tenant, definitionId, cronExpression, timezone, on, interval, now);
-        }
-        if ((cronExpression != null && !cronExpression.isBlank()) || (timezone != null && !timezone.isBlank())) {
-            throw new StageRefInvalidException("a hook trigger does not take cronExpression or timezone");
-        }
-        return hook(caller, tenant, definitionId, on, interval, now);
     }
 
     /**
@@ -132,43 +132,17 @@ public final class ManagePipelineTriggersUseCase {
         }
         PipelineTrigger current = requireTrigger(tenant, triggerId);
         boolean nextEnabled = enabled == null ? current.enabled() : enabled;
-        final String effectiveCron;
-        final String effectiveZone;
-        final Instant nextFire;
-        if (current.kind() == PipelineTriggerKind.CRON) {
-            effectiveCron = cronExpression == null || cronExpression.isBlank()
-                    ? current.cronExpression()
-                    : cronExpression.trim();
-            String requestedZone = timezone == null || timezone.isBlank() ? current.timezone() : timezone;
-            ZoneId zone;
-            try {
-                zone = ZoneId.of(requestedZone);
-            } catch (DateTimeException _) {
-                throw new StageRefInvalidException("timezone must be a valid IANA zone");
-            }
-            effectiveZone = zone.getId();
-            try {
-                nextFire = CronSchedule.parse(effectiveCron).nextAfter(now, zone);
-            } catch (IllegalArgumentException | IllegalStateException invalid) {
-                throw new StageRefInvalidException("cron expression is invalid: " + invalid.getMessage());
-            }
-        } else {
-            if ((cronExpression != null && !cronExpression.isBlank()) || (timezone != null && !timezone.isBlank())) {
-                throw new StageRefInvalidException("a hook trigger does not take cronExpression or timezone");
-            }
-            effectiveCron = null;
-            effectiveZone = null;
-            nextFire = null;
-        }
+        TriggerScheduleRules.ScheduleUpdate schedule =
+                TriggerScheduleRules.scheduleUpdate(current, cronExpression, timezone, now);
         unitOfWork.run(() -> {
             boolean changed = current.kind() == PipelineTriggerKind.CRON
                     ? triggers.updateCron(
                             tenant.value(),
                             triggerId,
-                            effectiveCron,
-                            effectiveZone,
+                            schedule.cron(),
+                            schedule.zone(),
                             nextEnabled,
-                            nextFire,
+                            schedule.nextFire(),
                             expectedUpdatedAt,
                             now)
                     : triggers.updateHookEnabled(tenant.value(), triggerId, nextEnabled, expectedUpdatedAt, now);

@@ -159,64 +159,8 @@ final class GraphAttemptLauncher {
             applyStageLimitPolicy(run, definition, aggregate, attempt, now);
             return;
         }
-        String lockKey = attempt.execution().concurrencyKey() == null
-                        || attempt.execution().concurrencyKey().isBlank()
-                ? "stage:" + attempt.stageKey()
-                : attempt.execution().concurrencyKey();
-        boolean started = unitOfWork.run(() -> {
-            if (admission != null) {
-                admission.lockAdmission(run.tenantId());
-                if (!manuallyAdmitted && !planner.stageCapacityAvailable(run)) {
-                    return false;
-                }
-                planner.ensureStageQueueItem(run, attempt, now);
-            }
-            PipelineQueueItem queueItem = planner.stageQueueItem(attempt);
-            boolean automaticAdmission = queueItem != null && queueItem.state() != PipelineQueueItem.State.ADMITTED;
-            if (!planner.admitStageQueueItem(attempt, now)) {
-                return false;
-            }
-            if (admission != null
-                    && lockKey != null
-                    && !lockKey.isBlank()
-                    && !admission.acquireResourceLock(
-                            run.tenantId(),
-                            lockKey,
-                            PipelineQueueItem.SubjectType.STAGE,
-                            attempt.id(),
-                            planner.stageHolderLimit(run),
-                            now)) {
-                return false;
-            }
-            if (!stageStore.startStage(
-                    run.tenantId(),
-                    attempt.id(),
-                    run.fencingToken(),
-                    now,
-                    now.plusSeconds(definition.timeoutSeconds()))) {
-                if (admission != null && lockKey != null && !lockKey.isBlank()) {
-                    admission.releaseResourceLock(run.tenantId(), lockKey, attempt.id(), now);
-                }
-                throw new IllegalStateException("graph attempt could not start under the current lease");
-            }
-            stageStore.updateStageAggregate(
-                    run.tenantId(),
-                    aggregate.id(),
-                    PipelineStageStatus.RUNNING,
-                    null,
-                    null,
-                    null,
-                    attempt.currentAttempt(),
-                    null,
-                    aggregate.execution().lastFailureCode(),
-                    aggregate.execution().outputsJson(),
-                    null,
-                    now);
-            if (automaticAdmission && queueItem != null) {
-                planner.auditQueue(run, queueItem, "pipeline.queue.admit", "ADMITTED", now);
-            }
-            return true;
-        });
+        boolean started = unitOfWork.run(
+                () -> startAttemptTransaction(run, definition, aggregate, attempt, now, manuallyAdmitted, admission));
         if (!started) {
             applyStageLimitPolicy(run, definition, aggregate, attempt, now);
             return;
@@ -233,6 +177,80 @@ final class GraphAttemptLauncher {
         }
         if (advance) {
             runs.driveRun(run);
+        }
+    }
+
+    private static String attemptLockKey(PipelineStageRun attempt) {
+        String concurrencyKey = attempt.execution().concurrencyKey();
+        return concurrencyKey == null || concurrencyKey.isBlank() ? "stage:" + attempt.stageKey() : concurrencyKey;
+    }
+
+    private boolean startAttemptTransaction(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            PipelineStageRun aggregate,
+            PipelineStageRun attempt,
+            Instant now,
+            boolean manuallyAdmitted,
+            PipelineAdmissionStore admission) {
+        if (admission != null) {
+            admission.lockAdmission(run.tenantId());
+            if (!manuallyAdmitted && !planner.stageCapacityAvailable(run)) {
+                return false;
+            }
+            planner.ensureStageQueueItem(run, attempt, now);
+        }
+        PipelineQueueItem queueItem = planner.stageQueueItem(attempt);
+        boolean automaticAdmission = queueItem != null && queueItem.state() != PipelineQueueItem.State.ADMITTED;
+        if (!planner.admitStageQueueItem(attempt, now)) {
+            return false;
+        }
+        String lockKey = attemptLockKey(attempt);
+        if (!acquireAttemptLock(admission, run, attempt.id(), lockKey, planner.stageHolderLimit(run), now)) {
+            return false;
+        }
+        if (!stageStore.startStage(
+                run.tenantId(), attempt.id(), run.fencingToken(), now, now.plusSeconds(definition.timeoutSeconds()))) {
+            releaseAttemptLock(admission, run, attempt.id(), lockKey, now);
+            throw new IllegalStateException("graph attempt could not start under the current lease");
+        }
+        stageStore.updateStageAggregate(
+                run.tenantId(),
+                aggregate.id(),
+                PipelineStageStatus.RUNNING,
+                null,
+                null,
+                null,
+                attempt.currentAttempt(),
+                null,
+                aggregate.execution().lastFailureCode(),
+                aggregate.execution().outputsJson(),
+                null,
+                now);
+        if (automaticAdmission && queueItem != null) {
+            planner.auditQueue(run, queueItem, "pipeline.queue.admit", "ADMITTED", now);
+        }
+        return true;
+    }
+
+    private static boolean acquireAttemptLock(
+            PipelineAdmissionStore admission,
+            PipelineRun run,
+            UUID attemptId,
+            String lockKey,
+            int holderLimit,
+            Instant now) {
+        if (admission == null || lockKey == null || lockKey.isBlank()) {
+            return true;
+        }
+        return admission.acquireResourceLock(
+                run.tenantId(), lockKey, PipelineQueueItem.SubjectType.STAGE, attemptId, holderLimit, now);
+    }
+
+    private static void releaseAttemptLock(
+            PipelineAdmissionStore admission, PipelineRun run, UUID attemptId, String lockKey, Instant now) {
+        if (admission != null && lockKey != null && !lockKey.isBlank()) {
+            admission.releaseResourceLock(run.tenantId(), lockKey, attemptId, now);
         }
     }
 

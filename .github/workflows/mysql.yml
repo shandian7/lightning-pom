@@ -21,6 +21,10 @@ on:
     # Monday 03:00 UTC. The delivery pipeline is the push gate; this is the weekly real-engine check.
     - cron: "0 3 * * 1"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   mysql:
     name: verify (cluster delivery against MySQL 26)

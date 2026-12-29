@@ -63,45 +63,73 @@ public final class McpToolSchemaPolicy {
                 problems.add(path + " uses " + forbidden);
             }
         }
+        inspectType(schema, path, problems, root);
+        inspectProperties(schema, path, problems, root);
+        inspectConstraints(schema, path, problems);
+        if (schema.containsKey("items")) {
+            if (schema.get("items") instanceof Map<?, ?> items) {
+                inspect(items, path + ".items", problems, false);
+            } else {
+                problems.add(path + ".items must be one schema");
+            }
+        }
+    }
+
+    private static void inspectType(Map<?, ?> schema, String path, List<String> problems, boolean root) {
         Object rawType = schema.get("type");
         if (rawType == null) {
             problems.add(path + " has no type");
         } else if (rawType instanceof String type) {
-            if (!TYPES.contains(type)) {
-                problems.add(path + " has unsupported type " + type);
-            }
-            if (root && !"object".equals(type)) {
-                problems.add("root type must be object");
-            }
+            inspectStringType(type, path, problems, root);
         } else if (rawType instanceof List<?> types) {
-            if (types.isEmpty()
-                    || types.stream().anyMatch(type -> !(type instanceof String text) || !TYPES.contains(text))) {
-                problems.add(path + " has an invalid type array");
-            }
-            if (root) {
-                problems.add("root type must be object");
-            }
+            inspectTypeArray(types, path, problems, root);
         } else {
             problems.add(path + " has an invalid type");
         }
+    }
 
-        if (schema.containsKey("properties")) {
-            if (!(schema.get("properties") instanceof Map<?, ?> properties)) {
-                problems.add(path + ".properties must be an object");
-            } else {
-                for (Map.Entry<?, ?> entry : properties.entrySet()) {
-                    if (!(entry.getKey() instanceof String name) || name.isBlank()) {
-                        problems.add(path + ".properties contains an invalid name");
-                    } else if (entry.getValue() instanceof Map<?, ?> child) {
-                        inspect(child, path + ".properties." + name, problems, false);
-                    } else {
-                        problems.add(path + ".properties." + name + " must be a schema");
-                    }
-                }
-            }
-        } else if (root) {
-            problems.add("root properties is missing");
+    private static void inspectStringType(String type, String path, List<String> problems, boolean root) {
+        if (!TYPES.contains(type)) {
+            problems.add(path + " has unsupported type " + type);
         }
+        if (root && !"object".equals(type)) {
+            problems.add("root type must be object");
+        }
+    }
+
+    private static void inspectTypeArray(List<?> types, String path, List<String> problems, boolean root) {
+        if (types.isEmpty()
+                || types.stream().anyMatch(type -> !(type instanceof String text) || !TYPES.contains(text))) {
+            problems.add(path + " has an invalid type array");
+        }
+        if (root) {
+            problems.add("root type must be object");
+        }
+    }
+
+    private void inspectProperties(Map<?, ?> schema, String path, List<String> problems, boolean root) {
+        if (!schema.containsKey("properties")) {
+            if (root) {
+                problems.add("root properties is missing");
+            }
+            return;
+        }
+        if (!(schema.get("properties") instanceof Map<?, ?> properties)) {
+            problems.add(path + ".properties must be an object");
+            return;
+        }
+        for (Map.Entry<?, ?> entry : properties.entrySet()) {
+            if (!(entry.getKey() instanceof String name) || name.isBlank()) {
+                problems.add(path + ".properties contains an invalid name");
+            } else if (entry.getValue() instanceof Map<?, ?> child) {
+                inspect(child, path + ".properties." + name, problems, false);
+            } else {
+                problems.add(path + ".properties." + name + " must be a schema");
+            }
+        }
+    }
+
+    private static void inspectConstraints(Map<?, ?> schema, String path, List<String> problems) {
         if (schema.containsKey("enum") && (!(schema.get("enum") instanceof List<?> values) || values.isEmpty())) {
             problems.add(path + ".enum must be a non-empty array");
         }
@@ -113,13 +141,6 @@ public final class McpToolSchemaPolicy {
         }
         if (schema.containsKey("additionalProperties") && !(schema.get("additionalProperties") instanceof Boolean)) {
             problems.add(path + ".additionalProperties must be boolean in P0");
-        }
-        if (schema.containsKey("items")) {
-            if (schema.get("items") instanceof Map<?, ?> items) {
-                inspect(items, path + ".items", problems, false);
-            } else {
-                problems.add(path + ".items must be one schema");
-            }
         }
     }
 

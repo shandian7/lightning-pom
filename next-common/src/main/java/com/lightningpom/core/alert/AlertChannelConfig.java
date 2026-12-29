@@ -160,13 +160,25 @@ public sealed interface AlertChannelConfig permits AlertChannelConfig.Email, Ale
         } catch (URISyntaxException e) {
             throw new IllegalArgumentException("a webhook url is not a URI", e);
         }
+        requireHttpOrHttps(parsed);
+        requireUrlHost(parsed);
+        requireNoCredentialsOrFragment(parsed);
+    }
+
+    private static void requireHttpOrHttps(URI parsed) {
         String scheme = parsed.getScheme();
         if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
             throw new IllegalArgumentException("a webhook url must be http or https");
         }
+    }
+
+    private static void requireUrlHost(URI parsed) {
         if (parsed.getHost() == null || parsed.getHost().isBlank()) {
             throw new IllegalArgumentException("a webhook url needs a host");
         }
+    }
+
+    private static void requireNoCredentialsOrFragment(URI parsed) {
         if (parsed.getUserInfo() != null) {
             throw new IllegalArgumentException("a webhook url must not carry credentials");
         }

@@ -17,11 +17,8 @@
 package com.lightningpom.pipeline.core.pipeline;
 
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.pipeline.PipelineApprovalPolicy;
-import com.lightningpom.core.pipeline.PipelineDagDisabledException;
 import com.lightningpom.core.pipeline.PipelineDependency;
 import com.lightningpom.core.pipeline.PipelineFeatures;
-import com.lightningpom.core.pipeline.PipelineJoin;
 import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineParameter;
 import com.lightningpom.core.pipeline.PipelineStageKind;
@@ -37,18 +34,18 @@ import java.util.UUID;
 final class PipelineStageValidator {
 
     private final PipelineValidator references;
-    private final PipelineFeatures features;
     private final PipelineStageExpressions expressions;
     private final PipelineStageOrchestrationValidator orchestration;
     private final PipelineSubPipelineValidator subPipelines;
+    private final PipelineStageGateRules gates;
 
     PipelineStageValidator(
             PipelineValidator references, PipelineFeatures features, PipelineSubPipelineCallResolver callResolver) {
         this.references = references;
-        this.features = features;
         this.expressions = new PipelineStageExpressions(features);
         this.orchestration = new PipelineStageOrchestrationValidator(features, expressions);
         this.subPipelines = new PipelineSubPipelineValidator(features, callResolver, expressions);
+        this.gates = new PipelineStageGateRules(features);
     }
 
     void validateStage(
@@ -68,13 +65,13 @@ final class PipelineStageValidator {
             direct.put(dependency.stageKey(), snapshot(byKey.get(dependency.stageKey())));
         }
         if (stage.kind() == PipelineStageKind.APPROVAL) {
-            validateApproval(stage);
+            gates.validateApproval(stage);
         } else if (stage.kind() != PipelineStageKind.PIPELINE) {
             references.validateConfig(tenant, snapshot, direct);
         }
         validateReleaseDependencies(stage, byKey);
         PipelineStageOrchestration orchestrationConfig = stage.orchestration();
-        validateJoin(stage, orchestrationConfig.join(), ancestors);
+        gates.validateJoin(stage, orchestrationConfig.join(), ancestors);
         orchestration.validateRetry(stage, orchestrationConfig.retry(), byKey, ancestors, parameterTypes);
         orchestration.validateExpressions(stage, byKey, ancestors, parameterTypes);
         orchestration.validateMatrix(stage, orchestrationConfig.matrix(), byKey, ancestors, parameterTypes);
@@ -134,71 +131,6 @@ final class PipelineStageValidator {
                 throw new PipelineGraphInvalidException("RELEASE upstreamStageKeys must be direct BUILD dependencies");
             }
         }
-    }
-
-    private void validateApproval(PipelineDraft.Stage stage) {
-        PipelineStageConfig config = stage.config();
-        if (config.approverIds().isEmpty()
-                || config.approverIds().size() > PipelineGraphLimits.MAX_PARAMETERS
-                || new HashSet<>(config.approverIds()).size()
-                        != config.approverIds().size()
-                || config.approvalTimeoutSeconds() == null
-                || config.approvalTimeoutSeconds() < 60
-                || config.approvalTimeoutSeconds() > 604800
-                || !"FAIL".equals(config.approvalTimeoutAction())) {
-            throw new PipelineGraphInvalidException("APPROVAL needs 1 to 50 distinct approvers and a valid timeout");
-        }
-        PipelineApprovalPolicy policy = stage.orchestration().approval();
-        if (policy == null
-                || policy.quorum() < 1
-                || policy.quorum() > config.approverIds().size()
-                || !"FAIL".equals(policy.onReject())) {
-            throw new PipelineGraphInvalidException("APPROVAL quorum or rejection policy is invalid");
-        }
-        if ((policy.scope() == PipelineApprovalPolicy.Scope.BRANCH || policy.quorum() > 1) && !features.joins()) {
-            throw new PipelineDagDisabledException("BRANCH and quorum approvals are disabled");
-        }
-    }
-
-    private void validateJoin(PipelineDraft.Stage stage, PipelineJoin join, Map<String, Set<String>> ancestors) {
-        if (join == null || !join.declared()) {
-            if (hasIndependentUpstreams(stage, ancestors)) {
-                throw new PipelineGraphInvalidException(
-                        "a stage joining independent branches must declare an explicit join");
-            }
-            return;
-        }
-        if (join.mode() == PipelineJoin.Mode.ALL) {
-            if (join.quorum() != null || join.cancelRemaining()) {
-                throw new PipelineGraphInvalidException("ALL joins cannot declare a quorum or cancelRemaining");
-            }
-            return;
-        }
-        if (!features.joins()) {
-            throw new PipelineDagDisabledException("ANY/QUORUM joins are disabled");
-        }
-        if (join.mode() == PipelineJoin.Mode.QUORUM
-                && (join.quorum() == null
-                        || join.quorum() < 1
-                        || join.quorum() > stage.dependsOn().size())) {
-            throw new PipelineGraphInvalidException("QUORUM must be between 1 and the dependency count");
-        }
-    }
-
-    private boolean hasIndependentUpstreams(PipelineDraft.Stage stage, Map<String, Set<String>> ancestors) {
-        List<String> upstreams =
-                stage.dependsOn().stream().map(PipelineDependency::stageKey).toList();
-        for (int i = 0; i < upstreams.size(); i++) {
-            for (int j = i + 1; j < upstreams.size(); j++) {
-                String left = upstreams.get(i);
-                String right = upstreams.get(j);
-                if (!ancestors.get(left).contains(right)
-                        && !ancestors.get(right).contains(left)) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     private void validateOutputs(PipelineDraft.Stage stage, List<PipelineOutput> outputs) {

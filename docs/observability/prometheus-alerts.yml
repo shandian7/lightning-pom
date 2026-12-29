@@ -33,6 +33,15 @@ groups:
           summary: "Internal service-token rejections above 2%"
           description: "A peer may be using a stale token or an unauthorised caller is probing /internal/**."
 
+      - alert: LightningPomInternalCallRateLimited
+        expr: sum(rate(lightningpom_internal_rate_limited_total[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Internal callers are hitting the per-caller rate ceiling"
+          description: "A peer is sending more /internal/** calls than LIGHTNINGPOM_INTERNAL_RATE_LIMIT_PER_MINUTE allows; check the caller's retry behaviour or raise the ceiling deliberately."
+
       - alert: LightningPomPipelineOutboxLagHigh
         expr: >-
           histogram_quantile(0.95,

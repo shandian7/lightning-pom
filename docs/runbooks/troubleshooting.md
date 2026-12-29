@@ -28,6 +28,9 @@
 | 看不到「使用 OIDC 登录」按钮 | issuer/client-id/redirect-uri 是否三件齐全 | 三者齐备才显示；只配一半会按禁用处理并记日志 |
 | 反复要求二次验证 | 会话空闲超时（默认 8h）；MFA 强制策略 | 属预期；缩短风险面可在部署侧收紧 |
 | session 表异常 | cluster 下 `spring.session.jdbc.initialize-schema=never`，schema 由 Flyway V45 提供 | **不要**改成 `always`：运行账号被刻意禁止 DDL |
+| 开工/重启后一小批登录返回 401，但账号密码没错 | 同源并发登录上限：`LoginThrottle.MAX_FAILURES = 10 / 15min` 是**在途**名额（认证前先占、成功后退还），不是只在密码错时计数；网关后置时 identity 看到的对端地址是网关（`OperatorLoginToken` 有意不信 `X-Forwarded-For`），全站因此共用同一个来源键 | 客户端错峰重试（登录成功不消耗额度，10 个在途名额只约束瞬时并发）；长期方案是把来源键改成受信转发地址，属安全设计变更，需单独评审 |
+
+**同源并发登录的复现口径**：本地 8 服务的 standalone 栈上，同一来源 16 路并发登录有 6 路、32 路有 22 路收到 401（每次恰好 10 路通过），与 `MAX_FAILURES` 的在途名额一致，不是密码错误。手工压测请把登录并发控制在 10 以内，或复用同一会话。
 
 ## 3. runner / agent 不在线
 

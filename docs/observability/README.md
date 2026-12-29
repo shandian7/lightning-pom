@@ -41,6 +41,7 @@ bound on MDC values. The default text layout stays unchanged for local terminals
 | Signal | Metric | Source |
 |---|---|---|
 | Internal door error rate | `lightningpom.internal.calls{outcome="accepted|rejected"}` | `InternalServiceTokenFilter` |
+| Internal door rate ceiling hits | `lightningpom.internal.rate_limited` | `InternalServiceTokenFilter` |
 | Pipeline outbox latency | `pipeline_chain_dispatch_latency_seconds` | `PipelineMetrics.chainDispatched` |
 | Active agent sessions and connections | `lightningpom.agent.sessions.active`, `lightningpom.agent.connections.open` | `AccessGatewayConfiguration` |
 | Session close / frame health | `lightningpom.agent.sessions.closed`, `lightningpom.agent.frames.ignored` | `ControlPlaneMetrics` |
@@ -55,12 +56,24 @@ before enabling paging.
 ## Load and soak baselines
 
 `tools/soak-test.mjs` is a dependency-free load driver against a running service: it signs in through
-the real cookie + CSRF handshake and repeatedly exercises read routes, reporting p50/p95/p99 latency
+the real cookie + CSRF handshake and repeatedly exercises read routes (`--routes` overrides the default
+session routes), reporting p50/p95/p99 latency
 and error rate with configurable duration and concurrency. The gate fails when the error rate exceeds
 `--max-error-rate` (default 1%), p95 exceeds `--max-p95-ms` (default 1500 ms), or p99 exceeds
 `--max-p99-ms` (default 3000 ms). `tools/perf-gate.sh` runs the JVM microbenchmarks behind
 `-Dlightningpom.perf.run=true`. The GitHub `soak.yml` workflow schedules the soak run.
 
-A full production-grade HTTP/WS/SSE/file-transfer k6 or Gatling baseline with p95/p99 regression
-thresholds is not shipped yet; the Prometheus SLO signals above are the machine-readable baseline
-that such a suite should compare against.
+Three path-specific baselines cover the remaining request shapes, each pairing a local driver with
+explicit p95/error-rate gates (`docs/runbooks/capacity-planning.md` §1.3 records reference readings):
+
+- `tools/sse-baseline.mjs` runs a local OpenAI-compatible stub and drives concurrent
+  `POST /api/v1/ai/chat` streams, recording time-to-first-event and time-to-done (`--max-first-event-p95-ms`,
+  `--max-p95-ms`, `--max-error-rate`).
+- `tools/pipeline-baseline.mjs` creates throwaway APPROVAL-only pipelines, triggers MANUAL runs and
+  cancels them, recording trigger-accept latency (`--max-p95-ms`, `--max-error-rate`).
+- `tools/agent-baseline.mjs` enrolls the packaged `next-agent` over its WebSocket session, then times
+  chunked upload/download round trips (`--max-upload-p95-ms`, `--max-download-p95-ms`, `--max-error-rate`).
+
+All three exit non-zero when a gate is exceeded, and are reference baselines rather than a production
+capacity promise; the Prometheus SLO signals above stay the machine-readable contract a heavier
+k6/Gatling suite would compare against.

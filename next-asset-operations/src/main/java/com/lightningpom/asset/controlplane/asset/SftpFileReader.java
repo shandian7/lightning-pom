@@ -67,14 +67,7 @@ final class SftpFileReader {
     Listing list(Asset asset, AssetCredentials credentials, String path) {
         String normalized = AssetPath.normalize(path);
         List<Entry> entries = sessions.run(asset, credentials, normalized, sftp -> {
-            SftpClient.Attributes self = sftp.lstat(normalized);
-            if (self.isSymbolicLink()) {
-                throw new IllegalArgumentException(
-                        normalized + " is a symbolic link; following links is not" + " enabled");
-            }
-            if (!self.isDirectory()) {
-                throw new IllegalArgumentException(normalized + " is not a directory");
-            }
+            requireListableDirectory(sftp, normalized);
             List<Entry> collected = new ArrayList<>();
             for (SftpClient.DirEntry listed : sftp.readDir(normalized)) {
                 String name = listed.getFilename();
@@ -89,34 +82,48 @@ final class SftpFileReader {
                             + " entries; the file manager refuses to build a listing that large, so browse a"
                             + " narrower path");
                 }
-                SftpClient.Attributes attributes = listed.getAttributes();
-                String link = null;
-                if (attributes.isSymbolicLink()) {
-                    try {
-                        link = sftp.readLink(SftpPaths.childOf(normalized, name));
-                    } catch (IOException bestEffortFailure) {
-                        // A link whose target cannot be read is still a link; the listing says so and the
-                        // text column stays empty rather than the whole directory failing.
-
-                        System.getLogger(SftpFileReader.class.getName())
-                                .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-                    }
-                }
-                collected.add(new Entry(
-                        name,
-                        typeOf(attributes),
-                        attributes.getSize(),
-                        modified(attributes),
-                        mode(attributes),
-                        attributes.getOwner(),
-                        attributes.getGroup(),
-                        link,
-                        attributes.isRegularFile() && attributes.getSize() <= AssetFileGateway.MAX_TEXT_BYTES));
+                collected.add(readEntry(sftp, normalized, name, listed.getAttributes()));
             }
             return collected;
         });
         entries.sort(BY_BROWSER_ORDER);
         return new Listing(normalized, AssetPath.parentOf(normalized), entries);
+    }
+
+    private static void requireListableDirectory(SftpClient sftp, String normalized) throws IOException {
+        SftpClient.Attributes self = sftp.lstat(normalized);
+        if (self.isSymbolicLink()) {
+            throw new IllegalArgumentException(normalized + " is a symbolic link; following links is not" + " enabled");
+        }
+        if (!self.isDirectory()) {
+            throw new IllegalArgumentException(normalized + " is not a directory");
+        }
+    }
+
+    private static Entry readEntry(SftpClient sftp, String normalized, String name, SftpClient.Attributes attributes)
+            throws IOException {
+        String link = null;
+        if (attributes.isSymbolicLink()) {
+            try {
+                link = sftp.readLink(SftpPaths.childOf(normalized, name));
+            } catch (IOException bestEffortFailure) {
+                // A link whose target cannot be read is still a link; the listing says so and the
+                // text column stays empty rather than the whole directory failing.
+
+                System.getLogger(SftpFileReader.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
+            }
+        }
+        return new Entry(
+                name,
+                typeOf(attributes),
+                attributes.getSize(),
+                modified(attributes),
+                mode(attributes),
+                attributes.getOwner(),
+                attributes.getGroup(),
+                link,
+                attributes.isRegularFile() && attributes.getSize() <= AssetFileGateway.MAX_TEXT_BYTES);
     }
 
     TextFile readText(Asset asset, AssetCredentials credentials, String path) {

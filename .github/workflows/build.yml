@@ -12,6 +12,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# One run per branch/PR: a new push cancels the superseded run instead of queueing behind it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   standalone:
     name: verify (standalone, then cluster, one runner)

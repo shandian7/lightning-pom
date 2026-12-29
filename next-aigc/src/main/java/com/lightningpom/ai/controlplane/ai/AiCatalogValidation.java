@@ -44,30 +44,13 @@ final class AiCatalogValidation {
         if (input == null) {
             throw new IllegalArgumentException("a provider body is required");
         }
-        String code = input.providerCode();
-        if (code == null || !code.matches("[a-z0-9][a-z0-9_-]{0,63}")) {
-            throw new IllegalArgumentException("providerCode must be 1-64 lowercase letters, digits, _ or -");
-        }
-        if (input.name() == null || input.name().isBlank() || input.name().length() > 128) {
-            throw new IllegalArgumentException("provider name is required and at most 128 characters");
-        }
+        requireProviderCode(input.providerCode());
+        requireBoundedText(input.name(), 128, "provider name is required and at most 128 characters");
         if (input.logoKey() != null && input.logoKey().length() > 200) {
             throw new IllegalArgumentException("logoKey is at most 200 characters");
         }
-        String baseUrl = input.baseUrl();
-        if (baseUrl == null || baseUrl.isBlank() || baseUrl.length() > 500) {
-            throw new IllegalArgumentException("baseUrl is required and at most 500 characters");
-        }
-        if (!properties.isValidBaseUrl(baseUrl)) {
-            throw new IllegalArgumentException("baseUrl must be an absolute URI with a host");
-        }
-        if (input.capabilities() == null
-                || input.capabilities().isEmpty()
-                || !CAPABILITIES.containsAll(input.capabilities())
-                || new HashSet<>(input.capabilities()).size()
-                        != input.capabilities().size()) {
-            throw new IllegalArgumentException("capabilities must be a non-empty unique subset of CHAT, EMBEDDING");
-        }
+        requireBaseUrl(input.baseUrl());
+        requireCapabilities(input.capabilities());
         if (create && input.id() != null) {
             throw new IllegalArgumentException("provider id is assigned by the server");
         }
@@ -84,15 +67,37 @@ final class AiCatalogValidation {
         if (!provider.capabilities().contains(input.modelType())) {
             throw new IllegalArgumentException("the provider does not declare capability " + input.modelType());
         }
-        if (input.modelName() == null
-                || input.modelName().isBlank()
-                || input.modelName().length() > 200) {
-            throw new IllegalArgumentException("modelName is required and at most 200 characters");
+        requireBoundedText(input.modelName(), 200, "modelName is required and at most 200 characters");
+        requireBoundedText(input.displayName(), 200, "displayName is required and at most 200 characters");
+    }
+
+    private static void requireProviderCode(String code) {
+        if (code == null || !code.matches("[a-z0-9][a-z0-9_-]{0,63}")) {
+            throw new IllegalArgumentException("providerCode must be 1-64 lowercase letters, digits, _ or -");
         }
-        if (input.displayName() == null
-                || input.displayName().isBlank()
-                || input.displayName().length() > 200) {
-            throw new IllegalArgumentException("displayName is required and at most 200 characters");
+    }
+
+    private static void requireBoundedText(String value, int max, String message) {
+        if (value == null || value.isBlank() || value.length() > max) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
+    private void requireBaseUrl(String baseUrl) {
+        if (baseUrl == null || baseUrl.isBlank() || baseUrl.length() > 500) {
+            throw new IllegalArgumentException("baseUrl is required and at most 500 characters");
+        }
+        if (!properties.isValidBaseUrl(baseUrl)) {
+            throw new IllegalArgumentException("baseUrl must be an absolute URI with a host");
+        }
+    }
+
+    private static void requireCapabilities(List<String> capabilities) {
+        if (capabilities == null
+                || capabilities.isEmpty()
+                || !CAPABILITIES.containsAll(capabilities)
+                || new HashSet<>(capabilities).size() != capabilities.size()) {
+            throw new IllegalArgumentException("capabilities must be a non-empty unique subset of CHAT, EMBEDDING");
         }
     }
 

@@ -18,6 +18,8 @@ package com.lightningpom.agent.session;
 
 import com.lightningpom.agent.file.AgentFileRoles;
 import com.lightningpom.agent.upgrade.AgentUpgradeWorker;
+import com.lightningpom.protocol.AgentUpgradeApply;
+import com.lightningpom.protocol.AgentUpgradeOffer;
 import com.lightningpom.protocol.FileAck;
 import com.lightningpom.protocol.FileCancel;
 import com.lightningpom.protocol.FileChunk;
@@ -45,18 +47,50 @@ final class FileFrameRouter {
     private final AgentUpgradeWorker upgrade;
     private final AgentFrameSender sender;
     private final ExecutorService commands;
+    private final AgentUpgradeFrames upgradeFrames;
 
     FileFrameRouter(
             FrameCodec codec,
             AgentFileRoles files,
             AgentUpgradeWorker upgrade,
             AgentFrameSender sender,
-            ExecutorService commands) {
+            ExecutorService commands,
+            AgentUpgradeFrames upgradeFrames) {
         this.codec = codec;
         this.files = files;
         this.upgrade = upgrade;
         this.sender = sender;
         this.commands = commands;
+        this.upgradeFrames = upgradeFrames;
+    }
+
+    /** Dispatches one file or upgrade frame; returns false for frame types owned elsewhere. */
+    boolean dispatchFileAndUpgrade(DecodedFrame frame) {
+        return switch (frame.type()) {
+            case FILE_OPEN, FILE_CHUNK, FILE_CLOSE -> {
+                routePush(frame);
+                yield true;
+            }
+            case FILE_PULL_REQUEST,
+                    FILE_ACK,
+                    FILE_FINISHED,
+                    FILE_MANAGE_REQUEST,
+                    FILE_WRITE_REQUEST,
+                    FILE_DELETE_REQUEST,
+                    FILE_CANCEL -> {
+                handleFile(frame);
+                yield true;
+            }
+            case AGENT_UPGRADE_OFFER -> {
+                upgradeFrames.offer(codec.body(frame, AgentUpgradeOffer.class));
+                yield true;
+            }
+            case AGENT_UPGRADE_APPLY -> {
+                upgradeFrames.apply(codec.body(frame, AgentUpgradeApply.class));
+                yield true;
+            }
+            default -> false;
+        };
     }
 
     void handleFile(DecodedFrame frame) {

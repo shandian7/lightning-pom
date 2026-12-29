@@ -53,7 +53,7 @@ import org.junit.jupiter.api.Test;
  * <p>The thirteen shared-use-case details in the exemption list were measured in the 2026-12-23 boundary pass:
  * each is referenced by only one service, but its caller in {@code next-common} is used by several services
  * (for example {@code TenantStore} by ten, {@code AssetStore} by five, {@code RolePolicy} by four). Moving the
- * detail out would force the shared caller into a service or duplicate it across services. The seven
+ * detail out would force the shared caller into a service or duplicate it across services. The eight
  * kernel-internal helpers have no external production caller and exist only inside the shared layer.
  */
 class SharedKernelBoundaryTest {
@@ -105,6 +105,7 @@ class SharedKernelBoundaryTest {
             Map.entry("BuildOpenValidation", "kernel-internal validation helper for build contracts"),
             Map.entry("CommandRejectedException", "kernel-internal command exception type"),
             Map.entry("EnvironmentPolicy", "kernel-internal environment policy helper"),
+            Map.entry("FleetTally", "kernel-internal agent and transfer count helper for ReadOpsSummaryUseCase"),
             Map.entry("GitUrls", "kernel-internal git URL helper"),
             Map.entry("SvnJobChecks", "kernel-internal SVN job validation helper"),
             Map.entry("WireText", "kernel-internal wire text helper"));

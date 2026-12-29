@@ -51,6 +51,15 @@ if [ -s "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
     exit 1
 fi
 
-nohup "$JAVA" -jar "$JAR" "$@" >>"$LOG_FILE" 2>&1 &
+# Sizing and startup: MaxRAMPercentage follows the container/cgroup limit (or host RAM on bare
+# metal), and the class-data archive cuts cold-start time. LIGHTNINGPOM_JVM_OPTS replaces the whole
+# string; LIGHTNINGPOM_CDS=off skips the archive, which is what a read-only run/ needs.
+JVM_OPTS=${LIGHTNINGPOM_JVM_OPTS:--XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError}
+if [ "${LIGHTNINGPOM_CDS:-on}" != "off" ]; then
+    JVM_OPTS="$JVM_OPTS -XX:+AutoCreateSharedArchive -XX:SharedArchiveFile=$RUN_DIR/access-gateway.jsa"
+fi
+
+# shellcheck disable=SC2086 # JVM_OPTS is a flag list, not a single argument
+nohup "$JAVA" $JVM_OPTS -jar "$JAR" "$@" >>"$LOG_FILE" 2>&1 &
 echo $! >"$PID_FILE"
 echo "access-gateway service started as pid $(cat "$PID_FILE"), log: $LOG_FILE"

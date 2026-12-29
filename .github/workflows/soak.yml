@@ -34,6 +34,10 @@ on:
     # Saturday 06:00 UTC, after the weekday engine and security sweeps so a red is attributable.
     - cron: "0 6 * * 6"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   standalone:
     name: load/soak (standalone, SQLite)

@@ -52,29 +52,40 @@ final class AiCatalogResolver {
     Optional<AiService.EffectiveConfig> resolveForTenant(
             com.lightningpom.core.TenantId tenant, boolean requireKey, String modelId, String type) {
         Map<String, String> values = variables.values(tenant);
-        if (catalog != null && cipher != null) {
-            Map<UUID, String> keys = credentialKeys(tenant);
-            List<CatalogCandidate> candidates =
-                    usableCatalogModels(tenant, type, keys, requireKey).toList();
+        if (catalog == null || cipher == null) {
             if (modelId != null && !modelId.isBlank()) {
-                UUID id = UUID.fromString(modelId);
-                CatalogCandidate selected = candidates.stream()
-                        .filter(candidate -> candidate.model().id().equals(id))
-                        .findFirst()
-                        .orElseThrow(() -> new com.lightningpom.core.ai.AiCatalogException(
-                                "the selected AI model is not enabled for this tenant"));
-                return Optional.of(selected.effective());
+                throw new com.lightningpom.core.ai.AiCatalogException("the selected AI model is unavailable");
             }
-            if (!candidates.isEmpty()) {
-                return Optional.of(candidates.getFirst().effective());
-            }
-        } else if (modelId != null && !modelId.isBlank()) {
-            throw new com.lightningpom.core.ai.AiCatalogException("the selected AI model is unavailable");
+            return legacyConfig(values, requireKey, type);
         }
+        Optional<AiService.EffectiveConfig> selected = resolveCatalog(tenant, requireKey, modelId, type);
+        return selected.isPresent() ? selected : legacyConfig(values, requireKey, type);
+    }
 
-        // Only the tenant's own sealed variables feed this branch now; without them (and without a
-        // catalogue row above) there is no model to call - source NONE, and the console points the
-        // operator at Model settings instead of silently using some deployment default.
+    private Optional<AiService.EffectiveConfig> resolveCatalog(
+            com.lightningpom.core.TenantId tenant, boolean requireKey, String modelId, String type) {
+        Map<UUID, String> keys = credentialKeys(tenant);
+        List<CatalogCandidate> candidates =
+                usableCatalogModels(tenant, type, keys, requireKey).toList();
+        if (modelId != null && !modelId.isBlank()) {
+            UUID id = UUID.fromString(modelId);
+            CatalogCandidate selected = candidates.stream()
+                    .filter(candidate -> candidate.model().id().equals(id))
+                    .findFirst()
+                    .orElseThrow(() -> new com.lightningpom.core.ai.AiCatalogException(
+                            "the selected AI model is not enabled for this tenant"));
+            return Optional.of(selected.effective());
+        }
+        return candidates.isEmpty()
+                ? Optional.empty()
+                : Optional.of(candidates.getFirst().effective());
+    }
+
+    // Only the tenant's own sealed variables feed this branch now; without them (and without a
+    // catalogue row above) there is no model to call - source NONE, and the console points the
+    // operator at Model settings instead of silently using some deployment default.
+    private static Optional<AiService.EffectiveConfig> legacyConfig(
+            Map<String, String> values, boolean requireKey, String type) {
         String model = "EMBEDDING".equals(type)
                 ? values.get(AiProperties.EMBEDDING_MODEL_VARIABLE)
                 : values.get(AiProperties.MODEL_VARIABLE);

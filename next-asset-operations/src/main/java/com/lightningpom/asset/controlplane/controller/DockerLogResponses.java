@@ -48,8 +48,7 @@ final class DockerLogResponses {
             boolean follow,
             HttpServletResponse response) {
         DockerLogStreamPump pump = new DockerLogStreamPump();
-        var opened = logs.open(caller, caller.tenant(), AgentId.parse(agentId), containerId, tail, follow, pump);
-        pump.attach(opened);
+        pump.attach(logs.open(caller, caller.tenant(), AgentId.parse(agentId), containerId, tail, follow, pump));
         return emit(pump, response);
     }
 
@@ -63,8 +62,7 @@ final class DockerLogResponses {
             boolean follow,
             HttpServletResponse response) {
         DockerLogStreamPump pump = new DockerLogStreamPump();
-        var opened = logs.open(caller, caller.tenant(), AgentId.parse(agentId), target, targetId, tail, follow, pump);
-        pump.attach(opened);
+        pump.attach(logs.open(caller, caller.tenant(), AgentId.parse(agentId), target, targetId, tail, follow, pump));
         return emit(pump, response);
     }
 

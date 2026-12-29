@@ -96,6 +96,18 @@ standalone 用 SQLite，无中间件。控制面拆为 8 个 Spring Boot 服务�
    代理到 `LIGHTNINGPOM_BACKEND`，默认 `http://127.0.0.1:18081`（即接入网关），**不要**
    指向某个单一业务服务。
 
+本地评测可改用 `tools/standalone-up.sh` 一条命令拉起整个 standalone 控制面（缺 jar 时自动打包，
+按 identity → gateway → 其余六个的顺序启动并等就绪，状态与日志在 `work/standalone/`）：
+
+```bash
+bash tools/standalone-up.sh up      # http://127.0.0.1:18081，admin / admin1234567（首登强制改密）
+bash tools/standalone-up.sh status
+bash tools/standalone-up.sh down
+```
+
+启动顺序与单机最低资源规格见 [deployment.md](docs/runbooks/deployment.md) §3.1 与
+[ADR 0013](docs/adr/0013-standalone-orchestration-and-footprint.md)。
+
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 25)   # macOS；其他系统指向你的 JDK 25
 

@@ -33,45 +33,57 @@ final class DockerExecFrames {
     /**
      * Writes queued stdin commands on one thread, preserving the order the control plane sent them. A write can
      * block for as long as the process refuses to read; parking here keeps that cost off both the socket and
-     * the engine callback threads.
+     * the engine callback threads. The session is borrowed from the shared exec state, which owns its close.
      */
+    @SuppressWarnings("PMD.CloseResource")
     static void pumpStdin(ActiveExecState exec) {
         DockerDaemon.ExecSession session = exec.session;
         if (session == null) {
             return;
         }
         try {
-            while (true) {
-                ActiveExecState.StdinCommand command = exec.stdin.take();
-                if (command.text() != null) {
-                    exec.stdinBytes.addAndGet(-command.text().length());
-                }
-                if (exec.ended || exec.cancelled.get()) {
-                    return;
-                }
-                if (command.endOfInput()) {
-                    session.closeInput();
-                    return;
-                }
-                session.input(command.text());
-            }
+            writeQueuedCommands(exec, session);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (RuntimeException e) {
+            rememberStdinFailure(exec, session, e);
+        }
+    }
+
+    /** Drains the queue in order until the session ends or the input is closed. */
+    private static void writeQueuedCommands(ActiveExecState exec, DockerDaemon.ExecSession session)
+            throws InterruptedException {
+        while (true) {
+            ActiveExecState.StdinCommand command = exec.stdin.take();
+            if (command.text() != null) {
+                exec.stdinBytes.addAndGet(-command.text().length());
+            }
             if (exec.ended || exec.cancelled.get()) {
                 return;
             }
-            // The process stopped accepting input while the session was live. Remember the cause so the run
-            // sends one failure frame instead of an EXIT that would claim a clean process end.
-            exec.stdinFailure = e;
-            try {
-                session.cancel();
-            } catch (RuntimeException cancelFailure) {
-                LOG.log(
-                        System.Logger.Level.DEBUG,
-                        () -> "could not cancel exec " + exec.requestId + " after a stdin failure: "
-                                + cancelFailure.getClass().getSimpleName());
+            if (command.endOfInput()) {
+                session.closeInput();
+                return;
             }
+            session.input(command.text());
+        }
+    }
+
+    private static void rememberStdinFailure(
+            ActiveExecState exec, DockerDaemon.ExecSession session, RuntimeException failure) {
+        if (exec.ended || exec.cancelled.get()) {
+            return;
+        }
+        // The process stopped accepting input while the session was live. Remember the cause so the run
+        // sends one failure frame instead of an EXIT that would claim a clean process end.
+        exec.stdinFailure = failure;
+        try {
+            session.cancel();
+        } catch (RuntimeException cancelFailure) {
+            LOG.log(
+                    System.Logger.Level.DEBUG,
+                    () -> "could not cancel exec " + exec.requestId + " after a stdin failure: "
+                            + cancelFailure.getClass().getSimpleName());
         }
     }
 
@@ -147,7 +159,9 @@ final class DockerExecFrames {
     /**
      * Stops one session from any thread. Both switches are set before the engine is touched: a cancel that
      * arrived while the session was still being opened must be visible to the task that is about to start it.
+     * The borrowed session is cancelled here; its owning task still closes it.
      */
+    @SuppressWarnings("PMD.CloseResource")
     static void stopExec(ActiveExecState exec) {
         exec.cancelled.set(true);
         DockerDaemon.ExecSession session = exec.session;

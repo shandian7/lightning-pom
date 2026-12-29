@@ -46,44 +46,55 @@ final class TransferSpoolCollector {
             Path directory, Set<Path> delivering, Set<String> receiving, Instant now, Predicate<String> stillInFlight) {
         List<SpoolLeftovers.Delivered> delivered = new ArrayList<>();
         Path pulls = directory.resolve("pulls");
-        if (Files.isDirectory(pulls)) {
-            try (var entries = Files.list(pulls)) {
-                for (Path file : entries.toList()) {
-                    if (!Files.isRegularFile(file) || delivering.contains(file)) {
-                        continue;
-                    }
-                    Path fileName = file.getFileName();
-                    if (fileName == null) {
-                        continue;
-                    }
-                    String transferId = fileName.toString();
-                    if (!stillInFlight.test(transferId)) {
-                        continue;
-                    }
-                    try {
-                        delivered.add(new SpoolLeftovers.Delivered(
-                                transferId, Files.size(file), ContentDigest.hexOfEntireFile(file)));
-                    } catch (IOException bestEffortFailure) {
-                        // A file we cannot read is not evidence; the age sweep will take it eventually.
-
-                        System.getLogger(TransferSpool.class.getName())
-                                .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-                    }
-                }
-            } catch (IOException _) {
-                return new SpoolLeftovers(delivered, List.of());
-            }
+        if (Files.isDirectory(pulls) && !collectDelivered(pulls, delivering, stillInFlight, delivered)) {
+            return new SpoolLeftovers(delivered, List.of());
         }
-        List<String> abandoned = new ArrayList<>();
+        return new SpoolLeftovers(delivered, abandoned(directory, receiving, stillInFlight, now));
+    }
+
+    private static boolean collectDelivered(
+            Path pulls,
+            Set<Path> delivering,
+            Predicate<String> stillInFlight,
+            List<SpoolLeftovers.Delivered> delivered) {
+        try (var entries = Files.list(pulls)) {
+            for (Path file : entries.toList()) {
+                Path fileName = file.getFileName();
+                if (fileName == null || !Files.isRegularFile(file) || delivering.contains(file)) {
+                    continue;
+                }
+                String transferId = fileName.toString();
+                if (!stillInFlight.test(transferId)) {
+                    continue;
+                }
+                try {
+                    delivered.add(new SpoolLeftovers.Delivered(
+                            transferId, Files.size(file), ContentDigest.hexOfEntireFile(file)));
+                } catch (IOException bestEffortFailure) {
+                    // A file we cannot read is not evidence; the age sweep will take it eventually.
+
+                    System.getLogger(TransferSpool.class.getName())
+                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
+                }
+            }
+            return true;
+        } catch (IOException _) {
+            return false;
+        }
+    }
+
+    private static List<String> abandoned(
+            Path directory, Set<String> receiving, Predicate<String> stillInFlight, Instant now) {
+        List<String> out = new ArrayList<>();
         for (String transferId : PartialTransfer.expiredTransferIds(directory, now)) {
             // The same protection discardExpired gives the file: a transfer this instance is still receiving
             // has outlived its sidecar's deadline, not the transfer. Reporting it abandoned would close a live
             // row FAILED while its driver keeps writing, and the finish that follows would find no row to close.
             if (!receiving.contains(transferId) && stillInFlight.test(transferId)) {
-                abandoned.add(transferId);
+                out.add(transferId);
             }
         }
-        return new SpoolLeftovers(delivered, abandoned);
+        return out;
     }
 
     static int discardPublishedBefore(Path directory, Set<Path> delivering, Instant cutoff) {

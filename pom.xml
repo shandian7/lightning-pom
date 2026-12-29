@@ -131,8 +131,15 @@
         <module>next-audit-service</module>
         <module>next-agent</module>
         <module>next-runner</module>
-        <module>next-archtests</module>
+        <!--
+          The wire contract tests are declared before the architecture tests on purpose: AdapterConformance-
+          InventoryTest walks the compiled test-classes of the repository to decide which conformance-suite
+          runs exist, and it can only see a run that a module has already compiled. Declared after the
+          archtests, every suite run that lives here was invisible on a clean build - `mvn clean verify`
+          failed on JdbcLoginThrottle even though the run that covers it was in this module.
+        -->
         <module>next-contract-tests</module>
+        <module>next-archtests</module>
         <module>next-dist</module>
     </modules>
 
@@ -415,6 +422,14 @@
                     <groupId>org.springframework.boot</groupId>
                     <artifactId>spring-boot-maven-plugin</artifactId>
                     <version>${spring-boot.version}</version>
+                    <configuration>
+                        <!-- Boot 4.2 writes BOOT-INF/layers.idx by default; stating it here keeps
+                             the Dockerfile's tools-mode layer extraction cache split explicit even
+                             if a future plugin default flips. Library modules never bind repackage. -->
+                        <layers>
+                            <enabled>true</enabled>
+                        </layers>
+                    </configuration>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>

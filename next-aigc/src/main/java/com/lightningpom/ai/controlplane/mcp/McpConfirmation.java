@@ -78,6 +78,15 @@ public final class McpConfirmation {
             String tool,
             Map<String, Object> args,
             Instant now) {
+        String[] parts = requireSignedParts(token);
+        if (!MessageDigest.isEqual(
+                sign(keyring, parts[0]).getBytes(StandardCharsets.UTF_8), parts[1].getBytes(StandardCharsets.UTF_8))) {
+            throw new IllegalArgumentException("a confirmation token signature did not verify");
+        }
+        return parseConfirmedCall(decodePayload(parts[0]), tenant, clientId, tool, args, now);
+    }
+
+    private static String[] requireSignedParts(String token) {
         if (token == null || !token.startsWith(PREFIX)) {
             throw new IllegalArgumentException("a confirmation token is required");
         }
@@ -85,16 +94,19 @@ public final class McpConfirmation {
         if (parts.length != 2) {
             throw new IllegalArgumentException("a confirmation token is malformed");
         }
-        if (!MessageDigest.isEqual(
-                sign(keyring, parts[0]).getBytes(StandardCharsets.UTF_8), parts[1].getBytes(StandardCharsets.UTF_8))) {
-            throw new IllegalArgumentException("a confirmation token signature did not verify");
-        }
-        String payload;
+        return parts;
+    }
+
+    private static String decodePayload(String encoded) {
         try {
-            payload = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8);
+            return new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException malformed) {
             throw new IllegalArgumentException("a confirmation token payload is not base64url", malformed);
         }
+    }
+
+    private static String parseConfirmedCall(
+            String payload, TenantId tenant, String clientId, String tool, Map<String, Object> args, Instant now) {
         String[] fields = payload.split("\\|", -1);
         if (fields.length != 6) {
             throw new IllegalArgumentException("a confirmation token payload is incomplete");

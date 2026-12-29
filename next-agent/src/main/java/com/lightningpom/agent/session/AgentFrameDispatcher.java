@@ -25,41 +25,15 @@ import com.lightningpom.core.port.BuildDaemon;
 import com.lightningpom.core.port.DockerDaemon;
 import com.lightningpom.core.port.DockerSwarmDaemon;
 import com.lightningpom.credential.Ed25519;
-import com.lightningpom.protocol.AgentUpgradeApply;
-import com.lightningpom.protocol.AgentUpgradeOffer;
-import com.lightningpom.protocol.BuildCancel;
-import com.lightningpom.protocol.BuildOpen;
 import com.lightningpom.protocol.Challenge;
 import com.lightningpom.protocol.ChallengeAnswer;
 import com.lightningpom.protocol.CommandAbort;
-import com.lightningpom.protocol.DockerActionRequest;
-import com.lightningpom.protocol.DockerBuildOpen;
-import com.lightningpom.protocol.DockerExecCancel;
-import com.lightningpom.protocol.DockerExecClose;
-import com.lightningpom.protocol.DockerExecInput;
-import com.lightningpom.protocol.DockerExecOpen;
-import com.lightningpom.protocol.DockerImageRemoveRequest;
-import com.lightningpom.protocol.DockerListRequest;
-import com.lightningpom.protocol.DockerLogCancel;
-import com.lightningpom.protocol.DockerLogOpen;
-import com.lightningpom.protocol.DockerPullCancel;
-import com.lightningpom.protocol.DockerPullRequest;
 import com.lightningpom.protocol.Heartbeat;
 import com.lightningpom.protocol.HelloAck;
 import com.lightningpom.protocol.MsgType;
 import com.lightningpom.protocol.NodeMetrics;
 import com.lightningpom.protocol.ProtocolVersion;
-import com.lightningpom.protocol.ServiceDefinitionFrame;
-import com.lightningpom.protocol.ServiceDesiredStateFrame;
-import com.lightningpom.protocol.ServiceLogRequest;
-import com.lightningpom.protocol.ServiceSnapshotFrame;
 import com.lightningpom.protocol.StageActivityAck;
-import com.lightningpom.protocol.SvnBuildOpen;
-import com.lightningpom.protocol.SvnInfoRequest;
-import com.lightningpom.protocol.SwarmListRequest;
-import com.lightningpom.protocol.SwarmLogOpen;
-import com.lightningpom.protocol.SwarmServiceActionRequest;
-import com.lightningpom.protocol.SwarmServiceUpsertRequest;
 import com.lightningpom.session.DecodedFrame;
 import com.lightningpom.session.FrameCodec;
 import java.security.PrivateKey;
@@ -111,6 +85,7 @@ final class AgentFrameDispatcher {
     private final AgentUpgradeWorker upgrade;
     private final AgentStageReports reports;
     private final AgentUpgradeFrames upgradeFrames;
+    private final AgentWorkerFrameRouter workerFrames;
 
     private volatile CompletableFuture<Heartbeat> awaitingHeartbeat;
 
@@ -179,9 +154,11 @@ final class AgentFrameDispatcher {
                         sender::send,
                         upgradeConfig.exitHook());
         this.dispatch = new AgentCommandDispatch(sender, policy);
-        this.fileRouter = new FileFrameRouter(codec, files, upgrade, sender, commands);
-        this.reports = new AgentStageReports(sender, this.build, dispatch.runningIds(), dispatch.stopMap());
         this.upgradeFrames = new AgentUpgradeFrames(upgrade, sender);
+        this.fileRouter = new FileFrameRouter(codec, files, upgrade, sender, commands, upgradeFrames);
+        this.reports = new AgentStageReports(sender, this.build, dispatch.runningIds(), dispatch.stopMap());
+        this.workerFrames =
+                new AgentWorkerFrameRouter(codec, commands, this.docker, this.swarm, this.build, this.services);
     }
 
     /** Whether this agent advertises {@code agent.upgrade}: a worker exists and its anchor and staging are usable. */
@@ -221,44 +198,18 @@ final class AgentFrameDispatcher {
                 commands.execute(() -> dispatch.run(spec));
             }
             case COMMAND_ABORT -> dispatch.abort(codec.body(frame, CommandAbort.class));
-            case FILE_OPEN, FILE_CHUNK, FILE_CLOSE -> fileRouter.routePush(frame);
-            case AGENT_UPGRADE_OFFER -> upgradeFrames.offer(codec.body(frame, AgentUpgradeOffer.class));
-            case AGENT_UPGRADE_APPLY -> upgradeFrames.apply(codec.body(frame, AgentUpgradeApply.class));
-            case FILE_PULL_REQUEST,
-                    FILE_ACK,
-                    FILE_FINISHED,
-                    FILE_MANAGE_REQUEST,
-                    FILE_WRITE_REQUEST,
-                    FILE_DELETE_REQUEST,
-                    FILE_CANCEL -> fileRouter.handleFile(frame);
-            case DOCKER_ACTION_REQUEST,
-                    DOCKER_PULL_REQUEST,
-                    DOCKER_PULL_CANCEL,
-                    DOCKER_IMAGE_REMOVE_REQUEST,
-                    DOCKER_LIST_REQUEST,
-                    DOCKER_LOG_OPEN,
-                    DOCKER_LOG_CANCEL,
-                    DOCKER_EXEC_OPEN,
-                    DOCKER_EXEC_INPUT,
-                    DOCKER_EXEC_CLOSE,
-                    DOCKER_EXEC_CANCEL -> handleDocker(frame);
-            case SWARM_LIST_REQUEST,
-                    SWARM_SERVICE_ACTION_REQUEST,
-                    SWARM_SERVICE_UPSERT_REQUEST,
-                    SWARM_LOG_OPEN,
-                    SWARM_LOG_CANCEL -> handleSwarm(frame);
-            case BUILD_OPEN, DOCKER_BUILD_OPEN, SVN_BUILD_OPEN, SVN_INFO_REQUEST, BUILD_CANCEL -> handleBuild(frame);
-            case SERVICE_DEFINITION, SERVICE_DESIRED_STATE, SERVICE_LOG_REQUEST, SERVICE_SNAPSHOT ->
-                handleService(frame);
             case HEARTBEAT -> answerHeartbeat(frame);
             case ERROR -> rejection.accept("control plane rejected the session: " + payload);
             case STAGE_ACTIVITY_ACK -> reports.activityAck(codec.body(frame, StageActivityAck.class));
             default -> {
-                // Unknown to the agent; ignore. Logged at debug so a newer peer's frame leaves a trace
-                // without turning a benign append-only skip into an operator-facing warning.
-                LOG.log(
-                        System.Logger.Level.DEBUG,
-                        () -> "ignoring an unknown frame type " + frame.type().code());
+                if (!fileRouter.dispatchFileAndUpgrade(frame) && !workerFrames.dispatch(frame)) {
+                    // Unknown to the agent; ignore. Logged at debug so a newer peer's frame leaves a trace
+                    // without turning a benign append-only skip into an operator-facing warning.
+                    LOG.log(
+                            System.Logger.Level.DEBUG,
+                            () -> "ignoring an unknown frame type "
+                                    + frame.type().code());
+                }
             }
         }
     }
@@ -268,59 +219,6 @@ final class AgentFrameDispatcher {
         byte[] input = Ed25519.signingInput(challenge.sessionId(), challenge.nonce());
         var signature = Ed25519.sign(privateKey, input);
         sender.send(MsgType.CHALLENGE_ANSWER, new ChallengeAnswer(challenge.sessionId(), signature));
-    }
-
-    private void handleDocker(DecodedFrame frame) {
-        switch (frame.type()) {
-            case DOCKER_ACTION_REQUEST -> docker.action(codec.body(frame, DockerActionRequest.class));
-            case DOCKER_PULL_REQUEST -> docker.pull(codec.body(frame, DockerPullRequest.class));
-            case DOCKER_PULL_CANCEL -> docker.cancel(codec.body(frame, DockerPullCancel.class));
-            case DOCKER_IMAGE_REMOVE_REQUEST -> docker.removeImage(codec.body(frame, DockerImageRemoveRequest.class));
-            case DOCKER_LIST_REQUEST -> docker.list(codec.body(frame, DockerListRequest.class));
-            case DOCKER_LOG_OPEN -> docker.openLog(codec.body(frame, DockerLogOpen.class));
-            case DOCKER_LOG_CANCEL -> docker.cancelLog(codec.body(frame, DockerLogCancel.class));
-            case DOCKER_EXEC_OPEN -> docker.openExec(codec.body(frame, DockerExecOpen.class));
-            case DOCKER_EXEC_INPUT -> docker.inputExec(codec.body(frame, DockerExecInput.class));
-            case DOCKER_EXEC_CLOSE -> docker.closeExec(codec.body(frame, DockerExecClose.class));
-            case DOCKER_EXEC_CANCEL -> docker.cancelExec(codec.body(frame, DockerExecCancel.class));
-            default -> throw new IllegalStateException("not a docker frame: " + frame.type());
-        }
-    }
-
-    private void handleSwarm(DecodedFrame frame) {
-        switch (frame.type()) {
-            case SWARM_LIST_REQUEST -> swarm.list(codec.body(frame, SwarmListRequest.class));
-            case SWARM_SERVICE_ACTION_REQUEST -> swarm.change(codec.body(frame, SwarmServiceActionRequest.class));
-            case SWARM_SERVICE_UPSERT_REQUEST -> swarm.upsert(codec.body(frame, SwarmServiceUpsertRequest.class));
-            case SWARM_LOG_OPEN -> swarm.openLog(codec.body(frame, SwarmLogOpen.class));
-            case SWARM_LOG_CANCEL -> swarm.cancelLog(codec.body(frame, DockerLogCancel.class));
-            default -> throw new IllegalStateException("not a swarm frame: " + frame.type());
-        }
-    }
-
-    private void handleBuild(DecodedFrame frame) {
-        switch (frame.type()) {
-            case BUILD_OPEN -> build.open(codec.body(frame, BuildOpen.class));
-            case DOCKER_BUILD_OPEN -> build.openDocker(codec.body(frame, DockerBuildOpen.class));
-            case SVN_BUILD_OPEN -> build.openSvn(codec.body(frame, SvnBuildOpen.class));
-            case SVN_INFO_REQUEST -> build.info(codec.body(frame, SvnInfoRequest.class));
-            case BUILD_CANCEL -> build.cancel(codec.body(frame, BuildCancel.class));
-            default -> throw new IllegalStateException("not a build frame: " + frame.type());
-        }
-    }
-
-    private void handleService(DecodedFrame frame) {
-        switch (frame.type()) {
-            case SERVICE_DEFINITION ->
-                commands.execute(() -> services.definition(codec.body(frame, ServiceDefinitionFrame.class)));
-            case SERVICE_DESIRED_STATE ->
-                commands.execute(() -> services.desired(codec.body(frame, ServiceDesiredStateFrame.class)));
-            case SERVICE_LOG_REQUEST ->
-                commands.execute(() -> services.logRequest(codec.body(frame, ServiceLogRequest.class)));
-            case SERVICE_SNAPSHOT ->
-                commands.execute(() -> services.snapshot(codec.body(frame, ServiceSnapshotFrame.class)));
-            default -> throw new IllegalStateException("not a service frame: " + frame.type());
-        }
     }
 
     private void answerHeartbeat(DecodedFrame frame) {

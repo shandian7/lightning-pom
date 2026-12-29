@@ -138,6 +138,7 @@ class ControlPlaneMetricsTest {
         metrics.alertScan(1);
         metrics.internalCall(true);
         metrics.internalCall(false);
+        metrics.internalRateLimited();
         metrics.sseStream(true);
         metrics.sseStream(false);
 
@@ -159,6 +160,7 @@ class ControlPlaneMetricsTest {
         expected.put(ControlPlaneMetrics.AUDIT_ANCHOR_AGE, Set.of());
         expected.put(ControlPlaneMetrics.AUDIT_ANCHOR_DISABLED, Set.of());
         expected.put(ControlPlaneMetrics.INTERNAL_CALLS, Set.of("outcome"));
+        expected.put(ControlPlaneMetrics.INTERNAL_RATE_LIMITED, Set.of());
         expected.put(ControlPlaneMetrics.SSE_STREAMS, Set.of("outcome"));
         Set<String> forbidden = Set.of("tenant", "tenant_id", "user", "user_id", "agent", "agent_id");
         List<String> violations = new ArrayList<>();
@@ -214,6 +216,7 @@ class ControlPlaneMetricsTest {
         metrics.internalCall(true);
         metrics.internalCall(true);
         metrics.internalCall(false);
+        metrics.internalRateLimited();
         metrics.sseStream(true);
         metrics.sseStream(false);
         metrics.sseStream(false);
@@ -230,6 +233,7 @@ class ControlPlaneMetricsTest {
                         .tag("outcome", "rejected")
                         .counter()
                         .count());
+        assertEquals(1.0, counter(ControlPlaneMetrics.INTERNAL_RATE_LIMITED));
         assertEquals(
                 1.0,
                 registry.get(ControlPlaneMetrics.SSE_STREAMS)

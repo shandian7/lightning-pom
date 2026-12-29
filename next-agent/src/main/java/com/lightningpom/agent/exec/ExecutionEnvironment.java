@@ -17,12 +17,6 @@
 package com.lightningpom.agent.exec;
 
 import com.lightningpom.core.security.Digests;
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -212,37 +206,7 @@ public final class ExecutionEnvironment {
         if (pathPrepend == null || pathPrepend.isEmpty()) {
             return result;
         }
-        Map<String, String> environment = new LinkedHashMap<>(result.environment());
-        String current = environment.getOrDefault("PATH", "");
-        StringBuilder combined = new StringBuilder();
-        for (String entry : pathPrepend) {
-            Path path;
-            try {
-                path = Path.of(entry);
-            } catch (InvalidPathException bad) {
-                CommandRefusedException refused =
-                        new CommandRefusedException("EXEC_ENV_INVALID", "pathPrepend", "a prepend entry is not a path");
-                if (enforce) {
-                    throw refused;
-                }
-                continue;
-            }
-            if (!path.isAbsolute() || worldWritable(path)) {
-                CommandRefusedException refused = new CommandRefusedException(
-                        "EXEC_ENV_INVALID", "pathPrepend", "a prepend entry must be absolute and not world-writable");
-                if (enforce) {
-                    throw refused;
-                }
-                continue;
-            }
-            if (combined.length() > 0) {
-                combined.append(File.pathSeparator);
-            }
-            combined.append(entry);
-        }
-        if (combined.length() > 0) {
-            environment.put("PATH", combined + File.pathSeparator + current);
-        }
+        Map<String, String> environment = ExecutionPathPrepend.apply(result.environment(), pathPrepend, enforce);
         return new Result(environment, result.dropped());
     }
 
@@ -257,19 +221,19 @@ public final class ExecutionEnvironment {
         if (overlay == null || overlay.isEmpty()) {
             return new Result(baseline, List.of());
         }
-        if (overlay.size() > MAX_OVERLAY_ENTRIES) {
-            CommandRefusedException tooMany = new CommandRefusedException(
-                    "EXEC_ENV_INVALID",
-                    "environment",
-                    "the command asked for " + overlay.size() + " environment variables, more than the "
-                            + MAX_OVERLAY_ENTRIES + " this machine allows");
-            if (enforce) {
-                throw tooMany;
-            }
-        }
-        int total = 0;
+        requireOverlayCount(overlay, enforce);
         Map<String, String> accepted = new TreeMap<>();
         List<String> dropped = new ArrayList<>();
+        int total = collectAccepted(overlay, enforce, accepted, dropped);
+        requireOverlayBytes(total, enforce);
+        Map<String, String> result = new LinkedHashMap<>(baseline);
+        result.putAll(accepted);
+        return new Result(result, List.copyOf(dropped));
+    }
+
+    private static int collectAccepted(
+            Map<String, String> overlay, boolean enforce, Map<String, String> accepted, List<String> dropped) {
+        int total = 0;
         for (Map.Entry<String, String> entry : overlay.entrySet()) {
             String name = entry.getKey();
             String value = entry.getValue() == null ? "" : entry.getValue();
@@ -284,19 +248,37 @@ public final class ExecutionEnvironment {
             total += name.length() + value.length();
             accepted.put(name, value);
         }
-        if (total > MAX_OVERLAY_BYTES) {
-            CommandRefusedException tooLarge = new CommandRefusedException(
-                    "EXEC_ENV_INVALID",
-                    "environment",
-                    "the command asked for " + total + " bytes of environment, more than the " + MAX_OVERLAY_BYTES
-                            + " this machine allows");
-            if (enforce) {
-                throw tooLarge;
-            }
+        return total;
+    }
+
+    private static void requireOverlayCount(Map<String, String> overlay, boolean enforce) {
+        if (overlay.size() > MAX_OVERLAY_ENTRIES) {
+            refuseOrIgnore(
+                    enforce,
+                    new CommandRefusedException(
+                            "EXEC_ENV_INVALID",
+                            "environment",
+                            "the command asked for " + overlay.size() + " environment variables, more than the "
+                                    + MAX_OVERLAY_ENTRIES + " this machine allows"));
         }
-        Map<String, String> result = new LinkedHashMap<>(baseline);
-        result.putAll(accepted);
-        return new Result(result, List.copyOf(dropped));
+    }
+
+    private static void requireOverlayBytes(int total, boolean enforce) {
+        if (total > MAX_OVERLAY_BYTES) {
+            refuseOrIgnore(
+                    enforce,
+                    new CommandRefusedException(
+                            "EXEC_ENV_INVALID",
+                            "environment",
+                            "the command asked for " + total + " bytes of environment, more than the "
+                                    + MAX_OVERLAY_BYTES + " this machine allows"));
+        }
+    }
+
+    private static void refuseOrIgnore(boolean enforce, CommandRefusedException refusal) {
+        if (enforce) {
+            throw refusal;
+        }
     }
 
     /**
@@ -367,18 +349,6 @@ public final class ExecutionEnvironment {
                         .append(value == null ? "" : value)
                         .append('\0'));
         return Digests.sha256Hex(canonical.toString());
-    }
-
-    private static boolean worldWritable(Path path) {
-        try {
-            Object mode = Files.getAttribute(path, "unix:mode", LinkOption.NOFOLLOW_LINKS);
-            if (mode instanceof Integer permissions) {
-                return (permissions & 022) != 0;
-            }
-        } catch (IOException | UnsupportedOperationException | SecurityException notPosix) {
-            return false;
-        }
-        return false;
     }
 
     /** What the environment a command ran with ended up being, and what was dropped to get there. */

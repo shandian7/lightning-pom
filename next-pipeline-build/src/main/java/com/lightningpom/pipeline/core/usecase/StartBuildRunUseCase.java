@@ -33,10 +33,7 @@ import com.lightningpom.core.build.GitRepositoryCipher;
 import com.lightningpom.core.build.GitRepositoryNotFoundException;
 import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.build.RepositoryKind;
-import com.lightningpom.core.docker.DockerRegistry;
 import com.lightningpom.core.docker.DockerRegistryCipher;
-import com.lightningpom.core.docker.DockerRegistryCredentials;
-import com.lightningpom.core.docker.DockerRegistryNotFoundException;
 import com.lightningpom.core.docker.DockerRegistryStore;
 import com.lightningpom.core.failure.Failures;
 import com.lightningpom.core.observation.AuditGapCounter;
@@ -51,13 +48,7 @@ import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.core.variable.TenantVariableResolver;
 import com.lightningpom.pipeline.core.build.BuildConfig;
 import com.lightningpom.pipeline.core.build.BuildConfigStore;
-import com.lightningpom.pipeline.core.build.BuildRunRecorder;
 import com.lightningpom.protocol.BuildAuth;
-import com.lightningpom.protocol.BuildOpen;
-import com.lightningpom.protocol.DockerBuildOpen;
-import com.lightningpom.protocol.DockerImageRef;
-import com.lightningpom.protocol.DockerPullAuth;
-import com.lightningpom.protocol.SvnBuildOpen;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -101,14 +92,13 @@ public final class StartBuildRunUseCase {
     private final BuildConfigStore configs;
     private final GitRepositoryStore repositories;
     private final GitRepositoryCipher cipher;
-    private final DockerRegistryStore registries;
-    private final DockerRegistryCipher registryCipher;
     private final BuildRunStore runs;
     private final BuildGateway gateway;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final AuditGapCounter auditGaps;
     private final TenantVariableResolver tenantVariables;
+    private final BuildRunFrameOpener frames;
 
     public StartBuildRunUseCase(
             BuildConfigStore configs,
@@ -156,13 +146,12 @@ public final class StartBuildRunUseCase {
         this.configs = configs;
         this.repositories = repositories;
         this.cipher = cipher;
-        this.registries = registries;
-        this.registryCipher = registryCipher;
         this.runs = runs;
         this.gateway = gateway;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.auditGaps = auditGaps;
+        this.frames = new BuildRunFrameOpener(runs, registries, registryCipher, gateway);
     }
 
     /** A run that stops at the tag. */
@@ -247,28 +236,7 @@ public final class StartBuildRunUseCase {
 
         // Resolved before the row exists: a push whose registry cannot be found would otherwise leave a queued
         // run that no machine was ever asked to execute.
-        String pushHost = null;
-        DockerPullAuth pushAuth = null;
-        if (push) {
-            if (repository.kind() != RepositoryKind.GIT) {
-                throw new IllegalArgumentException("an SVN build cannot push a container image");
-            }
-            if (config.type() != BuildType.DOCKER) {
-                throw new IllegalArgumentException("only a container build can be pushed");
-            }
-            String host = DockerImageRef.registryHost(config.imageTag());
-            if (host == null || host.isBlank()) {
-                throw new IllegalArgumentException(
-                        "image tag " + config.imageTag() + " names no registry; a push needs a host in the tag");
-            }
-            DockerRegistry registry = registries
-                    .findByHost(tenant, host)
-                    .orElseThrow(() ->
-                            new DockerRegistryNotFoundException("no registry for host " + host + " in this tenant"));
-            DockerRegistryCredentials registryCredentials = registryCipher.open(registry.secret());
-            pushHost = host;
-            pushAuth = new DockerPullAuth(registryCredentials.username(), registryCredentials.secret());
-        }
+        BuildRunFrameOpener.PushTarget pushTarget = push ? frames.resolvePushTarget(tenant, repository, config) : null;
 
         UUID runId = UUID.randomUUID();
         // The comparison happens on the runner, after its clone, so the control plane sends the commit it
@@ -279,12 +247,9 @@ public final class StartBuildRunUseCase {
                 throw new IllegalArgumentException("an SVN build is a shell build; container builds are git-only");
             }
         }
-        String expectedCommit = repository.kind() == RepositoryKind.GIT && automatic && config.newCommitOnly()
-                ? runs.findLastSucceededCommit(tenant, configId).orElse(null)
-                : null;
-        String expectedRevision = repository.kind() == RepositoryKind.SVN && automatic && config.newCommitOnly()
-                ? runs.findLastSucceededRevision(tenant, configId).orElse(null)
-                : null;
+        BuildRunFrameOpener.Baseline baseline = automatic && config.newCommitOnly()
+                ? frames.resolveBaseline(tenant, configId, repository.kind())
+                : BuildRunFrameOpener.Baseline.NONE;
         // Expanded before the row exists: a command whose placeholders have no value is a caller mistake, and a
         // queued run that can never start would leave an operator reading "RUNNING" for a build nobody began.
         // A container build carries no command at all; only the shell and SVN shapes are rendered, and both go
@@ -298,55 +263,8 @@ public final class StartBuildRunUseCase {
         try {
             // One of the three frames, never a hybrid: the configuration's type and the repository's protocol
             // are the only things that decide which facts the runner is given.
-            if (repository.kind() == RepositoryKind.SVN) {
-                String revision = config.branch().matches("HEAD|[0-9]{1,18}") ? config.branch() : null;
-                SvnBuildOpen open = new SvnBuildOpen(
-                        runId.toString(),
-                        configId.toString(),
-                        run.buildNo(),
-                        repository.svnUrl(),
-                        revision,
-                        auth,
-                        buildCommand,
-                        SvnBuildOpen.DEFAULT_TIMEOUT_MILLIS,
-                        config.artifactPaths(),
-                        config.retentionDays(),
-                        expectedRevision,
-                        repository.svnDepth(),
-                        repository.svnTrustAnchor());
-                gateway.openSvn(runner, open, new BuildRunRecorder(runs, tenant, runId));
-            } else if (config.type() == BuildType.DOCKER) {
-                DockerBuildOpen open = new DockerBuildOpen(
-                        runId.toString(),
-                        configId.toString(),
-                        run.buildNo(),
-                        repository.url(),
-                        config.branch(),
-                        auth,
-                        config.dockerfile(),
-                        config.imageTag(),
-                        DockerBuildOpen.DEFAULT_TIMEOUT_MILLIS,
-                        pushHost,
-                        pushAuth,
-                        expectedCommit,
-                        config.artifactPaths(),
-                        config.retentionDays());
-                gateway.openDocker(runner, open, new BuildRunRecorder(runs, tenant, runId));
-            } else {
-                BuildOpen open = new BuildOpen(
-                        runId.toString(),
-                        configId.toString(),
-                        run.buildNo(),
-                        repository.url(),
-                        config.branch(),
-                        auth,
-                        buildCommand,
-                        BuildOpen.DEFAULT_TIMEOUT_MILLIS,
-                        expectedCommit,
-                        config.artifactPaths(),
-                        config.retentionDays());
-                gateway.open(runner, open, new BuildRunRecorder(runs, tenant, runId));
-            }
+            frames.openFrame(
+                    tenant, runId, configId, repository, config, runner, run, auth, buildCommand, baseline, pushTarget);
         } catch (RuntimeException e) {
             runs.finish(
                     tenant,

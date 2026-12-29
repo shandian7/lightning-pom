@@ -18,7 +18,9 @@ documentation drifts, and one-off cleanups regress without a mechanical check.
 - Documentation claims that can be computed from the tree are checked against it. Readings
   that require an external run (coverage, SBOM counts) carry the date they were measured.
 - Machine-readable baselines live in TSV files next to the tests. `docs/QUALITY-BASELINE.md`
-  is the human gate guide; `docs/quality-baseline.tsv` holds the date-stamped readings.
+  is the human gate guide; `docs/quality-baseline.tsv` holds the date-stamped readings, and
+  `DocClaimInventoryTest` ties its tree-derived rows to the owning baseline files and committed
+  tree.
 - Architecture decisions move to `docs/adr/`; code comments keep local invariants and link
   to the relevant record instead of narrating project history.
 

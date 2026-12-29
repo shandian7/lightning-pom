@@ -81,9 +81,7 @@ public final class ChatRunContext implements AiStreamControl, AutoCloseable {
     }
 
     private void closeHandles() {
-        for (AutoCloseable handle : handles) {
-            close(handle);
-        }
+        handles.forEach(ChatRunContext::close);
         handles.clear();
     }
 

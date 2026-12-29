@@ -97,6 +97,11 @@ public class ErrorContractHandlers implements AuthenticationEntryPoint, AccessDe
         write(response, HttpStatus.FORBIDDEN, TENANT_SUSPENDED, "TENANT_SUSPENDED");
     }
 
+    /** 429 from the internal door when a caller exceeds its per-minute ceiling. */
+    public void rateLimited(HttpServletResponse response) throws IOException {
+        write(response, HttpStatus.TOO_MANY_REQUESTS, "too many internal calls; retry shortly", "RATE_LIMITED");
+    }
+
     private static void write(HttpServletResponse response, HttpStatus status, String message, String code)
             throws IOException {
         // A response that has already begun carrying a controller's answer must not be overwritten:

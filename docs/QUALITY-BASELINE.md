@@ -37,7 +37,7 @@ generated-contract shape check.
 | Migrations and schema | SQLite/MySQL/PostgreSQL parity (PostgreSQL is fresh-deploy only: one terminal-state baseline plus increments, with no in-place history equivalent to the 162-step SQLite/MySQL trees); every SQLite/MySQL slice above V150 must be named by a PostgreSQL increment or registered in `postgresql-parity-exemptions.tsv`; bounded columns, indexes and destructive-migration review |
 | Authorization and audit | Action catalog, row-scope inventory, audit vocabulary checks, and the anchor comparison that catches a tail rewritten with its links recomputed |
 | Architecture | Package boundaries, port wiring, lifecycle and resource inventories; source-size ratchets for wide records (`record-shape-baseline.tsv`), oversized controllers (`controller-size-baseline.tsv`), main-source files above 400 lines (`source-size-baseline.tsv`) and empty catch blocks (`empty-catch-baseline.tsv`), all shrinking-only |
-| Documentation | Public API/roadmap/quality claims, repository-path references, runbook link integrity, every `LIGHTNINGPOM_*` key a runbook names existing in the shipped configuration surfaces, the baseline's computable numbers (console test files, bundle bytes and chunks, conditional classes), the roadmap's capability rows being backed by shipped routes, and its stated boundaries still holding |
+| Documentation | Public API/roadmap/quality claims, repository-path references, runbook link integrity, every `LIGHTNINGPOM_*` key a runbook names existing in the shipped configuration surfaces, the baseline's computable numbers (console test files, bundle bytes and chunks, conditional classes), every tree-derived row of `quality-baseline.tsv` matching its owning baseline or committed slot, the roadmap's capability rows being backed by shipped routes, and its stated boundaries still holding |
 | Frontend | Biome, TypeScript, Vitest coverage, production build, chunk budgets and per-route first-paint budgets |
 | Secrets | Full-history and tracked-tree scans with SHA-256-pinned test-only exceptions |
 | Release evidence | CycloneDX SBOM, commit attestation and Ed25519 signatures; the release script verifies the directory it publishes |
@@ -62,6 +62,12 @@ generated-contract shape check.
   the tests in `next-archtests/`: PMD, SpotBugs, clone detection, source size, controller
   size, record shape, empty catch, pipeline-store facade and resource lifecycle. Their rows
   may only decrease; regenerate with the owning test's write flag after a real fix.
+- Virtual-thread pinning: the build targets JDK 25, where JEP 491 removed `synchronized` and
+  `Object.wait()` pinning. `VirtualThreadPinningInventoryTest` guards the remaining first-party
+  sources — no `native` method, no `System.load*`/FFM use, and no blocking wait inside a
+  `static { ... }` initializer — and asserts the compiler release stays at 24+. `sqlite-jdbc`
+  is the documented native boundary for the standalone profile; MySQL and PostgreSQL drivers
+  are pure Java.
 - Maven bootstrap: `.mvn/wrapper/maven-wrapper.properties` pins `distributionSha256Sum`
   (verified against the official Maven Central SHA-512 for 3.9.16), guarded by
   `MavenBootstrapInventoryTest`. `tools/mvnw-with-fallback.sh` probes the Aliyun proxy once

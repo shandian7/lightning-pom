@@ -21,7 +21,6 @@ import com.lightningpom.core.security.PermissionResolver;
 import com.lightningpom.gateway.routing.GatewayProxyFilter;
 import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
 import com.lightningpom.platform.controlplane.config.SpaShellConfiguration;
-import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.platform.controlplane.security.InternalServiceTokenFilter;
 import com.lightningpom.platform.controlplane.security.MetricsScrapeTokenFilter;
 import com.lightningpom.platform.controlplane.security.OperatorSessionFilter;
@@ -72,19 +71,14 @@ public class GatewaySecurityConfiguration {
             OperatorSessionFilter operatorSessions,
             GatewayProxyFilter proxy,
             @Value("${lightningpom.metrics.token:}") String metricsToken,
-            @Value("${lightningpom.internal.token:}") String internalToken,
-            @Value("${lightningpom.internal.previous-token:}") String previousInternalToken,
-            ControlPlaneMetrics observation) {
+            InternalServiceTokenFilter internalServiceTokenFilter) {
         RequestMatcher agentSession = PathPatternRequestMatcher.pathPattern(SessionPaths.AGENT_SESSION);
         RequestMatcher agentEnrollment =
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, SessionPaths.AGENT_ENROLLMENT);
         RequestMatcher runnerEnrollment =
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, SessionPaths.RUNNER_ENROLLMENT);
 
-        http.addFilterBefore(
-                        new InternalServiceTokenFilter(
-                                internalToken, previousInternalToken, errorContract, observation),
-                        AuthorizationFilter.class)
+        http.addFilterBefore(internalServiceTokenFilter, AuthorizationFilter.class)
                 .addFilterBefore(new MetricsScrapeTokenFilter(metricsToken), AuthorizationFilter.class)
                 // Before AuthorizationFilter on purpose, as in identity: a revoked session may still carry a CSRF
                 // token and a login form, and refusing at the entry point would make signing in again impossible

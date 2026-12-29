@@ -245,6 +245,9 @@ public final class McpHttpTransport implements Closeable {
             return value;
         }
 
+        // PMD.CloseResource: the entity is owned by call.response and released when the exchange closes;
+        // the body stream opened from it is closed by the try-with-resources below.
+        @SuppressWarnings("PMD.CloseResource")
         byte[] readBoundedBody() throws IOException {
             HttpEntity entity = call.response.getEntity();
             if (entity == null) {
@@ -259,6 +262,9 @@ public final class McpHttpTransport implements Closeable {
             }
         }
 
+        // PMD.CloseResource: the entity belongs to call.response; the returned bounded stream is closed by
+        // its caller (McpResponseHandling closes the reader built over it).
+        @SuppressWarnings("PMD.CloseResource")
         BoundedInputStream openBoundedStream() throws IOException {
             HttpEntity entity = call.response.getEntity();
             if (entity == null) {
@@ -317,16 +323,13 @@ public final class McpHttpTransport implements Closeable {
         private void closeStreams() {
             // cancel() answers with a boolean and throws nothing; best effort that cannot fail.
             request.cancel();
-            CloseableHttpResponse current = response;
-            if (current != null) {
-                try {
-                    current.close();
-                } catch (IOException | RuntimeException ignored) {
-                    // Same reason.
+            try (CloseableHttpResponse current = response) {
+                // Closing releases the response body and its connection; a null response is skipped.
+            } catch (IOException | RuntimeException ignored) {
+                // Same reason.
 
-                    System.getLogger(McpHttpTransport.class.getName())
-                            .log(System.Logger.Level.WARNING, "best-effort operation failed", ignored);
-                }
+                System.getLogger(McpHttpTransport.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", ignored);
             }
         }
 

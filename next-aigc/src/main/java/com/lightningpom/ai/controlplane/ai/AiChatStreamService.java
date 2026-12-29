@@ -66,6 +66,9 @@ public class AiChatStreamService {
             List<UUID> datasetIds,
             boolean kbSearch) {}
 
+    // PMD.CloseResource: the run context is owned by the virtual-thread chat execution and the emitter
+    // callbacks, which finish() or cancel() it on every terminal path.
+    @SuppressWarnings("PMD.CloseResource")
     public SseEmitter stream(Principal caller, ChatRequest request) {
         ChatPreparation plan = prepareChat(caller, request);
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MILLIS);

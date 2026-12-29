@@ -119,62 +119,96 @@ final class PipelineStageFinisher {
             if (!finished) {
                 return false;
             }
-            PipelineAdmissionStore admissionStore = admission.get();
-            if (admissionStore != null) {
-                PipelineQueueItem item = admissionStore
-                        .findQueueItemForSubject(stage.tenantId(), PipelineQueueItem.SubjectType.STAGE, stage.id())
-                        .orElse(null);
-                if (item != null && admissionStore.cancelQueueItem(stage.tenantId(), item.id(), now)) {
-                    planner.auditQueue(run, item, "pipeline.queue.cancel", reason, now);
-                }
-                String lockKey = stage.execution().concurrencyKey() == null
-                                || stage.execution().concurrencyKey().isBlank()
-                        ? "stage:" + stage.stageKey()
-                        : stage.execution().concurrencyKey();
-                admissionStore.releaseResourceLock(stage.tenantId(), lockKey, stage.id(), now);
-            }
+            releaseAdmission(run, stage, reason, now);
             if (graphAttempt) {
-                store.setStageOutputs(run.tenantId(), stage.id(), outputsJson, now);
-                if (stage.aggregateStageRunId() != null) {
-                    store.updateStageAggregate(
-                            run.tenantId(),
-                            stage.aggregateStageRunId(),
-                            retry ? PipelineStageStatus.QUEUED : finalStatus,
-                            retry ? null : finalCode,
-                            retry ? null : finalMessage,
-                            retry ? null : reason,
-                            stage.currentAttempt(),
-                            nextRetryAt,
-                            retry ? finalCode : stage.execution().lastFailureCode(),
-                            outputsJson,
-                            retry ? null : now,
-                            now);
-                }
+                writeGraphOutcome(
+                        run,
+                        stage,
+                        new GraphOutcome(outputsJson, retry, finalStatus, finalCode, finalMessage, reason, nextRetryAt),
+                        now);
             }
             return true;
         });
         if (written) {
-            if (definition.kind() == PipelineStageKind.APPROVAL && stage.startedAt() != null) {
-                metrics.approvalWaited(Duration.between(stage.startedAt(), now));
-            }
-            if (retry) {
-                metrics.retry(definition.kind(), "SCHEDULED");
-            }
-            PipelineAdmissionStore admissionStore = admission.get();
-            if (admissionStore != null) {
-                metrics.queueDepth(run.tenantId(), admissionStore.countWaitingQueueItems(run.tenantId()));
-                metrics.concurrencyInUse("GLOBAL", store.countAllActiveStages());
-            }
-            logs.write(
-                    run,
-                    stage,
-                    BuildLogStream.STDOUT,
-                    "stage=" + status + " reason=" + reason + " errorCode=" + code + "\n");
-            if (stage.startedAt() != null) {
-                metrics.stageFinished(definition.kind(), status, Duration.between(stage.startedAt(), now));
-            }
-            resume.drive(run);
+            recordAfterWrite(run, definition, stage, new FinishInfo(status, code, reason), retry, now);
         }
         return written;
+    }
+
+    private record FinishInfo(PipelineStageStatus status, String code, String reason) {}
+
+    private record GraphOutcome(
+            String outputsJson,
+            boolean retry,
+            PipelineStageStatus finalStatus,
+            String finalCode,
+            String finalMessage,
+            String reason,
+            Instant nextRetryAt) {}
+
+    private void releaseAdmission(PipelineRun run, PipelineStageRun stage, String reason, Instant now) {
+        PipelineAdmissionStore admissionStore = admission.get();
+        if (admissionStore == null) {
+            return;
+        }
+        PipelineQueueItem item = admissionStore
+                .findQueueItemForSubject(stage.tenantId(), PipelineQueueItem.SubjectType.STAGE, stage.id())
+                .orElse(null);
+        if (item != null && admissionStore.cancelQueueItem(stage.tenantId(), item.id(), now)) {
+            planner.auditQueue(run, item, "pipeline.queue.cancel", reason, now);
+        }
+        String lockKey = stage.execution().concurrencyKey() == null
+                        || stage.execution().concurrencyKey().isBlank()
+                ? "stage:" + stage.stageKey()
+                : stage.execution().concurrencyKey();
+        admissionStore.releaseResourceLock(stage.tenantId(), lockKey, stage.id(), now);
+    }
+
+    private void writeGraphOutcome(PipelineRun run, PipelineStageRun stage, GraphOutcome outcome, Instant now) {
+        store.setStageOutputs(run.tenantId(), stage.id(), outcome.outputsJson(), now);
+        if (stage.aggregateStageRunId() != null) {
+            store.updateStageAggregate(
+                    run.tenantId(),
+                    stage.aggregateStageRunId(),
+                    outcome.retry() ? PipelineStageStatus.QUEUED : outcome.finalStatus(),
+                    outcome.retry() ? null : outcome.finalCode(),
+                    outcome.retry() ? null : outcome.finalMessage(),
+                    outcome.retry() ? null : outcome.reason(),
+                    stage.currentAttempt(),
+                    outcome.nextRetryAt(),
+                    outcome.retry() ? outcome.finalCode() : stage.execution().lastFailureCode(),
+                    outcome.outputsJson(),
+                    outcome.retry() ? null : now,
+                    now);
+        }
+    }
+
+    private void recordAfterWrite(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            PipelineStageRun stage,
+            FinishInfo info,
+            boolean retry,
+            Instant now) {
+        if (definition.kind() == PipelineStageKind.APPROVAL && stage.startedAt() != null) {
+            metrics.approvalWaited(Duration.between(stage.startedAt(), now));
+        }
+        if (retry) {
+            metrics.retry(definition.kind(), "SCHEDULED");
+        }
+        PipelineAdmissionStore admissionStore = admission.get();
+        if (admissionStore != null) {
+            metrics.queueDepth(run.tenantId(), admissionStore.countWaitingQueueItems(run.tenantId()));
+            metrics.concurrencyInUse("GLOBAL", store.countAllActiveStages());
+        }
+        logs.write(
+                run,
+                stage,
+                BuildLogStream.STDOUT,
+                "stage=" + info.status() + " reason=" + info.reason() + " errorCode=" + info.code() + "\n");
+        if (stage.startedAt() != null) {
+            metrics.stageFinished(definition.kind(), info.status(), Duration.between(stage.startedAt(), now));
+        }
+        resume.drive(run);
     }
 }

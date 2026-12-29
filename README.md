@@ -109,6 +109,19 @@ acceptable on one trusted box, but all processes must agree).
    `/actuator` proxy targets `LIGHTNINGPOM_BACKEND`, defaulting to
    `http://127.0.0.1:18081` (the gateway) - do not point it at a single business service.
 
+For local evaluation, `tools/standalone-up.sh` runs the whole standalone control plane in one
+command (builds missing jars, starts identity then the gateway then the remaining six, waits for
+readiness, and keeps state/logs under `work/standalone/`):
+
+```bash
+bash tools/standalone-up.sh up      # http://127.0.0.1:18081, admin / admin1234567 (rotate on first sign-in)
+bash tools/standalone-up.sh status
+bash tools/standalone-up.sh down
+```
+
+See [deployment.md](docs/runbooks/deployment.md) §3.1 and [ADR 0013](docs/adr/0013-standalone-orchestration-and-footprint.md)
+for the startup order and the minimum single-host footprint.
+
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 25)   # macOS; elsewhere point at your JDK 25
 

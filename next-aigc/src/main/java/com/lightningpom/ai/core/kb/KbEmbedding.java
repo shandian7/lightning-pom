@@ -151,45 +151,50 @@ public final class KbEmbedding {
             if (trimmed.isEmpty()) {
                 continue;
             }
-            if (trimmed.startsWith("#")
-                    || (trimmed.length() <= 40 && (trimmed.endsWith(":") || trimmed.endsWith("：")))) {
-                if (!current.isEmpty()) {
-                    out.add(new Split(heading, current.toString().trim()));
-                    current = new StringBuilder();
-                }
-                heading = trimmed.replaceFirst("^#+\\s*", "")
-                        .replaceFirst("[:：]$", "")
-                        .trim();
+            if (headingLike(trimmed)) {
+                flush(out, heading, current);
+                heading = headingOf(trimmed);
                 continue;
             }
             if (trimmed.length() > MAX_CHUNK_CHARS) {
-                if (!current.isEmpty()) {
-                    out.add(new Split(heading, current.toString().trim()));
-                    current = new StringBuilder();
-                }
-                for (String piece : hardSplit(trimmed)) {
-                    out.add(new Split(heading, piece));
-                }
+                flush(out, heading, current);
+                appendHardSplit(out, heading, trimmed);
                 continue;
             }
             if (current.length() + trimmed.length() + 1 > MAX_CHUNK_CHARS && !current.isEmpty()) {
-                out.add(new Split(heading, current.toString().trim()));
-                current = new StringBuilder();
+                flush(out, heading, current);
             }
             if (current.length() > 0) {
                 current.append('\n');
             }
             current.append(trimmed);
         }
-        if (!current.isEmpty()) {
-            out.add(new Split(heading, current.toString().trim()));
-        }
+        flush(out, heading, current);
         if (out.isEmpty() && !content.isBlank()) {
-            for (String piece : hardSplit(content.trim())) {
-                out.add(new Split(title, piece));
-            }
+            appendHardSplit(out, title, content.trim());
         }
         return out;
+    }
+
+    private static boolean headingLike(String trimmed) {
+        return trimmed.startsWith("#") || (trimmed.length() <= 40 && (trimmed.endsWith(":") || trimmed.endsWith("：")));
+    }
+
+    private static String headingOf(String trimmed) {
+        return trimmed.replaceFirst("^#+\\s*", "").replaceFirst("[:：]$", "").trim();
+    }
+
+    private static void flush(List<Split> out, String heading, StringBuilder current) {
+        if (!current.isEmpty()) {
+            out.add(new Split(heading, current.toString().trim()));
+            current.setLength(0);
+        }
+    }
+
+    private static void appendHardSplit(List<Split> out, String heading, String paragraph) {
+        for (String piece : hardSplit(paragraph)) {
+            out.add(new Split(heading, piece));
+        }
     }
 
     /**
@@ -203,36 +208,47 @@ public final class KbEmbedding {
         int start = 0;
         int length = paragraph.length();
         while (length - start > MAX_CHUNK_CHARS) {
-            int limit = start + MAX_CHUNK_CHARS;
-            int cut = sentenceBoundary(paragraph, start, limit);
-            if (cut < 0) {
-                cut = whitespaceBoundary(paragraph, start, limit);
-            }
-            if (cut < 0) {
-                cut = limit;
-            }
-            if (cut > start
-                    && cut < length
-                    && Character.isHighSurrogate(paragraph.charAt(cut - 1))
-                    && Character.isLowSurrogate(paragraph.charAt(cut))) {
-                cut--;
-            }
-            String piece = paragraph.substring(start, cut).trim();
-            if (!piece.isEmpty()) {
-                pieces.add(piece);
-            }
-            start = cut;
-            while (start < length && Character.isWhitespace(paragraph.charAt(start))) {
-                start++;
-            }
+            int cut = cutPoint(paragraph, start, start + MAX_CHUNK_CHARS);
+            addPiece(pieces, paragraph.substring(start, cut));
+            start = skipWhitespace(paragraph, cut);
         }
         if (start < length) {
-            String piece = paragraph.substring(start).trim();
-            if (!piece.isEmpty()) {
-                pieces.add(piece);
-            }
+            addPiece(pieces, paragraph.substring(start));
         }
         return pieces;
+    }
+
+    private static int cutPoint(String paragraph, int start, int limit) {
+        int cut = sentenceBoundary(paragraph, start, limit);
+        if (cut < 0) {
+            cut = whitespaceBoundary(paragraph, start, limit);
+        }
+        if (cut < 0) {
+            cut = limit;
+        }
+        int length = paragraph.length();
+        if (cut > start
+                && cut < length
+                && Character.isHighSurrogate(paragraph.charAt(cut - 1))
+                && Character.isLowSurrogate(paragraph.charAt(cut))) {
+            cut--;
+        }
+        return cut;
+    }
+
+    private static void addPiece(List<String> pieces, String raw) {
+        String piece = raw.trim();
+        if (!piece.isEmpty()) {
+            pieces.add(piece);
+        }
+    }
+
+    private static int skipWhitespace(String paragraph, int start) {
+        int index = start;
+        while (index < paragraph.length() && Character.isWhitespace(paragraph.charAt(index))) {
+            index++;
+        }
+        return index;
     }
 
     private static int sentenceBoundary(String text, int start, int limit) {

@@ -83,6 +83,7 @@ class ObservabilityConfigurationInventoryTest {
         String alerts = read("docs/observability/prometheus-alerts.yml");
         for (String signal : List.of(
                 "lightningpom_internal_calls_total",
+                "lightningpom_internal_rate_limited_total",
                 "pipeline_chain_dispatch_latency_seconds_bucket",
                 "hikaricp_connections_acquire_seconds_sum",
                 "lightningpom_sse_streams_total",
@@ -93,6 +94,9 @@ class ObservabilityConfigurationInventoryTest {
         String metrics = read(
                 "next-platform-starter/src/main/java/com/lightningpom/platform/controlplane/observation/ControlPlaneMetrics.java");
         assertTrue(metrics.contains("lightningpom.internal.calls"), "the internal-call SLO meter is missing");
+        assertTrue(
+                metrics.contains("lightningpom.internal.rate_limited"),
+                "the internal-door rate-limit meter is missing");
         assertTrue(metrics.contains("lightningpom.sse.streams"), "the SSE interruption SLO meter is missing");
     }
 

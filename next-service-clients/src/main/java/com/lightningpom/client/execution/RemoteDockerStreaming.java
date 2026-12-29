@@ -21,6 +21,7 @@ import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.DockerLogListener;
 import com.lightningpom.core.port.DockerLogStream;
 import com.lightningpom.core.port.DockerRejectedException;
+import com.lightningpom.core.port.InternalRequestSigner;
 import com.lightningpom.protocol.DockerLogCloseReason;
 import com.lightningpom.protocol.DockerPullProgress;
 import java.io.BufferedReader;
@@ -50,9 +51,15 @@ final class RemoteDockerStreaming {
 
     private final String baseUrl;
     private final HttpClient streams;
+    private final InternalRequestSigner auth;
 
     RemoteDockerStreaming(String baseUrl) {
+        this(baseUrl, null);
+    }
+
+    RemoteDockerStreaming(String baseUrl, InternalRequestSigner auth) {
         this.baseUrl = baseUrl;
+        this.auth = auth;
         this.streams = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(10))
@@ -94,10 +101,9 @@ final class RemoteDockerStreaming {
     WebSocket openWebSocket(String path, WebSocket.Listener listener) {
         URI uri = URI.create(webSocketBase() + path);
         try {
-            return streams.newWebSocketBuilder()
-                    .connectTimeout(Duration.ofSeconds(10))
-                    .buildAsync(uri, listener)
-                    .get(15, TimeUnit.SECONDS);
+            WebSocket.Builder builder = streams.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10));
+            authorize(builder, "GET", path, uri);
+            return builder.buildAsync(uri, listener).get(15, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new AgentUnreachableException(SERVICE + " was interrupted opening docker exec", interrupted);
@@ -117,38 +123,44 @@ final class RemoteDockerStreaming {
         AtomicBoolean closed = new AtomicBoolean(false);
         Thread.ofVirtual().name("docker-log-", 0).start(() -> {
             try (BufferedReader reader = reader(input)) {
-                parseEvents(reader, (event, data) -> {
-                    switch (event == null ? "" : event) {
-                        case "chunk" -> {
-                            if (!closed.get()) {
-                                listener.chunk(JSON.readValue(data, RemoteDockerGateway.Chunk.class)
-                                        .text());
-                            }
-                        }
-                        case "closed" -> {
-                            if (finished.compareAndSet(false, true) && !closed.get()) {
-                                listener.closed(DockerLogCloseReason.valueOf(
-                                        JSON.readValue(data, RemoteDockerGateway.Closed.class)
-                                                .reason()));
-                            }
-                        }
-                        case "failed" -> {
-                            if (finished.compareAndSet(false, true) && !closed.get()) {
-                                listener.failed(JSON.readValue(data, RemoteDockerGateway.Failure.class)
-                                        .reason());
-                            }
-                        }
-                        default -> {
-                            // Unknown events are ignored so a newer gateway stays compatible.
-                        }
-                    }
-                });
+                parseEvents(reader, (event, data) -> dispatchLogEvent(event, data, listener, finished, closed));
             } catch (IOException | RuntimeException lost) {
                 if (finished.compareAndSet(false, true) && !closed.get()) {
                     listener.failed("STREAM_CLOSED");
                 }
             }
         });
+        return closingLogStream(input, finished, closed);
+    }
+
+    private static void dispatchLogEvent(
+            String event, String data, DockerLogListener listener, AtomicBoolean finished, AtomicBoolean closed) {
+        switch (event == null ? "" : event) {
+            case "chunk" -> {
+                if (!closed.get()) {
+                    listener.chunk(JSON.readValue(data, RemoteDockerGateway.Chunk.class)
+                            .text());
+                }
+            }
+            case "closed" -> {
+                if (finished.compareAndSet(false, true) && !closed.get()) {
+                    listener.closed(DockerLogCloseReason.valueOf(JSON.readValue(data, RemoteDockerGateway.Closed.class)
+                            .reason()));
+                }
+            }
+            case "failed" -> {
+                if (finished.compareAndSet(false, true) && !closed.get()) {
+                    listener.failed(JSON.readValue(data, RemoteDockerGateway.Failure.class)
+                            .reason());
+                }
+            }
+            default -> {
+                // Unknown events are ignored so a newer gateway stays compatible.
+            }
+        }
+    }
+
+    private static DockerLogStream closingLogStream(InputStream input, AtomicBoolean finished, AtomicBoolean closed) {
         return new DockerLogStream() {
             @Override
             public void close() {
@@ -166,11 +178,23 @@ final class RemoteDockerStreaming {
     }
 
     private HttpRequest eventStreamRequest(String path, Object body) {
-        return HttpRequest.newBuilder(URI.create(baseUrl + path))
+        URI uri = URI.create(baseUrl + path);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
                 .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                .header("Accept", MediaType.TEXT_EVENT_STREAM_VALUE)
-                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
+                .header("Accept", MediaType.TEXT_EVENT_STREAM_VALUE);
+        String token = auth == null ? null : auth.headerValue("POST", path, uri);
+        if (token != null) {
+            builder.header(InternalRequestSigner.HEADER, token);
+        }
+        return builder.POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
                 .build();
+    }
+
+    private void authorize(WebSocket.Builder builder, String method, String path, URI uri) {
+        String token = auth == null ? null : auth.headerValue(method, path, uri);
+        if (token != null) {
+            builder.header(InternalRequestSigner.HEADER, token);
+        }
     }
 
     private HttpResponse<InputStream> sendStreaming(String operation, HttpRequest request) {

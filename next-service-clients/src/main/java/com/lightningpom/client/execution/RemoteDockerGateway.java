@@ -26,6 +26,7 @@ import com.lightningpom.core.port.DockerListing;
 import com.lightningpom.core.port.DockerLogListener;
 import com.lightningpom.core.port.DockerLogStream;
 import com.lightningpom.core.port.DockerSwarmGateway;
+import com.lightningpom.core.port.InternalRequestSigner;
 import com.lightningpom.protocol.DockerContainerAction;
 import com.lightningpom.protocol.DockerContainersResult;
 import com.lightningpom.protocol.DockerImagesResult;
@@ -63,9 +64,13 @@ public final class RemoteDockerGateway implements DockerGateway, DockerSwarmGate
     private final RemoteDockerStreaming streaming;
 
     public RemoteDockerGateway(RestClient.Builder builder, String baseUrl) {
+        this(builder, baseUrl, null);
+    }
+
+    public RemoteDockerGateway(RestClient.Builder builder, String baseUrl, InternalRequestSigner auth) {
         this.baseUrl = trimTrailingSlash(baseUrl);
         this.http = builder.baseUrl(this.baseUrl).build();
-        this.streaming = new RemoteDockerStreaming(this.baseUrl);
+        this.streaming = new RemoteDockerStreaming(this.baseUrl, auth);
     }
 
     // ------------------------------- Docker -------------------------------

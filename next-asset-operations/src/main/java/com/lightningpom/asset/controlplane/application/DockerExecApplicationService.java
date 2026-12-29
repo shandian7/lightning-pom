@@ -21,7 +21,6 @@ import com.lightningpom.asset.controlplane.docker.DockerExecRegistry;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.failure.Failures;
-import com.lightningpom.core.port.DockerExec;
 import com.lightningpom.core.port.DockerExecListener;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
@@ -109,8 +108,10 @@ public final class DockerExecApplicationService {
             }
         };
         try {
-            DockerExec exec = open.open(caller, tenant, agentId, containerId, command, user, listener, now);
-            registry.attach(execId, exec, clock.instant());
+            registry.attach(
+                    execId,
+                    open.open(caller, tenant, agentId, containerId, command, user, listener, now),
+                    clock.instant());
             return execId;
         } catch (RuntimeException refused) {
             registry.remove(execId);

@@ -20,17 +20,13 @@ import com.lightningpom.platform.controlplane.http.RetryingHttpClient;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.math.BigInteger;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
 import java.security.interfaces.RSAPublicKey;
-import java.security.spec.RSAPublicKeySpec;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -138,24 +134,36 @@ public final class OidcProviderClient {
                 .timeout(REQUEST_TIMEOUT)
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/x-www-form-urlencoded");
-
-        if (clientSecret != null) {
-            if (methods.isEmpty() || methods.contains("client_secret_basic")) {
-                String pair = encode(clientId) + ":" + encode(clientSecret);
-                request.header(
-                        "Authorization",
-                        "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8)));
-            } else if (methods.contains("client_secret_post")) {
-                form.add(new String[] {"client_secret", clientSecret});
-            } else {
-                throw new OidcProtocolException(
-                        "the issuer supports none of the client authentication methods this client implements: "
-                                + methods);
-            }
-        }
-
+        applyClientAuthentication(request, form, clientId, clientSecret, methods);
         request.POST(HttpRequest.BodyPublishers.ofString(formBody(form)));
-        byte[] body = send(request.build());
+        return idToken(send(request.build()));
+    }
+
+    private static void applyClientAuthentication(
+            HttpRequest.Builder request,
+            List<String[]> form,
+            String clientId,
+            String clientSecret,
+            Set<String> methods) {
+        if (clientSecret == null) {
+            return;
+        }
+        if (methods.isEmpty() || methods.contains("client_secret_basic")) {
+            String pair = encode(clientId) + ":" + encode(clientSecret);
+            request.header(
+                    "Authorization",
+                    "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8)));
+            return;
+        }
+        if (methods.contains("client_secret_post")) {
+            form.add(new String[] {"client_secret", clientSecret});
+            return;
+        }
+        throw new OidcProtocolException(
+                "the issuer supports none of the client authentication methods this client implements: " + methods);
+    }
+
+    private String idToken(byte[] body) {
         JsonNode answer;
         try {
             answer = json.readTree(body);
@@ -205,55 +213,7 @@ public final class OidcProviderClient {
     }
 
     private List<SigningKey> fetchSigningKeys(URI jwksUri) {
-        JsonNode document;
-        byte[] body = get(jwksUri);
-        try {
-            document = json.readTree(body);
-        } catch (JacksonException unreadable) {
-            throw new OidcProtocolException("the JWKS document did not parse", unreadable);
-        }
-        JsonNode keys = document.get("keys");
-        if (keys == null || !keys.isArray()) {
-            throw new OidcProtocolException("the JWKS document has no keys array");
-        }
-        List<SigningKey> out = new ArrayList<>();
-        for (JsonNode key : keys) {
-            String type = key.get("kty") == null ? null : key.get("kty").asString();
-            if (!"RSA".equals(type)) {
-                continue;
-            }
-            String use = key.get("use") == null ? null : key.get("use").asString();
-            String algorithm = key.get("alg") == null ? null : key.get("alg").asString();
-            if ((use != null && !"sig".equals(use)) || (algorithm != null && !"RS256".equals(algorithm))) {
-                continue;
-            }
-            String modulus = key.get("n") == null ? null : key.get("n").asString();
-            String exponent = key.get("e") == null ? null : key.get("e").asString();
-            if (modulus == null || exponent == null) {
-                continue;
-            }
-            try {
-                RSAPublicKey publicKey = (RSAPublicKey) KeyFactory.getInstance("RSA")
-                        .generatePublic(new RSAPublicKeySpec(
-                                new BigInteger(1, Base64.getUrlDecoder().decode(modulus)),
-                                new BigInteger(1, Base64.getUrlDecoder().decode(exponent))));
-                if (publicKey.getModulus().bitLength() < 2048) {
-                    continue;
-                }
-                String kid = key.get("kid") == null ? null : key.get("kid").asString();
-                out.add(new SigningKey(kid, publicKey));
-            } catch (IllegalArgumentException | GeneralSecurityException bestEffortFailure) {
-                // swallow: a malformed key is skipped rather than failing the whole set: one bad entry must not make a
-                // provider's rotation a denial of service for every valid key beside it.
-
-                System.getLogger(OidcProviderClient.class.getName())
-                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-            }
-        }
-        if (out.isEmpty()) {
-            throw new OidcProtocolException("the JWKS document holds no usable RS256 signing key");
-        }
-        return List.copyOf(out);
+        return OidcSigningKeys.parse(get(jwksUri), json);
     }
 
     /**
@@ -268,10 +228,7 @@ public final class OidcProviderClient {
      * exactly the kind of "one more attempt" that turns one sign-in into two.
      */
     private byte[] get(URI uri) {
-        if (!OidcSettings.absoluteHttp(uri.toString())) {
-            throw new OidcProtocolException(
-                    "refusing a non-HTTPS OIDC endpoint: " + uri.getScheme() + "://" + uri.getHost());
-        }
+        requireHttps(uri);
         try {
             return retrying.get(uri, REQUEST_TIMEOUT, Map.of("Accept", "application/json"), MAX_BODY_BYTES);
         } catch (IOException failed) {
@@ -283,11 +240,7 @@ public final class OidcProviderClient {
     }
 
     private byte[] send(HttpRequest request) {
-        URI uri = request.uri();
-        if (!OidcSettings.absoluteHttp(uri.toString())) {
-            throw new OidcProtocolException(
-                    "refusing a non-HTTPS OIDC endpoint: " + uri.getScheme() + "://" + uri.getHost());
-        }
+        requireHttps(request.uri());
         HttpResponse<InputStream> response;
         try {
             response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -298,24 +251,38 @@ public final class OidcProviderClient {
             throw new OidcProtocolException("the OIDC request was interrupted", interrupted);
         }
         try (InputStream body = response.body()) {
-            int status = response.statusCode();
-            if (status < 200 || status >= 300) {
-                throw new OidcProtocolException("the OIDC endpoint answered " + status);
-            }
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8_192];
-            int read;
-            while ((read = body.read(buffer)) > 0) {
-                if (out.size() + read > MAX_BODY_BYTES) {
-                    throw new OidcProtocolException(
-                            "the OIDC endpoint answered with more than " + MAX_BODY_BYTES + " bytes");
-                }
-                out.write(buffer, 0, read);
-            }
-            return out.toByteArray();
+            requireSuccess(response.statusCode());
+            return readBounded(body);
         } catch (IOException failed) {
             throw new OidcProtocolException("the OIDC endpoint's body could not be read", failed);
         }
+    }
+
+    private static void requireHttps(URI uri) {
+        if (!OidcSettings.absoluteHttp(uri.toString())) {
+            throw new OidcProtocolException(
+                    "refusing a non-HTTPS OIDC endpoint: " + uri.getScheme() + "://" + uri.getHost());
+        }
+    }
+
+    private static void requireSuccess(int status) {
+        if (status < 200 || status >= 300) {
+            throw new OidcProtocolException("the OIDC endpoint answered " + status);
+        }
+    }
+
+    private static byte[] readBounded(InputStream body) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8_192];
+        int read;
+        while ((read = body.read(buffer)) > 0) {
+            if (out.size() + read > MAX_BODY_BYTES) {
+                throw new OidcProtocolException(
+                        "the OIDC endpoint answered with more than " + MAX_BODY_BYTES + " bytes");
+            }
+            out.write(buffer, 0, read);
+        }
+        return out.toByteArray();
     }
 
     private static String formBody(List<String[]> form) {

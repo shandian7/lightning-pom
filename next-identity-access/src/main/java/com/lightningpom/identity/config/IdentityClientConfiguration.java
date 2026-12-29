@@ -34,6 +34,8 @@ import com.lightningpom.identity.client.RemotePipelineShareClient;
 import com.lightningpom.identity.client.RemoteTenantVariableClient;
 import com.lightningpom.identity.client.RemoteTerminalSessionCloser;
 import com.lightningpom.identity.client.TenantVariableClient;
+import com.lightningpom.platform.controlplane.security.InternalServiceAuth;
+import com.lightningpom.platform.controlplane.security.InternalServiceClientBuilders;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -53,15 +55,8 @@ public class IdentityClientConfiguration {
     @Bean
     @Scope("prototype")
     @ConditionalOnMissingBean(RestClient.Builder.class)
-    RestClient.Builder identityRestClientBuilder(
-            @org.springframework.beans.factory.annotation.Value("${lightningpom.internal.token:}")
-                    String internalToken) {
-        RestClient.Builder builder = RestClient.builder();
-        if (internalToken != null && !internalToken.isBlank()) {
-            builder.requestInterceptor(
-                    new com.lightningpom.platform.controlplane.security.InternalServiceTokenInterceptor(internalToken));
-        }
-        return builder;
+    RestClient.Builder identityRestClientBuilder(InternalServiceAuth auth) {
+        return InternalServiceClientBuilders.builderFor(auth);
     }
 
     @Bean

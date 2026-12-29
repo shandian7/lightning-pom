@@ -47,7 +47,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
@@ -201,6 +204,122 @@ class AiChatStreamServiceTest {
 
         assertTrue(hasEvent(chunks, "run_started"));
         assertFalse(hasEvent(chunks, "done"));
+    }
+
+    @Test
+    void emitterTimeoutCompletesTheResponse() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch finished = new CountDownLatch(1);
+        doAnswer(invocation -> {
+                    started.countDown();
+                    release.await(5, TimeUnit.SECONDS);
+                    finished.countDown();
+                    return "late";
+                })
+                .when(service)
+                .chat(any(), anyList(), any(), anyBoolean(), any());
+
+        AtomicReference<Runnable> onTimeout = new AtomicReference<>();
+        AtomicBoolean completed = new AtomicBoolean();
+        try (MockedConstruction<SseEmitter> mocked = mockConstruction(SseEmitter.class, (emitter, context) -> {
+            doAnswer(invocation -> {
+                        onTimeout.set(invocation.getArgument(0));
+                        return null;
+                    })
+                    .when(emitter)
+                    .onTimeout(any(Runnable.class));
+            doAnswer(invocation -> {
+                        completed.set(true);
+                        return null;
+                    })
+                    .when(emitter)
+                    .complete();
+        })) {
+            new AiChatStreamService(service, null, null, null)
+                    .stream(
+                            CALLER,
+                            new AiChatStreamService.ChatRequest(
+                                    MODEL_ID, false, List.of(new AiChatMessage("user", "hi")), null, null, false));
+            assertTrue(started.await(5, TimeUnit.SECONDS), "the model call must start before the timeout fires");
+            assertNotNull(onTimeout.get(), "the emitter must register a timeout handler");
+            onTimeout.get().run();
+            assertTrue(completed.get(), "a timed-out stream must complete the emitter");
+            release.countDown();
+            assertTrue(finished.await(5, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void emitterErrorCancelsTheActiveToolRun() throws Exception {
+        assertDisconnectCancelsToolRun(false);
+    }
+
+    @Test
+    void emitterCompletionCancelsAnUnfinishedToolRun() throws Exception {
+        assertDisconnectCancelsToolRun(true);
+    }
+
+    private void assertDisconnectCancelsToolRun(boolean completion) throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch finished = new CountDownLatch(1);
+        AtomicReference<ChatRunContext> toolRun = new AtomicReference<>();
+        AiService.EffectiveConfig model = new AiService.EffectiveConfig(
+                "m", "http://localhost", "k", false, "PROVIDER", null, null, null, null, "CHAT");
+        AiToolChatService.Prepared prepared = new AiToolChatService.Prepared(model, List.of());
+        doReturn(prepared).when(toolChat).prepare(eq(KB_CALLER), any(), anyList(), anyList(), anyBoolean());
+        doAnswer(invocation -> {
+                    ChatRunContext run = invocation.getArgument(5);
+                    toolRun.set(run);
+                    started.countDown();
+                    release.await(5, TimeUnit.SECONDS);
+                    finished.countDown();
+                    return new AiToolLoop.Result("", 1, 0, 0, run.cancelled());
+                })
+                .when(toolChat)
+                .execute(eq(KB_CALLER), eq(prepared), anyList(), any(), any(), any());
+
+        AtomicReference<Runnable> onCompletion = new AtomicReference<>();
+        AtomicReference<Consumer<Throwable>> onError = new AtomicReference<>();
+        try (MockedConstruction<SseEmitter> mocked = mockConstruction(SseEmitter.class, (emitter, context) -> {
+            doAnswer(invocation -> {
+                        onCompletion.set(invocation.getArgument(0));
+                        return null;
+                    })
+                    .when(emitter)
+                    .onCompletion(any(Runnable.class));
+            doAnswer(invocation -> {
+                        onError.set(invocation.getArgument(0));
+                        return null;
+                    })
+                    .when(emitter)
+                    .onError(any());
+            doAnswer(invocation -> null).when(emitter).complete();
+        })) {
+            new AiChatStreamService(service, toolChat, null, null)
+                    .stream(
+                            KB_CALLER,
+                            new AiChatStreamService.ChatRequest(
+                                    null,
+                                    false,
+                                    List.of(new AiChatMessage("user", "hi")),
+                                    List.of(UUID.randomUUID()),
+                                    null,
+                                    false));
+            assertTrue(started.await(5, TimeUnit.SECONDS), "the tool loop must start before the disconnect");
+            assertNotNull(toolRun.get());
+            if (completion) {
+                assertNotNull(onCompletion.get());
+                onCompletion.get().run();
+            } else {
+                assertNotNull(onError.get());
+                onError.get().accept(new IllegalStateException("client disconnected"));
+            }
+            assertTrue(toolRun.get().cancelled(), "a disconnected stream must cancel the active tool run");
+            release.countDown();
+            assertTrue(finished.await(5, TimeUnit.SECONDS));
+        }
     }
 
     @Test

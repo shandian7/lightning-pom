@@ -149,65 +149,72 @@ final class PipelineSubPipelineCoordinator {
             return;
         }
         for (PipelineSubRunEvent event : subRunEvents.due(now, 200)) {
-            PipelineRun pendingChild =
-                    store.findRun(event.tenantId(), event.subRunId()).orElse(null);
-            if (pendingChild == null || !pendingChild.isTerminal()) {
-                continue;
-            }
-            String token = UUID.randomUUID().toString();
-            if (!subRunEvents.claim(event.tenantId(), event.id(), token, now.plusSeconds(30), now)) {
-                continue;
-            }
-            try {
-                PipelineRun child =
-                        store.findRun(event.tenantId(), event.subRunId()).orElse(null);
-                if (child == null || !child.isTerminal()) {
-                    continue;
-                }
-                PipelineRun parent =
-                        store.findRun(event.tenantId(), event.parentRunId()).orElse(null);
-                PipelineStageRun stage = parent == null
-                        ? null
-                        : store.findStage(event.tenantId(), event.parentStageRunId())
-                                .orElse(null);
-                if (parent == null || stage == null) {
-                    subRunEvents.failed(event.tenantId(), event.id(), token, now);
-                    continue;
-                }
-                PipelineStageSnapshot definition = host.definition(host.definitionSnapshot(parent), stage.stageKey());
-                if (definition == null || definition.orchestration().pipeline() == null) {
-                    subRunEvents.failed(event.tenantId(), event.id(), token, now);
-                    continue;
-                }
-                boolean applied = unitOfWork.run(() -> {
-                    if (!subRunEvents.applied(event.tenantId(), event.id(), token, now)) {
-                        return false;
-                    }
-                    String outputs = finish.mappedOutputs(definition, child);
-                    store.setStageOutputs(event.tenantId(), stage.id(), outputs, now);
-                    if (stage.aggregateStageRunId() != null) {
-                        store.setStageOutputs(event.tenantId(), stage.aggregateStageRunId(), outputs, now);
-                    }
-                    artifactCollector
-                            .mapped(definition, child, host.expressionTimeout())
-                            .forEach((upstreamStageId, artifactIds) ->
-                                    artifactIds.forEach(artifactId -> store.createMappedArtifact(
-                                            event.tenantId(),
-                                            parent.id(),
-                                            stage.id(),
-                                            upstreamStageId,
-                                            artifactId,
-                                            now)));
-                    return true;
-                });
-                if (applied) {
-                    metrics.subRunFinished(child.status());
-                }
-            } catch (RuntimeException failure) {
-                subRunEvents.failed(event.tenantId(), event.id(), token, now);
-                LOG.warn("sub-run event replay failed for {}", event.id(), failure);
-            }
+            replaySubRunEvent(event, now);
         }
+    }
+
+    private void replaySubRunEvent(PipelineSubRunEvent event, Instant now) {
+        PipelineRun pendingChild =
+                store.findRun(event.tenantId(), event.subRunId()).orElse(null);
+        if (pendingChild == null || !pendingChild.isTerminal()) {
+            return;
+        }
+        String token = UUID.randomUUID().toString();
+        if (!subRunEvents.claim(event.tenantId(), event.id(), token, now.plusSeconds(30), now)) {
+            return;
+        }
+        try {
+            PipelineRun child =
+                    store.findRun(event.tenantId(), event.subRunId()).orElse(null);
+            if (child == null || !child.isTerminal()) {
+                return;
+            }
+            PipelineRun parent =
+                    store.findRun(event.tenantId(), event.parentRunId()).orElse(null);
+            PipelineStageRun stage = parent == null
+                    ? null
+                    : store.findStage(event.tenantId(), event.parentStageRunId())
+                            .orElse(null);
+            PipelineStageSnapshot definition = parent == null || stage == null
+                    ? null
+                    : host.definition(host.definitionSnapshot(parent), stage.stageKey());
+            if (definition == null || definition.orchestration().pipeline() == null) {
+                subRunEvents.failed(event.tenantId(), event.id(), token, now);
+                return;
+            }
+            if (applySubRunEvent(event, parent, stage, definition, child, token, now)) {
+                metrics.subRunFinished(child.status());
+            }
+        } catch (RuntimeException failure) {
+            subRunEvents.failed(event.tenantId(), event.id(), token, now);
+            LOG.warn("sub-run event replay failed for {}", event.id(), failure);
+        }
+    }
+
+    private boolean applySubRunEvent(
+            PipelineSubRunEvent event,
+            PipelineRun parent,
+            PipelineStageRun stage,
+            PipelineStageSnapshot definition,
+            PipelineRun child,
+            String token,
+            Instant now) {
+        return unitOfWork.run(() -> {
+            if (!subRunEvents.applied(event.tenantId(), event.id(), token, now)) {
+                return false;
+            }
+            String outputs = finish.mappedOutputs(definition, child);
+            store.setStageOutputs(event.tenantId(), stage.id(), outputs, now);
+            if (stage.aggregateStageRunId() != null) {
+                store.setStageOutputs(event.tenantId(), stage.aggregateStageRunId(), outputs, now);
+            }
+            artifactCollector
+                    .mapped(definition, child, host.expressionTimeout())
+                    .forEach((upstreamStageId, artifactIds) ->
+                            artifactIds.forEach(artifactId -> store.createMappedArtifact(
+                                    event.tenantId(), parent.id(), stage.id(), upstreamStageId, artifactId, now)));
+            return true;
+        });
     }
 
     void replayCrossTenantLinks(Instant now) {
@@ -215,78 +222,89 @@ final class PipelineSubPipelineCoordinator {
             return;
         }
         for (PipelineCrossTenantRunLink link : crossTenantRuns.due(now, 200)) {
-            String token = UUID.randomUUID().toString();
-            if (!crossTenantRuns.claim(
+            replayCrossTenantLink(link, now);
+        }
+    }
+
+    private void replayCrossTenantLink(PipelineCrossTenantRunLink link, Instant now) {
+        String token = UUID.randomUUID().toString();
+        if (!crossTenantRuns.claim(
+                link.parentTenantId(), link.parentRunId(), link.parentStageRunId(), token, now.plusSeconds(30), now)) {
+            return;
+        }
+        try {
+            PipelineRun child = store.findRun(link.childTenantId(), link.childRunId())
+                    .orElseThrow(() -> new PipelineConflictException("cross-tenant child run no longer exists", null));
+            PipelineRun parent = store.findRun(link.parentTenantId(), link.parentRunId())
+                    .orElseThrow(() -> new PipelineConflictException("cross-tenant parent run no longer exists", null));
+            PipelineStageRun stage = store.findStage(link.parentTenantId(), link.parentStageRunId())
+                    .orElseThrow(
+                            () -> new PipelineConflictException("cross-tenant parent stage no longer exists", null));
+            PipelineStageSnapshot definition = host.definition(host.definitionSnapshot(parent), stage.stageKey());
+            if (definition == null || definition.orchestration().pipeline() == null) {
+                throw new PipelineConflictException("cross-tenant parent stage is no longer a sub-pipeline", null);
+            }
+            if (applyCrossTenantLink(link, stage, definition, child, token, now)) {
+                metrics.crossTenantLinkApplied(child.status());
+            }
+        } catch (RuntimeException failure) {
+            handleCrossTenantFailure(link, token, failure, now);
+        }
+    }
+
+    private boolean applyCrossTenantLink(
+            PipelineCrossTenantRunLink link,
+            PipelineStageRun stage,
+            PipelineStageSnapshot definition,
+            PipelineRun child,
+            String token,
+            Instant now) {
+        return unitOfWork.run(() -> {
+            if (!crossTenantRuns.applied(
+                    link.parentTenantId(), link.parentRunId(), link.parentStageRunId(), token, now)) {
+                return false;
+            }
+            String outputs = finish.mappedOutputs(definition, child);
+            store.setStageOutputs(link.parentTenantId(), stage.id(), outputs, now);
+            if (stage.aggregateStageRunId() != null) {
+                store.setStageOutputs(link.parentTenantId(), stage.aggregateStageRunId(), outputs, now);
+            }
+            artifactCollector.linkCrossTenant(
+                    crossTenantArtifacts,
+                    link.id(),
+                    link.childTenantId(),
+                    link.childRunId(),
+                    link.parentTenantId(),
+                    link.parentRunId(),
+                    link.parentStageRunId(),
+                    artifactCollector.mapped(definition, child, host.expressionTimeout()),
+                    now);
+            return true;
+        });
+    }
+
+    private void handleCrossTenantFailure(
+            PipelineCrossTenantRunLink link, String token, RuntimeException failure, Instant now) {
+        String error = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+        if (link.attempts() + 1 >= 8) {
+            if (crossTenantRuns.failed(
+                    link.parentTenantId(), link.parentRunId(), link.parentStageRunId(), token, error, now)) {
+                metrics.crossTenantLinkFailed();
+            }
+            LOG.warn("cross-tenant sub-run replay failed permanently for {}", link.id(), failure);
+        } else {
+            long delaySeconds = Math.min(300, 1L << Math.min(link.attempts(), 8));
+            if (crossTenantRuns.retry(
                     link.parentTenantId(),
                     link.parentRunId(),
                     link.parentStageRunId(),
                     token,
-                    now.plusSeconds(30),
+                    error,
+                    now.plusSeconds(delaySeconds),
                     now)) {
-                continue;
+                metrics.crossTenantLinkRetried();
             }
-            try {
-                PipelineRun child = store.findRun(link.childTenantId(), link.childRunId())
-                        .orElseThrow(
-                                () -> new PipelineConflictException("cross-tenant child run no longer exists", null));
-                PipelineRun parent = store.findRun(link.parentTenantId(), link.parentRunId())
-                        .orElseThrow(
-                                () -> new PipelineConflictException("cross-tenant parent run no longer exists", null));
-                PipelineStageRun stage = store.findStage(link.parentTenantId(), link.parentStageRunId())
-                        .orElseThrow(() ->
-                                new PipelineConflictException("cross-tenant parent stage no longer exists", null));
-                PipelineStageSnapshot definition = host.definition(host.definitionSnapshot(parent), stage.stageKey());
-                if (definition == null || definition.orchestration().pipeline() == null) {
-                    throw new PipelineConflictException("cross-tenant parent stage is no longer a sub-pipeline", null);
-                }
-                boolean applied = unitOfWork.run(() -> {
-                    if (!crossTenantRuns.applied(
-                            link.parentTenantId(), link.parentRunId(), link.parentStageRunId(), token, now)) {
-                        return false;
-                    }
-                    String outputs = finish.mappedOutputs(definition, child);
-                    store.setStageOutputs(link.parentTenantId(), stage.id(), outputs, now);
-                    if (stage.aggregateStageRunId() != null) {
-                        store.setStageOutputs(link.parentTenantId(), stage.aggregateStageRunId(), outputs, now);
-                    }
-                    artifactCollector.linkCrossTenant(
-                            crossTenantArtifacts,
-                            link.id(),
-                            link.childTenantId(),
-                            link.childRunId(),
-                            link.parentTenantId(),
-                            link.parentRunId(),
-                            link.parentStageRunId(),
-                            artifactCollector.mapped(definition, child, host.expressionTimeout()),
-                            now);
-                    return true;
-                });
-                if (applied) {
-                    metrics.crossTenantLinkApplied(child.status());
-                }
-            } catch (RuntimeException failure) {
-                String error = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
-                if (link.attempts() + 1 >= 8) {
-                    if (crossTenantRuns.failed(
-                            link.parentTenantId(), link.parentRunId(), link.parentStageRunId(), token, error, now)) {
-                        metrics.crossTenantLinkFailed();
-                    }
-                    LOG.warn("cross-tenant sub-run replay failed permanently for {}", link.id(), failure);
-                } else {
-                    long delaySeconds = Math.min(300, 1L << Math.min(link.attempts(), 8));
-                    if (crossTenantRuns.retry(
-                            link.parentTenantId(),
-                            link.parentRunId(),
-                            link.parentStageRunId(),
-                            token,
-                            error,
-                            now.plusSeconds(delaySeconds),
-                            now)) {
-                        metrics.crossTenantLinkRetried();
-                    }
-                    LOG.warn("cross-tenant sub-run replay failed for {}; retry scheduled", link.id(), failure);
-                }
-            }
+            LOG.warn("cross-tenant sub-run replay failed for {}; retry scheduled", link.id(), failure);
         }
     }
 }

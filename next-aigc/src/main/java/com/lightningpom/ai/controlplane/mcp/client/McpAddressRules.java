@@ -99,17 +99,24 @@ final class McpAddressRules {
     static boolean isPermanentlyReserved(InetAddress address) {
         byte[] v4 = mappedIPv4(address);
         if (v4.length > 0) {
-            for (Cidr4 cidr : ALWAYS_BLOCKED_V4) {
-                if (cidr.contains(v4)) {
-                    return true;
-                }
-            }
-            return false;
+            return isReservedV4(v4);
         }
         if (!(address instanceof Inet6Address)) {
             return true;
         }
-        byte[] b = address.getAddress();
+        return isReservedV6(address.getAddress());
+    }
+
+    private static boolean isReservedV4(byte[] v4) {
+        for (Cidr4 cidr : ALWAYS_BLOCKED_V4) {
+            if (cidr.contains(v4)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isReservedV6(byte[] b) {
         if (isZero(b)) {
             return true; // :: unspecified (::1 is handled by loopback policy)
         }
@@ -122,21 +129,22 @@ final class McpAddressRules {
         if ((b[0] & 0xff) == 0x20 && (b[1] & 0xff) == 0x01 && (b[2] & 0xff) == 0x0d && (b[3] & 0xff) == 0xb8) {
             return true; // 2001:db8::/32 documentation
         }
-        if (prefix(b, 0x01, 0x00, 32)
-                && b[4] == 0
-                && b[5] == 0
-                && b[6] == 0
-                && b[7] == 0
-                && b[8] == 0
-                && b[9] == 0
-                && b[10] == 0
-                && b[11] == 0) {
+        if (isDiscardOnly(b)) {
             return true; // 100::/64 discard-only
         }
-        if (prefix(b, 0x20, 0x02, 16)) {
-            return true; // 2002::/16 6to4; embedded IPv4 is not a safe direct route
+        return prefix(b, 0x20, 0x02, 16); // 2002::/16 6to4; embedded IPv4 is not a safe direct route
+    }
+
+    private static boolean isDiscardOnly(byte[] b) {
+        if (!prefix(b, 0x01, 0x00, 32)) {
+            return false;
         }
-        return false;
+        for (int i = 4; i < 12; i++) {
+            if (b[i] != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     static boolean isLocalPrivate(InetAddress address) {

@@ -16,12 +16,8 @@
  */
 package com.lightningpom.pipeline.infra.jdbc.pipeline;
 
-import com.lightningpom.core.pipeline.PipelineConflictException;
-import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
-import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.pipeline.core.pipeline.PipelineDefinition;
-import com.lightningpom.pipeline.core.pipeline.PipelineDisabledException;
 import com.lightningpom.pipeline.core.pipeline.PipelineRun;
 import com.lightningpom.pipeline.core.pipeline.PipelineRunCreation;
 import com.lightningpom.pipeline.core.pipeline.PipelineStageRetryRequest;
@@ -31,7 +27,6 @@ import com.lightningpom.platform.infra.jdbc.DatabaseVendor;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -46,9 +41,8 @@ final class PipelineRunStoreSupport {
     private record RunSlotInput(int formatVersion, String concurrencyKey) {}
 
     private final JdbcTemplate jdbc;
-    private final DatabaseVendor vendor;
     private final JdbcPipelineRunStore.Mirror mirror;
-    private final PipelineRunStoreQueries queries;
+    private final PipelineRunCreateSupport creates;
 
     PipelineRunStoreSupport(
             JdbcTemplate jdbc,
@@ -56,70 +50,12 @@ final class PipelineRunStoreSupport {
             JdbcPipelineRunStore.Mirror mirror,
             PipelineRunStoreQueries queries) {
         this.jdbc = jdbc;
-        this.vendor = vendor;
         this.mirror = mirror;
-        this.queries = queries;
+        this.creates = new PipelineRunCreateSupport(jdbc, vendor, queries);
     }
 
     PipelineRunCreation createRun(PipelineDefinition definition, PipelineRun requested) {
-        String lock = "SELECT next_run_no, enabled, deleted_at_epoch_millis FROM pipeline_definition"
-                + " WHERE tenant_id = ? AND id = ?" + (vendor == DatabaseVendor.SQLITE ? "" : " FOR UPDATE");
-        List<Map<String, Object>> rows = jdbc.queryForList(
-                lock, definition.tenantId().toString(), definition.id().toString());
-        if (rows.isEmpty()) {
-            throw new PipelineNotFoundException("pipeline definition not found");
-        }
-        Map<String, Object> row = rows.getFirst();
-        if (row.get("deleted_at_epoch_millis") != null && requested.triggerSource() != PipelineTriggerSource.RERUN) {
-            throw new PipelineNotFoundException("pipeline definition not found");
-        }
-        Object enabled = row.get("enabled");
-        boolean isEnabled =
-                enabled instanceof Boolean value ? value : enabled instanceof Number number && number.intValue() != 0;
-        if (!isEnabled) {
-            throw new PipelineDisabledException("pipeline is disabled");
-        }
-        if (requested.idempotencyKey() != null) {
-            PipelineRun existing = queries.findRunByIdempotency(
-                            definition.tenantId(), definition.id(), requested.idempotencyKey())
-                    .orElse(null);
-            if (existing != null) {
-                return new PipelineRunCreation(existing, true);
-            }
-        }
-        long runNo = ((Number) row.get("next_run_no")).longValue();
-        boolean rerunDeleted = requested.triggerSource() == PipelineTriggerSource.RERUN;
-        int changed = jdbc.update(
-                rerunDeleted ? JdbcPipelineRunStore.INCREMENT_RERUN_RUN_NO : JdbcPipelineRunStore.INCREMENT_RUN_NO,
-                runNo + 1,
-                definition.tenantId().toString(),
-                definition.id().toString(),
-                // SQLite has no BOOLEAN type and stores 0/1; MySQL and PostgreSQL both take a real boolean.
-                vendor == DatabaseVendor.SQLITE ? 1 : true);
-        if (changed != 1) {
-            throw new PipelineConflictException("pipeline definition changed while creating the run", null);
-        }
-        PipelineRun allocated = requested.withRunNo(runNo);
-        try {
-            insertRun(allocated);
-        } catch (DataAccessException conflict) {
-            if (ConstraintViolations.isUniqueViolation(conflict)) {
-                if (requested.idempotencyKey() != null) {
-                    PipelineRun existing = queries.findRunByIdempotency(
-                                    definition.tenantId(), definition.id(), requested.idempotencyKey())
-                            .orElse(null);
-                    if (existing != null) {
-                        return new PipelineRunCreation(existing, true);
-                    }
-                }
-                PipelineRun active = queries.activeRun(definition.tenantId(), definition.id())
-                        .orElse(null);
-                throw new PipelineConflictException(
-                        "another pipeline run is already active", active == null ? null : active.id());
-            }
-            throw conflict;
-        }
-        return new PipelineRunCreation(allocated, false);
+        return creates.createRun(definition, requested);
     }
 
     boolean claimRun(UUID tenantId, UUID runId, long expectedToken, String owner, Instant leaseExpiresAt, Instant now) {
@@ -354,50 +290,5 @@ final class PipelineRunStoreSupport {
                         tenantId.toString(),
                         runId.toString())
                 == 1;
-    }
-
-    private void insertRun(PipelineRun run) {
-        jdbc.update(
-                JdbcPipelineRunStore.INSERT_RUN,
-                run.tenantId().toString(),
-                run.id().toString(),
-                run.definitionId().toString(),
-                run.definitionVersion(),
-                run.definitionSnapshotJson(),
-                run.runNo(),
-                run.status().name(),
-                run.triggerSource().name(),
-                run.triggeredBy(),
-                run.idempotencyKey(),
-                JdbcPipelineSql.uuid(run.rerunOf()),
-                JdbcPipelineSql.instant(run.cancelRequestedAt()),
-                JdbcPipelineSql.instant(run.cancelDeadlineAt()),
-                JdbcPipelineSql.instant(run.startedAt()),
-                JdbcPipelineSql.instant(run.endedAt()),
-                run.errorCode(),
-                run.errorMessage(),
-                run.leaseOwnerInstanceId(),
-                JdbcPipelineSql.instant(run.leaseExpiresAt()),
-                JdbcPipelineSql.instant(run.heartbeatAt()),
-                run.fencingToken(),
-                run.createdAt().toEpochMilli(),
-                run.updatedAt().toEpochMilli(),
-                JdbcPipelineSql.uuid(run.execution().parentRunId()),
-                JdbcPipelineSql.uuid(run.execution().rootRunId()),
-                JdbcPipelineSql.uuid(run.execution().parentStageRunId()),
-                run.execution().callDepth(),
-                run.execution().chainDepth(),
-                JdbcPipelineSql.uuid(run.execution().chainTriggerId()),
-                run.execution().parametersJson(),
-                run.execution().outputsJson(),
-                run.execution().concurrencyKey(),
-                run.execution().queueState().name(),
-                run.execution().priority(),
-                JdbcPipelineSql.instant(run.execution().queuedAt()),
-                JdbcPipelineSql.instant(run.execution().queueExpiresAt()),
-                JdbcPipelineSql.instant(run.execution().chainEnqueuedAt()),
-                run.execution().definitionRevision(),
-                run.execution().definitionFormatVersion(),
-                run.execution().executionMode().name());
     }
 }

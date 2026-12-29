@@ -40,6 +40,7 @@ final class AgentFrameRouter {
     private final AgentSessionLifecycle lifecycle;
     private final AgentHandshakeDriver handshake;
     private final AgentHeartbeatDriver heartbeatDriver;
+    private final AgentReplyFrameRouter replies;
 
     AgentFrameRouter(
             AgentSessionHandler handler,
@@ -50,6 +51,7 @@ final class AgentFrameRouter {
         this.lifecycle = lifecycle;
         this.handshake = handshake;
         this.heartbeatDriver = heartbeatDriver;
+        this.replies = new AgentReplyFrameRouter(handler);
     }
 
     void handle(WebSocketSession transport, TextMessage message) {
@@ -130,51 +132,16 @@ final class AgentFrameRouter {
             case CHALLENGE_ANSWER -> handshake.answer(transport, frame);
             case HEARTBEAT -> heartbeatDriver.heartbeat(transport, frame);
             case NODE_METRICS -> nodeMetrics(transport, frame);
-            case COMMAND_RESULT -> handler.replies.result(transport, frame);
-            case COMMAND_REFUSED -> handler.replies.refused(transport, frame);
-            case COMMAND_OUTPUT -> handler.replies.output(transport, frame);
-            case DOCKER_CONTAINERS_RESULT, DOCKER_IMAGES_RESULT, DOCKER_NETWORKS_RESULT, DOCKER_VOLUMES_RESULT ->
-                handler.replies.dockerResult(transport, frame);
-            case SWARM_NODES_RESULT, SWARM_SERVICES_RESULT, SWARM_TASKS_RESULT ->
-                handler.replies.swarmResult(transport, frame);
-            case SWARM_SERVICE_ACTION_RESULT -> handler.replies.swarmActionResult(transport, frame);
-            case SWARM_SERVICE_UPSERT_RESULT -> handler.replies.swarmUpsertResult(transport, frame);
-            case DOCKER_ACTION_RESULT -> handler.replies.dockerAction(transport, frame);
-            case DOCKER_PULL_PROGRESS -> handler.replies.dockerPullProgress(transport, frame);
-            case DOCKER_PULL_RESULT -> handler.replies.dockerPullResult(transport, frame);
-            case DOCKER_IMAGE_REMOVE_RESULT -> handler.replies.dockerImageRemoveResult(transport, frame);
-            case DOCKER_LOG_CHUNK, SWARM_LOG_CHUNK -> handler.replies.dockerLogChunk(transport, frame);
-            case DOCKER_LOG_CLOSE, SWARM_LOG_CLOSE -> handler.replies.dockerLogClose(transport, frame);
-            case DOCKER_EXEC_OUTPUT -> handler.replies.dockerExecOutput(transport, frame);
-            case DOCKER_EXEC_EXIT -> handler.replies.dockerExecExit(transport, frame);
-            case BUILD_LOG_CHUNK -> handler.replies.buildLogChunk(transport, frame);
-            case BUILD_END -> handler.replies.buildEnd(transport, frame);
             case STAGE_EXIT_ACK -> stageExitAck(transport, frame);
             case STAGE_ACTIVITY -> stageActivity(transport, frame);
-            case SVN_INFO_RESULT -> handler.replies.svnInfoResult(transport, frame);
-            case SERVICE_DEFINITION_ACK, SERVICE_ACTION_RESULT, SERVICE_LOG_RESULT, SERVICE_RUNTIME ->
-                handler.replies.serviceReply(transport, frame);
-            case FILE_MANAGE_RESULT -> handler.replies.fileManageReply(transport, frame);
-            case FILE_WRITE_RESULT -> handler.replies.fileWriteReply(transport, frame);
-            case AGENT_UPGRADE_OFFER_ACK -> handler.replies.upgradeOfferReply(transport, frame);
-            case AGENT_UPGRADE_APPLY_ACK -> handler.replies.upgradeApplyReply(transport, frame);
-            case AGENT_UPGRADE_REPORT -> handler.replies.upgradeReportReply(transport, frame);
-            case AGENT_UPGRADE_PROGRESS -> handler.replies.upgradeProgressReply(transport, frame);
-            case DOCKER_FAILED -> handler.replies.dockerFailed(transport, frame);
-            case FILE_OPEN_ACK,
-                    FILE_ACK,
-                    FILE_FINISHED,
-                    FILE_CHUNK,
-                    FILE_CLOSE,
-                    FILE_PULL_AVAILABLE,
-                    FILE_CANCEL,
-                    FILE_DELETE_RESULT -> handler.replies.transferReply(transport, frame);
-            case ERROR -> handler.replies.error(transport, frame);
-            default ->
-                lifecycle.reject(
-                        transport,
-                        ErrorCode.INVALID_REQUEST,
-                        "control plane does not accept " + frame.type() + " on this endpoint");
+            default -> {
+                if (!replies.dispatch(transport, frame)) {
+                    lifecycle.reject(
+                            transport,
+                            ErrorCode.INVALID_REQUEST,
+                            "control plane does not accept " + frame.type() + " on this endpoint");
+                }
+            }
         }
     }
 

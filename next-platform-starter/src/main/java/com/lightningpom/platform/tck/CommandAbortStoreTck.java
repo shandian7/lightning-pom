@@ -270,50 +270,63 @@ public abstract class CommandAbortStoreTck {
                 String id = command();
                 assertTrue(store.request(TENANT, AGENT, id, "first owner", BASE_INSTANT));
                 CyclicBarrier barrier = new CyclicBarrier(2);
-                Future<?> refresher = pool.submit(() -> {
-                    try {
-                        barrier.await();
-                        for (int i = 0; i < 40; i++) {
-                            store.request(TENANT, AGENT, id, "refresh", BASE_INSTANT);
-                        }
-                    } catch (Exception | Error t) {
-                        failure.compareAndSet(null, t);
-                    }
-                });
-                Future<?> reclaimer = pool.submit(() -> {
-                    try {
-                        barrier.await();
-                        for (int i = 0; i < 40; i++) {
-                            // Rows are no longer deleted on delivery, so the only way an id becomes free
-                            // again is the collector: one pass expires it, the next takes the terminal row.
-                            Instant far = BASE_INSTANT.plusSeconds(KEEP.toSeconds() * 4);
-                            store.collect(far, KEEP);
-                            store.collect(far.plus(KEEP).plusSeconds(1), KEEP);
-                            if (store.request(other, AGENT, id, "second owner", BASE_INSTANT)) {
-                                // Keep watching for a moment rather than reading once: a refresh that read
-                                // the row before this filing lands its write a few microseconds later, and a
-                                // single read would step over the very window this is asking about.
-                                long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2);
-                                while (System.nanoTime() < deadline && failure.get() == null) {
-                                    if (store.find(other, id).isEmpty()) {
-                                        failure.compareAndSet(
-                                                null,
-                                                new AssertionError(
-                                                        "a filing that returned true read back empty: the id was stolen"));
-                                    }
-                                }
-                            }
-                        }
-                    } catch (Exception | Error t) {
-                        failure.compareAndSet(null, t);
-                    }
-                });
+                Future<?> refresher = pool.submit(() -> refreshOwnInstruction(store, id, barrier, failure));
+                Future<?> reclaimer = pool.submit(() -> reclaimAndWatchSecondOwner(store, other, id, barrier, failure));
                 refresher.get(30, TimeUnit.SECONDS);
                 reclaimer.get(30, TimeUnit.SECONDS);
             }
         }
         if (failure.get() != null) {
             throw new AssertionError("concurrent ownership of one command id", failure.get());
+        }
+    }
+
+    private static void refreshOwnInstruction(
+            CommandAbortStore store, String id, CyclicBarrier barrier, AtomicReference<Throwable> failure) {
+        try {
+            barrier.await();
+            for (int i = 0; i < 40; i++) {
+                store.request(TENANT, AGENT, id, "refresh", BASE_INSTANT);
+            }
+        } catch (Exception | Error t) {
+            failure.compareAndSet(null, t);
+        }
+    }
+
+    private static void reclaimAndWatchSecondOwner(
+            CommandAbortStore store,
+            TenantId other,
+            String id,
+            CyclicBarrier barrier,
+            AtomicReference<Throwable> failure) {
+        try {
+            barrier.await();
+            for (int i = 0; i < 40; i++) {
+                // Rows are no longer deleted on delivery, so the only way an id becomes free
+                // again is the collector: one pass expires it, the next takes the terminal row.
+                Instant far = BASE_INSTANT.plusSeconds(KEEP.toSeconds() * 4);
+                store.collect(far, KEEP);
+                store.collect(far.plus(KEEP).plusSeconds(1), KEEP);
+                if (store.request(other, AGENT, id, "second owner", BASE_INSTANT)) {
+                    watchSecondOwner(store, other, id, failure);
+                }
+            }
+        } catch (Exception | Error t) {
+            failure.compareAndSet(null, t);
+        }
+    }
+
+    private static void watchSecondOwner(
+            CommandAbortStore store, TenantId other, String id, AtomicReference<Throwable> failure) {
+        // Keep watching for a moment rather than reading once: a refresh that read
+        // the row before this filing lands its write a few microseconds later, and a
+        // single read would step over the very window this is asking about.
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2);
+        while (System.nanoTime() < deadline && failure.get() == null) {
+            if (store.find(other, id).isEmpty()) {
+                failure.compareAndSet(
+                        null, new AssertionError("a filing that returned true read back empty: the id was stolen"));
+            }
         }
     }
 

@@ -69,7 +69,7 @@ class SvnRealEngineTest {
     @TempDir
     static Path temp;
 
-    private static Process server;
+    private static TunnelBridge server;
     private static String url;
     private static String revision;
 
@@ -91,21 +91,8 @@ class SvnRealEngineTest {
                 realm = lightningpom-real-engine
                 """);
 
-        int port = freePort();
-        server = new ProcessBuilder(
-                        "svnserve",
-                        "-d",
-                        "--foreground",
-                        "--listen-host",
-                        "127.0.0.1",
-                        "--listen-port",
-                        Integer.toString(port),
-                        "-r",
-                        repositories.toString())
-                .redirectErrorStream(true)
-                .redirectOutput(temp.resolve("svnserve.log").toFile())
-                .start();
-        url = "svn://127.0.0.1:" + port + "/acme";
+        server = TunnelBridge.open(repositories);
+        url = "svn://127.0.0.1:" + server.port() + "/acme";
         awaitServer();
 
         Path seed = Files.createDirectories(temp.resolve("seed"));
@@ -118,15 +105,128 @@ class SvnRealEngineTest {
     @AfterAll
     static void stopTheServer() {
         if (server != null) {
-            server.destroy();
-            try {
-                if (!server.waitFor(10, TimeUnit.SECONDS)) {
-                    server.destroyForcibly();
+            server.close();
+        }
+    }
+
+    /**
+     * A loopback svn:// endpoint that speaks each accepted connection through its own
+     * {@code svnserve --tunnel} process.
+     *
+     * <p>Daemon-mode svnserve forks a child for every connection; on hosts where a forked child cannot call
+     * CoreFoundation that child dies before answering and the client reports a severed connection. Tunnel
+     * mode handles one connection without forking, so a small bridge gives the suite a stable server that
+     * still speaks the real protocol. Keeping the listening socket bound also removes the probe-and-release
+     * port race the daemon launch needed.
+     */
+    private static final class TunnelBridge {
+
+        private final ServerSocket server;
+        private final Path repositories;
+        private final List<Process> tunnels = new CopyOnWriteArrayList<>();
+        private final List<Socket> accepted = new CopyOnWriteArrayList<>();
+        private volatile boolean closed;
+
+        private TunnelBridge(ServerSocket server, Path repositories) {
+            this.server = server;
+            this.repositories = repositories;
+            Thread.ofVirtual().name("svn-bridge-accept-", 0).start(this::acceptLoop);
+        }
+
+        static TunnelBridge open(Path repositories) throws IOException {
+            ServerSocket server = new ServerSocket();
+            server.setReuseAddress(true);
+            server.bind(new InetSocketAddress("127.0.0.1", 0));
+            return new TunnelBridge(server, repositories);
+        }
+
+        int port() {
+            return server.getLocalPort();
+        }
+
+        private void acceptLoop() {
+            while (!closed) {
+                try {
+                    Socket client = server.accept();
+                    accepted.add(client);
+                    Thread.ofVirtual().name("svn-bridge-connection-", 0).start(() -> bridge(client));
+                } catch (IOException failure) {
+                    if (!closed) {
+                        System.getLogger(SvnRealEngineTest.class.getName())
+                                .log(System.Logger.Level.WARNING, "svn bridge accept failed", failure);
+                    }
+                    return;
                 }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                server.destroyForcibly();
             }
+        }
+
+        private void bridge(Socket client) {
+            Process tunnel = null;
+            try {
+                tunnel = new ProcessBuilder("svnserve", "-t", "-r", repositories.toString()).start();
+                tunnels.add(tunnel);
+                Process process = tunnel;
+                Thread toServer = Thread.ofVirtual()
+                        .name("svn-bridge-client-", 0)
+                        .start(() -> {
+                            try {
+                                pump(client.getInputStream(), process.getOutputStream());
+                                process.getOutputStream().close();
+                            } catch (IOException failure) {
+                                // The client closing first ends this direction; the reply side sees the same EOF.
+                                System.getLogger(SvnRealEngineTest.class.getName())
+                                        .log(System.Logger.Level.DEBUG, "svn bridge client side ended", failure);
+                            }
+                        });
+                pump(process.getInputStream(), client.getOutputStream());
+                client.shutdownOutput();
+                toServer.join();
+                process.waitFor(10, TimeUnit.SECONDS);
+            } catch (IOException failure) {
+                // A client that goes away early (for example the readiness probe) is not a bridge failure.
+                System.getLogger(SvnRealEngineTest.class.getName())
+                        .log(System.Logger.Level.DEBUG, "svn bridge connection ended", failure);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                if (tunnel != null) {
+                    tunnel.destroyForcibly();
+                }
+                try {
+                    client.close();
+                } catch (IOException failure) {
+                    System.getLogger(SvnRealEngineTest.class.getName())
+                            .log(System.Logger.Level.DEBUG, "svn bridge client close failed", failure);
+                }
+            }
+        }
+
+        private static void pump(InputStream in, OutputStream out) throws IOException {
+            byte[] buffer = new byte[8_192];
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+                out.write(buffer, 0, read);
+                out.flush();
+            }
+        }
+
+        void close() {
+            closed = true;
+            try {
+                server.close();
+            } catch (IOException failure) {
+                System.getLogger(SvnRealEngineTest.class.getName())
+                        .log(System.Logger.Level.DEBUG, "svn bridge close failed", failure);
+            }
+            accepted.forEach(socket -> {
+                try {
+                    socket.close();
+                } catch (IOException failure) {
+                    System.getLogger(SvnRealEngineTest.class.getName())
+                            .log(System.Logger.Level.DEBUG, "svn bridge socket close failed", failure);
+                }
+            });
+            tunnels.forEach(Process::destroyForcibly);
         }
     }
 

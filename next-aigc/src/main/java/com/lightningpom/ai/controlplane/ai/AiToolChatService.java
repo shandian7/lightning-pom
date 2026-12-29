@@ -51,6 +51,12 @@ public final class AiToolChatService {
             Principal caller, String modelId, List<UUID> serverIds, List<ChatTool> builtinTools, boolean structured) {
         List<UUID> servers = serverIds == null ? List.of() : serverIds;
         List<ChatTool> builtins = builtinTools == null ? List.of() : builtinTools;
+        requireSelectableTools(servers, builtins, structured);
+        AiService.EffectiveConfig model = ai.resolveToolChat(caller, modelId);
+        return new Prepared(model, List.copyOf(loadTools(caller, servers, builtins)));
+    }
+
+    private static void requireSelectableTools(List<UUID> servers, List<ChatTool> builtins, boolean structured) {
         if (servers.size() > 1) {
             throw new AiToolChatException("MCP_SERVER_LIMIT", "P0 supports one MCP server per chat");
         }
@@ -61,7 +67,9 @@ public final class AiToolChatService {
             throw new AiToolChatException(
                     "STRUCTURED_WITH_TOOLS_UNSUPPORTED", "structured answers cannot be combined with tools");
         }
-        AiService.EffectiveConfig model = ai.resolveToolChat(caller, modelId);
+    }
+
+    private List<ChatTool> loadTools(Principal caller, List<UUID> servers, List<ChatTool> builtins) {
         List<ChatTool> tools = new ArrayList<>();
         if (!servers.isEmpty()) {
             List<McpToolGateway.ApprovedMcpTool> remote = gateway.loadApproved(caller, servers);
@@ -76,7 +84,7 @@ public final class AiToolChatService {
             throw new AiToolChatException(
                     "TOO_MANY_APPROVED_MCP_TOOLS", "the selected tools exceed the per-chat limit");
         }
-        return new Prepared(model, List.copyOf(tools));
+        return tools;
     }
 
     public AiToolLoop.Result execute(

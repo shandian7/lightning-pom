@@ -126,6 +126,9 @@ services:
       LIGHTNINGPOM_INTERNAL_TOKEN: ${LIGHTNINGPOM_INTERNAL_TOKEN:-cluster-dev-token}
       # Rotation window: servers accept the previous token while peers roll to the new one.
       LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS: ${LIGHTNINGPOM_INTERNAL_TOKEN_PREVIOUS:-}
+      # Signed per-request tokens are sent once a key is configured; {signed-only} also refuses the
+      # legacy static token (cluster default true, single-box default false during rolling upgrades).
+      LIGHTNINGPOM_INTERNAL_SIGNED_ONLY: ${LIGHTNINGPOM_INTERNAL_SIGNED_ONLY:-true}
       LIGHTNINGPOM_REMOTE_ACCESS_GATEWAY_URL: http://access-gateway:18081
       LIGHTNINGPOM_REMOTE_IDENTITY_ACCESS_URL: http://identity-access:18082
       LIGHTNINGPOM_REMOTE_ASSET_OPERATIONS_URL: http://asset-operations:18083

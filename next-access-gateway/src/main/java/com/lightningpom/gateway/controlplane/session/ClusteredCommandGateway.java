@@ -99,20 +99,34 @@ public final class ClusteredCommandGateway implements CommandGateway {
         UUID taskId = UUID.randomUUID();
         TaskMetadata metadata = new TaskMetadata(
                 taskId, agent.tenant(), agent.id(), Type.DISPATCH, route.sessionId(), route.generation());
-        String plaintext;
+        String plaintext = encodeBody(agent, spec);
+        CompletableFuture<CommandResult> answer = new CompletableFuture<>();
+        registerPending(taskId, spec, agent, answer);
+        enqueue(agent, metadata, route, plaintext, taskId, now);
+        return awaitResult(agent, spec, taskId, answer);
+    }
+
+    private String encodeBody(AgentRecord agent, CommandExecutionSpec spec) {
         try {
-            plaintext = codec.encodeBody(spec);
+            return codec.encodeBody(spec);
         } catch (JacksonException serializationFailed) {
             throw new AgentUnreachableException(
                     "cannot serialize command for remote agent " + agent.name(), serializationFailed);
         }
-        CompletableFuture<CommandResult> answer = new CompletableFuture<>();
+    }
+
+    private void registerPending(
+            UUID taskId, CommandExecutionSpec spec, AgentRecord agent, CompletableFuture<CommandResult> answer) {
         synchronized (pending) {
             if (pending.size() >= maxPending) {
                 throw new AgentUnreachableException("too many remote agent commands are already waiting");
             }
             pending.put(taskId, new Pending(answer, spec.commandId(), agent.name()));
         }
+    }
+
+    private void enqueue(
+            AgentRecord agent, TaskMetadata metadata, Route route, String plaintext, UUID taskId, Instant now) {
         try {
             tasks.enqueue(new NewTask(
                     taskId,
@@ -131,38 +145,49 @@ public final class ClusteredCommandGateway implements CommandGateway {
             pending.remove(taskId);
             throw new AgentUnreachableException("cannot enqueue command for agent " + agent.name(), enqueueFailed);
         }
+    }
 
+    private CommandResult awaitResult(
+            AgentRecord agent, CommandExecutionSpec spec, UUID taskId, CompletableFuture<CommandResult> answer) {
         try {
             return answer.get(spec.timeoutMillis() + SLACK_MILLIS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            pending.remove(taskId);
-            tasks.cancelIfPending(taskId, clock.instant());
+            cancelPending(taskId);
             throw new CommandTimedOutException("no result for " + spec.commandId() + " from agent " + agent.name());
         } catch (InterruptedException e) {
-            pending.remove(taskId);
-            tasks.cancelIfPending(taskId, clock.instant());
+            cancelPending(taskId);
             Thread.currentThread().interrupt();
             throw new CommandTimedOutException("interrupted awaiting " + spec.commandId());
         } catch (ExecutionException e) {
             pending.remove(taskId);
-            if (e.getCause() instanceof CommandResultLostException lost) {
-                throw lost;
-            }
-            if (e.getCause() instanceof CommandTimedOutException timedOut) {
-                throw timedOut;
-            }
-            if (e.getCause() instanceof AgentUnreachableException unreachable) {
-                throw unreachable;
-            }
-            // The machine's own answers keep their type across the origin hop too: a refusal must not be
-            // relabelled as an unreachable agent, or the run row would lose the reason the operator can act on.
-            if (e.getCause() instanceof CommandRefusedException refused) {
-                throw refused;
-            }
-            if (e.getCause() instanceof AgentPolicyUnsupportedException unsupported) {
-                throw unsupported;
-            }
+            rethrowKnownCause(e);
             throw new AgentUnreachableException("agent " + agent.name() + " failed to run the command", e);
+        }
+    }
+
+    private void cancelPending(UUID taskId) {
+        pending.remove(taskId);
+        tasks.cancelIfPending(taskId, clock.instant());
+    }
+
+    private static void rethrowKnownCause(ExecutionException failure) {
+        Throwable cause = failure.getCause();
+        if (cause instanceof CommandResultLostException lost) {
+            throw lost;
+        }
+        if (cause instanceof CommandTimedOutException timedOut) {
+            throw timedOut;
+        }
+        if (cause instanceof AgentUnreachableException unreachable) {
+            throw unreachable;
+        }
+        // The machine's own answers keep their type across the origin hop too: a refusal must not be
+        // relabelled as an unreachable agent, or the run row would lose the reason the operator can act on.
+        if (cause instanceof CommandRefusedException refused) {
+            throw refused;
+        }
+        if (cause instanceof AgentPolicyUnsupportedException unsupported) {
+            throw unsupported;
         }
     }
 

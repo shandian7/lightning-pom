@@ -104,6 +104,9 @@ public final class GatewayTerminalBridge extends TextWebSocketHandler {
                 });
     }
 
+    // PMD.CloseResource: the downstream socket is borrowed from the bridge's map; afterConnectionClosed and
+    // UpstreamBridge own closing it.
+    @SuppressWarnings("PMD.CloseResource")
     @Override
     protected void handleTextMessage(WebSocketSession browser, TextMessage message) throws Exception {
         WebSocketSession socket = upstream.get(browser.getId());
@@ -115,10 +118,7 @@ public final class GatewayTerminalBridge extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionClosed(WebSocketSession browser, CloseStatus status) {
-        WebSocketSession socket = upstream.remove(browser.getId());
-        if (socket != null) {
-            close(socket, status);
-        }
+        close(upstream.remove(browser.getId()), status);
     }
 
     /** The downstream half of one bridge: frames flow down to the browser, and its close ends the hop. */
@@ -189,9 +189,9 @@ public final class GatewayTerminalBridge extends TextWebSocketHandler {
         return "https".equalsIgnoreCase(scheme) || "wss".equalsIgnoreCase(scheme) ? 443 : 80;
     }
 
-    private static void close(WebSocketSession session, CloseStatus status) {
+    private static void close(@Nullable WebSocketSession session, CloseStatus status) {
         try {
-            if (session.isOpen()) {
+            if (session != null && session.isOpen()) {
                 session.close(status);
             }
         } catch (IOException | RuntimeException ignored) {

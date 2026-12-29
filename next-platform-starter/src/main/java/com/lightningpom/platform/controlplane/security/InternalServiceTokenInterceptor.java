@@ -23,27 +23,45 @@ import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.ClientHttpResponse;
 
 /**
- * Stamps the deployment's shared service token onto every outbound peer call.
+ * Stamps a signed, short-lived service token onto every outbound peer call.
  *
  * <p>The matching server half is {@link InternalServiceTokenFilter}: an internal route refuses a caller that
- * cannot present the token. Attaching it to the peer-only {@code RestClient.Builder} means no client has to
- * remember the header, and - because that builder is never used for a public provider or model call - the
- * token cannot leak to an external host. An unset or blank token adds no header, which is exactly the
- * standalone posture where the server half is also off.
+ * cannot present a token accepted for its own audience and request. Attaching it to the peer-only
+ * {@code RestClient.Builder} means no client has to remember the header, and - because that builder is never
+ * used for a public provider or model call - the token cannot leak to an external host. An unset key adds no
+ * header, which is exactly the standalone posture where the server half is also off.
+ *
+ * <p>The legacy {@code (String)} constructor is kept for tests and single-token call sites: it stamps the raw
+ * token without issuer/audience claims, which the server accepts only while {@code signed-only} is off.
  */
 public final class InternalServiceTokenInterceptor implements ClientHttpRequestInterceptor {
 
-    private final String token;
+    private final InternalServiceAuth auth;
+    private final String legacyToken;
 
     public InternalServiceTokenInterceptor(String token) {
-        this.token = token == null || token.isBlank() ? null : token;
+        this.auth = null;
+        this.legacyToken = token == null || token.isBlank() ? null : token;
+    }
+
+    public InternalServiceTokenInterceptor(InternalServiceAuth auth) {
+        this.auth = auth;
+        this.legacyToken = null;
     }
 
     @Override
     public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
             throws IOException {
-        if (token != null) {
-            request.getHeaders().set(InternalServiceTokenFilter.HEADER, token);
+        String value = auth != null
+                ? auth.headerValue(
+                        request.getMethod() == null
+                                ? "GET"
+                                : request.getMethod().name(),
+                        request.getURI().getRawPath(),
+                        request.getURI())
+                : legacyToken;
+        if (value != null) {
+            request.getHeaders().set(InternalServiceTokenFilter.HEADER, value);
         }
         return execution.execute(request, body);
     }

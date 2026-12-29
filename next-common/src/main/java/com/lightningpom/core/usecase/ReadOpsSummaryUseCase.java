@@ -201,59 +201,19 @@ public final class ReadOpsSummaryUseCase {
                 .filter(agent -> agentScope.allows(agent.id().value(), null, null))
                 .toList();
         Instant staleBefore = now.minus(staleAfter);
-        int revoked = 0;
-        int stale = 0;
-        int neverSeen = 0;
-        int heartbeatStale = 0;
-        // Revoked machines are counted rather than skipped: the page reports what is there, and a retired
-        // agent that keeps a last-seen date is the documented shape of that field. The two new buckets are
-        // disjoint from revoked by construction: a machine that was retired before it ever spoke is retired,
-        // not never-seen; its silence is already explained by the revocation.
-        for (AgentRecord agent : agents) {
-            if (agent.isRevoked()) {
-                revoked++;
-            }
-            if (agent.lastSeenAt().isBefore(staleBefore)) {
-                stale++;
-            }
-            if (!agent.isRevoked()) {
-                if (agent.lastSeenAt().equals(agent.enrolledAt())) {
-                    // Enrollment stamps both fields with the same instant; a machine whose last-seen never
-                    // moved past it has never heartbeated at all.
-                    neverSeen++;
-                } else if (agent.lastSeenAt().isBefore(staleBefore)) {
-                    heartbeatStale++;
-                }
-            }
-        }
-
-        int inFlight = 0;
-        int cancelRequested = 0;
-        int stalled = 0;
-        boolean complete = true;
-        List<TransferLedger.AgentWindow> windows = ledger.recentForAgents(
-                tenant, agents.stream().map(AgentRecord::id).toList(), LEDGER_WINDOW);
-        for (TransferLedger.AgentWindow window : windows) {
-            if (window.rows().size() >= LEDGER_WINDOW) {
-                complete = false;
-            }
-            for (TransferLedger.RecentTransfer recent : window.rows()) {
-                TransferLedger.Transfer transfer = recent.transfer();
-                if (transfer.state() != TransferLedger.State.IN_FLIGHT) {
-                    continue;
-                }
-                inFlight++;
-                if (recent.cancelRequested()) {
-                    cancelRequested++;
-                }
-                // progressAt, not updatedAt: a cancel touches the row, and an abandoned transfer is still stalled.
-                if (transfer.progressAt().isBefore(staleBefore)) {
-                    stalled++;
-                }
-            }
-        }
+        FleetTally.AgentTally agentTally = FleetTally.agents(agents, staleBefore);
+        FleetTally.TransferTally transferTally =
+                FleetTally.transfers(tenant, ledger, agents, staleBefore, LEDGER_WINDOW);
         return new Fleet(
-                agents.size(), revoked, stale, neverSeen, heartbeatStale, inFlight, cancelRequested, stalled, complete);
+                agents.size(),
+                agentTally.revoked(),
+                agentTally.stale(),
+                agentTally.neverSeen(),
+                agentTally.heartbeatStale(),
+                transferTally.inFlight(),
+                transferTally.cancelRequested(),
+                transferTally.stalled(),
+                transferTally.complete());
     }
 
     /**

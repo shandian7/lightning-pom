@@ -130,6 +130,10 @@ final class PipelineTickDriver {
             driveCandidate(candidate);
         }
         subPipelines.replayCrossTenantLinks(now);
+        driveActiveRuns();
+    }
+
+    private void driveActiveRuns() {
         long cursor = 0;
         UUID cursorId = null;
         while (true) {
@@ -247,56 +251,81 @@ final class PipelineTickDriver {
                 .sorted(Comparator.comparingInt(PipelineStageSnapshot::positionIndex))
                 .toList();
         List<PipelineStageRun> stageRuns = store.stages(run.tenantId(), run.id());
+        Map<String, PipelineStageRun> byKey = indexTopLevelStages(stageRuns);
+        for (int index = 0; index < stages.size(); ) {
+            int groupEnd = parallelGroupEnd(stages, index);
+            if (driveStageGroup(run, snapshot, stages, byKey, stageRuns, index, groupEnd, now)) {
+                return;
+            }
+            index = groupEnd;
+        }
+        finishRunSummary(run, snapshot, stageRuns);
+    }
+
+    /** Indexes the target-less top-level stage rows by their stage key, the shape the linear walk looks up. */
+    private static Map<String, PipelineStageRun> indexTopLevelStages(List<PipelineStageRun> stageRuns) {
         Map<String, PipelineStageRun> byKey = new LinkedHashMap<>();
         for (PipelineStageRun stage : stageRuns) {
             if (stage.targetKey().isEmpty()) {
                 byKey.put(stage.stageKey(), stage);
             }
         }
-        for (int index = 0; index < stages.size(); ) {
-            PipelineStageSnapshot first = stages.get(index);
-            int groupEnd = index + 1;
-            if (first.parallelGroup() != null && !first.parallelGroup().isBlank()) {
-                while (groupEnd < stages.size()
-                        && first.parallelGroup().equals(stages.get(groupEnd).parallelGroup())) {
-                    groupEnd++;
-                }
-            }
-            boolean pending = false;
-            for (int position = index; position < groupEnd; position++) {
-                PipelineStageSnapshot definition = stages.get(position);
-                PipelineStageRun stage = byKey.get(definition.stageKey());
-                if (stage != null && stage.isTerminal()) {
-                    continue;
-                }
-                if (scriptFanouts.isScriptFanout(definition)) {
-                    scriptFanouts.drive(run, definition);
-                    return;
-                }
-                pending = true;
-                if (stage == null) {
-                    launcher.createAndStart(run, snapshot, definition, stageRuns);
-                    return;
-                }
-                if (stage.status() == PipelineStageStatus.QUEUED) {
-                    if (!store.startStage(
-                            run.tenantId(),
-                            stage.id(),
-                            run.fencingToken(),
-                            now,
-                            now.plusSeconds(definition.timeoutSeconds()))) {
-                        return;
-                    }
-                } else if (stage.status() == PipelineStageStatus.RUNNING) {
-                    stageDispatcher.observe(run, definition, stage);
-                }
-            }
-            if (pending) {
-                return;
-            }
-            index = groupEnd;
+        return byKey;
+    }
+
+    private static int parallelGroupEnd(List<PipelineStageSnapshot> stages, int index) {
+        PipelineStageSnapshot first = stages.get(index);
+        int groupEnd = index + 1;
+        if (first.parallelGroup() == null || first.parallelGroup().isBlank()) {
+            return groupEnd;
         }
-        finishRunSummary(run, snapshot, stageRuns);
+        while (groupEnd < stages.size()
+                && first.parallelGroup().equals(stages.get(groupEnd).parallelGroup())) {
+            groupEnd++;
+        }
+        return groupEnd;
+    }
+
+    /** Drives one parallel group; returns true when the run must wait for a later tick. */
+    private boolean driveStageGroup(
+            PipelineRun run,
+            PipelineDefinitionSnapshot snapshot,
+            List<PipelineStageSnapshot> stages,
+            Map<String, PipelineStageRun> byKey,
+            List<PipelineStageRun> stageRuns,
+            int from,
+            int to,
+            Instant now) {
+        boolean pending = false;
+        for (int position = from; position < to; position++) {
+            PipelineStageSnapshot definition = stages.get(position);
+            PipelineStageRun stage = byKey.get(definition.stageKey());
+            if (stage != null && stage.isTerminal()) {
+                continue;
+            }
+            if (scriptFanouts.isScriptFanout(definition)) {
+                scriptFanouts.drive(run, definition);
+                return true;
+            }
+            pending = true;
+            if (stage == null) {
+                launcher.createAndStart(run, snapshot, definition, stageRuns);
+                return true;
+            }
+            if (stage.status() == PipelineStageStatus.QUEUED) {
+                if (!store.startStage(
+                        run.tenantId(),
+                        stage.id(),
+                        run.fencingToken(),
+                        now,
+                        now.plusSeconds(definition.timeoutSeconds()))) {
+                    return true;
+                }
+            } else if (stage.status() == PipelineStageStatus.RUNNING) {
+                stageDispatcher.observe(run, definition, stage);
+            }
+        }
+        return pending;
     }
 
     private void driveDryRun(PipelineRun run, PipelineDefinitionSnapshot snapshot) {

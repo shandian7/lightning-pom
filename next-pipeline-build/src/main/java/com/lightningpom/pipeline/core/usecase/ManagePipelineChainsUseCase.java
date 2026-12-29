@@ -114,26 +114,17 @@ public final class ManagePipelineChainsUseCase {
         if (existing != null && existing.deletedAt() == null) {
             throw new PipelineChainConflictException("pipeline chain edge already exists");
         }
-        PipelineChainTrigger chain = new PipelineChainTrigger(
+        PipelineChainTrigger chain = newChain(
                 existing == null ? UUID.randomUUID() : existing.id(),
                 tenant.value(),
                 upstream.id(),
                 downstream.id(),
-                request.downstreamDefinitionVersion(),
-                request.parameterMapping(),
-                request.onStatus() == null ? PipelineChainTrigger.OnStatus.SUCCEEDED : request.onStatus(),
-                request.whenExpression() == null || request.whenExpression().isBlank()
-                        ? null
-                        : request.whenExpression().trim(),
-                request.onBusy() == null ? PipelineChainTrigger.OnBusy.SKIP : request.onBusy(),
-                request.queueTtlSeconds() == null ? 3600 : request.queueTtlSeconds(),
+                request,
                 grant == null ? null : grant.id(),
-                request.enabled() == null || request.enabled(),
                 caller.id(),
                 existing == null ? now : existing.createdAt(),
                 caller.id(),
-                now,
-                null);
+                now);
         validate(upstream, downstream, chain);
         unitOfWork.run(() -> {
             chains.create(chain);
@@ -159,30 +150,8 @@ public final class ManagePipelineChainsUseCase {
                 request.downstreamDefinitionId() == null
                         ? current.downstreamDefinitionId()
                         : request.downstreamDefinitionId());
-        PipelineChainTrigger chain = new PipelineChainTrigger(
-                current.id(),
-                current.tenantId(),
-                current.upstreamDefinitionId(),
-                downstream.id(),
-                request.downstreamDefinitionVersion() == null
-                        ? current.downstreamDefinitionVersion()
-                        : request.downstreamDefinitionVersion(),
-                request.parameterMapping() == null ? current.parameterMapping() : request.parameterMapping(),
-                request.onStatus() == null ? current.onStatus() : request.onStatus(),
-                request.whenExpression() == null
-                        ? current.whenExpression()
-                        : request.whenExpression().isBlank()
-                                ? null
-                                : request.whenExpression().trim(),
-                request.onBusy() == null ? current.onBusy() : request.onBusy(),
-                request.queueTtlSeconds() == null ? current.queueTtlSeconds() : request.queueTtlSeconds(),
-                grant == null ? null : grant.id(),
-                request.enabled() == null ? current.enabled() : request.enabled(),
-                current.createdBy(),
-                current.createdAt(),
-                caller.id(),
-                now,
-                null);
+        PipelineChainTrigger chain =
+                replaceChain(current, downstream.id(), request, grant == null ? null : grant.id(), caller.id(), now);
         PipelineDefinition upstream = requireDefinition(tenant, current.upstreamDefinitionId());
         validate(upstream, downstream, chain);
         unitOfWork.run(() -> {
@@ -235,21 +204,30 @@ public final class ManagePipelineChainsUseCase {
     }
 
     private void validate(PipelineDefinition upstream, PipelineDefinition downstream, PipelineChainTrigger chain) {
-        PipelineDefinitionOptions downstreamOptions = downstream.options();
-        if (chain.downstreamDefinitionVersion() != null) {
-            PipelineDefinitionSnapshot revision = revisions
-                    .findSnapshot(downstream.tenantId(), downstream.id(), chain.downstreamDefinitionVersion())
-                    .orElseThrow(
-                            () -> new PipelineChainInvalidException("downstream definition revision does not exist"));
-            features.requireDefinition(revision.options().formatVersion());
-            downstreamOptions = revision.options();
-        }
+        PipelineDefinitionOptions downstreamOptions = requireRevisionOptions(downstream, chain);
         PipelineChainValidator.validate(upstream, downstream, downstreamOptions, chain);
+        assertGraphAccepts(chain, downstream.tenantId());
+    }
+
+    /** The downstream options the chain actually targets: its pinned revision's, or the definition's current. */
+    private PipelineDefinitionOptions requireRevisionOptions(
+            PipelineDefinition downstream, PipelineChainTrigger chain) {
+        if (chain.downstreamDefinitionVersion() == null) {
+            return downstream.options();
+        }
+        PipelineDefinitionSnapshot revision = revisions
+                .findSnapshot(downstream.tenantId(), downstream.id(), chain.downstreamDefinitionVersion())
+                .orElseThrow(() -> new PipelineChainInvalidException("downstream definition revision does not exist"));
+        features.requireDefinition(revision.options().formatVersion());
+        return revision.options();
+    }
+
+    private void assertGraphAccepts(PipelineChainTrigger chain, UUID downstreamTenant) {
         List<PipelineChainTrigger> graph = new ArrayList<>(chains.graph(chain.tenantId()));
         if (chain.grantId() != null) {
             // §17.8.2: save-time cycle detection runs over both authorized definition sets, so a granted
             // edge cannot close a loop that the counterparty's own edges complete.
-            graph.addAll(chains.graph(downstream.tenantId()));
+            graph.addAll(chains.graph(downstreamTenant));
         }
         graph.removeIf(item -> item.id().equals(chain.id()));
         graph.add(chain);
@@ -262,6 +240,75 @@ public final class ManagePipelineChainsUseCase {
         if (duplicate) {
             throw new PipelineChainConflictException("pipeline chain edge already exists");
         }
+    }
+
+    /** Assembles a create-time trigger; the long list is the record's own constructor contract. */
+    @SuppressWarnings("PMD.ExcessiveParameterList")
+    private static PipelineChainTrigger newChain(
+            UUID id,
+            UUID tenantId,
+            UUID upstreamDefinitionId,
+            UUID downstreamDefinitionId,
+            ChainRequest request,
+            UUID grantId,
+            String createdBy,
+            Instant createdAt,
+            String updatedBy,
+            Instant now) {
+        return new PipelineChainTrigger(
+                id,
+                tenantId,
+                upstreamDefinitionId,
+                downstreamDefinitionId,
+                request.downstreamDefinitionVersion(),
+                request.parameterMapping(),
+                request.onStatus() == null ? PipelineChainTrigger.OnStatus.SUCCEEDED : request.onStatus(),
+                blankToNull(request.whenExpression()),
+                request.onBusy() == null ? PipelineChainTrigger.OnBusy.SKIP : request.onBusy(),
+                request.queueTtlSeconds() == null ? 3600 : request.queueTtlSeconds(),
+                grantId,
+                request.enabled() == null || request.enabled(),
+                createdBy,
+                createdAt,
+                updatedBy,
+                now,
+                null);
+    }
+
+    /** Re-applies a patch body onto the stored row: an absent field keeps the current value. */
+    private static PipelineChainTrigger replaceChain(
+            PipelineChainTrigger current,
+            UUID downstreamDefinitionId,
+            ChainRequest request,
+            UUID grantId,
+            String updatedBy,
+            Instant now) {
+        return new PipelineChainTrigger(
+                current.id(),
+                current.tenantId(),
+                current.upstreamDefinitionId(),
+                downstreamDefinitionId,
+                coalesce(request.downstreamDefinitionVersion(), current.downstreamDefinitionVersion()),
+                coalesce(request.parameterMapping(), current.parameterMapping()),
+                coalesce(request.onStatus(), current.onStatus()),
+                request.whenExpression() == null ? current.whenExpression() : blankToNull(request.whenExpression()),
+                coalesce(request.onBusy(), current.onBusy()),
+                coalesce(request.queueTtlSeconds(), current.queueTtlSeconds()),
+                grantId,
+                request.enabled() == null ? current.enabled() : request.enabled(),
+                current.createdBy(),
+                current.createdAt(),
+                updatedBy,
+                now,
+                null);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private static <T> T coalesce(T first, T second) {
+        return first == null ? second : first;
     }
 
     private PipelineChainTrigger require(TenantId tenant, UUID chainId) {

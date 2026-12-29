@@ -124,79 +124,142 @@ final class PipelineChainDispatchPlanner {
         if (existing != null) {
             return markStarted.markStarted(event, token, existing.id(), now);
         }
+        TargetResolution resolution = resolveTargets(event, chain, edge, now);
+        if (resolution.decision() != null) {
+            return resolution.decision();
+        }
+        return startOrDefer(event, token, idempotencyKey, chain, edge, resolution.targets(), now, markStarted);
+    }
+
+    /** The upstream/downstream facts a dispatch needs, or the skip that makes them unnecessary. */
+    private TargetResolution resolveTargets(
+            PipelineChainEvent event, PipelineChainTrigger chain, ResolvedEdge edge, Instant now) {
         PipelineRun upstream =
                 runs.findRun(event.tenantId(), event.upstreamRunId()).orElse(null);
         PipelineDefinition downstream = definitions
                 .findDefinition(edge.downstreamTenantId(), event.downstreamDefinitionId())
                 .orElse(null);
         if (upstream == null || downstream == null) {
-            return Decision.skip("PIPELINE_NOT_FOUND");
+            return TargetResolution.skip("PIPELINE_NOT_FOUND");
         }
-        if (!upstream.isTerminal() || !chain.onStatus().matches(upstream.status())) {
-            return Decision.skip("CHAIN_STATUS_CHANGED");
-        }
-        if (!downstream.enabled()) {
-            return Decision.skip("PIPELINE_DISABLED");
-        }
-        if (upstream.execution().chainDepth() + 1 > maxChainDepth) {
-            return Decision.skip("CHAIN_DEPTH_EXCEEDED");
-        }
-        if (lineageContains(upstream, downstream.id())) {
-            return Decision.skip("CHAIN_CYCLE");
+        String blocker = upstreamBlocker(chain, upstream, downstream);
+        if (blocker != null) {
+            return TargetResolution.skip(blocker);
         }
         PipelineDefinitionSnapshot upstreamSnapshot = PipelineChainPayloads.snapshot(upstream);
         Map<String, Object> context = PipelineChainPayloads.context(upstream, now);
         if (upstreamSnapshot == null || context == null) {
-            return Decision.skip("CHAIN_PAYLOAD_INVALID");
+            return TargetResolution.skip("CHAIN_PAYLOAD_INVALID");
         }
         List<PipelineOutput> outputs = upstreamSnapshot.stages().stream()
                 .flatMap(stage -> stage.orchestration().outputs().stream())
                 .toList();
-        final Map<String, Object> parameters;
-        final PipelineDefinitionSnapshot downstreamSnapshot;
+        PipelineDefinitionSnapshot downstreamSnapshot = requireDownstreamSnapshot(chain, edge, downstream);
+        if (downstreamSnapshot == null || !formatSupported(downstreamSnapshot)) {
+            return TargetResolution.skip(downstreamSnapshot == null ? "PIPELINE_NOT_FOUND" : "CHAIN_DISABLED");
+        }
+        ParameterResolution mapped =
+                resolveParameters(chain, upstreamSnapshot, outputs, context, downstreamSnapshot, downstream.id());
+        if (mapped.blocker() != null) {
+            return TargetResolution.skip(mapped.blocker());
+        }
+        return TargetResolution.ok(new DispatchTargets(upstream, downstream, downstreamSnapshot, mapped.parameters()));
+    }
+
+    private String upstreamBlocker(PipelineChainTrigger chain, PipelineRun upstream, PipelineDefinition downstream) {
+        if (!upstream.isTerminal() || !chain.onStatus().matches(upstream.status())) {
+            return "CHAIN_STATUS_CHANGED";
+        }
+        if (!downstream.enabled()) {
+            return "PIPELINE_DISABLED";
+        }
+        if (upstream.execution().chainDepth() + 1 > maxChainDepth) {
+            return "CHAIN_DEPTH_EXCEEDED";
+        }
+        if (lineageContains(upstream, downstream.id())) {
+            return "CHAIN_CYCLE";
+        }
+        return null;
+    }
+
+    /**
+     * Loads the snapshot the chain pins, or the definition's current one. A revision that vanished - or a
+     * snapshot that cannot be built - leaves nothing to start, which the caller reports as a missing pipeline.
+     */
+    private PipelineDefinitionSnapshot requireDownstreamSnapshot(
+            PipelineChainTrigger chain, ResolvedEdge edge, PipelineDefinition downstream) {
         try {
-            downstreamSnapshot = chain.downstreamDefinitionVersion() == null
-                    ? PipelineDefinitionSnapshot.of(downstream, deliveryFailureAffectsRun)
-                    : revisions
-                            .findSnapshot(
-                                    edge.downstreamTenantId(), downstream.id(), chain.downstreamDefinitionVersion())
-                            .orElse(null);
-            if (downstreamSnapshot == null) {
-                return Decision.skip("PIPELINE_NOT_FOUND");
+            if (chain.downstreamDefinitionVersion() == null) {
+                return PipelineDefinitionSnapshot.of(downstream, deliveryFailureAffectsRun);
             }
+            return revisions
+                    .findSnapshot(edge.downstreamTenantId(), downstream.id(), chain.downstreamDefinitionVersion())
+                    .orElse(null);
         } catch (IllegalStateException _) {
-            return Decision.skip("PIPELINE_NOT_FOUND");
+            return null;
         }
+    }
+
+    private boolean formatSupported(PipelineDefinitionSnapshot snapshot) {
         try {
-            features.requireDefinition(downstreamSnapshot.options().formatVersion());
+            features.requireDefinition(snapshot.options().formatVersion());
+            return true;
         } catch (PipelineDagDisabledException | PipelineFormatUnsupportedException _) {
-            return Decision.skip("CHAIN_DISABLED");
+            return false;
         }
+    }
+
+    /** The mapped parameters, or the blocker that makes them invalid for these payloads. */
+    private ParameterResolution resolveParameters(
+            PipelineChainTrigger chain,
+            PipelineDefinitionSnapshot upstreamSnapshot,
+            List<PipelineOutput> outputs,
+            Map<String, Object> context,
+            PipelineDefinitionSnapshot downstreamSnapshot,
+            UUID downstreamDefinitionId) {
         try {
             if (!PipelineChainValidator.whenMatches(
                     chain, upstreamSnapshot.options().parameters(), outputs, context)) {
-                return Decision.skip("CHAIN_STATUS_CHANGED");
+                return new ParameterResolution(null, "CHAIN_STATUS_CHANGED");
             }
-            parameters = PipelineChainValidator.resolveMapping(
-                    chain,
-                    upstreamSnapshot.options().parameters(),
-                    downstreamSnapshot.options(),
-                    downstream.id(),
-                    context);
+            return new ParameterResolution(
+                    PipelineChainValidator.resolveMapping(
+                            chain,
+                            upstreamSnapshot.options().parameters(),
+                            downstreamSnapshot.options(),
+                            downstreamDefinitionId,
+                            context),
+                    null);
         } catch (PipelineConditionInvalidException | PipelineChainInvalidException | PipelineLimitExceededException _) {
-            return Decision.skip("CHAIN_PAYLOAD_INVALID");
+            return new ParameterResolution(null, "CHAIN_PAYLOAD_INVALID");
         }
-        boolean busy =
-                runs.activeRun(edge.downstreamTenantId(), downstream.id()).isPresent()
-                        || chains.queuedRunCount(edge.downstreamTenantId(), downstream.id()) > 0;
+    }
+
+    private Decision startOrDefer(
+            PipelineChainEvent event,
+            String token,
+            String idempotencyKey,
+            PipelineChainTrigger chain,
+            ResolvedEdge edge,
+            DispatchTargets targets,
+            Instant now,
+            MarkStarted markStarted) {
+        boolean busy = runs.activeRun(
+                                edge.downstreamTenantId(), targets.downstream().id())
+                        .isPresent()
+                || chains.queuedRunCount(
+                                edge.downstreamTenantId(), targets.downstream().id())
+                        > 0;
         if (busy && chain.onBusy() == PipelineChainTrigger.OnBusy.SKIP) {
             return Decision.skip("DOWNSTREAM_ACTIVE");
         }
-        if (chains.queuedRunCount(edge.downstreamTenantId(), downstream.id()) >= 100) {
+        if (chains.queuedRunCount(
+                        edge.downstreamTenantId(), targets.downstream().id())
+                >= 100) {
             return Decision.skip("QUEUE_FULL");
         }
-        if (busy && downstreamSnapshot.options().formatVersion() == 1) {
-            if (chains.queuedEventCount(event.tenantId(), downstream.id()) >= 100) {
+        if (busy && targets.downstreamSnapshot().options().formatVersion() == 1) {
+            if (chains.queuedEventCount(event.tenantId(), targets.downstream().id()) >= 100) {
                 return Decision.skip("QUEUE_FULL");
             }
             return chains.deferEvent(event.tenantId(), event.id(), token, now.plusSeconds(5), now)
@@ -207,35 +270,23 @@ final class PipelineChainDispatchPlanner {
             PipelineStartResult started = startRuns.startChain(
                     com.lightningpom.core.TenantId.parse(
                             edge.downstreamTenantId().toString()),
-                    downstream.id(),
-                    downstreamSnapshot,
-                    PipelineJson.writeSnapshot(downstreamSnapshot),
-                    parameters,
+                    targets.downstream().id(),
+                    targets.downstreamSnapshot(),
+                    PipelineJson.writeSnapshot(targets.downstreamSnapshot()),
+                    targets.parameters(),
                     5,
                     idempotencyKey,
                     chain.id(),
-                    upstream.id(),
-                    upstream.execution().rootRunId(),
-                    upstream.execution().chainDepth(),
+                    targets.upstream().id(),
+                    targets.upstream().execution().rootRunId(),
+                    targets.upstream().execution().chainDepth(),
                     chain.queueTtlSeconds(),
                     now);
-            metrics.chainDispatched(upstream.execution().chainDepth() + 1, Duration.between(event.createdAt(), now));
+            metrics.chainDispatched(
+                    targets.upstream().execution().chainDepth() + 1, Duration.between(event.createdAt(), now));
             return markStarted.markStarted(event, token, started.run().id(), now);
         } catch (PipelineConflictException _) {
-            PipelineRun replayed = runs.findRunByIdempotency(edge.downstreamTenantId(), downstream.id(), idempotencyKey)
-                    .orElse(null);
-            if (replayed != null) {
-                return markStarted.markStarted(event, token, replayed.id(), now);
-            }
-            if (chain.onBusy() == PipelineChainTrigger.OnBusy.QUEUE) {
-                if (downstreamSnapshot.options().formatVersion() == 1) {
-                    return chains.deferEvent(event.tenantId(), event.id(), token, now.plusSeconds(5), now)
-                            ? Decision.deferred()
-                            : Decision.retry();
-                }
-                return Decision.retry();
-            }
-            return Decision.skip("DOWNSTREAM_ACTIVE");
+            return recoverFromConflict(event, token, idempotencyKey, chain, edge, targets, now, markStarted);
         } catch (PipelineConditionInvalidException
                 | PipelineChainInvalidException
                 | PipelineLimitExceededException
@@ -244,6 +295,33 @@ final class PipelineChainDispatchPlanner {
             metrics.expressionError();
             return Decision.skip("CHAIN_PAYLOAD_INVALID");
         }
+    }
+
+    /** A concurrent writer won the idempotency race: answer with its run, or defer/retry as the trigger asks. */
+    private Decision recoverFromConflict(
+            PipelineChainEvent event,
+            String token,
+            String idempotencyKey,
+            PipelineChainTrigger chain,
+            ResolvedEdge edge,
+            DispatchTargets targets,
+            Instant now,
+            MarkStarted markStarted) {
+        PipelineRun replayed = runs.findRunByIdempotency(
+                        edge.downstreamTenantId(), targets.downstream().id(), idempotencyKey)
+                .orElse(null);
+        if (replayed != null) {
+            return markStarted.markStarted(event, token, replayed.id(), now);
+        }
+        if (chain.onBusy() == PipelineChainTrigger.OnBusy.QUEUE) {
+            if (targets.downstreamSnapshot().options().formatVersion() == 1) {
+                return chains.deferEvent(event.tenantId(), event.id(), token, now.plusSeconds(5), now)
+                        ? Decision.deferred()
+                        : Decision.retry();
+            }
+            return Decision.retry();
+        }
+        return Decision.skip("DOWNSTREAM_ACTIVE");
     }
 
     static String chainBlockerReason(
@@ -295,4 +373,22 @@ final class PipelineChainDispatchPlanner {
     }
 
     record ResolvedEdge(UUID downstreamTenantId, String blocker) {}
+
+    private record DispatchTargets(
+            PipelineRun upstream,
+            PipelineDefinition downstream,
+            PipelineDefinitionSnapshot downstreamSnapshot,
+            Map<String, Object> parameters) {}
+
+    private record TargetResolution(Decision decision, DispatchTargets targets) {
+        private static TargetResolution skip(String reason) {
+            return new TargetResolution(Decision.skip(reason), null);
+        }
+
+        private static TargetResolution ok(DispatchTargets targets) {
+            return new TargetResolution(null, targets);
+        }
+    }
+
+    private record ParameterResolution(Map<String, Object> parameters, String blocker) {}
 }

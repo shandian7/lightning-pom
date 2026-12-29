@@ -54,56 +54,66 @@ final class RunPipelineCancellations {
             return;
         }
         for (PipelineStageRun stage : stages.stages(tenantId, run.id())) {
-            if (stage.status() == PipelineStageStatus.RUNNING
-                    && (stage.buildRunId() != null
-                            || stage.commandRunId() != null
-                            || stage.releaseBatchId() != null
-                            || stage.targetKind() == PipelineTargetKind.RUNNER
-                            || stage.targetKind() == PipelineTargetKind.CHANNEL)) {
-                stages.requestStageCancel(
-                        tenantId, stage.id(), UUID.randomUUID().toString(), now);
-            } else if (stage.status() == PipelineStageStatus.QUEUED
-                    || stage.status() == PipelineStageStatus.WAITING_APPROVAL) {
-                stages.finishStage(
-                        tenantId,
-                        run.id(),
-                        stage.id(),
-                        run.fencingToken(),
-                        PipelineStageStatus.CANCELLED,
-                        null,
-                        null,
-                        "CANCELLED_BEFORE_START",
-                        now);
-            }
-            PipelineChildRunResolver.ChildRun childRef = childRuns == null
-                    ? stage.execution().subRunId() == null
-                            ? null
-                            : new PipelineChildRunResolver.ChildRun(
-                                    tenantId, stage.execution().subRunId(), false, null)
-                    : childRuns
-                            .resolve(
-                                    tenantId,
-                                    run.id(),
-                                    stage.id(),
-                                    stage.execution().subRunId())
-                            .orElse(null);
-            if (childRef == null || !visited.add(new RunRef(childRef.tenantId(), childRef.runId()))) {
-                continue;
-            }
-            PipelineStageSnapshot definition = stages.stageSnapshot(tenantId, run.id(), stage.stageKey());
-            if (definition == null
-                    || definition.kind() != PipelineStageKind.PIPELINE
-                    || definition.orchestration().pipeline() == null
-                    || !definition.orchestration().pipeline().cancelChildren()) {
-                continue;
-            }
-            PipelineRun child =
-                    runs.findRun(childRef.tenantId(), childRef.runId()).orElse(null);
-            if (child != null && child.cancelRequestedAt() == null) {
-                runs.requestRunCancel(childRef.tenantId(), childRef.runId(), now.plus(cancelAckTimeout), now);
-                requestCancellationTree(childRef.tenantId(), child, now, visited);
-            }
+            requestStageCancellation(tenantId, run, stage, now);
+            cancelChildRun(tenantId, run, stage, now, visited);
         }
+    }
+
+    /** Cancels the runnable work a stage row represents; a stage with nothing to stop is left untouched. */
+    private void requestStageCancellation(UUID tenantId, PipelineRun run, PipelineStageRun stage, Instant now) {
+        if (stage.status() == PipelineStageStatus.RUNNING
+                && (stage.buildRunId() != null
+                        || stage.commandRunId() != null
+                        || stage.releaseBatchId() != null
+                        || stage.targetKind() == PipelineTargetKind.RUNNER
+                        || stage.targetKind() == PipelineTargetKind.CHANNEL)) {
+            stages.requestStageCancel(tenantId, stage.id(), UUID.randomUUID().toString(), now);
+        } else if (stage.status() == PipelineStageStatus.QUEUED
+                || stage.status() == PipelineStageStatus.WAITING_APPROVAL) {
+            stages.finishStage(
+                    tenantId,
+                    run.id(),
+                    stage.id(),
+                    run.fencingToken(),
+                    PipelineStageStatus.CANCELLED,
+                    null,
+                    null,
+                    "CANCELLED_BEFORE_START",
+                    now);
+        }
+    }
+
+    /** Walks one stage's child-run reference, then recurses into a child that opted into cancellation. */
+    private void cancelChildRun(
+            UUID tenantId, PipelineRun run, PipelineStageRun stage, Instant now, Set<RunRef> visited) {
+        PipelineChildRunResolver.ChildRun childRef = resolveChildRef(tenantId, run, stage);
+        if (childRef == null || !visited.add(new RunRef(childRef.tenantId(), childRef.runId()))) {
+            return;
+        }
+        PipelineStageSnapshot definition = stages.stageSnapshot(tenantId, run.id(), stage.stageKey());
+        if (definition == null
+                || definition.kind() != PipelineStageKind.PIPELINE
+                || definition.orchestration().pipeline() == null
+                || !definition.orchestration().pipeline().cancelChildren()) {
+            return;
+        }
+        PipelineRun child = runs.findRun(childRef.tenantId(), childRef.runId()).orElse(null);
+        if (child != null && child.cancelRequestedAt() == null) {
+            runs.requestRunCancel(childRef.tenantId(), childRef.runId(), now.plus(cancelAckTimeout), now);
+            requestCancellationTree(childRef.tenantId(), child, now, visited);
+        }
+    }
+
+    private PipelineChildRunResolver.ChildRun resolveChildRef(UUID tenantId, PipelineRun run, PipelineStageRun stage) {
+        if (childRuns != null) {
+            return childRuns
+                    .resolve(tenantId, run.id(), stage.id(), stage.execution().subRunId())
+                    .orElse(null);
+        }
+        return stage.execution().subRunId() == null
+                ? null
+                : new PipelineChildRunResolver.ChildRun(
+                        tenantId, stage.execution().subRunId(), false, null);
     }
 
     static String cancelAuditDetail(PipelineRun run, PipelineStageRun activeStage) {

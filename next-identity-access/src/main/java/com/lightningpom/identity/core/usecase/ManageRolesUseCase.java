@@ -204,6 +204,21 @@ public final class ManageRolesUseCase {
             Map<ResourceType, ScopeSpec> scopes,
             boolean creating,
             TenantId tenant) {
+        validateBasics(slug, nameKey, actions, menus, scopes, creating);
+        validateMenus(menus, actions);
+        validateScopes(scopes);
+        PermissionSnapshot actor = RoleBasedAuthorizer.requireActor(caller);
+        RolePolicy.requireSubset(actor, actions, scopes);
+        validateResourceIds(tenant, scopes);
+    }
+
+    private static void validateBasics(
+            String slug,
+            String nameKey,
+            Set<Action> actions,
+            Set<String> menus,
+            Map<ResourceType, ScopeSpec> scopes,
+            boolean creating) {
         if (creating && (slug == null || !SLUG.matcher(slug).matches())) {
             throw new RoleValidationException(
                     "ROLE_SLUG_INVALID", "a role slug is 1-64 lower-case letters, digits or hyphens");
@@ -214,12 +229,19 @@ public final class ManageRolesUseCase {
         if (actions == null || menus == null || scopes == null) {
             throw new RoleValidationException("INVALID_ACTION", "actions, menus and scopes are required");
         }
+        validatePlatformActions(actions);
+    }
+
+    private static void validatePlatformActions(Set<Action> actions) {
         Set<Action> platform = new HashSet<>(actions);
         platform.retainAll(Action.platformOnly());
         if (!platform.isEmpty()) {
             throw new RoleValidationException(
                     "PLATFORM_ACTION_IN_ROLE", "platform actions cannot be attached to a tenant role: " + platform);
         }
+    }
+
+    private static void validateMenus(Set<String> menus, Set<Action> actions) {
         for (String menu : menus) {
             if (!MENU_CODES.contains(menu)) {
                 throw new RoleValidationException("INVALID_MENU", "unknown menu code " + menu);
@@ -235,6 +257,9 @@ public final class ManageRolesUseCase {
                                 "button " + menu + " needs action " + candidate.action() + " in the same role");
                     });
         }
+    }
+
+    private static void validateScopes(Map<ResourceType, ScopeSpec> scopes) {
         for (Map.Entry<ResourceType, ScopeSpec> entry : scopes.entrySet()) {
             if (entry.getValue().kind() == ScopeKind.SELF && !entry.getKey().supportsSelf()) {
                 throw new RoleValidationException(
@@ -249,21 +274,22 @@ public final class ManageRolesUseCase {
                 throw new RoleValidationException("CUSTOM_SCOPE_TOO_LARGE", "a CUSTOM scope holds at most 500 ids");
             }
         }
-        PermissionSnapshot actor = RoleBasedAuthorizer.requireActor(caller);
-        RolePolicy.requireSubset(actor, actions, scopes);
-        if (resources != null) {
-            for (Map.Entry<ResourceType, ScopeSpec> entry : scopes.entrySet()) {
-                if (entry.getValue().kind() != ScopeKind.CUSTOM
-                        || !entry.getKey().hasDirectory()) {
-                    continue;
-                }
-                Set<UUID> missing = resources.missing(
-                        tenant, entry.getKey(), entry.getValue().ids());
-                if (!missing.isEmpty()) {
-                    throw new RoleValidationException(
-                            "CUSTOM_SCOPE_FOREIGN_ID",
-                            "CUSTOM " + entry.getKey() + " ids are not rows of this tenant: " + missing);
-                }
+    }
+
+    private void validateResourceIds(TenantId tenant, Map<ResourceType, ScopeSpec> scopes) {
+        if (resources == null) {
+            return;
+        }
+        for (Map.Entry<ResourceType, ScopeSpec> entry : scopes.entrySet()) {
+            if (entry.getValue().kind() != ScopeKind.CUSTOM || !entry.getKey().hasDirectory()) {
+                continue;
+            }
+            Set<UUID> missing =
+                    resources.missing(tenant, entry.getKey(), entry.getValue().ids());
+            if (!missing.isEmpty()) {
+                throw new RoleValidationException(
+                        "CUSTOM_SCOPE_FOREIGN_ID",
+                        "CUSTOM " + entry.getKey() + " ids are not rows of this tenant: " + missing);
             }
         }
     }

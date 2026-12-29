@@ -195,41 +195,52 @@ public class WebSocketFilePullGateway implements FilePullGateway {
         while (true) {
             TransferFrame frame = await(session, tenant, frames, TransferFrame.class, transferId);
             if (frame instanceof FileChunk chunk) {
-                byte[] block = chunk.data().bytes();
-                if (!chunk.digestMatches(block)) {
-                    throw new FileTransferRejectedException(
-                            ErrorCode.INVALID_REQUEST, "block " + chunk.index() + " does not match its own digest");
-                }
-                held.writeBlock(chunk.index(), block, chunk.sha256().toHex());
-                session.send(MsgType.FILE_ACK, new FileAck(transferId, held.contiguousThrough(), held.bytesReceived()));
-                // This side is the receiver, so it is this side's turn to say how far the bytes got. The
-                // number is what was written, not what was sent: on a pull the row describes the file the
-                // control plane is assembling, and that is the only one it can vouch for.
-                progress.reported(tenant, transferId, held.bytesReceived(), Instant.now());
-                continue;
-            }
-            if (frame instanceof FileClose closing) {
-                if (!closing.sha256().equals(available.sha256())) {
-                    throw new FileTransferRejectedException(
-                            ErrorCode.CONFLICT,
-                            "the close declared a different digest than the file was announced with");
-                }
-                if (!held.missingBlocks().isEmpty()) {
-                    throw new FileTransferRejectedException(
-                            ErrorCode.CONFLICT,
-                            held.missingBlocks().size() + " of " + available.blockCount() + " blocks never arrived");
-                }
+                handleChunk(session, tenant, held, transferId, chunk);
+            } else if (frame instanceof FileClose closing) {
+                handleClose(held, available, closing);
                 return;
+            } else {
+                rejectTerminalFrame(frame);
             }
-            if (frame instanceof FileCancel cancelled) {
-                // Either the peer gave up on its own half, or this instance cancelled the transfer and woke
-                // its own driver through the queue. Both mean the same thing to whoever is blocked here.
-                throw new FileTransferRejectedException(ErrorCode.CANCELLED, cancelled.reason());
-            }
-            if (frame instanceof FileFinished finished && !finished.succeeded()) {
-                throw new FileTransferRejectedException(
-                        finished.code(), "agent refused the pull: " + finished.detail());
-            }
+        }
+    }
+
+    private void handleChunk(
+            AgentSession session, TenantId tenant, PartialTransfer held, String transferId, FileChunk chunk)
+            throws IOException {
+        byte[] block = chunk.data().bytes();
+        if (!chunk.digestMatches(block)) {
+            throw new FileTransferRejectedException(
+                    ErrorCode.INVALID_REQUEST, "block " + chunk.index() + " does not match its own digest");
+        }
+        held.writeBlock(chunk.index(), block, chunk.sha256().toHex());
+        session.send(MsgType.FILE_ACK, new FileAck(transferId, held.contiguousThrough(), held.bytesReceived()));
+        // This side is the receiver, so it is this side's turn to say how far the bytes got. The
+        // number is what was written, not what was sent: on a pull the row describes the file the
+        // control plane is assembling, and that is the only one it can vouch for.
+        progress.reported(tenant, transferId, held.bytesReceived(), Instant.now());
+    }
+
+    private static void handleClose(PartialTransfer held, FilePullAvailable available, FileClose closing) {
+        if (!closing.sha256().equals(available.sha256())) {
+            throw new FileTransferRejectedException(
+                    ErrorCode.CONFLICT, "the close declared a different digest than the file was announced with");
+        }
+        if (!held.missingBlocks().isEmpty()) {
+            throw new FileTransferRejectedException(
+                    ErrorCode.CONFLICT,
+                    held.missingBlocks().size() + " of " + available.blockCount() + " blocks never arrived");
+        }
+    }
+
+    private static void rejectTerminalFrame(TransferFrame frame) {
+        if (frame instanceof FileCancel cancelled) {
+            // Either the peer gave up on its own half, or this instance cancelled the transfer and woke
+            // its own driver through the queue. Both mean the same thing to whoever is blocked here.
+            throw new FileTransferRejectedException(ErrorCode.CANCELLED, cancelled.reason());
+        }
+        if (frame instanceof FileFinished finished && !finished.succeeded()) {
+            throw new FileTransferRejectedException(finished.code(), "agent refused the pull: " + finished.detail());
         }
     }
 
@@ -263,30 +274,34 @@ public class WebSocketFilePullGateway implements FilePullGateway {
             }
             TransferFrame frame = frames.poll(
                     Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(CancelWatch.POLL_MILLIS)), TimeUnit.NANOSECONDS);
-            if (frame instanceof AgentSession.SessionGone) {
-                // Reported as unreachable rather than as a timeout: the peer is not connected, and the
-                // difference is the difference between "retry later" and "this machine is down".
-                throw new AgentUnreachableException("the session ended during pull " + transferId);
-            }
             if (frame == null) {
                 continue;
             }
-            if (frame instanceof FileCancel cancelled) {
-                // Recognised here as well as in the receive loop, because the cancel can arrive before the
-                // agent has finished announcing the file. Dropping it on the floor would leave the operator
-                // with a 202 for a transfer that carries on to completion — the queue would then hold nothing
-                // else the driver obeys.
-                throw new FileTransferRejectedException(ErrorCode.CANCELLED, cancelled.reason());
-            }
-            if (frame instanceof FileFinished finished && !finished.succeeded()) {
-                // A refusal arrives where an announcement or a block was expected. Swallowing it would turn
-                // the agent's reason into a timeout, which is the difference between "the path is refused"
-                // and "the machine is slow".
-                throw new FileTransferRejectedException(finished.code(), finished.detail());
-            }
+            rejectIfAborted(frame, transferId);
             if (expected.isInstance(frame)) {
                 return expected.cast(frame);
             }
+        }
+    }
+
+    private static void rejectIfAborted(TransferFrame frame, String transferId) {
+        if (frame instanceof AgentSession.SessionGone) {
+            // Reported as unreachable rather than as a timeout: the peer is not connected, and the
+            // difference is the difference between "retry later" and "this machine is down".
+            throw new AgentUnreachableException("the session ended during pull " + transferId);
+        }
+        if (frame instanceof FileCancel cancelled) {
+            // Recognised here as well as in the receive loop, because the cancel can arrive before the
+            // agent has finished announcing the file. Dropping it on the floor would leave the operator
+            // with a 202 for a transfer that carries on to completion — the queue would then hold nothing
+            // else the driver obeys.
+            throw new FileTransferRejectedException(ErrorCode.CANCELLED, cancelled.reason());
+        }
+        if (frame instanceof FileFinished finished && !finished.succeeded()) {
+            // A refusal arrives where an announcement or a block was expected. Swallowing it would turn
+            // the agent's reason into a timeout, which is the difference between "the path is refused"
+            // and "the machine is slow".
+            throw new FileTransferRejectedException(finished.code(), finished.detail());
         }
     }
 

@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** Expired and orphaned partial-transfer cleanup extracted from {@link PartialTransfer}. */
 final class PartialTransferCollector {
@@ -34,72 +35,92 @@ final class PartialTransferCollector {
         }
         int discarded = 0;
         try (var entries = Files.list(workspace)) {
-            for (Path entry : entries.filter(path -> {
-                        Path name = path.getFileName();
-                        return name != null && name.toString().endsWith(".meta");
-                    })
-                    .toList()) {
-                Path entryName = entry.getFileName();
-                String transferId = (entryName == null ? "" : entryName.toString()).replaceFirst("\\.meta$", "");
-                if (keep.contains(transferId)) {
-                    continue;
-                }
-                try {
-                    PartialTransferSidecar.State state = PartialTransferSidecar.read(entry);
-                    if (state.expiresAt().isBefore(now)) {
-                        Files.deleteIfExists(entry);
-                        Files.deleteIfExists(workspace.resolve(state.transferId() + ".partial"));
-                        Files.deleteIfExists(workspace.resolve(state.transferId() + ".meta.writing"));
-                        discarded++;
-                    }
-                } catch (IOException | RuntimeException bestEffortFailure) {
-                    // A sidecar we cannot read is not something to delete on a hunch; leave it and let the
-                    // next run report it.
-
-                    System.getLogger(PartialTransfer.class.getName())
-                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-                }
-            }
+            discarded += collectExpiredMeta(workspace, now, keep, entries);
         } catch (IOException _) {
             return discarded;
         }
         Instant cutoff = now.minus(PartialTransfer.ORPHAN_GRACE);
         try (var entries = Files.list(workspace)) {
-            for (Path entry : entries.toList()) {
-                Path entryName = entry.getFileName();
-                if (entryName == null) {
-                    continue;
-                }
-                String name = entryName.toString();
-                String transferId;
-                if (name.endsWith(".partial")) {
-                    transferId = name.substring(0, name.length() - ".partial".length());
-                } else if (name.endsWith(".meta.writing")) {
-                    transferId = name.substring(0, name.length() - ".meta.writing".length());
-                } else {
-                    continue;
-                }
-                if (keep.contains(transferId) || Files.exists(workspace.resolve(transferId + ".meta"))) {
-                    continue;
-                }
-                try {
-                    if (Instant.ofEpochMilli(Files.getLastModifiedTime(entry).toMillis())
-                            .isBefore(cutoff)) {
-                        Files.deleteIfExists(entry);
-                        discarded++;
-                    }
-                } catch (IOException bestEffortFailure) {
-                    // Somebody else got there first, or the filesystem disagreed; a stale leftover is not a
-                    // reason to fail the transfer that asked for this sweep.
-
-                    System.getLogger(PartialTransfer.class.getName())
-                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-                }
-            }
+            discarded += collectOrphans(workspace, cutoff, keep, entries);
         } catch (IOException _) {
             return discarded;
         }
         return discarded;
+    }
+
+    private static int collectExpiredMeta(Path workspace, Instant now, Set<String> keep, Stream<Path> entries) {
+        int discarded = 0;
+        for (Path entry : entries.filter(path -> {
+                    Path name = path.getFileName();
+                    return name != null && name.toString().endsWith(".meta");
+                })
+                .toList()) {
+            Path entryName = entry.getFileName();
+            String transferId = (entryName == null ? "" : entryName.toString()).replaceFirst("\\.meta$", "");
+            if (keep.contains(transferId)) {
+                continue;
+            }
+            try {
+                PartialTransferSidecar.State state = PartialTransferSidecar.read(entry);
+                if (state.expiresAt().isBefore(now)) {
+                    deleteExpired(workspace, entry, state.transferId());
+                    discarded++;
+                }
+            } catch (IOException | RuntimeException bestEffortFailure) {
+                // A sidecar we cannot read is not something to delete on a hunch; leave it and let the
+                // next run report it.
+
+                System.getLogger(PartialTransfer.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
+            }
+        }
+        return discarded;
+    }
+
+    private static void deleteExpired(Path workspace, Path entry, String transferId) throws IOException {
+        Files.deleteIfExists(entry);
+        Files.deleteIfExists(workspace.resolve(transferId + ".partial"));
+        Files.deleteIfExists(workspace.resolve(transferId + ".meta.writing"));
+    }
+
+    private static int collectOrphans(Path workspace, Instant cutoff, Set<String> keep, Stream<Path> entries) {
+        int discarded = 0;
+        for (Path entry : entries.toList()) {
+            String transferId = orphanTransferId(entry);
+            if (transferId == null
+                    || keep.contains(transferId)
+                    || Files.exists(workspace.resolve(transferId + ".meta"))) {
+                continue;
+            }
+            try {
+                if (Instant.ofEpochMilli(Files.getLastModifiedTime(entry).toMillis())
+                        .isBefore(cutoff)) {
+                    Files.deleteIfExists(entry);
+                    discarded++;
+                }
+            } catch (IOException bestEffortFailure) {
+                // Somebody else got there first, or the filesystem disagreed; a stale leftover is not a
+                // reason to fail the transfer that asked for this sweep.
+
+                System.getLogger(PartialTransfer.class.getName())
+                        .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
+            }
+        }
+        return discarded;
+    }
+
+    private static String orphanTransferId(Path entry) {
+        Path entryName = entry.getFileName();
+        if (entryName == null) {
+            return null;
+        }
+        String name = entryName.toString();
+        for (String suffix : new String[] {".partial", ".meta.writing"}) {
+            if (name.endsWith(suffix)) {
+                return name.substring(0, name.length() - suffix.length());
+            }
+        }
+        return null;
     }
 
     static Set<String> expiredTransferIds(Path workspace, Instant now) {

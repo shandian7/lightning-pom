@@ -88,6 +88,56 @@ public final class RetryPipelineStageUseCase {
             String idempotencyKey,
             Instant now) {
         RoleBasedAuthorizer.require(caller, Action.RUN_PIPELINES, tenant);
+        ValidatedRequest validated = validateRequest(tenant, runId, stageRunId, instanceKey, targetKey, idempotencyKey);
+        Optional<PipelineStageRetryRequest> prior = stages.findStageRetryRequest(tenant.value(), runId, idempotencyKey);
+        if (prior.isPresent()) {
+            return replay(prior.get(), validated.requestHash());
+        }
+        List<PipelineStageRun> rows = stages.stages(tenant.value(), runId);
+        List<PipelineStageSnapshot> definitions = stages.runStageSnapshots(tenant.value(), runId);
+        Set<String> descendants = ensureRetryable(validated.run(), validated.stage(), rows, definitions);
+        int attempt = validated.stage().currentAttempt() + 1;
+        PipelineStageRetryRequest request = new PipelineStageRetryRequest(
+                UUID.randomUUID(),
+                tenant.value(),
+                runId,
+                stageRunId,
+                validated.selectedInstance(),
+                validated.selectedTarget(),
+                idempotencyKey,
+                validated.requestHash(),
+                attempt,
+                now);
+        RetryContext context = new RetryContext(
+                tenant, caller, runId, validated.run(), validated.stage(), rows, descendants, request, attempt, now);
+        unitOfWork.run(() -> {
+            applyRetry(context);
+            return null;
+        });
+        return new PipelineStageRetryAccepted(runId, stageRunId, attempt);
+    }
+
+    private record ValidatedRequest(
+            PipelineRun run,
+            PipelineStageRun stage,
+            String selectedInstance,
+            String selectedTarget,
+            String requestHash) {}
+
+    private record RetryContext(
+            TenantId tenant,
+            Principal caller,
+            UUID runId,
+            PipelineRun run,
+            PipelineStageRun stage,
+            List<PipelineStageRun> rows,
+            Set<String> descendants,
+            PipelineStageRetryRequest request,
+            int attempt,
+            Instant now) {}
+
+    private ValidatedRequest validateRequest(
+            TenantId tenant, UUID runId, UUID stageRunId, String instanceKey, String targetKey, String idempotencyKey) {
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 128) {
             throw new PipelineStageNotRetryableException("idempotencyKey is required and at most 128 characters");
         }
@@ -102,6 +152,18 @@ public final class RetryPipelineStageUseCase {
         if (stage.rowRole() != PipelineStageRowRole.AGGREGATE) {
             throw new PipelineStageNotRetryableException("only aggregate stages can be retried");
         }
+        SelectedTargets targets = validateTargetMatch(stage, instanceKey, targetKey);
+        return new ValidatedRequest(
+                run,
+                stage,
+                targets.instanceKey(),
+                targets.targetKey(),
+                requestHash(stageRunId, targets.instanceKey(), targets.targetKey()));
+    }
+
+    private record SelectedTargets(String instanceKey, String targetKey) {}
+
+    private static SelectedTargets validateTargetMatch(PipelineStageRun stage, String instanceKey, String targetKey) {
         String selectedInstance = instanceKey == null ? "" : instanceKey;
         String selectedTarget = targetKey == null ? "" : targetKey;
         if (!selectedInstance.isEmpty()
@@ -111,19 +173,20 @@ public final class RetryPipelineStageUseCase {
         if (!selectedTarget.isEmpty() && !selectedTarget.equals(stage.targetKey())) {
             throw new PipelineStageNotRetryableException("targetKey does not match the stage");
         }
-        String requestHash = requestHash(stageRunId, selectedInstance, selectedTarget);
-        Optional<PipelineStageRetryRequest> prior = stages.findStageRetryRequest(tenant.value(), runId, idempotencyKey);
-        if (prior.isPresent()) {
-            return replay(prior.get(), requestHash);
-        }
+        return new SelectedTargets(selectedInstance, selectedTarget);
+    }
+
+    private static Set<String> ensureRetryable(
+            PipelineRun run,
+            PipelineStageRun stage,
+            List<PipelineStageRun> rows,
+            List<PipelineStageSnapshot> definitions) {
         if (!stage.isTerminal()) {
             throw new PipelineStageNotRetryableException("only terminal aggregate stages can be retried");
         }
         if (run.status() != PipelineRunStatus.RUNNING && !run.status().isTerminal()) {
             throw new PipelineStageNotRetryableException("paused or cancelling runs cannot retry a stage");
         }
-        List<PipelineStageRun> rows = stages.stages(tenant.value(), runId);
-        List<PipelineStageSnapshot> definitions = stages.runStageSnapshots(tenant.value(), runId);
         Set<String> descendants = descendants(definitions, stage.stageKey());
         boolean activeDescendant = rows.stream()
                 .filter(row -> descendants.contains(row.stageKey()))
@@ -140,95 +203,109 @@ public final class RetryPipelineStageUseCase {
                 throw new PipelineStageNotRetryableException("the stage still has active instances");
             }
         }
-        int attempt = stage.currentAttempt() + 1;
-        PipelineStageRetryRequest request = new PipelineStageRetryRequest(
-                UUID.randomUUID(),
-                tenant.value(),
-                runId,
-                stageRunId,
-                selectedInstance,
-                selectedTarget,
-                idempotencyKey,
-                requestHash,
-                attempt,
-                now);
-        unitOfWork.run(() -> {
-            if (!stages.createStageRetryRequest(request)) {
-                PipelineStageRetryRequest existing = stages.findStageRetryRequest(tenant.value(), runId, idempotencyKey)
-                        .orElseThrow(() -> new PipelineStageNotRetryableException("stage retry request conflicts"));
-                if (!existing.requestSha256().equals(requestHash)) {
-                    throw new PipelineIdempotencyConflictException("idempotencyKey was used for another stage retry");
-                }
-                return null;
+        return descendants;
+    }
+
+    private void applyRetry(RetryContext ctx) {
+        TenantId tenant = ctx.tenant();
+        UUID runId = ctx.runId();
+        PipelineStageRetryRequest request = ctx.request();
+        if (!stages.createStageRetryRequest(request)) {
+            PipelineStageRetryRequest existing = stages.findStageRetryRequest(
+                            tenant.value(), runId, request.idempotencyKey())
+                    .orElseThrow(() -> new PipelineStageNotRetryableException("stage retry request conflicts"));
+            if (!existing.requestSha256().equals(request.requestSha256())) {
+                throw new PipelineIdempotencyConflictException("idempotencyKey was used for another stage retry");
             }
-            PipelineRun current = run;
-            if (run.status().isTerminal()) {
-                if (!runs.reopenRunForStageRetry(
-                        tenant.value(), runId, run.status(), caller.id(), now.plus(lease), now)) {
-                    throw new PipelineStageNotRetryableException("pipeline run left its terminal state");
+            return;
+        }
+        long token = reopenIfNeeded(ctx);
+        resetStageAndRelatives(ctx, token);
+        resetDescendants(ctx, token);
+        audit.append(AuditEvent.of(
+                tenant,
+                ctx.caller().id(),
+                RETRY_STAGE,
+                AuditTargets.PIPELINE_RUN + runId,
+                AuditDetails.of(
+                        "runId", runId.toString(),
+                        "stageRunId", request.stageRunId().toString(),
+                        "stageKey", ctx.stage().stageKey(),
+                        "attempt", ctx.attempt(),
+                        "runNo", ctx.run().runNo(),
+                        "status", "ACCEPTED"),
+                ctx.now()));
+    }
+
+    private long reopenIfNeeded(RetryContext ctx) {
+        PipelineRun run = ctx.run();
+        if (!run.status().isTerminal()) {
+            return run.fencingToken();
+        }
+        if (!runs.reopenRunForStageRetry(
+                ctx.tenant().value(),
+                ctx.runId(),
+                run.status(),
+                ctx.caller().id(),
+                ctx.now().plus(lease),
+                ctx.now())) {
+            throw new PipelineStageNotRetryableException("pipeline run left its terminal state");
+        }
+        return runs.findRun(ctx.tenant().value(), ctx.runId())
+                .orElseThrow(() -> new PipelineNotFoundException("pipeline run not found"))
+                .fencingToken();
+    }
+
+    private void resetStageAndRelatives(RetryContext ctx, long token) {
+        TenantId tenant = ctx.tenant();
+        UUID runId = ctx.runId();
+        Instant now = ctx.now();
+        PipelineStageRun stage = ctx.stage();
+        if (!stages.resetStageForRetry(
+                tenant.value(), runId, stage.id(), token, PipelineStageStatus.QUEUED, now, "{}", now)) {
+            throw new PipelineStageNotRetryableException("pipeline stage left its terminal state");
+        }
+        if (stage.execution().parentStageRunId() == null) {
+            for (PipelineStageRun row : ctx.rows()) {
+                if (row.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && stage.id().equals(row.execution().parentStageRunId())
+                        && !stages.resetStageForRetry(
+                                tenant.value(), runId, row.id(), token, PipelineStageStatus.QUEUED, now, "{}", now)) {
+                    throw new PipelineStageNotRetryableException("pipeline instance left its terminal state");
                 }
-                current = runs.findRun(tenant.value(), runId)
-                        .orElseThrow(() -> new PipelineNotFoundException("pipeline run not found"));
             }
-            long token = current.fencingToken();
+        } else {
+            PipelineStageRun parent = ctx.rows().stream()
+                    .filter(row -> row.id().equals(stage.execution().parentStageRunId()))
+                    .findFirst()
+                    .orElseThrow(() -> new PipelineNotFoundException("parent stage not found"));
             if (!stages.resetStageForRetry(
-                    tenant.value(), runId, stageRunId, token, PipelineStageStatus.QUEUED, now, "{}", now)) {
-                throw new PipelineStageNotRetryableException("pipeline stage left its terminal state");
+                    tenant.value(), runId, parent.id(), token, PipelineStageStatus.RUNNING, null, "{}", now)) {
+                throw new PipelineStageNotRetryableException("parent stage left its terminal state");
             }
-            if (stage.execution().parentStageRunId() == null) {
-                for (PipelineStageRun row : rows) {
-                    if (row.rowRole() == PipelineStageRowRole.AGGREGATE
-                            && stage.id().equals(row.execution().parentStageRunId())
-                            && !stages.resetStageForRetry(
-                                    tenant.value(),
-                                    runId,
-                                    row.id(),
-                                    token,
-                                    PipelineStageStatus.QUEUED,
-                                    now,
-                                    "{}",
-                                    now)) {
-                        throw new PipelineStageNotRetryableException("pipeline instance left its terminal state");
-                    }
+        }
+    }
+
+    private void resetDescendants(RetryContext ctx, long token) {
+        for (String key : ctx.descendants()) {
+            for (PipelineStageRun row : ctx.rows()) {
+                if (row.rowRole() != PipelineStageRowRole.AGGREGATE
+                        || !row.stageKey().equals(key)) {
+                    continue;
                 }
-            } else {
-                PipelineStageRun parent = rows.stream()
-                        .filter(row -> row.id().equals(stage.execution().parentStageRunId()))
-                        .findFirst()
-                        .orElseThrow(() -> new PipelineNotFoundException("parent stage not found"));
                 if (!stages.resetStageForRetry(
-                        tenant.value(), runId, parent.id(), token, PipelineStageStatus.RUNNING, null, "{}", now)) {
-                    throw new PipelineStageNotRetryableException("parent stage left its terminal state");
+                        ctx.tenant().value(),
+                        ctx.runId(),
+                        row.id(),
+                        token,
+                        PipelineStageStatus.PENDING,
+                        null,
+                        "{}",
+                        ctx.now())) {
+                    throw new PipelineStageNotRetryableException("descendant stage left its terminal state");
                 }
             }
-            for (String key : descendants) {
-                for (PipelineStageRun row : rows) {
-                    if (row.rowRole() != PipelineStageRowRole.AGGREGATE
-                            || !row.stageKey().equals(key)) {
-                        continue;
-                    }
-                    if (!stages.resetStageForRetry(
-                            tenant.value(), runId, row.id(), token, PipelineStageStatus.PENDING, null, "{}", now)) {
-                        throw new PipelineStageNotRetryableException("descendant stage left its terminal state");
-                    }
-                }
-            }
-            audit.append(AuditEvent.of(
-                    tenant,
-                    caller.id(),
-                    RETRY_STAGE,
-                    AuditTargets.PIPELINE_RUN + runId,
-                    AuditDetails.of(
-                            "runId", runId.toString(),
-                            "stageRunId", stageRunId.toString(),
-                            "stageKey", stage.stageKey(),
-                            "attempt", attempt,
-                            "runNo", run.runNo(),
-                            "status", "ACCEPTED"),
-                    now));
-            return null;
-        });
-        return new PipelineStageRetryAccepted(runId, stageRunId, attempt);
+        }
     }
 
     private static PipelineStageRetryAccepted replay(PipelineStageRetryRequest request, String requestHash) {

@@ -158,21 +158,42 @@ final class PipelineStageViews {
         Long durationMillis = startedAt == null ? null : (endedAt == null ? now.toEpochMilli() : endedAt) - startedAt;
         String conditionResult = stage == null ? null : stage.execution().conditionResult();
         String joinResult = stage == null ? null : stage.execution().joinResult();
-        String blockingReason = stage == null
-                ? "WAITING_DEPENDENCIES"
-                : stage.reason() != null
-                        ? stage.reason()
-                        : stage.errorCode() != null
-                                ? stage.errorCode()
-                                : "FALSE".equals(conditionResult)
-                                        ? "CONDITION_FALSE"
-                                        : joinResult != null
-                                                ? joinResult
-                                                : stage.execution().queueState() != null
-                                                        ? stage.execution()
-                                                                .queueState()
-                                                                .name()
-                                                        : null;
+        return new PipelineGraphNodeView(
+                new GraphNodeViewIdentity(
+                        id, parentId, definition.stageKey(), definition.kind(), definition.positionIndex()),
+                statusView(stage, status),
+                instanceView(stage, startedAt, endedAt, durationMillis),
+                resultView(definition, stage, conditionResult, joinResult, crossTenant));
+    }
+
+    private static GraphNodeViewStatus statusView(PipelineStageRun stage, PipelineStageStatus status) {
+        return new GraphNodeViewStatus(
+                status,
+                stage == null ? null : stage.reason(),
+                stage == null ? null : stage.errorCode(),
+                stage == null ? 0 : stage.currentAttempt(),
+                stage == null ? 1 : stage.execution().maxAttempts());
+    }
+
+    private static GraphNodeViewInstance instanceView(
+            PipelineStageRun stage, Long startedAt, Long endedAt, Long durationMillis) {
+        return new GraphNodeViewInstance(
+                stage == null ? "" : stage.execution().instanceKey(),
+                stage == null ? 0 : stage.execution().instanceIndex(),
+                stage == null ? "" : stage.targetKey(),
+                stage == null ? "{}" : stage.execution().matrixValuesJson(),
+                startedAt,
+                endedAt,
+                durationMillis);
+    }
+
+    private GraphNodeViewResult resultView(
+            PipelineStageSnapshot definition,
+            PipelineStageRun stage,
+            String conditionResult,
+            String joinResult,
+            ViewPipelineUseCase.ChildLinkAccess crossTenant) {
+        String blockingReason = blockingReason(stage, conditionResult, joinResult);
         UUID subRunId = stage == null ? null : stage.execution().subRunId();
         UUID subRunTenantId = null;
         UUID subRunDefinitionId = localSubRunDefinition(definition);
@@ -180,42 +201,42 @@ final class PipelineStageViews {
             if (crossTenant.linkState() == PipelineCrossTenantRunLink.State.FAILED) {
                 blockingReason = "SUBPIPELINE_CALLBACK_FAILED";
             }
-            if (crossTenant.readable()) {
-                subRunId = crossTenant.childRunId();
-                subRunTenantId = crossTenant.childTenantId();
-                subRunDefinitionId = crossTenant.childDefinitionId();
-            } else {
-                subRunId = null;
-                subRunDefinitionId = null;
-            }
+            boolean readable = crossTenant.readable();
+            subRunId = readable ? crossTenant.childRunId() : null;
+            subRunTenantId = readable ? crossTenant.childTenantId() : null;
+            subRunDefinitionId = readable ? crossTenant.childDefinitionId() : null;
         }
-        return new PipelineGraphNodeView(
-                new GraphNodeViewIdentity(
-                        id, parentId, definition.stageKey(), definition.kind(), definition.positionIndex()),
-                new GraphNodeViewStatus(
-                        status,
-                        stage == null ? null : stage.reason(),
-                        stage == null ? null : stage.errorCode(),
-                        stage == null ? 0 : stage.currentAttempt(),
-                        stage == null ? 1 : stage.execution().maxAttempts()),
-                new GraphNodeViewInstance(
-                        stage == null ? "" : stage.execution().instanceKey(),
-                        stage == null ? 0 : stage.execution().instanceIndex(),
-                        stage == null ? "" : stage.targetKey(),
-                        stage == null ? "{}" : stage.execution().matrixValuesJson(),
-                        startedAt,
-                        endedAt,
-                        durationMillis),
-                new GraphNodeViewResult(
-                        conditionResult,
-                        joinResult,
-                        stage == null ? null : stage.execution().queueState(),
-                        stage == null ? null : stage.execution().concurrencyKey(),
-                        subRunId,
-                        subRunTenantId,
-                        subRunDefinitionId,
-                        blockingReason,
-                        stage == null ? Map.of() : readMap(stage.execution().outputsJson())));
+        return new GraphNodeViewResult(
+                conditionResult,
+                joinResult,
+                stage == null ? null : stage.execution().queueState(),
+                stage == null ? null : stage.execution().concurrencyKey(),
+                subRunId,
+                subRunTenantId,
+                subRunDefinitionId,
+                blockingReason,
+                stage == null ? Map.of() : readMap(stage.execution().outputsJson()));
+    }
+
+    private static String blockingReason(PipelineStageRun stage, String conditionResult, String joinResult) {
+        if (stage == null) {
+            return "WAITING_DEPENDENCIES";
+        }
+        if (stage.reason() != null) {
+            return stage.reason();
+        }
+        if (stage.errorCode() != null) {
+            return stage.errorCode();
+        }
+        if ("FALSE".equals(conditionResult)) {
+            return "CONDITION_FALSE";
+        }
+        if (joinResult != null) {
+            return joinResult;
+        }
+        return stage.execution().queueState() == null
+                ? null
+                : stage.execution().queueState().name();
     }
 
     private static UUID localSubRunDefinition(PipelineStageSnapshot definition) {

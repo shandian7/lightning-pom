@@ -123,38 +123,44 @@ final class RemoteDockerStreaming {
         AtomicBoolean closed = new AtomicBoolean(false);
         Thread.ofVirtual().name("docker-log-", 0).start(() -> {
             try (BufferedReader reader = reader(input)) {
-                parseEvents(reader, (event, data) -> {
-                    switch (event == null ? "" : event) {
-                        case "chunk" -> {
-                            if (!closed.get()) {
-                                listener.chunk(JSON.readValue(data, RemoteDockerGateway.Chunk.class)
-                                        .text());
-                            }
-                        }
-                        case "closed" -> {
-                            if (finished.compareAndSet(false, true) && !closed.get()) {
-                                listener.closed(DockerLogCloseReason.valueOf(
-                                        JSON.readValue(data, RemoteDockerGateway.Closed.class)
-                                                .reason()));
-                            }
-                        }
-                        case "failed" -> {
-                            if (finished.compareAndSet(false, true) && !closed.get()) {
-                                listener.failed(JSON.readValue(data, RemoteDockerGateway.Failure.class)
-                                        .reason());
-                            }
-                        }
-                        default -> {
-                            // Unknown events are ignored so a newer gateway stays compatible.
-                        }
-                    }
-                });
+                parseEvents(reader, (event, data) -> dispatchLogEvent(event, data, listener, finished, closed));
             } catch (IOException | RuntimeException lost) {
                 if (finished.compareAndSet(false, true) && !closed.get()) {
                     listener.failed("STREAM_CLOSED");
                 }
             }
         });
+        return closingLogStream(input, finished, closed);
+    }
+
+    private static void dispatchLogEvent(
+            String event, String data, DockerLogListener listener, AtomicBoolean finished, AtomicBoolean closed) {
+        switch (event == null ? "" : event) {
+            case "chunk" -> {
+                if (!closed.get()) {
+                    listener.chunk(JSON.readValue(data, RemoteDockerGateway.Chunk.class)
+                            .text());
+                }
+            }
+            case "closed" -> {
+                if (finished.compareAndSet(false, true) && !closed.get()) {
+                    listener.closed(DockerLogCloseReason.valueOf(JSON.readValue(data, RemoteDockerGateway.Closed.class)
+                            .reason()));
+                }
+            }
+            case "failed" -> {
+                if (finished.compareAndSet(false, true) && !closed.get()) {
+                    listener.failed(JSON.readValue(data, RemoteDockerGateway.Failure.class)
+                            .reason());
+                }
+            }
+            default -> {
+                // Unknown events are ignored so a newer gateway stays compatible.
+            }
+        }
+    }
+
+    private static DockerLogStream closingLogStream(InputStream input, AtomicBoolean finished, AtomicBoolean closed) {
         return new DockerLogStream() {
             @Override
             public void close() {

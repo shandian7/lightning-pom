@@ -72,70 +72,101 @@ final class RunAdmissionCoordinator {
             return run;
         }
         PipelineAdmissionStore store = admission.get();
-        PipelineRun queuedRun = run;
-        if (run.execution().definitionFormatVersion() == 2
-                && run.execution().queueExpiresAt() != null
-                && !now.isBefore(run.execution().queueExpiresAt())) {
-            if (store != null) {
-                PipelineQueueItem item = store.findQueueItemForSubject(
-                                queuedRun.tenantId(), PipelineQueueItem.SubjectType.RUN, queuedRun.id())
-                        .orElse(null);
-                if (item != null && store.expireQueueItem(queuedRun.tenantId(), item.id(), now)) {
-                    planner.auditQueue(queuedRun, item, "pipeline.queue.expire", "QUEUE_EXPIRED", now);
-                }
-            }
-            finishRun(run, PipelineRunStatus.CANCELLED, "QUEUE_EXPIRED", "run admission queue expired");
+        if (expireIfExpired(run, store, now)) {
             return null;
         }
         if (leases.queuedLeaseLapsed(run, now)) {
             return null;
         }
-        PipelineStagePlanner.AdmissionClaim claim = unitOfWork.run(() -> {
-            if (store != null) {
-                store.lockAdmission(queuedRun.tenantId());
-            }
-            PipelineStagePlanner.Admission decision = planner.runAdmission(queuedRun);
-            if (decision != PipelineStagePlanner.Admission.ADMIT) {
-                return new PipelineStagePlanner.AdmissionClaim(decision, false);
-            }
-            PipelineQueueItem admittedItem = null;
-            if (store != null) {
-                PipelineQueueItem item = store.findQueueItemForSubject(
-                                queuedRun.tenantId(), PipelineQueueItem.SubjectType.RUN, queuedRun.id())
-                        .orElse(null);
-                if (item != null && item.state() != PipelineQueueItem.State.ADMITTED) {
-                    String token = UUID.randomUUID().toString();
-                    if (!store.claimQueueItem(queuedRun.tenantId(), item.id(), token, now.plusSeconds(30), now)
-                            || !store.admitQueueItem(queuedRun.tenantId(), item.id(), token, now)) {
-                        return new PipelineStagePlanner.AdmissionClaim(PipelineStagePlanner.Admission.WAIT, false);
-                    }
-                    admittedItem = item;
-                }
-            }
-            boolean claimed = leases.claimQueued(queuedRun, now);
-            if (claimed && admittedItem != null) {
-                planner.auditQueue(queuedRun, admittedItem, "pipeline.queue.admit", "ADMITTED", now);
-            }
-            return new PipelineStagePlanner.AdmissionClaim(
-                    claimed ? PipelineStagePlanner.Admission.ADMIT : PipelineStagePlanner.Admission.WAIT, claimed);
-        });
-        if (claim.decision() == PipelineStagePlanner.Admission.WAIT || !claim.claimed()) {
+        PipelineStagePlanner.AdmissionClaim claim = unitOfWork.run(() -> claimAdmission(run, store, now));
+        if (terminateByClaim(run, claim)) {
             return null;
+        }
+        recordAdmitted(run, store, now);
+        return this.store.findRun(run.tenantId(), run.id()).orElseThrow();
+    }
+
+    private record QueueAdmission(boolean proceed, PipelineQueueItem item) {}
+
+    private boolean expireIfExpired(PipelineRun run, PipelineAdmissionStore store, Instant now) {
+        boolean expired = run.execution().definitionFormatVersion() == 2
+                && run.execution().queueExpiresAt() != null
+                && !now.isBefore(run.execution().queueExpiresAt());
+        if (!expired) {
+            return false;
+        }
+        if (store != null) {
+            PipelineQueueItem item = store.findQueueItemForSubject(
+                            run.tenantId(), PipelineQueueItem.SubjectType.RUN, run.id())
+                    .orElse(null);
+            if (item != null && store.expireQueueItem(run.tenantId(), item.id(), now)) {
+                planner.auditQueue(run, item, "pipeline.queue.expire", "QUEUE_EXPIRED", now);
+            }
+        }
+        finishRun(run, PipelineRunStatus.CANCELLED, "QUEUE_EXPIRED", "run admission queue expired");
+        return true;
+    }
+
+    private PipelineStagePlanner.AdmissionClaim claimAdmission(
+            PipelineRun run, PipelineAdmissionStore store, Instant now) {
+        if (store != null) {
+            store.lockAdmission(run.tenantId());
+        }
+        PipelineStagePlanner.Admission decision = planner.runAdmission(run);
+        if (decision != PipelineStagePlanner.Admission.ADMIT) {
+            return new PipelineStagePlanner.AdmissionClaim(decision, false);
+        }
+        QueueAdmission queue = admitQueue(run, store, now);
+        if (!queue.proceed()) {
+            return new PipelineStagePlanner.AdmissionClaim(PipelineStagePlanner.Admission.WAIT, false);
+        }
+        boolean claimed = leases.claimQueued(run, now);
+        if (claimed && queue.item() != null) {
+            planner.auditQueue(run, queue.item(), "pipeline.queue.admit", "ADMITTED", now);
+        }
+        return new PipelineStagePlanner.AdmissionClaim(
+                claimed ? PipelineStagePlanner.Admission.ADMIT : PipelineStagePlanner.Admission.WAIT, claimed);
+    }
+
+    private QueueAdmission admitQueue(PipelineRun run, PipelineAdmissionStore store, Instant now) {
+        if (store == null) {
+            return new QueueAdmission(true, null);
+        }
+        PipelineQueueItem item = store.findQueueItemForSubject(
+                        run.tenantId(), PipelineQueueItem.SubjectType.RUN, run.id())
+                .orElse(null);
+        if (item == null || item.state() == PipelineQueueItem.State.ADMITTED) {
+            return new QueueAdmission(true, null);
+        }
+        String token = UUID.randomUUID().toString();
+        if (!store.claimQueueItem(run.tenantId(), item.id(), token, now.plusSeconds(30), now)
+                || !store.admitQueueItem(run.tenantId(), item.id(), token, now)) {
+            return new QueueAdmission(false, null);
+        }
+        return new QueueAdmission(true, item);
+    }
+
+    private boolean terminateByClaim(PipelineRun run, PipelineStagePlanner.AdmissionClaim claim) {
+        if (claim.decision() == PipelineStagePlanner.Admission.WAIT || !claim.claimed()) {
+            return true;
         }
         if (claim.decision() == PipelineStagePlanner.Admission.SKIP) {
             finishRun(run, PipelineRunStatus.CANCELLED, "QUEUE_SKIPPED", "run skipped by concurrency policy");
-            return null;
+            return true;
         }
         if (claim.decision() == PipelineStagePlanner.Admission.FAIL) {
             finishRun(run, PipelineRunStatus.FAILED, "PIPELINE_CONCURRENCY_LIMIT", "run admission limit reached");
-            return null;
+            return true;
         }
+        return false;
+    }
+
+    private void recordAdmitted(PipelineRun run, PipelineAdmissionStore store, Instant now) {
         metrics.queueWaited(Duration.between(run.createdAt(), now));
         if (store != null) {
             metrics.queueDepth(run.tenantId(), store.countWaitingQueueItems(run.tenantId()));
             finalizer.recordConcurrency(run);
         }
-        return this.store.findRun(run.tenantId(), run.id()).orElseThrow();
     }
 
     private void finishRun(PipelineRun run, PipelineRunStatus status, String code, String message) {

@@ -161,6 +161,52 @@ public final class ExecutionPolicy {
         if (absolutePath == null || absolutePath.isBlank()) {
             return null;
         }
+        Path candidate = parseAbsolutePath(absolutePath);
+        Path normalized = candidate.normalize();
+        Path root = requireAllowedRoot(absolutePath, candidate, normalized);
+        requireNoSymbolicLink(absolutePath, root, normalized);
+        Path real = resolveCheckedRealPath(absolutePath, root, normalized);
+        requireDirectory(absolutePath, real);
+        requireNotWorldWritable(absolutePath, real);
+        return real;
+    }
+
+    private Path requireAllowedRoot(String absolutePath, Path candidate, Path normalized) {
+        Path root = rootContaining(candidate);
+        if (root == null || !normalized.startsWith(root)) {
+            throw refusal(absolutePath, "is not inside a directory this machine allows");
+        }
+        return root;
+    }
+
+    private static void requireNoSymbolicLink(String absolutePath, Path root, Path normalized) {
+        if (ExecutionPathChecks.containsSymbolicLink(root, normalized)) {
+            throw new CommandRefusedException(
+                    "EXEC_PATH_SYMLINK",
+                    "workingDirectory",
+                    "the working directory " + absolutePath + " passes through a symbolic link");
+        }
+    }
+
+    private static void requireDirectory(String absolutePath, Path real) {
+        if (!Files.isDirectory(real)) {
+            throw new CommandRefusedException(
+                    "EXEC_PATH_NOT_DIR",
+                    "workingDirectory",
+                    "the working directory " + absolutePath + " is not a directory");
+        }
+    }
+
+    private static void requireNotWorldWritable(String absolutePath, Path real) {
+        if (Files.isWritable(real) && Files.isReadable(real) && ExecutionPathChecks.worldWritable(real)) {
+            throw new CommandRefusedException(
+                    "EXEC_PATH_WORLD_WRITABLE",
+                    "workingDirectory",
+                    "the working directory " + absolutePath + " is writable by other users on this machine");
+        }
+    }
+
+    private static Path parseAbsolutePath(String absolutePath) {
         Path candidate;
         try {
             candidate = Path.of(absolutePath);
@@ -174,26 +220,15 @@ public final class ExecutionPolicy {
                     "workingDirectory",
                     "the working directory must be absolute, got " + absolutePath);
         }
-        Path root = rootContaining(candidate);
-        if (root == null) {
-            throw new CommandRefusedException(
-                    "EXEC_PATH_ESCAPE",
-                    "workingDirectory",
-                    "the working directory " + absolutePath + " is not inside a directory this machine allows");
-        }
-        Path normalized = candidate.normalize();
-        if (!normalized.startsWith(root)) {
-            throw new CommandRefusedException(
-                    "EXEC_PATH_ESCAPE",
-                    "workingDirectory",
-                    "the working directory " + absolutePath + " is not inside a directory this machine allows");
-        }
-        if (ExecutionPathChecks.containsSymbolicLink(root, normalized)) {
-            throw new CommandRefusedException(
-                    "EXEC_PATH_SYMLINK",
-                    "workingDirectory",
-                    "the working directory " + absolutePath + " passes through a symbolic link");
-        }
+        return candidate;
+    }
+
+    private static CommandRefusedException refusal(String absolutePath, String reason) {
+        return new CommandRefusedException(
+                "EXEC_PATH_ESCAPE", "workingDirectory", "the working directory " + absolutePath + " " + reason);
+    }
+
+    private static Path resolveCheckedRealPath(String absolutePath, Path root, Path normalized) {
         Path real;
         Path expected;
         try {
@@ -214,18 +249,6 @@ public final class ExecutionPolicy {
                     "workingDirectory",
                     "the working directory " + absolutePath
                             + " resolves to a different directory than the one checked");
-        }
-        if (!Files.isDirectory(real)) {
-            throw new CommandRefusedException(
-                    "EXEC_PATH_NOT_DIR",
-                    "workingDirectory",
-                    "the working directory " + absolutePath + " is not a directory");
-        }
-        if (Files.isWritable(real) && Files.isReadable(real) && ExecutionPathChecks.worldWritable(real)) {
-            throw new CommandRefusedException(
-                    "EXEC_PATH_WORLD_WRITABLE",
-                    "workingDirectory",
-                    "the working directory " + absolutePath + " is writable by other users on this machine");
         }
         return real;
     }

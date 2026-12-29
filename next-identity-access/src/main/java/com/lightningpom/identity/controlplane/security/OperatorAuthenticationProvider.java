@@ -87,56 +87,10 @@ public final class OperatorAuthenticationProvider implements AuthenticationProvi
         LoginThrottle.AttemptReservation loginReservation = null;
         LoginThrottle.AttemptReservation userReservation = null;
         try {
-            loginReservation = throttle.tryAcquire(
-                    loginKey, now, LoginThrottle.ACCOUNT_MAX_FAILURES, LoginThrottle.ACCOUNT_WINDOW);
-            if (loginReservation == null) {
-                throttle.release(source);
-                throw new BadCredentialsException(FAILURE_MESSAGE);
-            }
-
-            Optional<Principal> verified = local.authenticate(login.loginName(), login.password(), login.tenant());
-            if (verified.isEmpty()) {
-                // Both reservations stay: a wrong password is exactly what this budget counts.
-                log.warn(
-                        "login refused for '{}' from '{}'",
-                        LogLabels.safe(login.loginName()),
-                        LogLabels.safe(login.sourceAddress()));
-                throw new BadCredentialsException(FAILURE_MESSAGE);
-            }
-
-            Principal principal = verified.get();
-            String userKey = LoginThrottle.accountKeyForUser(principal.id());
-            userReservation =
-                    throttle.tryAcquire(userKey, now, LoginThrottle.ACCOUNT_MAX_FAILURES, LoginThrottle.ACCOUNT_WINDOW);
-            if (userReservation == null) {
-                // The password was proved, so its source/name reservations are refunded; the shared MFA budget stays.
-                throttle.release(source);
-                throttle.release(loginReservation);
-                throw new BadCredentialsException(FAILURE_MESSAGE);
-            }
-
-            switch (mfa.verify(principal, login.code(), now)) {
-                case REQUIRED -> {
-                    throttle.release(source);
-                    throttle.release(loginReservation);
-                    throttle.release(userReservation);
-                    throw new MfaChallengeRequiredException();
-                }
-                case INVALID -> {
-                    throttle.release(loginReservation);
-                    throw new MfaCodeRejectedException(false);
-                }
-                case REPLAYED -> {
-                    throttle.release(loginReservation);
-                    throw new MfaCodeRejectedException(true);
-                }
-                case OK, NOT_REQUIRED -> {
-                    throttle.clearOnSuccess(source);
-                    throttle.clearOnSuccess(loginReservation);
-                    throttle.clearOnSuccess(userReservation);
-                }
-            }
-            return UsernamePasswordAuthenticationToken.authenticated(principal, null, authorities(principal.roles()));
+            loginReservation = reserveLogin(loginKey, now, source);
+            Principal principal = provePassword(login);
+            userReservation = reserveUser(principal, now, source, loginReservation);
+            return verifyMfa(principal, login.code(), now, source, loginReservation, userReservation);
         } catch (BadCredentialsException | MfaChallengeRequiredException | MfaCodeRejectedException refused) {
             return Failures.rethrow(refused);
         } catch (DataAccessException | MfaUnavailableException failure) {
@@ -150,6 +104,78 @@ public final class OperatorAuthenticationProvider implements AuthenticationProvi
             }
             return Failures.rethrow(failure);
         }
+    }
+
+    private LoginThrottle.AttemptReservation reserveLogin(
+            String loginKey, Instant now, LoginThrottle.AttemptReservation source) {
+        LoginThrottle.AttemptReservation reservation =
+                throttle.tryAcquire(loginKey, now, LoginThrottle.ACCOUNT_MAX_FAILURES, LoginThrottle.ACCOUNT_WINDOW);
+        if (reservation == null) {
+            throttle.release(source);
+            throw new BadCredentialsException(FAILURE_MESSAGE);
+        }
+        return reservation;
+    }
+
+    private Principal provePassword(OperatorLoginToken login) {
+        Optional<Principal> verified = local.authenticate(login.loginName(), login.password(), login.tenant());
+        if (verified.isEmpty()) {
+            // Both reservations stay: a wrong password is exactly what this budget counts.
+            log.warn(
+                    "login refused for '{}' from '{}'",
+                    LogLabels.safe(login.loginName()),
+                    LogLabels.safe(login.sourceAddress()));
+            throw new BadCredentialsException(FAILURE_MESSAGE);
+        }
+        return verified.get();
+    }
+
+    private LoginThrottle.AttemptReservation reserveUser(
+            Principal principal,
+            Instant now,
+            LoginThrottle.AttemptReservation source,
+            LoginThrottle.AttemptReservation loginReservation) {
+        String userKey = LoginThrottle.accountKeyForUser(principal.id());
+        LoginThrottle.AttemptReservation reservation =
+                throttle.tryAcquire(userKey, now, LoginThrottle.ACCOUNT_MAX_FAILURES, LoginThrottle.ACCOUNT_WINDOW);
+        if (reservation == null) {
+            // The password was proved, so its source/name reservations are refunded; the shared MFA budget stays.
+            throttle.release(source);
+            throttle.release(loginReservation);
+            throw new BadCredentialsException(FAILURE_MESSAGE);
+        }
+        return reservation;
+    }
+
+    private Authentication verifyMfa(
+            Principal principal,
+            String code,
+            Instant now,
+            LoginThrottle.AttemptReservation source,
+            LoginThrottle.AttemptReservation loginReservation,
+            LoginThrottle.AttemptReservation userReservation) {
+        switch (mfa.verify(principal, code, now)) {
+            case REQUIRED -> {
+                throttle.release(source);
+                throttle.release(loginReservation);
+                throttle.release(userReservation);
+                throw new MfaChallengeRequiredException();
+            }
+            case INVALID -> {
+                throttle.release(loginReservation);
+                throw new MfaCodeRejectedException(false);
+            }
+            case REPLAYED -> {
+                throttle.release(loginReservation);
+                throw new MfaCodeRejectedException(true);
+            }
+            case OK, NOT_REQUIRED -> {
+                throttle.clearOnSuccess(source);
+                throttle.clearOnSuccess(loginReservation);
+                throttle.clearOnSuccess(userReservation);
+            }
+        }
+        return UsernamePasswordAuthenticationToken.authenticated(principal, null, authorities(principal.roles()));
     }
 
     @Override

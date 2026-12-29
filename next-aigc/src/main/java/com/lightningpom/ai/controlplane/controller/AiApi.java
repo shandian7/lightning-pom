@@ -96,38 +96,52 @@ final class AiRequestParsing {
             throw new IllegalArgumentException("a chat request is required");
         }
         List<AiChatMessage> out = new ArrayList<>();
-        if (body.messages() != null) {
-            if (body.messages().size() > MAX_MESSAGES) {
-                throw new IllegalArgumentException("at most 40 messages are allowed");
-            }
-            int total = 0;
-            for (AiMessageInput message : body.messages()) {
-                if (message == null
-                        || message.role() == null
-                        || message.content() == null
-                        || !List.of("user", "assistant", "system").contains(message.role())) {
-                    throw new IllegalArgumentException("each message needs role user/assistant/system and content");
-                }
-                if (message.content().length() > MAX_PROMPT_CHARS) {
-                    throw new IllegalArgumentException("each message is at most 8000 characters");
-                }
-                total += message.content().length();
-                if (total > MAX_TOTAL_CHARS) {
-                    throw new IllegalArgumentException("messages total at most 32000 characters");
-                }
-                out.add(new AiChatMessage(message.role(), message.content()));
-            }
-        }
-        if (body.prompt() != null && !body.prompt().isBlank()) {
-            if (body.prompt().length() > MAX_PROMPT_CHARS) {
-                throw new IllegalArgumentException("a prompt is at most 8000 characters");
-            }
-            out.add(new AiChatMessage("user", body.prompt()));
-        }
+        appendMessages(body.messages(), out);
+        appendPrompt(body.prompt(), out);
         if (out.isEmpty() || out.stream().noneMatch(message -> "user".equals(message.role()))) {
             throw new IllegalArgumentException("at least one user message is required");
         }
         return List.copyOf(out);
+    }
+
+    private static void appendMessages(List<AiMessageInput> messages, List<AiChatMessage> out) {
+        if (messages == null) {
+            return;
+        }
+        if (messages.size() > MAX_MESSAGES) {
+            throw new IllegalArgumentException("at most 40 messages are allowed");
+        }
+        int total = 0;
+        for (AiMessageInput message : messages) {
+            validateMessage(message);
+            if (message.content().length() > MAX_PROMPT_CHARS) {
+                throw new IllegalArgumentException("each message is at most 8000 characters");
+            }
+            total += message.content().length();
+            if (total > MAX_TOTAL_CHARS) {
+                throw new IllegalArgumentException("messages total at most 32000 characters");
+            }
+            out.add(new AiChatMessage(message.role(), message.content()));
+        }
+    }
+
+    private static void validateMessage(AiMessageInput message) {
+        if (message == null
+                || message.role() == null
+                || message.content() == null
+                || !List.of("user", "assistant", "system").contains(message.role())) {
+            throw new IllegalArgumentException("each message needs role user/assistant/system and content");
+        }
+    }
+
+    private static void appendPrompt(String prompt, List<AiChatMessage> out) {
+        if (prompt == null || prompt.isBlank()) {
+            return;
+        }
+        if (prompt.length() > MAX_PROMPT_CHARS) {
+            throw new IllegalArgumentException("a prompt is at most 8000 characters");
+        }
+        out.add(new AiChatMessage("user", prompt));
     }
 
     static Provider provider(AiProviderBody body, UUID id) {

@@ -94,35 +94,47 @@ final class PlatformUpgradeSchemaCheck {
             }
             Path path = Path.of(entry);
             if (Files.isDirectory(path)) {
-                Path migrations = path.resolve("db/migration");
-                if (Files.isDirectory(migrations)) {
-                    try {
-                        ceilings.putAll(migrationCeiling(migrations));
-                    } catch (IOException bestEffortFailure) {
-                        // an unreadable directory proves nothing; skip it
-
-                        System.getLogger(PlatformUpgradeExecutor.class.getName())
-                                .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-                    }
-                }
+                recordDirectoryMigrations(path, ceilings);
             } else if (entry.endsWith(".jar")) {
-                try (JarFile jar = new JarFile(path.toFile())) {
-                    Enumeration<JarEntry> entries = jar.entries();
-                    while (entries.hasMoreElements()) {
-                        Matcher matcher =
-                                MIGRATION_FILE.matcher(entries.nextElement().getName());
-                        if (matcher.find()) {
-                            ceilings.merge(matcher.group(1), Integer.parseInt(matcher.group(2)), Math::max);
-                        }
-                    }
-                } catch (IOException bestEffortFailure) {
-                    // an unreadable jar proves nothing; skip it
-
-                    System.getLogger(PlatformUpgradeExecutor.class.getName())
-                            .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
-                }
+                recordJarMigrations(path, ceilings);
             }
         }
         return ceilings;
+    }
+
+    private static void recordDirectoryMigrations(Path path, Map<String, Integer> ceilings) {
+        Path migrations = path.resolve("db/migration");
+        if (!Files.isDirectory(migrations)) {
+            return;
+        }
+        try {
+            ceilings.putAll(migrationCeiling(migrations));
+        } catch (IOException bestEffortFailure) {
+            // an unreadable directory proves nothing; skip it
+
+            System.getLogger(PlatformUpgradeExecutor.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
+        }
+    }
+
+    private static void recordJarMigrations(Path path, Map<String, Integer> ceilings) {
+        try (JarFile jar = new JarFile(path.toFile())) {
+            Enumeration<JarEntry> entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                recordMigration(entries.nextElement().getName(), ceilings);
+            }
+        } catch (IOException bestEffortFailure) {
+            // an unreadable jar proves nothing; skip it
+
+            System.getLogger(PlatformUpgradeExecutor.class.getName())
+                    .log(System.Logger.Level.WARNING, "best-effort operation failed", bestEffortFailure);
+        }
+    }
+
+    private static void recordMigration(String name, Map<String, Integer> ceilings) {
+        Matcher matcher = MIGRATION_FILE.matcher(name);
+        if (matcher.find()) {
+            ceilings.merge(matcher.group(1), Integer.parseInt(matcher.group(2)), Math::max);
+        }
     }
 }

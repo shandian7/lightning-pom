@@ -142,17 +142,41 @@ public class PipelineRunViewAssembler {
             List<PipelineStageRun> rows,
             List<ViewPipelineUseCase.ChildLinkAccess> children,
             Instant now) {
-        Map<UUID, ViewPipelineUseCase.ChildLinkAccess> crossTenantChildren = new LinkedHashMap<>();
+        Map<UUID, ViewPipelineUseCase.ChildLinkAccess> crossTenantChildren = indexChildren(children);
+        Map<String, PipelineStageSnapshot> definitions = indexDefinitions(snapshot);
+        boolean instanceGraph = rows.stream().anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE);
+        Map<String, PipelineStageRun> topLevel = new LinkedHashMap<>();
+        Map<UUID, PipelineStageRun> instances = new LinkedHashMap<>();
+        collectRows(rows, instanceGraph, topLevel, instances);
+        Map<String, String> nodeIds = new LinkedHashMap<>();
+        List<PipelineGraphNodeView> nodes = new ArrayList<>();
+        addStageNodes(snapshot, topLevel, crossTenantChildren, now, nodeIds, nodes);
+        addInstanceNodes(instances, definitions, crossTenantChildren, now, nodes);
+        return new PipelineGraphView(nodes, buildEdges(snapshot, nodeIds, topLevel));
+    }
+
+    private static Map<UUID, ViewPipelineUseCase.ChildLinkAccess> indexChildren(
+            List<ViewPipelineUseCase.ChildLinkAccess> children) {
+        Map<UUID, ViewPipelineUseCase.ChildLinkAccess> indexed = new LinkedHashMap<>();
         for (ViewPipelineUseCase.ChildLinkAccess child : children) {
-            crossTenantChildren.put(child.parentStageRunId(), child);
+            indexed.put(child.parentStageRunId(), child);
         }
+        return indexed;
+    }
+
+    private static Map<String, PipelineStageSnapshot> indexDefinitions(PipelineDefinitionSnapshot snapshot) {
         Map<String, PipelineStageSnapshot> definitions = new LinkedHashMap<>();
         for (var definition : snapshot.stages()) {
             definitions.put(definition.stageKey(), definition);
         }
-        boolean instanceGraph = rows.stream().anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE);
-        Map<String, PipelineStageRun> topLevel = new LinkedHashMap<>();
-        Map<UUID, PipelineStageRun> instances = new LinkedHashMap<>();
+        return definitions;
+    }
+
+    private static void collectRows(
+            List<PipelineStageRun> rows,
+            boolean instanceGraph,
+            Map<String, PipelineStageRun> topLevel,
+            Map<UUID, PipelineStageRun> instances) {
         for (PipelineStageRun row : rows) {
             if (row.execution().parentStageRunId() == null) {
                 if (!instanceGraph || row.rowRole() == PipelineStageRowRole.AGGREGATE) {
@@ -162,8 +186,15 @@ public class PipelineRunViewAssembler {
                 instances.put(row.id(), row);
             }
         }
-        Map<String, String> nodeIds = new LinkedHashMap<>();
-        List<PipelineGraphNodeView> nodes = new ArrayList<>();
+    }
+
+    private void addStageNodes(
+            PipelineDefinitionSnapshot snapshot,
+            Map<String, PipelineStageRun> topLevel,
+            Map<UUID, ViewPipelineUseCase.ChildLinkAccess> crossTenantChildren,
+            Instant now,
+            Map<String, String> nodeIds,
+            List<PipelineGraphNodeView> nodes) {
         for (var definition : snapshot.stages()) {
             PipelineStageRun stage = topLevel.get(definition.stageKey());
             String nodeId = stage == null
@@ -173,6 +204,14 @@ public class PipelineRunViewAssembler {
             nodes.add(stageViews.graphNode(
                     nodeId, null, definition, stage, now, stage == null ? null : crossTenantChildren.get(stage.id())));
         }
+    }
+
+    private void addInstanceNodes(
+            Map<UUID, PipelineStageRun> instances,
+            Map<String, PipelineStageSnapshot> definitions,
+            Map<UUID, ViewPipelineUseCase.ChildLinkAccess> crossTenantChildren,
+            Instant now,
+            List<PipelineGraphNodeView> nodes) {
         for (PipelineStageRun instance : instances.values()) {
             PipelineStageSnapshot definition = definitions.get(instance.stageKey());
             if (definition != null) {
@@ -185,6 +224,10 @@ public class PipelineRunViewAssembler {
                         crossTenantChildren.get(instance.id())));
             }
         }
+    }
+
+    private static List<PipelineGraphEdgeView> buildEdges(
+            PipelineDefinitionSnapshot snapshot, Map<String, String> nodeIds, Map<String, PipelineStageRun> topLevel) {
         List<PipelineGraphEdgeView> edges = new ArrayList<>();
         for (var definition : snapshot.stages()) {
             String toId = nodeIds.get(definition.stageKey());
@@ -201,7 +244,7 @@ public class PipelineRunViewAssembler {
                         upstream == null || !upstream.isTerminal() ? "WAITING" : "TERMINAL"));
             }
         }
-        return new PipelineGraphView(nodes, edges);
+        return edges;
     }
 
     public PipelineLogView logs(ViewPipelineUseCase.LogRead read, long afterSeq, int limit) {

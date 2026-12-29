@@ -77,6 +77,24 @@ public final class ManagePipelineQuotaUseCase {
 
     public PipelineConcurrencyPolicy updatePolicy(Principal caller, PolicyRequest request, Instant now) {
         requirePlatformAdmin(caller);
+        validatePolicyRequest(request);
+        PolicyTarget target = resolveTarget(request);
+        PipelineConcurrencyPolicy current = admission
+                .findPolicy(target.tenantId(), request.scope(), target.scopeKey())
+                .orElse(null);
+        requireExpectedVersion(current, request.expectedVersion());
+        PipelineConcurrencyPolicy requested = requestedPolicy(request, target, current, caller.id(), now);
+        return unitOfWork.run(() -> savePolicy(caller, requested, current, now));
+    }
+
+    private record PolicyTarget(UUID tenantId, String scopeKey) {}
+
+    private static void validatePolicyRequest(PolicyRequest request) {
+        validatePolicyIdentity(request);
+        validatePolicyNumbers(request);
+    }
+
+    private static void validatePolicyIdentity(PolicyRequest request) {
         if (request == null
                 || request.scope() == null
                 || request.scopeKey() == null
@@ -90,64 +108,81 @@ public final class ManagePipelineQuotaUseCase {
                 && (request.tenantId() == null || request.tenantId().isBlank())) {
             throw new IllegalArgumentException("definition policies require tenantId");
         }
+    }
+
+    private static void validatePolicyNumbers(PolicyRequest request) {
         if (request.maxActiveRuns() < 1
                 || request.maxActiveStages() < 1
                 || request.weight() < 1
                 || request.weight() > 100) {
             throw new IllegalArgumentException("policy limits and weight are outside their supported range");
         }
+    }
+
+    private static PolicyTarget resolveTarget(PolicyRequest request) {
         UUID tenantId = switch (request.scope()) {
             case GLOBAL -> PipelineConcurrencyPolicy.GLOBAL_TENANT;
             case TENANT -> UUID.fromString(request.scopeKey());
             case DEFINITION -> UUID.fromString(request.tenantId());
         };
         String scopeKey = request.scope() == PipelineConcurrencyPolicy.Scope.GLOBAL ? "*" : request.scopeKey();
-        PipelineConcurrencyPolicy current =
-                admission.findPolicy(tenantId, request.scope(), scopeKey).orElse(null);
-        if (current == null && request.expectedVersion() != 0) {
+        return new PolicyTarget(tenantId, scopeKey);
+    }
+
+    private static void requireExpectedVersion(PipelineConcurrencyPolicy current, long expectedVersion) {
+        if (current == null && expectedVersion != 0) {
             throw new PipelineConflictException("concurrency policy version conflict", null);
         }
-        if (current != null && current.version() != request.expectedVersion()) {
+        if (current != null && current.version() != expectedVersion) {
             throw new PipelineConflictException("concurrency policy version conflict", null);
         }
-        PipelineConcurrencyPolicy requested = new PipelineConcurrencyPolicy(
-                tenantId,
+    }
+
+    private static PipelineConcurrencyPolicy requestedPolicy(
+            PolicyRequest request,
+            PolicyTarget target,
+            PipelineConcurrencyPolicy current,
+            String callerId,
+            Instant now) {
+        return new PipelineConcurrencyPolicy(
+                target.tenantId(),
                 request.scope(),
-                scopeKey,
+                target.scopeKey(),
                 request.maxActiveRuns(),
                 request.maxActiveStages(),
                 request.weight(),
                 current == null ? 1 : current.version() + 1,
-                caller.id(),
+                callerId,
                 now);
-        PipelineConcurrencyPolicy saved = unitOfWork.run(() -> {
-            PipelineConcurrencyPolicy result = current == null
-                    ? admission.savePolicy(requested)
-                    : admission.updatePolicy(requested, current.version())
-                            ? admission
-                                    .findPolicy(tenantId, request.scope(), scopeKey)
-                                    .orElseThrow()
-                            : null;
-            if (result == null) {
-                throw new PipelineConflictException("concurrency policy version conflict", null);
-            }
-            audit.append(AuditEvent.of(
-                    caller.tenant(),
-                    caller.id(),
-                    UPDATE_POLICY,
-                    AuditTargets.PIPELINE_CONCURRENCY_POLICY + request.scope() + ":" + scopeKey,
-                    AuditDetails.of(
-                            "scope", request.scope().name(),
-                            "scopeKey", scopeKey,
-                            "tenantId", tenantId.toString(),
-                            "version", result.version(),
-                            "maxActiveRuns", result.maxActiveRuns(),
-                            "maxActiveStages", result.maxActiveStages(),
-                            "weight", result.weight()),
-                    now));
-            return result;
-        });
-        return saved;
+    }
+
+    private PipelineConcurrencyPolicy savePolicy(
+            Principal caller, PipelineConcurrencyPolicy requested, PipelineConcurrencyPolicy current, Instant now) {
+        PipelineConcurrencyPolicy result = current == null
+                ? admission.savePolicy(requested)
+                : admission.updatePolicy(requested, current.version())
+                        ? admission
+                                .findPolicy(requested.tenantId(), requested.scope(), requested.scopeKey())
+                                .orElseThrow()
+                        : null;
+        if (result == null) {
+            throw new PipelineConflictException("concurrency policy version conflict", null);
+        }
+        audit.append(AuditEvent.of(
+                caller.tenant(),
+                caller.id(),
+                UPDATE_POLICY,
+                AuditTargets.PIPELINE_CONCURRENCY_POLICY + requested.scope() + ":" + requested.scopeKey(),
+                AuditDetails.of(
+                        "scope", requested.scope().name(),
+                        "scopeKey", requested.scopeKey(),
+                        "tenantId", requested.tenantId().toString(),
+                        "version", result.version(),
+                        "maxActiveRuns", result.maxActiveRuns(),
+                        "maxActiveStages", result.maxActiveStages(),
+                        "weight", result.weight()),
+                now));
+        return result;
     }
 
     public PipelineQueueItem admit(Principal caller, UUID queueItemId, String reason, Instant now) {

@@ -74,6 +74,41 @@ final class SftpArchiveCompressor {
             String targetPath,
             boolean replace,
             SftpArchiveBudget.Lease lease) {
+        CompressPlan plan = plan(targetPath, paths);
+        CompressLocals locals = new CompressLocals();
+        try {
+            return sessions.run(asset, credentials, plan.target(), sftp -> {
+                SftpPaths.requireExistingDirectory(sftp, plan.base());
+                requireReplaceableIfPresent(sftp, plan.target(), replace);
+                locals.staging = Files.createTempDirectory("lightningpom-compress-");
+                locals.archive = Files.createTempFile("lightningpom-compress-", ".zip");
+                SftpArchiveBudget.Budget stagingBudget = new SftpArchiveBudget.Budget();
+                List<String> files = new ArrayList<>();
+                Set<String> directories = new LinkedHashSet<>();
+                for (String path : plan.selected()) {
+                    stageEntry(sftp, path, plan.basePrefix(), locals.staging, stagingBudget, lease, files, directories);
+                }
+                // Implied parents are entries in the zip too, so the read-back ceiling counts them as well.
+                if (files.size() + directories.size() > AssetFileGateway.MAX_ARCHIVE_ENTRIES) {
+                    throw new IllegalArgumentException("the selection would hold more than "
+                            + AssetFileGateway.MAX_ARCHIVE_ENTRIES
+                            + " entries once its parent directories are written");
+                }
+                writeZip(locals.archive, locals.staging, files, directories);
+                long archiveBytes = Files.size(locals.archive);
+                lease.add(archiveBytes);
+                requireReadableProductSize(plan.target(), archiveBytes);
+                return SftpFileWriter.writeAtomically(sftp, plan.target(), locals.archive);
+            });
+        } finally {
+            SftpIo.discard(locals.archive);
+            SftpIo.discardTree(locals.staging);
+        }
+    }
+
+    private record CompressPlan(String target, String base, String basePrefix, Set<String> selected) {}
+
+    private static CompressPlan plan(String targetPath, List<String> paths) {
         if (paths == null || paths.isEmpty()) {
             throw new IllegalArgumentException("select at least one file or directory to compress");
         }
@@ -85,64 +120,50 @@ final class SftpArchiveCompressor {
         String basePrefix = "/".equals(base) ? "/" : base + "/";
         Set<String> selected = new LinkedHashSet<>();
         for (String raw : paths) {
-            String path = AssetPath.normalize(raw);
-            if ("/".equals(path)) {
-                throw new IllegalArgumentException("the root directory cannot be compressed");
-            }
-            // The base rule below already refuses an ancestor of the target; this equality case is the one it
-            // cannot see, because the archive and the selection would be the same path.
-            if (target.equals(path)) {
-                throw new IllegalArgumentException(path + " is the archive itself");
-            }
-            if (!path.startsWith(basePrefix)) {
-                throw new IllegalArgumentException(
-                        path + " is outside " + base + ", so it has no name inside" + " the archive");
-            }
-            selected.add(path);
+            selected.add(validateSelection(raw, target, base, basePrefix));
         }
-        CompressLocals locals = new CompressLocals();
-        try {
-            return sessions.run(asset, credentials, target, sftp -> {
-                SftpPaths.requireExistingDirectory(sftp, base);
-                SftpClient.Attributes existing = SftpPaths.existingOrNull(sftp, target);
-                if (existing != null) {
-                    if (!replace) {
-                        throw new AssetFileConflictException(target + " already exists; ask to replace it");
-                    }
-                    if (existing.isSymbolicLink() || existing.isDirectory()) {
-                        throw new IllegalArgumentException(target + " is not a regular file to replace");
-                    }
-                }
-                locals.staging = Files.createTempDirectory("lightningpom-compress-");
-                locals.archive = Files.createTempFile("lightningpom-compress-", ".zip");
-                SftpArchiveBudget.Budget stagingBudget = new SftpArchiveBudget.Budget();
-                List<String> files = new ArrayList<>();
-                Set<String> directories = new LinkedHashSet<>();
-                for (String path : selected) {
-                    stageEntry(sftp, path, basePrefix, locals.staging, stagingBudget, lease, files, directories);
-                }
-                // Implied parents are entries in the zip too, so the read-back ceiling counts them as well.
-                if (files.size() + directories.size() > AssetFileGateway.MAX_ARCHIVE_ENTRIES) {
-                    throw new IllegalArgumentException("the selection would hold more than "
-                            + AssetFileGateway.MAX_ARCHIVE_ENTRIES
-                            + " entries once its parent directories are written");
-                }
-                writeZip(locals.archive, locals.staging, files, directories);
-                long archiveBytes = Files.size(locals.archive);
-                lease.add(archiveBytes);
-                if (archiveBytes > AssetFileGateway.MAX_ARCHIVE_BYTES) {
-                    // The invariant is "this platform can read back what it wrote": extraction refuses an archive
-                    // over 64 MiB at the door, so a larger product would be a file the file manager itself cannot
-                    // open. Refusing before the remote write keeps the promise and leaves no half state.
-                    throw new IllegalArgumentException(target + " would be " + archiveBytes
-                            + " bytes; one extraction" + " accepts at most "
-                            + AssetFileGateway.MAX_ARCHIVE_BYTES + ", so this archive could not be read back");
-                }
-                return SftpFileWriter.writeAtomically(sftp, target, locals.archive);
-            });
-        } finally {
-            SftpIo.discard(locals.archive);
-            SftpIo.discardTree(locals.staging);
+        return new CompressPlan(target, base, basePrefix, selected);
+    }
+
+    private static String validateSelection(String raw, String target, String base, String basePrefix) {
+        String path = AssetPath.normalize(raw);
+        if ("/".equals(path)) {
+            throw new IllegalArgumentException("the root directory cannot be compressed");
+        }
+        // The base rule below already refuses an ancestor of the target; this equality case is the one it
+        // cannot see, because the archive and the selection would be the same path.
+        if (target.equals(path)) {
+            throw new IllegalArgumentException(path + " is the archive itself");
+        }
+        if (!path.startsWith(basePrefix)) {
+            throw new IllegalArgumentException(
+                    path + " is outside " + base + ", so it has no name inside" + " the archive");
+        }
+        return path;
+    }
+
+    private static void requireReplaceableIfPresent(SftpClient sftp, String target, boolean replace)
+            throws IOException {
+        SftpClient.Attributes existing = SftpPaths.existingOrNull(sftp, target);
+        if (existing == null) {
+            return;
+        }
+        if (!replace) {
+            throw new AssetFileConflictException(target + " already exists; ask to replace it");
+        }
+        if (existing.isSymbolicLink() || existing.isDirectory()) {
+            throw new IllegalArgumentException(target + " is not a regular file to replace");
+        }
+    }
+
+    private static void requireReadableProductSize(String target, long archiveBytes) {
+        if (archiveBytes > AssetFileGateway.MAX_ARCHIVE_BYTES) {
+            // The invariant is "this platform can read back what it wrote": extraction refuses an archive
+            // over 64 MiB at the door, so a larger product would be a file the file manager itself cannot
+            // open. Refusing before the remote write keeps the promise and leaves no half state.
+            throw new IllegalArgumentException(target + " would be " + archiveBytes
+                    + " bytes; one extraction" + " accepts at most "
+                    + AssetFileGateway.MAX_ARCHIVE_BYTES + ", so this archive could not be read back");
         }
     }
 

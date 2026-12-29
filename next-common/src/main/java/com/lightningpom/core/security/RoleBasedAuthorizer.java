@@ -311,33 +311,45 @@ public final class RoleBasedAuthorizer {
         PermissionSnapshot effective =
                 context.state() == PermissionContext.ContextState.BOUND ? context.snapshot() : null;
         if (Action.platformOnly().contains(action)) {
-            // Platform actions are installation-wide and are never granted to a tenant role. The account's
-            // platform-administrator flag is the whole authorization; a tenant grant for one of these actions
-            // must not become a second, accidental way in. A legacy permit does not satisfy it either: the
-            // fallback is for tenant-scoped background work, never for platform administration.
-            if (effective == null || !effective.platformAdmin()) {
-                throw new AuthorizationException("principal " + caller.id() + " may not " + action);
-            }
+            requirePlatformAction(caller, action, effective);
+            // Platform actions name no tenant, so there is no tenant to compare against.
             return;
-        }
-        if (legacyPermitted) {
-            Set<Role> allowed = GRANTS.get(action);
-            if (allowed == null || caller.roles().stream().noneMatch(allowed::contains)) {
-                throw new AuthorizationException("principal " + caller.id() + " may not " + action);
-            }
-        } else if (context.state() == PermissionContext.ContextState.INVALID) {
-            // Bound but unusable - a presented credential that failed to resolve is never treated as absent.
-            throw new AuthorizationException(
-                    "principal " + caller.id() + " may not " + action + ": " + context.detail());
-        } else if (effective == null) {
-            // MISSING: fail closed with the reason, never the tenant-wide default.
-            throw new AuthorizationException(
-                    "principal " + caller.id() + " may not " + action + ": " + context.detail());
+        } else if (legacyPermitted) {
+            requireLegacyGrant(caller, action);
+        } else if (context.state() == PermissionContext.ContextState.INVALID || effective == null) {
+            // INVALID and MISSING share one refusal sentence, but they stay distinguished here: a parse
+            // failure must read as unusable, never as absent.
+            refuseUnusableContext(caller, action, context);
         } else if (!effective.allows(action)) {
             throw new AuthorizationException("principal " + caller.id() + " may not " + action);
         }
         if (!caller.tenant().equals(resourceTenant)) {
             throw new AuthorizationException("principal " + caller.id() + " is outside tenant " + resourceTenant);
         }
+    }
+
+    private static void requirePlatformAction(Principal caller, Action action, PermissionSnapshot effective) {
+        // Platform actions are installation-wide and are never granted to a tenant role. The account's
+        // platform-administrator flag is the whole authorization; a tenant grant for one of these actions
+        // must not become a second, accidental way in. A legacy permit does not satisfy it either: the
+        // fallback is for tenant-scoped background work, never for platform administration.
+        if (effective == null || !effective.platformAdmin()) {
+            throw new AuthorizationException("principal " + caller.id() + " may not " + action);
+        }
+    }
+
+    private static void requireLegacyGrant(Principal caller, Action action) {
+        Set<Role> allowed = GRANTS.get(action);
+        if (allowed == null || caller.roles().stream().noneMatch(allowed::contains)) {
+            throw new AuthorizationException("principal " + caller.id() + " may not " + action);
+        }
+    }
+
+    private static void refuseUnusableContext(Principal caller, Action action, PermissionContext.Context context) {
+        // Reached only when the state is neither BOUND nor LEGACY_PERMITTED, which is MISSING or INVALID.
+        // MISSING fails closed with the reason, never the tenant-wide default; INVALID is bound but
+        // unusable - a presented credential that failed to resolve is never treated as absent. Both carry
+        // the same sentence, so one refusal covers them.
+        throw new AuthorizationException("principal " + caller.id() + " may not " + action + ": " + context.detail());
     }
 }

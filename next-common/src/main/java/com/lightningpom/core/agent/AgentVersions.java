@@ -91,36 +91,52 @@ public final class AgentVersions {
     }
 
     private static Parsed parse(String value) {
+        Qualified qualified = splitQualifier(value);
+        int[] numbers = parseNumbers(qualified.text(), value);
+        return new Parsed(numbers, qualified.qualifier());
+    }
+
+    /** The numbers and the qualifier, split at the first dash; an empty qualifier is refused. */
+    private record Qualified(String text, String qualifier) {}
+
+    private static Qualified splitQualifier(String value) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("not a version: " + value);
+            throw notAVersion(value);
         }
         String text = value.trim();
-        String qualifier = "";
         int dash = text.indexOf('-');
-        if (dash >= 0) {
-            qualifier = text.substring(dash + 1).trim();
-            text = text.substring(0, dash).trim();
-            if (qualifier.isEmpty()) {
-                throw new IllegalArgumentException("not a version: " + value);
-            }
+        if (dash < 0) {
+            return new Qualified(text, "");
         }
+        String qualifier = text.substring(dash + 1).trim();
+        if (qualifier.isEmpty()) {
+            throw notAVersion(value);
+        }
+        return new Qualified(text.substring(0, dash).trim(), qualifier);
+    }
+
+    private static int[] parseNumbers(String text, String value) {
         String[] parts = text.split("\\.", -1);
         if (parts.length != 3) {
-            throw new IllegalArgumentException("not a version: " + value);
+            throw notAVersion(value);
         }
         int[] numbers = new int[3];
         for (int index = 0; index < 3; index++) {
             String part = parts[index].trim();
             if (part.isEmpty() || !part.chars().allMatch(Character::isDigit)) {
-                throw new IllegalArgumentException("not a version: " + value);
+                throw notAVersion(value);
             }
             try {
                 numbers[index] = Integer.parseInt(part);
             } catch (NumberFormatException _) {
-                throw new IllegalArgumentException("not a version: " + value);
+                throw notAVersion(value);
             }
         }
-        return new Parsed(numbers, qualifier);
+        return numbers;
+    }
+
+    private static IllegalArgumentException notAVersion(String value) {
+        return new IllegalArgumentException("not a version: " + value);
     }
 
     private record Parsed(int[] numbers, String qualifier) {}

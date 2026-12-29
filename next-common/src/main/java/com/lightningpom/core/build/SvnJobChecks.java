@@ -34,30 +34,47 @@ final class SvnJobChecks {
 
     static void requireRepositoryUrl(String repositoryUrl) {
         Objects.requireNonNull(repositoryUrl, "repositoryUrl");
+        requireBoundedRepositoryUrl(repositoryUrl);
+        int schemeEnd = requireAllowedScheme(repositoryUrl);
+        rejectCredentialsInAuthority(repositoryUrl, schemeEnd);
+    }
+
+    private static void requireBoundedRepositoryUrl(String repositoryUrl) {
         if (repositoryUrl.isBlank() || repositoryUrl.length() > MAX_URL_CHARS) {
             throw new IllegalArgumentException("repositoryUrl must be 1 to " + MAX_URL_CHARS + " characters");
         }
+    }
+
+    /** @return the index just past {@code ://}, where the authority of the URL begins */
+    private static int requireAllowedScheme(String repositoryUrl) {
         if (!repositoryUrl.startsWith("http://")
                 && !repositoryUrl.startsWith("https://")
                 && !repositoryUrl.startsWith("svn://")
                 && !repositoryUrl.startsWith("svn+ssh://")) {
             throw new IllegalArgumentException("repositoryUrl uses http, https, svn or svn+ssh");
         }
-        int scheme = repositoryUrl.indexOf("://") + 3;
-        if (!repositoryUrl.startsWith("svn+ssh://")
-                && repositoryUrl.substring(scheme).contains("@")) {
+        return repositoryUrl.indexOf("://") + 3;
+    }
+
+    private static void rejectCredentialsInAuthority(String repositoryUrl, int schemeEnd) {
+        if (repositoryUrl.startsWith("svn+ssh://")) {
+            rejectSshCredentials(repositoryUrl, schemeEnd);
+            return;
+        }
+        if (repositoryUrl.substring(schemeEnd).contains("@")) {
             throw new IllegalArgumentException(
                     "repositoryUrl does not carry credentials - the repository row is where a secret lives");
         }
-        if (repositoryUrl.startsWith("svn+ssh://")) {
-            int at = repositoryUrl.indexOf('@');
-            int slash = repositoryUrl.indexOf('/', scheme);
-            if (at >= 0
-                    && (slash < 0 || at < slash)
-                    && repositoryUrl.substring(scheme, at).contains(":")) {
-                throw new IllegalArgumentException(
-                        "repositoryUrl does not carry credentials - the repository row is where a secret lives");
-            }
+    }
+
+    private static void rejectSshCredentials(String repositoryUrl, int schemeEnd) {
+        int at = repositoryUrl.indexOf('@');
+        int slash = repositoryUrl.indexOf('/', schemeEnd);
+        if (at >= 0
+                && (slash < 0 || at < slash)
+                && repositoryUrl.substring(schemeEnd, at).contains(":")) {
+            throw new IllegalArgumentException(
+                    "repositoryUrl does not carry credentials - the repository row is where a secret lives");
         }
     }
 

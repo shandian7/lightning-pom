@@ -143,27 +143,31 @@ public final class SystemSettingsService {
     private static String validateSetting(String key, String raw) {
         String value = raw == null ? "" : raw.trim();
         return switch (key) {
-            case "site.name" -> {
-                if (value.isEmpty() || value.length() > 64 || value.chars().anyMatch(Character::isISOControl)) {
-                    throw new IllegalArgumentException("site.name must be 1 to 64 printable characters");
-                }
-                yield value;
-            }
-            case "site.base-url" -> {
-                if (!value.isEmpty()) {
-                    URI uri = URI.create(value);
-                    if (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme())) {
-                        throw new IllegalArgumentException("site.base-url must be an http(s) URL");
-                    }
-                }
-                yield value;
-            }
+            case "site.name" -> siteName(value);
+            case "site.base-url" -> siteBaseUrl(value);
             case "metrics.raw-retention-hours" ->
                 integer(value, 1, 168, "metrics.raw-retention-hours must be 1 to 168");
             case "metrics.rollup-retention-days" ->
                 integer(value, 2, 30, "metrics.rollup-retention-days must be 2 to 30");
             default -> throw new IllegalArgumentException("unknown setting " + key);
         };
+    }
+
+    private static String siteName(String value) {
+        if (value.isEmpty() || value.length() > 64 || value.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("site.name must be 1 to 64 printable characters");
+        }
+        return value;
+    }
+
+    private static String siteBaseUrl(String value) {
+        if (!value.isEmpty()) {
+            URI uri = URI.create(value);
+            if (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme())) {
+                throw new IllegalArgumentException("site.base-url must be an http(s) URL");
+            }
+        }
+        return value;
     }
 
     private void persistSettings(Map<String, String> checked, String actor, Instant now) {

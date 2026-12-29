@@ -91,48 +91,68 @@ public final class ReleaseFetcher implements ReleasePackageStore {
             return copyLocal(origin, target, optional);
         }
         try {
-            HttpResponse<InputStream> response = send(origin, origin);
-            int hops = 0;
-            while (isRedirect(response.statusCode())) {
-                if (hops++ >= MAX_REDIRECTS) {
-                    throw new ReleaseChannelException(
-                            "the package download redirected more than " + MAX_REDIRECTS + " times");
-                }
-                URI next = redirectTarget(response);
-                try (InputStream abandoned = response.body()) {
-                    // The redirect's body is not the package; drain and close it before hopping on.
-                }
-                response = send(next, origin);
-            }
-            if (response.statusCode() / 100 != 2) {
-                int status = response.statusCode();
-                try (InputStream abandoned = response.body()) {
-                    // Draining closes the connection before the refusal is thrown or reported as absent.
-                }
-                if (optional && (status == 404 || status == 410)) {
-                    return false;
-                }
-                throw new ReleaseChannelException("the package download answered " + status);
-            }
-            long written = 0;
-            try (InputStream in = response.body();
-                    OutputStream out = Files.newOutputStream(target)) {
-                byte[] buffer = new byte[64 * 1024];
-                int read;
-                while ((read = in.read(buffer)) >= 0) {
-                    written += read;
-                    if (written > MAX_BYTES) {
-                        throw new ReleaseChannelException("the package is larger than 1 GiB");
-                    }
-                    out.write(buffer, 0, read);
-                }
-            }
-            return true;
+            HttpResponse<InputStream> response = followRedirects(origin, send(origin, origin));
+            return writePackage(response, target, optional);
         } catch (IOException | InterruptedException refused) {
             if (refused instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
             throw new ReleaseChannelException("the package could not be downloaded: " + refused.getMessage(), refused);
+        }
+    }
+
+    /** Follows the redirect chain by hand; each hop keeps the credential only on the download's own authority. */
+    private HttpResponse<InputStream> followRedirects(URI origin, HttpResponse<InputStream> response)
+            throws IOException, InterruptedException {
+        int hops = 0;
+        while (isRedirect(response.statusCode())) {
+            if (hops++ >= MAX_REDIRECTS) {
+                throw new ReleaseChannelException(
+                        "the package download redirected more than " + MAX_REDIRECTS + " times");
+            }
+            URI next = redirectTarget(response);
+            drain(response);
+            response = send(next, origin);
+        }
+        return response;
+    }
+
+    private boolean writePackage(HttpResponse<InputStream> response, Path target, boolean optional) throws IOException {
+        if (response.statusCode() / 100 != 2) {
+            int status = response.statusCode();
+            drain(response);
+            if (optional && (status == 404 || status == 410)) {
+                return false;
+            }
+            throw new ReleaseChannelException("the package download answered " + status);
+        }
+        copyBody(response, target);
+        return true;
+    }
+
+    /**
+     * Closes a body that is not the package: a redirect's answer before hopping on, and a refusal before
+     * it is thrown or reported as absent.
+     */
+    private static void drain(HttpResponse<InputStream> response) throws IOException {
+        try (InputStream abandoned = response.body()) {
+            // Closed on leaving the try block.
+        }
+    }
+
+    private static void copyBody(HttpResponse<InputStream> response, Path target) throws IOException {
+        long written = 0;
+        try (InputStream in = response.body();
+                OutputStream out = Files.newOutputStream(target)) {
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = in.read(buffer)) >= 0) {
+                written += read;
+                if (written > MAX_BYTES) {
+                    throw new ReleaseChannelException("the package is larger than 1 GiB");
+                }
+                out.write(buffer, 0, read);
+            }
         }
     }
 

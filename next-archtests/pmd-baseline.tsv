@@ -36,10 +36,6 @@
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/pipeline/PipelineTemplatePortability.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/usecase/ManagePipelineGrantsUseCase.java
 1	CognitiveComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/usecase/RunPipelineUseCase.java
-1	CognitiveComplexity	next-platform-starter/src/main/java/com/lightningpom/platform/controlplane/http/RetryingHttpClient.java
-1	CognitiveComplexity	next-platform-starter/src/main/java/com/lightningpom/platform/tck/CommandAbortStoreTck.java
-1	CognitiveComplexity	next-runner/src/main/java/com/lightningpom/runner/BuildWorkspace.java
-1	CognitiveComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/upgrade/ReleaseFetcher.java
 1	CyclomaticComplexity	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/application/AgentSessionTaskDispatcher.java
 1	CyclomaticComplexity	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/WebSocketFilePushGateway.java
 1	CyclomaticComplexity	next-agent/src/main/java/com/lightningpom/agent/docker/SwarmSpecMapping.java
@@ -57,11 +53,6 @@
 1	CyclomaticComplexity	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/application/CommandBatchService.java
 1	CyclomaticComplexity	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/terminal/TerminalHandshakeInterceptor.java
 1	CyclomaticComplexity	next-asset-operations/src/main/java/com/lightningpom/asset/core/usecase/AgentUpgradeStartUseCase.java
-1	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/core/agent/AgentVersions.java
-1	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/core/alert/AlertChannelConfig.java
-1	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/core/build/SvnJobChecks.java
-1	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/core/security/RoleBasedAuthorizer.java
-1	CyclomaticComplexity	next-common/src/main/java/com/lightningpom/protocol/SwarmClusterActionArgs.java
 1	CyclomaticComplexity	next-identity-access/src/main/java/com/lightningpom/identity/controlplane/controller/MfaController.java
 1	CyclomaticComplexity	next-identity-access/src/main/java/com/lightningpom/identity/core/usecase/CreateInvitationUseCase.java
 1	CyclomaticComplexity	next-identity-access/src/main/java/com/lightningpom/identity/core/usecase/ManageCrossTenantInvitesUseCase.java
@@ -78,8 +69,6 @@
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/usecase/RunBuildTriggerUseCase.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/usecase/RunScriptTriggerUseCase.java
 1	CyclomaticComplexity	next-pipeline-build/src/main/java/com/lightningpom/pipeline/core/usecase/StartBuildReleaseUseCase.java
-1	CyclomaticComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/application/SystemSettingsService.java
-1	CyclomaticComplexity	next-system-config/src/main/java/com/lightningpom/system/controlplane/upgrade/ReleaseFetcher.java
 1	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/config/AccessGatewayConfiguration.java
 1	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/config/GatewayFileTransferConfiguration.java
 1	ExcessiveParameterList	next-access-gateway/src/main/java/com/lightningpom/gateway/config/GatewaySecurityConfiguration.java

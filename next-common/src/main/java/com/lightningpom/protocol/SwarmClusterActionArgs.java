@@ -95,6 +95,19 @@ public record SwarmClusterActionArgs(
         if (!Boolean.TRUE.equals(confirmJoin)) {
             throw new IllegalArgumentException("joining a swarm requires confirmJoin=true");
         }
+        requireRemoteAddrs();
+        requireJoinToken();
+        requireNull(nodeId, "nodeId");
+        requireNull(confirmNodeId, "confirmNodeId");
+        requireNull(confirmSwarmId, "confirmSwarmId");
+        requireNull(availability, "availability");
+        requireNull(role, "role");
+        requireNull(confirmInit, "confirmInit");
+        requireAddressOrNull(listenAddr, "listenAddr");
+        requireAddressOrNull(advertiseAddr, "advertiseAddr");
+    }
+
+    private void requireRemoteAddrs() {
         if (remoteAddrs == null || remoteAddrs.isEmpty()) {
             throw new IllegalArgumentException("joining a swarm requires at least one remote address");
         }
@@ -106,17 +119,12 @@ public record SwarmClusterActionArgs(
                 throw new IllegalArgumentException("remote address is not a host:port pair: " + remote);
             }
         }
+    }
+
+    private void requireJoinToken() {
         if (joinToken == null || !TOKEN.matcher(joinToken).matches()) {
             throw new IllegalArgumentException("a join token is required and bounded");
         }
-        requireNull(nodeId, "nodeId");
-        requireNull(confirmNodeId, "confirmNodeId");
-        requireNull(confirmSwarmId, "confirmSwarmId");
-        requireNull(availability, "availability");
-        requireNull(role, "role");
-        requireNull(confirmInit, "confirmInit");
-        requireAddressOrNull(listenAddr, "listenAddr");
-        requireAddressOrNull(advertiseAddr, "advertiseAddr");
     }
 
     private void validateLeave() {

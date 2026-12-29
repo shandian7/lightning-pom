@@ -79,47 +79,54 @@ public final class RetryingHttpClient {
      */
     public byte[] get(URI uri, Duration timeout, Map<String, String> headers, int maxBytes)
             throws IOException, InterruptedException {
-        HttpRequest.Builder builder =
-                HttpRequest.newBuilder(uri).timeout(timeout).GET();
-        headers.forEach(builder::header);
-        HttpRequest request = builder.build();
+        HttpRequest request = requestWithHeaders(uri, timeout, headers);
         IOException last = null;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            HttpResponse<InputStream> response;
-            try {
-                response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
-            } catch (IOException failed) {
-                last = failed;
-                if (attempt < maxAttempts) {
-                    pause(attempt, null);
-                }
-                continue;
+            Attempt outcome = attemptOnce(request, maxBytes);
+            if (outcome.body() != null) {
+                return outcome.body();
             }
-            int status = response.statusCode();
-            byte[] body;
-            try {
-                body = readCapped(response.body(), maxBytes);
-            } catch (IOException failed) {
-                last = failed;
-                if (attempt < maxAttempts) {
-                    pause(attempt, null);
-                }
-                continue;
-            }
-            if (status / 100 == 2) {
-                return body;
-            }
-            if (status != 429 && status / 100 != 5) {
-                // A 4xx that is not a rate limit is the peer's answer to this request; repeating it would
-                // repeat the same refusal, so it ends the attempt rather than starting another one.
-                throw new IOException("the endpoint answered " + status);
-            }
-            last = new IOException("the endpoint answered " + status);
+            last = outcome.failure();
             if (attempt < maxAttempts) {
-                pause(attempt, retryAfter(response));
+                pause(attempt, outcome.peerAsked());
             }
         }
         throw last == null ? new IOException("the endpoint did not answer") : last;
+    }
+
+    private static HttpRequest requestWithHeaders(URI uri, Duration timeout, Map<String, String> headers) {
+        HttpRequest.Builder builder =
+                HttpRequest.newBuilder(uri).timeout(timeout).GET();
+        headers.forEach(builder::header);
+        return builder.build();
+    }
+
+    /** One attempt: a body on a 2xx, or the failure plus the peer's requested wait on a retryable answer. */
+    private record Attempt(byte[] body, IOException failure, Duration peerAsked) {}
+
+    private Attempt attemptOnce(HttpRequest request, int maxBytes) throws IOException, InterruptedException {
+        HttpResponse<InputStream> response;
+        try {
+            response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        } catch (IOException failed) {
+            return new Attempt(null, failed, null);
+        }
+        byte[] body;
+        try {
+            body = readCapped(response.body(), maxBytes);
+        } catch (IOException failed) {
+            return new Attempt(null, failed, null);
+        }
+        int status = response.statusCode();
+        if (status / 100 == 2) {
+            return new Attempt(body, null, null);
+        }
+        if (status != 429 && status / 100 != 5) {
+            // A 4xx that is not a rate limit is the peer's answer to this request; repeating it would
+            // repeat the same refusal, so it ends the attempt rather than starting another one.
+            throw new IOException("the endpoint answered " + status);
+        }
+        return new Attempt(null, new IOException("the endpoint answered " + status), retryAfter(response));
     }
 
     private static byte[] readCapped(InputStream body, int maxBytes) throws IOException {

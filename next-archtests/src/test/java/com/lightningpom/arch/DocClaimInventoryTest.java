@@ -128,6 +128,96 @@ class DocClaimInventoryTest {
     }
 
     /**
+     * {@code docs/quality-baseline.tsv} is the machine-readable snapshot behind the prose guide. Its
+     * tree-derived rows must stay equal to the inventories and committed files that own them; only readings
+     * produced by an external run (coverage, SBOM, tested platform versions) are date-stamped snapshots.
+     */
+    @Test
+    void theMachineReadableBaselineAgreesWithItsInventoriesAndTheCommittedTree() throws IOException {
+        Map<String, String> snapshot = qualityBaselineRows();
+        Map<String, Long> expected = new LinkedHashMap<>();
+
+        Map<String, Integer> contract = contractSurfaceCounts();
+        expected.put("contract.routes", (long) contract.getOrDefault("route", 0));
+        expected.put("contract.frames", (long) contract.getOrDefault("frame", 0));
+        expected.put("contract.actions.tenant", (long) contract.getOrDefault("action.tenant", 0));
+        expected.put("contract.actions.platform", (long) contract.getOrDefault("action.platform", 0));
+        expected.put("contract.menu.rows", (long) contract.getOrDefault("menu", 0));
+        expected.put("contract.menu.buttons", (long) contract.getOrDefault("menu.button", 0));
+        expected.put("contract.migrations", (long) contract.getOrDefault("migration", 0));
+        expected.put("contract.tables", (long) contract.getOrDefault("table", 0));
+        expected.put("contract.audit_verbs", (long) contract.getOrDefault("verb", 0));
+
+        expected.put("console.test_files", (long) testFiles());
+        expected.put(
+                "console.coverage.floor",
+                Long.parseLong(firstText(read("ui/vitest.config.ts"), "thresholds:\\s*\\{[^}]*\\blines:\\s*(\\d+)")));
+
+        List<Path> chunks = jsChunks();
+        long total = 0;
+        long largest = 0;
+        for (Path chunk : chunks) {
+            long size = Files.size(chunk);
+            total += size;
+            largest = Math.max(largest, size);
+        }
+        expected.put("bundle.js_total", total);
+        expected.put("bundle.js_chunks", (long) chunks.size());
+        expected.put("bundle.js_largest_chunk", largest);
+        expected.put(
+                "bundle.js_ceiling",
+                sourceConstant(
+                        "next-archtests/src/test/java/com/lightningpom/arch/BundleSizeInventoryTest.java",
+                        "JS_CEILING"));
+        expected.put(
+                "bundle.css_ceiling",
+                sourceConstant(
+                        "next-archtests/src/test/java/com/lightningpom/arch/BundleSizeInventoryTest.java",
+                        "CSS_CEILING"));
+        expected.put(
+                "bundle.chunk_ceiling",
+                sourceConstant(
+                        "next-archtests/src/test/java/com/lightningpom/arch/BundleSizeInventoryTest.java",
+                        "CHUNK_CEILING"));
+        expected.put("tests.mysql_conditional_classes", (long) mysqlConditionalClasses());
+
+        long[] pmd = countedBaseline("pmd-baseline.tsv");
+        expected.put("code_health.pmd_findings", pmd[0]);
+        expected.put("code_health.pmd_keys", pmd[1]);
+        long[] spotbugs = countedBaseline("spotbugs-baseline.tsv");
+        expected.put("code_health.spotbugs_findings", spotbugs[0]);
+        expected.put("code_health.spotbugs_keys", spotbugs[1]);
+        long[] clones = countedBaseline("clone-baseline.tsv");
+        expected.put("code_health.clone_duplications", clones[0]);
+        expected.put("code_health.clone_keys", clones[1]);
+        expected.put("code_health.source_size_files", baselineRows("source-size-baseline.tsv"));
+        expected.put("code_health.controller_size_files", baselineRows("controller-size-baseline.tsv"));
+        expected.put("code_health.empty_catch_files", baselineRows("empty-catch-baseline.tsv"));
+        expected.put("code_health.pipeline_store_facade_files", baselineRows("pipeline-store-facade-baseline.tsv"));
+
+        List<String> mismatches = new ArrayList<>();
+        for (Map.Entry<String, Long> row : expected.entrySet()) {
+            String recorded = snapshot.get(row.getKey());
+            if (!String.valueOf(row.getValue()).equals(recorded)) {
+                mismatches.add(row.getKey() + " records " + recorded + " but the tree measures " + row.getValue());
+            }
+        }
+        for (String key : snapshot.keySet()) {
+            boolean treeOwned = key.startsWith("contract.")
+                    || key.startsWith("bundle.")
+                    || key.startsWith("tests.")
+                    || key.startsWith("code_health.")
+                    || key.equals("console.test_files")
+                    || key.equals("console.coverage.floor");
+            if (treeOwned && !expected.containsKey(key)) {
+                mismatches.add(key + " has no owner in this guard");
+            }
+        }
+        assertTrue(
+                mismatches.isEmpty(), "docs/quality-baseline.tsv disagrees with the tree it snapshots: " + mismatches);
+    }
+
+    /**
      * Coverage percentages, the console's case count and the SBOM's component count are produced by runs that do
      * not happen inside this reactor. They are allowed to be here as readings, dated; presenting one as a standing
      * claim is what this check refuses.
@@ -241,6 +331,72 @@ class DocClaimInventoryTest {
                 "only " + areas.size() + " capability rows were read - the table reader is"
                         + " broken, not the roadmap");
         return areas;
+    }
+
+    private static Map<String, String> qualityBaselineRows() throws IOException {
+        Map<String, String> rows = new LinkedHashMap<>();
+        for (String line : read("docs/quality-baseline.tsv").split("\n")) {
+            if (line.isBlank() || line.startsWith("#")) {
+                continue;
+            }
+            String[] cells = line.split("\t", -1);
+            assertTrue(cells.length >= 4, "quality-baseline.tsv row has too few columns: " + line);
+            rows.put(cells[0] + "." + cells[1], cells[2].trim());
+        }
+        return rows;
+    }
+
+    private static Map<String, Integer> contractSurfaceCounts() throws IOException {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (String line : read("next-archtests/contract-baseline.tsv").split("\n")) {
+            if (line.isBlank() || line.startsWith("#")) {
+                continue;
+            }
+            String[] cells = line.split("\t", -1);
+            String detail = cells.length > 2 ? cells[2] : "";
+            switch (cells[0]) {
+                case "action" -> counts.merge("action." + detail, 1, Integer::sum);
+                case "menu" -> {
+                    counts.merge("menu", 1, Integer::sum);
+                    if (detail.equals("BUTTON")) {
+                        counts.merge("menu.button", 1, Integer::sum);
+                    }
+                }
+                default -> counts.merge(cells[0], 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    private static long[] countedBaseline(String name) throws IOException {
+        long total = 0;
+        long rows = 0;
+        for (String line : read("next-archtests/" + name).split("\n")) {
+            if (line.isBlank() || line.startsWith("#")) {
+                continue;
+            }
+            rows++;
+            total += Long.parseLong(line.split("\t", 2)[0].trim());
+        }
+        return new long[] {total, rows};
+    }
+
+    private static long baselineRows(String name) throws IOException {
+        return read("next-archtests/" + name)
+                .lines()
+                .filter(line -> !line.isBlank() && !line.startsWith("#"))
+                .count();
+    }
+
+    private static long sourceConstant(String relative, String name) throws IOException {
+        Matcher matcher = Pattern.compile("\\b" + name + "\\s*=\\s*([0-9_]+)(?:\\s*\\*\\s*([0-9_]+))?L\\s*;")
+                .matcher(read(relative));
+        assertTrue(matcher.find(), "cannot find " + name + " in " + relative);
+        long value = Long.parseLong(matcher.group(1).replace("_", ""));
+        if (matcher.group(2) != null) {
+            value *= Long.parseLong(matcher.group(2).replace("_", ""));
+        }
+        return value;
     }
 
     private static List<String> routes() throws IOException {

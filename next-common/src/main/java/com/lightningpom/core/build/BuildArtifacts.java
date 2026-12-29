@@ -153,12 +153,7 @@ public final class BuildArtifacts {
         }
         String kind = line.substring(0, space);
         String rest = line.substring(space + 1).trim();
-        boolean directory = switch (kind) {
-            case "file" -> false;
-            case "dir" -> true;
-            default ->
-                throw new IllegalArgumentException("artifact manifest line " + index + " has an unknown kind: " + kind);
-        };
+        boolean directory = parseKind(kind, index);
         String name;
         long size = BuildArtifact.UNKNOWN_SIZE;
         if (sized) {
@@ -167,17 +162,7 @@ public final class BuildArtifacts {
                 throw new IllegalArgumentException("artifact manifest line " + index + " names no byte count: " + line);
             }
             name = rest.substring(0, cut).trim();
-            String bytes = rest.substring(cut + 1).trim();
-            try {
-                size = Long.parseLong(bytes);
-            } catch (NumberFormatException notANumber) {
-                throw new IllegalArgumentException(
-                        "artifact manifest line " + index + " has a byte count that is not a number: " + bytes);
-            }
-            if (size < 0) {
-                throw new IllegalArgumentException(
-                        "artifact manifest line " + index + " has a negative byte count: " + size);
-            }
+            size = parseSize(rest.substring(cut + 1).trim(), index);
         } else {
             name = rest;
         }
@@ -189,6 +174,29 @@ public final class BuildArtifacts {
             throw new IllegalArgumentException("the artifact manifest names '" + artifact.name() + "' twice");
         }
         return artifact;
+    }
+
+    private static boolean parseKind(String kind, int index) {
+        return switch (kind) {
+            case "file" -> false;
+            case "dir" -> true;
+            default ->
+                throw new IllegalArgumentException("artifact manifest line " + index + " has an unknown kind: " + kind);
+        };
+    }
+
+    private static long parseSize(String bytes, int index) {
+        try {
+            long size = Long.parseLong(bytes);
+            if (size < 0) {
+                throw new IllegalArgumentException(
+                        "artifact manifest line " + index + " has a negative byte count: " + size);
+            }
+            return size;
+        } catch (NumberFormatException notANumber) {
+            throw new IllegalArgumentException(
+                    "artifact manifest line " + index + " has a byte count that is not a number: " + bytes);
+        }
     }
 
     public static List<BuildArtifact> parse(String text) {

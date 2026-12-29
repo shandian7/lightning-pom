@@ -50,6 +50,11 @@ public record AlertOutboundPolicy(boolean allowHttp, boolean allowPrivate, Set<S
 
     /** @return the first validated address; the transport connects to it rather than resolving again */
     public InetAddress requireAllowed(URI uri, HostResolver resolver) {
+        requireWebhookSchemeAndHost(uri);
+        return resolveAndValidate(uri.getHost(), resolver, "webhook");
+    }
+
+    private void requireWebhookSchemeAndHost(URI uri) {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
         if (!"https".equals(scheme) && !(allowHttp && "http".equals(scheme))) {
             throw new IllegalArgumentException("a webhook must use https unless this deployment allows http");
@@ -61,21 +66,6 @@ public record AlertOutboundPolicy(boolean allowHttp, boolean allowPrivate, Set<S
         if (!allowedHosts.isEmpty() && !allowedHosts.contains(host.toLowerCase(Locale.ROOT))) {
             throw new IllegalArgumentException("the webhook host is not on this deployment's outbound allowlist");
         }
-        InetAddress[] addresses;
-        try {
-            addresses = resolver.resolve(host);
-        } catch (UnknownHostException e) {
-            throw new IllegalArgumentException("the webhook host does not resolve", e);
-        }
-        if (addresses.length == 0) {
-            throw new IllegalArgumentException("the webhook host resolves to no address");
-        }
-        for (InetAddress address : addresses) {
-            if (!allowed(address)) {
-                throw new IllegalArgumentException("the webhook host resolves to a non-public address");
-            }
-        }
-        return addresses[0];
     }
 
     /**
@@ -99,18 +89,22 @@ public record AlertOutboundPolicy(boolean allowHttp, boolean allowPrivate, Set<S
         if (!allowedHosts.isEmpty() && !allowedHosts.contains(host.toLowerCase(Locale.ROOT))) {
             throw new IllegalArgumentException("the outbound host is not on this deployment's outbound allowlist");
         }
+        return resolveAndValidate(host, resolver, "outbound");
+    }
+
+    private InetAddress resolveAndValidate(String host, HostResolver resolver, String label) {
         InetAddress[] addresses;
         try {
             addresses = resolver.resolve(host);
         } catch (UnknownHostException e) {
-            throw new IllegalArgumentException("the outbound host does not resolve", e);
+            throw new IllegalArgumentException("the " + label + " host does not resolve", e);
         }
         if (addresses.length == 0) {
-            throw new IllegalArgumentException("the outbound host resolves to no address");
+            throw new IllegalArgumentException("the " + label + " host resolves to no address");
         }
         for (InetAddress address : addresses) {
             if (!allowed(address)) {
-                throw new IllegalArgumentException("the outbound host resolves to a non-public address");
+                throw new IllegalArgumentException("the " + label + " host resolves to a non-public address");
             }
         }
         return addresses[0];

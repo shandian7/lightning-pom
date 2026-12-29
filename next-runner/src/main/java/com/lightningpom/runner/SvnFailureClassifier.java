@@ -16,6 +16,7 @@
  */
 package com.lightningpom.runner;
 
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -38,6 +39,10 @@ final class SvnFailureClassifier {
     static final String UNAVAILABLE = "SVN_UNAVAILABLE";
 
     private static final Pattern CODE = Pattern.compile("E([0-9]{6})");
+    private static final Set<String> AUTH_CODES = Set.of("170001", "215004");
+    private static final Set<String> FORBIDDEN_CODES = Set.of("175013");
+    private static final Set<String> UNAVAILABLE_CODES =
+            Set.of("170013", "175002", "670002", "120171", "230001", "180001", "000104", "000110", "000111");
 
     private SvnFailureClassifier() {}
 
@@ -51,15 +56,12 @@ final class SvnFailureClassifier {
         boolean unavailable = false;
         Matcher matcher = CODE.matcher(output);
         while (matcher.find()) {
-            switch (matcher.group(1)) {
-                case "170001", "215004" -> auth = true;
-                case "175013" -> forbidden = true;
-                case "170013", "175002", "670002", "120171", "230001", "180001", "000104", "000110", "000111" ->
-                    unavailable = true;
-                default -> {
-                    // Not one of the three; the generic SVN_FAILED answer stands.
-                }
-            }
+            String aprCode = matcher.group(1);
+            // Precedence is credential first, then permission, then reachability; a message carrying both a
+            // connection wrapper (E170013) and an authorization failure is a credential problem.
+            auth |= AUTH_CODES.contains(aprCode);
+            forbidden |= FORBIDDEN_CODES.contains(aprCode);
+            unavailable |= UNAVAILABLE_CODES.contains(aprCode);
         }
         if (auth) {
             return AUTH_FAILED;

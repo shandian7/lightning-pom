@@ -298,12 +298,8 @@ public final class DockerLogStreamPump implements DockerLogListener {
     }
 
     private void closeQuietly() {
-        DockerLogStream opened = stream.get();
-        if (opened == null) {
-            return;
-        }
-        try {
-            opened.close();
+        try (DockerLogStream opened = stream.getAndSet(null)) {
+            // getAndSet makes concurrent cancel/terminal paths close the handle once.
         } catch (RuntimeException bestEffortFailure) {
             // swallow: close() is documented never to throw; this only keeps a transport thread alive if an adapter
             // breaks that promise. There is no caller that could act on a second failure here.

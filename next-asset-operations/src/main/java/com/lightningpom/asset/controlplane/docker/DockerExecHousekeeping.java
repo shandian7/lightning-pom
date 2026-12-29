@@ -54,8 +54,10 @@ final class DockerExecHousekeeping {
      * Terminal entries age out an hour after they stopped moving. A running session is not pruned by
      * time, but it is not allowed to idle forever either: one whose client stopped polling (or vanished
      * without cancelling) is ended with {@code DockerExecRegistry.IDLE_CLOSED} and its handle closed on a thread of its
-     * own, so the agent's exec slot comes back without anyone naming the session.
+     * own, so the agent's exec slot comes back without anyone naming the session. The detached handles are
+     * closed on those threads; PMD cannot follow the asynchronous close.
      */
+    @SuppressWarnings("PMD.CloseResource")
     static void prune(Map<UUID, DockerExecEntry> sessions, Instant now) {
         Instant staleTerminal = now.minus(DockerExecRegistry.RETENTION);
         Instant idleRunning = now.minus(DockerExecRegistry.RUNNING_IDLE_LIMIT);

@@ -1,33 +1,5 @@
 # PMD findings in main sources measured by PmdInventoryTest (see tools/pmd/lightningpom-ruleset.xml). Only shrink.
 # count	rule	path
-2	CloseResource	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/AgentSessionLifecycle.java
-2	CloseResource	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/GatewayTerminalBridge.java
-1	CloseResource	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/WebSocketFilePullGateway.java
-3	CloseResource	next-access-gateway/src/main/java/com/lightningpom/gateway/internal/DockerExecInternalWebSocketHandler.java
-3	CloseResource	next-access-gateway/src/main/java/com/lightningpom/gateway/internal/DockerGatewayInternalController.java
-1	CloseResource	next-agent/src/main/java/com/lightningpom/agent/AgentDaemon.java
-1	CloseResource	next-agent/src/main/java/com/lightningpom/agent/docker/LocalDockerDaemon.java
-2	CloseResource	next-agent/src/main/java/com/lightningpom/agent/docker/LocalExecSession.java
-1	CloseResource	next-agent/src/main/java/com/lightningpom/agent/exec/CommandRunner.java
-1	CloseResource	next-agent/src/main/java/com/lightningpom/agent/file/FilePullServing.java
-1	CloseResource	next-agent/src/main/java/com/lightningpom/agent/file/FilePushReceiver.java
-2	CloseResource	next-agent/src/main/java/com/lightningpom/agent/session/DockerExecFrames.java
-1	CloseResource	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/AiChatStreamService.java
-1	CloseResource	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/ChatRunContext.java
-1	CloseResource	next-aigc/src/main/java/com/lightningpom/ai/controlplane/ai/OpenAiCompatibleAiClient.java
-2	CloseResource	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/JdbcMcpToolGateway.java
-1	CloseResource	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/McpClientProvider.java
-3	CloseResource	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/client/McpHttpTransport.java
-1	CloseResource	next-aigc/src/main/java/com/lightningpom/ai/controlplane/mcp/client/RemoteMcpClient.java
-1	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/application/DockerExecApplicationService.java
-1	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/application/ServiceSessionMirror.java
-2	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/controller/DockerLogResponses.java
-1	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/controller/DockerLogStreamPump.java
-1	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/docker/DockerExecHousekeeping.java
-8	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/docker/DockerExecRegistry.java
-5	CloseResource	next-asset-operations/src/main/java/com/lightningpom/asset/controlplane/terminal/TerminalSessionState.java
-2	CloseResource	next-runner/src/main/java/com/lightningpom/runner/RunnerDaemon.java
-1	CloseResource	next-runtime-io/src/main/java/com/lightningpom/session/transfer/PartialTransferFactory.java
 1	CognitiveComplexity	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/ClusteredCommandGateway.java
 2	CognitiveComplexity	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/WebSocketFilePullGateway.java
 1	CognitiveComplexity	next-access-gateway/src/main/java/com/lightningpom/gateway/controlplane/session/WebSocketFilePushGateway.java

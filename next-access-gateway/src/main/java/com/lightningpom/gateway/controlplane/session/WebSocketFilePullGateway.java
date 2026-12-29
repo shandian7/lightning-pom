@@ -89,6 +89,9 @@ public class WebSocketFilePullGateway implements FilePullGateway {
         this.maxFileBytes = maxFileBytes;
     }
 
+    // PMD.CloseResource: every exit path publishes the held partial (closing its channel) or discards it
+    // through discard()/abort(); the local is cleared after publish so a later failure cannot abort it.
+    @SuppressWarnings("PMD.CloseResource")
     @Override
     public Pulled pull(AgentRecord agent, FilePull pull) {
         AgentSession session = sessions.sessionFor(agent.id())

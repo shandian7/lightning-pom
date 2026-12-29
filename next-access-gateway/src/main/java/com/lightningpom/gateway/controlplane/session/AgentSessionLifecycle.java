@@ -63,6 +63,9 @@ final class AgentSessionLifecycle {
      * which a native adapter exposes. Without one — a test stand-in, or an adapter that has not attached its
      * session yet — the container's default stays, still bounded by the caps and deadlines; a debug line is enough.
      */
+    // PMD.CloseResource: the native session belongs to the Spring WebSocket transport; this method only
+    // adjusts its idle timeout, while afterConnectionClosed and the container own closing it.
+    @SuppressWarnings("PMD.CloseResource")
     void applyIdleTimeout(WebSocketSession transport, long millis) {
         try {
             if (transport instanceof NativeWebSocketSession adapter

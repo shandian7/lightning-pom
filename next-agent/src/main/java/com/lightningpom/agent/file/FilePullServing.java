@@ -129,6 +129,9 @@ public final class FilePullServing implements AutoCloseable {
         senders.shutdownNow();
     }
 
+    // PMD.CloseResource: the opened source is owned by the Active transfer stored in the map and is closed
+    // when that transfer ends; the method itself only hands it over.
+    @SuppressWarnings("PMD.CloseResource")
     private void admit(FilePullRequest request, TransferSink sink) {
         if (!roots.enabled()) {
             refuse(

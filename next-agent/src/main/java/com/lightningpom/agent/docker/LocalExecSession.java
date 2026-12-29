@@ -164,9 +164,8 @@ final class LocalExecSession implements DockerDaemon.ExecSession {
     public void cancel() {
         cancelled.set(true);
         closeInput();
-        ExecCallback current = callback;
-        if (current != null) {
-            current.close();
+        if (callback != null) {
+            callback.close();
         }
     }
 
@@ -195,9 +194,8 @@ final class LocalExecSession implements DockerDaemon.ExecSession {
             while (!isCancelled()) {
                 Thread.sleep(EXEC_CANCEL_POLL_MILLIS);
             }
-            ExecCallback current = callback;
-            if (current != null) {
-                current.close();
+            if (callback != null) {
+                callback.close();
             }
             closeInput();
         } catch (InterruptedException e) {

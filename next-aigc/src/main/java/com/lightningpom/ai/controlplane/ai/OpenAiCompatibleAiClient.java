@@ -97,7 +97,7 @@ public final class OpenAiCompatibleAiClient implements AiClient {
 
         AtomicReference<CompletableFuture<HttpResponse<Stream<String>>>> futureRef = new AtomicReference<>();
         AtomicReference<Stream<String>> linesRef = new AtomicReference<>();
-        AutoCloseable cancellation = () -> {
+        control.registerCancellation(() -> {
             CompletableFuture<HttpResponse<Stream<String>>> future = futureRef.get();
             if (future != null) {
                 future.cancel(true);
@@ -106,8 +106,7 @@ public final class OpenAiCompatibleAiClient implements AiClient {
             if (lines != null) {
                 lines.close();
             }
-        };
-        control.registerCancellation(cancellation);
+        });
         if (control.cancelled()) {
             closeQuietly(linesRef, futureRef);
             throw new AiStreamCancelledException();

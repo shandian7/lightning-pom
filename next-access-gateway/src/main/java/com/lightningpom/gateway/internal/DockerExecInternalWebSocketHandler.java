@@ -59,6 +59,9 @@ public class DockerExecInternalWebSocketHandler extends TextWebSocketHandler {
         this.agents = agents;
     }
 
+    // PMD.CloseResource: the handle snapshot is borrowed from the long-lived ExecSession; only a cancel
+    // frame or afterConnectionClosed closes it, not each input frame.
+    @SuppressWarnings("PMD.CloseResource")
     @Override
     protected void handleTextMessage(WebSocketSession transport, TextMessage message) {
         ClientFrame frame;
@@ -95,6 +98,9 @@ public class DockerExecInternalWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
+    // PMD.CloseResource: the opened handle is stored in the ExecSession, which closes it on cancel/exit or
+    // in afterConnectionClosed.
+    @SuppressWarnings("PMD.CloseResource")
     private void open(WebSocketSession transport, ExecSession session, ClientFrame frame) {
         session.frame = frame;
         AgentRecord agent;
@@ -155,9 +161,8 @@ public class DockerExecInternalWebSocketHandler extends TextWebSocketHandler {
             return;
         }
         session.finished.set(true);
-        DockerExec handle = session.handle.getAndSet(null);
-        if (handle != null) {
-            handle.close();
+        try (DockerExec handle = session.handle.getAndSet(null)) {
+            // try-with-resources closes the handle and skips a null reference.
         }
     }
 

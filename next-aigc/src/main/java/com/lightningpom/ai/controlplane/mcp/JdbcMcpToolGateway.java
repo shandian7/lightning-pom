@@ -21,7 +21,6 @@ import com.lightningpom.ai.controlplane.ai.ChatRunContext;
 import com.lightningpom.ai.controlplane.mcp.client.McpToolResult;
 import com.lightningpom.ai.controlplane.mcp.client.McpTransportException;
 import com.lightningpom.ai.controlplane.mcp.client.RemoteMcpCall;
-import com.lightningpom.ai.controlplane.mcp.client.RemoteMcpClient;
 import com.lightningpom.ai.core.mcp.McpServerStore;
 import com.lightningpom.ai.core.mcp.McpServerTool;
 import com.lightningpom.core.audit.AuditDetails;
@@ -113,16 +112,14 @@ public final class JdbcMcpToolGateway implements McpToolGateway {
         }
         long started = System.nanoTime();
         String status = "OK";
-        try (McpClientProvider.Lease lease = provider.acquire(caller, server)) {
-            RemoteMcpClient client = lease.client();
-            Map<String, Object> arguments = McpJson.read(argumentsJson, Map.class);
-            RemoteMcpCall call = client.newCall(current.name(), arguments);
+        try (McpClientProvider.Lease lease = provider.acquire(caller, server);
+                RemoteMcpCall call = lease.client().newCall(current.name(), McpJson.read(argumentsJson, Map.class))) {
             run.registerCancellation(call);
             if (run.cancelled()) {
                 call.cancel();
                 throw new AiStreamCancelledException();
             }
-            McpToolResult result = client.callTool(call);
+            McpToolResult result = lease.client().callTool(call);
             status = run.cancelled() ? "CANCELLED" : result.error() ? "ERROR" : "OK";
             return new McpToolObservation(
                     result.text(),

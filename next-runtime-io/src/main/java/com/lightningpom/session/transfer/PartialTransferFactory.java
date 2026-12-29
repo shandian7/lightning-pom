@@ -29,6 +29,9 @@ final class PartialTransferFactory {
 
     private PartialTransferFactory() {}
 
+    // PMD.CloseResource: on success the channel is owned by the returned PartialTransfer; on failure
+    // transfer.close()/channel.close() releases it before the partial is removed.
+    @SuppressWarnings("PMD.CloseResource")
     static PartialTransfer start(
             Path workspace,
             String transferId,

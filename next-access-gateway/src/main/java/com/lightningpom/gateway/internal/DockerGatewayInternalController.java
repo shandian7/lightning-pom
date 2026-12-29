@@ -144,39 +144,35 @@ public class DockerGatewayInternalController {
         AtomicBoolean done = new AtomicBoolean(false);
         Runnable finish = () -> {
             if (done.compareAndSet(false, true)) {
-                DockerLogStream open = stream.get();
-                if (open != null) {
-                    open.close();
-                }
+                closeQuietly(stream);
                 emitter.complete();
             }
         };
         emitter.onCompletion(() -> closeQuietly(stream));
         emitter.onTimeout(() -> closeQuietly(stream));
         emitter.onError(disconnected -> closeQuietly(stream));
-        DockerLogStream opened = docker.openLogs(
-                agent, request.containerId(), request.tail(), request.follow(), new DockerLogListener() {
-                    @Override
-                    public void chunk(String text) {
-                        InternalSse.send(metrics, emitter, "chunk", new Chunk(text));
-                    }
+        adopt(
+                stream,
+                done,
+                docker.openLogs(
+                        agent, request.containerId(), request.tail(), request.follow(), new DockerLogListener() {
+                            @Override
+                            public void chunk(String text) {
+                                InternalSse.send(metrics, emitter, "chunk", new Chunk(text));
+                            }
 
-                    @Override
-                    public void closed(DockerLogCloseReason reason) {
-                        InternalSse.send(metrics, emitter, "closed", new Closed(reason.name()));
-                        finish.run();
-                    }
+                            @Override
+                            public void closed(DockerLogCloseReason reason) {
+                                InternalSse.send(metrics, emitter, "closed", new Closed(reason.name()));
+                                finish.run();
+                            }
 
-                    @Override
-                    public void failed(String reason) {
-                        InternalSse.send(metrics, emitter, "failed", new Failure(reason));
-                        finish.run();
-                    }
-                });
-        stream.set(opened);
-        if (done.get()) {
-            opened.close();
-        }
+                            @Override
+                            public void failed(String reason) {
+                                InternalSse.send(metrics, emitter, "failed", new Failure(reason));
+                                finish.run();
+                            }
+                        }));
         return emitter;
     }
 
@@ -235,46 +231,53 @@ public class DockerGatewayInternalController {
         AtomicBoolean done = new AtomicBoolean(false);
         Runnable finish = () -> {
             if (done.compareAndSet(false, true)) {
-                DockerLogStream open = stream.get();
-                if (open != null) {
-                    open.close();
-                }
+                closeQuietly(stream);
                 emitter.complete();
             }
         };
         emitter.onCompletion(() -> closeQuietly(stream));
         emitter.onTimeout(() -> closeQuietly(stream));
         emitter.onError(disconnected -> closeQuietly(stream));
-        DockerLogStream opened = swarm.openLogs(
-                agent, request.target(), request.targetId(), request.tail(), request.follow(), new DockerLogListener() {
-                    @Override
-                    public void chunk(String text) {
-                        InternalSse.send(metrics, emitter, "chunk", new Chunk(text));
-                    }
+        adopt(
+                stream,
+                done,
+                swarm.openLogs(
+                        agent,
+                        request.target(),
+                        request.targetId(),
+                        request.tail(),
+                        request.follow(),
+                        new DockerLogListener() {
+                            @Override
+                            public void chunk(String text) {
+                                InternalSse.send(metrics, emitter, "chunk", new Chunk(text));
+                            }
 
-                    @Override
-                    public void closed(DockerLogCloseReason reason) {
-                        InternalSse.send(metrics, emitter, "closed", new Closed(reason.name()));
-                        finish.run();
-                    }
+                            @Override
+                            public void closed(DockerLogCloseReason reason) {
+                                InternalSse.send(metrics, emitter, "closed", new Closed(reason.name()));
+                                finish.run();
+                            }
 
-                    @Override
-                    public void failed(String reason) {
-                        InternalSse.send(metrics, emitter, "failed", new Failure(reason));
-                        finish.run();
-                    }
-                });
-        stream.set(opened);
-        if (done.get()) {
-            opened.close();
-        }
+                            @Override
+                            public void failed(String reason) {
+                                InternalSse.send(metrics, emitter, "failed", new Failure(reason));
+                                finish.run();
+                            }
+                        }));
         return emitter;
     }
 
+    private static void adopt(AtomicReference<DockerLogStream> stream, AtomicBoolean done, DockerLogStream opened) {
+        stream.set(opened);
+        if (done.get()) {
+            closeQuietly(stream);
+        }
+    }
+
     private static void closeQuietly(AtomicReference<DockerLogStream> stream) {
-        DockerLogStream open = stream.getAndSet(null);
-        if (open != null) {
-            open.close();
+        try (DockerLogStream open = stream.getAndSet(null)) {
+            // try-with-resources closes the opened stream once and skips a null reference.
         }
     }
 

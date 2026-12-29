@@ -299,9 +299,8 @@ public final class RemoteMcpClient implements AutoCloseable {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
-        RemoteMcpCall active = currentCall.getAndSet(null);
-        if (active != null) {
-            active.cancel();
+        try (RemoteMcpCall active = currentCall.getAndSet(null)) {
+            // try-with-resources closes a non-null in-flight call and skips a null reference.
         }
         if (ownsTransport) {
             try {

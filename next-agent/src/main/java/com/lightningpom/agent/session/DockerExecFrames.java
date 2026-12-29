@@ -33,8 +33,9 @@ final class DockerExecFrames {
     /**
      * Writes queued stdin commands on one thread, preserving the order the control plane sent them. A write can
      * block for as long as the process refuses to read; parking here keeps that cost off both the socket and
-     * the engine callback threads.
+     * the engine callback threads. The session is borrowed from the shared exec state, which owns its close.
      */
+    @SuppressWarnings("PMD.CloseResource")
     static void pumpStdin(ActiveExecState exec) {
         DockerDaemon.ExecSession session = exec.session;
         if (session == null) {
@@ -147,7 +148,9 @@ final class DockerExecFrames {
     /**
      * Stops one session from any thread. Both switches are set before the engine is touched: a cancel that
      * arrived while the session was still being opened must be visible to the task that is about to start it.
+     * The borrowed session is cancelled here; its owning task still closes it.
      */
+    @SuppressWarnings("PMD.CloseResource")
     static void stopExec(ActiveExecState exec) {
         exec.cancelled.set(true);
         DockerDaemon.ExecSession session = exec.session;

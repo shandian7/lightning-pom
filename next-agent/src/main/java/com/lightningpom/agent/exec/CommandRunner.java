@@ -186,6 +186,9 @@ public final class CommandRunner {
         }
     }
 
+    // PMD.CloseResource: close() waits for tasks that may be parked on a pipe a grandchild still holds;
+    // the executor is shut down now and joined with a deadline instead, as explained below.
+    @SuppressWarnings("PMD.CloseResource")
     private CommandResult await(
             String commandId,
             long timeoutMillis,

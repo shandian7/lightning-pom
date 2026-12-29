@@ -208,6 +208,9 @@ public final class FilePushReceiver {
         return PartialTransfer.collect(workspace, now, openIds);
     }
 
+    // PMD.CloseResource: the opened partial is immediately handed to the active map, whose ActivePush owns
+    // it until finish/cancel/session close.
+    @SuppressWarnings("PMD.CloseResource")
     private void open(FileOpen open, TransferSink sink) {
         if (open.direction() != FileDirection.PUSH) {
             refuse(

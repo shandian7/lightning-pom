@@ -301,14 +301,13 @@ public final class LocalDockerDaemon implements DockerDaemon, DockerBuildDaemon,
             Consumer<ExecOutput> output,
             IntConsumer exit,
             BooleanSupplier cancelled) {
-        try {
-            var create = clients.listing()
-                    .execCreateCmd(containerId)
-                    .withAttachStdout(true)
-                    .withAttachStderr(true)
-                    .withAttachStdin(true)
-                    .withTty(false)
-                    .withCmd(command.toArray(String[]::new));
+        try (var create = clients.listing()
+                .execCreateCmd(containerId)
+                .withAttachStdout(true)
+                .withAttachStderr(true)
+                .withAttachStdin(true)
+                .withTty(false)
+                .withCmd(command.toArray(String[]::new))) {
             if (user != null && !user.isBlank()) {
                 create.withUser(user);
             }

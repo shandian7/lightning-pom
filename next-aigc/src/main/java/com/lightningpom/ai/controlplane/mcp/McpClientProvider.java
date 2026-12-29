@@ -52,6 +52,9 @@ public final class McpClientProvider implements AutoCloseable {
         this.clock = clock;
     }
 
+    // PMD.CloseResource: the new client is either closed on initialize failure below or handed to a Holder
+    // that closes it when its last lease ends or when another thread won the cache slot.
+    @SuppressWarnings("PMD.CloseResource")
     public Lease acquire(com.lightningpom.core.security.Principal caller, McpServer server) {
         Key key = new Key(server.tenant(), server.id());
         Holder cached = clients.computeIfPresent(key, (ignored, current) -> {

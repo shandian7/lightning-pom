@@ -147,6 +147,9 @@ public final class AgentDaemon {
         return false;
     }
 
+    // PMD.CloseResource: the scheduler is stopped with shutdownNow() so a heartbeat blocked on a dead
+    // transport cannot hold session teardown; close() would wait for that task to finish.
+    @SuppressWarnings("PMD.CloseResource")
     private void runSession(AgentSessionClient client, HelloAck ack) {
         ScheduledExecutorService beats = beatScheduler();
         Instant episodeStartedAt = Instant.now();

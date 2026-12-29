@@ -103,6 +103,9 @@ public final class ServiceSessionMirror implements ServiceSessionListener, AutoC
         return message.length() <= 200 ? message : message.substring(0, 200) + "...";
     }
 
+    // PMD.CloseResource: the executor is closed here; PMD does not recognize a close() on a pattern variable
+    // in a guarded try/catch.
+    @SuppressWarnings("PMD.CloseResource")
     @Override
     public void close() {
         if (executor instanceof AutoCloseable closeable) {

@@ -166,22 +166,25 @@ public final class DockerExecRegistry {
             DockerExecSupport.closeQuietly(handle);
             return;
         }
-        DockerExec close = null;
+        boolean attached = false;
         synchronized (entry) {
-            if (!entry.running || entry.handle != null) {
-                close = handle;
-            } else {
+            if (entry.running && entry.handle == null) {
                 entry.handle = handle;
                 entry.updatedAt = now;
+                attached = true;
             }
         }
-        DockerExecSupport.closeQuietly(close);
+        if (!attached) {
+            DockerExecSupport.closeQuietly(handle);
+        }
     }
 
     /**
      * Accepts one output slice from the session's reader thread. Returns false when the slice was dropped because
-     * the session already ended or this slice would cross the buffer bound.
+     * the session already ended or this slice would cross the buffer bound. A slow consumer's detached handle
+     * is closed asynchronously on a virtual thread; PMD cannot follow that close.
      */
+    @SuppressWarnings("PMD.CloseResource")
     public boolean append(UUID id, DockerExecStream stream, String text, Instant now) {
         if (text == null || text.isEmpty()) {
             return false;
@@ -296,8 +299,9 @@ public final class DockerExecRegistry {
     /**
      * Writes one already-validated text to stdin. An entry that already ended is not an error - the text is
      * dropped, exactly as the handle drops it - but an id outside the caller's scope answers false so the route
-     * can say 404.
+     * can say 404. The handle snapshot is borrowed from the entry; closing it here would end the session.
      */
+    @SuppressWarnings("PMD.CloseResource")
     public boolean input(TenantId tenant, AgentId agent, String containerId, UUID id, String text) {
         DockerExecEntry entry = scoped(tenant, agent, containerId, id);
         if (entry == null) {
@@ -313,7 +317,11 @@ public final class DockerExecRegistry {
         return true;
     }
 
-    /** Closes stdin without ending the process; an ended session accepts and drops it. */
+    /**
+     * Closes stdin without ending the process; an ended session accepts and drops it. The handle snapshot is
+     * borrowed from the entry and its close belongs to the session lifecycle.
+     */
+    @SuppressWarnings("PMD.CloseResource")
     public boolean closeInput(TenantId tenant, AgentId agent, String containerId, UUID id) {
         DockerExecEntry entry = scoped(tenant, agent, containerId, id);
         if (entry == null) {
@@ -332,8 +340,10 @@ public final class DockerExecRegistry {
     /**
      * Ends the session on the caller's behalf. The entry is terminal immediately, because a client that asked
      * for a cancel should never poll a session this instance has already decided is over; the machine's own exit
-     * frame, if one still arrives, is dropped.
+     * frame, if one still arrives, is dropped. The detached handle is closed asynchronously on a virtual thread;
+     * PMD cannot follow that close.
      */
+    @SuppressWarnings("PMD.CloseResource")
     public boolean cancel(TenantId tenant, AgentId agent, String containerId, UUID id, Instant now) {
         Objects.requireNonNull(now, "now");
         DockerExecEntry entry = scoped(tenant, agent, containerId, id);
@@ -361,7 +371,11 @@ public final class DockerExecRegistry {
         return true;
     }
 
-    /** Forgets one entry and releases its handle; used by the application service when an open fails. */
+    /**
+     * Forgets one entry and releases its handle; used by the application service when an open fails. The
+     * release goes through DockerExecSupport.closeQuietly, which PMD does not follow.
+     */
+    @SuppressWarnings("PMD.CloseResource")
     public void remove(UUID id) {
         DockerExecEntry removed = sessions.remove(id);
         if (removed == null) {

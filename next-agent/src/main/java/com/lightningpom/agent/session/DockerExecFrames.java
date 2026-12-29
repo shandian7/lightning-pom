@@ -42,37 +42,48 @@ final class DockerExecFrames {
             return;
         }
         try {
-            while (true) {
-                ActiveExecState.StdinCommand command = exec.stdin.take();
-                if (command.text() != null) {
-                    exec.stdinBytes.addAndGet(-command.text().length());
-                }
-                if (exec.ended || exec.cancelled.get()) {
-                    return;
-                }
-                if (command.endOfInput()) {
-                    session.closeInput();
-                    return;
-                }
-                session.input(command.text());
-            }
+            writeQueuedCommands(exec, session);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (RuntimeException e) {
+            rememberStdinFailure(exec, session, e);
+        }
+    }
+
+    /** Drains the queue in order until the session ends or the input is closed. */
+    private static void writeQueuedCommands(ActiveExecState exec, DockerDaemon.ExecSession session)
+            throws InterruptedException {
+        while (true) {
+            ActiveExecState.StdinCommand command = exec.stdin.take();
+            if (command.text() != null) {
+                exec.stdinBytes.addAndGet(-command.text().length());
+            }
             if (exec.ended || exec.cancelled.get()) {
                 return;
             }
-            // The process stopped accepting input while the session was live. Remember the cause so the run
-            // sends one failure frame instead of an EXIT that would claim a clean process end.
-            exec.stdinFailure = e;
-            try {
-                session.cancel();
-            } catch (RuntimeException cancelFailure) {
-                LOG.log(
-                        System.Logger.Level.DEBUG,
-                        () -> "could not cancel exec " + exec.requestId + " after a stdin failure: "
-                                + cancelFailure.getClass().getSimpleName());
+            if (command.endOfInput()) {
+                session.closeInput();
+                return;
             }
+            session.input(command.text());
+        }
+    }
+
+    private static void rememberStdinFailure(
+            ActiveExecState exec, DockerDaemon.ExecSession session, RuntimeException failure) {
+        if (exec.ended || exec.cancelled.get()) {
+            return;
+        }
+        // The process stopped accepting input while the session was live. Remember the cause so the run
+        // sends one failure frame instead of an EXIT that would claim a clean process end.
+        exec.stdinFailure = failure;
+        try {
+            session.cancel();
+        } catch (RuntimeException cancelFailure) {
+            LOG.log(
+                    System.Logger.Level.DEBUG,
+                    () -> "could not cancel exec " + exec.requestId + " after a stdin failure: "
+                            + cancelFailure.getClass().getSimpleName());
         }
     }
 

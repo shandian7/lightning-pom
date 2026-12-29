@@ -26,8 +26,8 @@ bundle	chunk_ceiling	614400	bytes	2026-12-24	600 KiB per-chunk ceiling
 tests	mysql_conditional_classes	25	classes	2026-12-24	Classes gated on lightningpom.test.mysql.url
 release	sbom_components	119	components	2026-12-02	CycloneDX 1.6 reactor SBOM
 release	sbom_with_hashes	105	components	2026-12-02	CycloneDX 1.6 reactor SBOM
-code_health	pmd_findings	255	findings	2026-12-29	next-archtests/pmd-baseline.tsv
-code_health	pmd_keys	198	keys	2026-12-29	next-archtests/pmd-baseline.tsv
+code_health	pmd_findings	246	findings	2026-12-29	next-archtests/pmd-baseline.tsv
+code_health	pmd_keys	189	keys	2026-12-29	next-archtests/pmd-baseline.tsv
 code_health	spotbugs_findings	9	findings	2026-12-29	next-archtests/spotbugs-baseline.tsv
 code_health	spotbugs_keys	5	keys	2026-12-29	next-archtests/spotbugs-baseline.tsv
 code_health	clone_duplications	278	duplications	2026-12-29	next-archtests/clone-baseline.tsv

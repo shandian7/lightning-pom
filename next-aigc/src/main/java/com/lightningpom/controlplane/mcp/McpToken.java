@@ -54,6 +54,15 @@ public final class McpToken {
     }
 
     public static Identity verify(CredentialKeyring keyring, String token, Instant now) {
+        String[] parts = requireSignedParts(token);
+        if (!MessageDigest.isEqual(
+                sign(keyring, parts[0]).getBytes(StandardCharsets.UTF_8), parts[1].getBytes(StandardCharsets.UTF_8))) {
+            throw new IllegalArgumentException("an MCP token signature did not verify");
+        }
+        return parseIdentity(decodePayload(parts[0]), now);
+    }
+
+    private static String[] requireSignedParts(String token) {
         if (token == null || !token.startsWith(PREFIX)) {
             throw new IllegalArgumentException("not an MCP token");
         }
@@ -61,16 +70,18 @@ public final class McpToken {
         if (parts.length != 2) {
             throw new IllegalArgumentException("an MCP token has one payload and one signature");
         }
-        if (!MessageDigest.isEqual(
-                sign(keyring, parts[0]).getBytes(StandardCharsets.UTF_8), parts[1].getBytes(StandardCharsets.UTF_8))) {
-            throw new IllegalArgumentException("an MCP token signature did not verify");
-        }
-        String payload;
+        return parts;
+    }
+
+    private static String decodePayload(String encoded) {
         try {
-            payload = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8);
+            return new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException malformed) {
             throw new IllegalArgumentException("an MCP token payload is not base64url", malformed);
         }
+    }
+
+    private static Identity parseIdentity(String payload, Instant now) {
         String[] fields = payload.split("\\|", -1);
         if (fields.length != 5) {
             throw new IllegalArgumentException("an MCP token payload is incomplete");

@@ -58,29 +58,36 @@ public final class McpHeaderPolicy {
         }
         // The JSON budget is checked on the actual UTF-8 bytes of names and values; callers that
         // still have the original JSON should additionally check its exact serialized byte length.
-        int bytes = 2;
         LinkedHashMap<String, String> checked = new LinkedHashMap<>();
+        int bytes = 2;
         for (Map.Entry<String, String> entry : headers.entrySet()) {
-            String name = entry.getKey();
-            String value = entry.getValue();
-            if (name == null
-                    || !TOKEN.matcher(name).matches()
-                    || value == null
-                    || FORBIDDEN.contains(name.toLowerCase(Locale.ROOT))) {
-                throw new McpTransportException(McpTransportException.Category.REQUEST_REJECTED);
-            }
-            if (!validValue(value)) {
-                throw new McpTransportException(McpTransportException.Category.REQUEST_REJECTED);
-            }
-            bytes += name.getBytes(StandardCharsets.UTF_8).length + value.getBytes(StandardCharsets.UTF_8).length + 8;
-            if (bytes > maxJsonBytes) {
-                throw new McpTransportException(McpTransportException.Category.REQUEST_REJECTED);
-            }
-            if (checked.putIfAbsent(name, value) != null) {
-                throw new McpTransportException(McpTransportException.Category.REQUEST_REJECTED);
-            }
+            bytes = checkEntry(entry, checked, bytes, maxJsonBytes);
         }
         return Map.copyOf(checked);
+    }
+
+    /** Adds one header, or refuses it: unknown shape, forbidden name, bad value, over budget or a duplicate. */
+    private static int checkEntry(
+            Map.Entry<String, String> entry, LinkedHashMap<String, String> checked, int bytes, int maxJsonBytes) {
+        String name = entry.getKey();
+        String value = entry.getValue();
+        if (name == null
+                || !TOKEN.matcher(name).matches()
+                || value == null
+                || FORBIDDEN.contains(name.toLowerCase(Locale.ROOT))) {
+            throw new McpTransportException(McpTransportException.Category.REQUEST_REJECTED);
+        }
+        if (!validValue(value)) {
+            throw new McpTransportException(McpTransportException.Category.REQUEST_REJECTED);
+        }
+        bytes += name.getBytes(StandardCharsets.UTF_8).length + value.getBytes(StandardCharsets.UTF_8).length + 8;
+        if (bytes > maxJsonBytes) {
+            throw new McpTransportException(McpTransportException.Category.REQUEST_REJECTED);
+        }
+        if (checked.putIfAbsent(name, value) != null) {
+            throw new McpTransportException(McpTransportException.Category.REQUEST_REJECTED);
+        }
+        return bytes;
     }
 
     public static Map<String, String> validate(Map<String, String> headers) {

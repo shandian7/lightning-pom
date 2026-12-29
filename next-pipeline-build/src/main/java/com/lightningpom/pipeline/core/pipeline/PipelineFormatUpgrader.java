@@ -58,15 +58,7 @@ public final class PipelineFormatUpgrader {
                 index++;
                 continue;
             }
-            String group = first.parallelGroup();
-            int end = index + 1;
-            if (group != null && !group.isBlank()) {
-                while (end < ordered.size()
-                        && ordered.get(end).runIf() == PipelineRunIf.ON_SUCCESS
-                        && group.equals(ordered.get(end).parallelGroup())) {
-                    end++;
-                }
-            }
+            int end = parallelGroupEnd(ordered, index);
             List<String> groupKeys = new ArrayList<>();
             for (int cursor = index; cursor < end; cursor++) {
                 PipelineStageDefinition stage = ordered.get(cursor);
@@ -78,6 +70,24 @@ public final class PipelineFormatUpgrader {
         }
         return new PipelineDraft(
                 source.name(), source.description(), source.enabled(), stages, PipelineDefinitionOptions.v2Defaults());
+    }
+
+    /**
+     * The exclusive end of the parallel group that starts at {@code index}: one past its last member, or just
+     * past the stage itself when it names no group.
+     */
+    private static int parallelGroupEnd(List<PipelineStageDefinition> ordered, int index) {
+        String group = ordered.get(index).parallelGroup();
+        if (group == null || group.isBlank()) {
+            return index + 1;
+        }
+        int end = index + 1;
+        while (end < ordered.size()
+                && ordered.get(end).runIf() == PipelineRunIf.ON_SUCCESS
+                && group.equals(ordered.get(end).parallelGroup())) {
+            end++;
+        }
+        return end;
     }
 
     private static PipelineDraft.Stage upgradeStage(PipelineStageDefinition stage, List<String> dependencies) {

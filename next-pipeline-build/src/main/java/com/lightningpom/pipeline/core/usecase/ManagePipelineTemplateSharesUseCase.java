@@ -112,23 +112,12 @@ public final class ManagePipelineTemplateSharesUseCase {
             Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         access.requireCrossTenantTemplates();
-        if (granteeTenantId == null) {
-            throw new PipelineTemplateBindingInvalidException("granteeTenantId is required");
-        }
-        if (tenant.value().equals(granteeTenantId)) {
-            throw new PipelineTemplateBindingInvalidException("a template share must name another tenant");
-        }
-        if (tenants.displayNameOf(new TenantId(granteeTenantId)).isEmpty()) {
-            throw new PipelineTemplateBindingInvalidException("grantee tenant does not exist");
-        }
+        validateGrantee(tenant, granteeTenantId);
         PipelineTemplate template = access.requireTemplate(tenant.value(), templateId);
         PipelineTemplatePortability.requirePortable(template.stages());
         access.requireWithinSize(template);
         Set<Scope> effectiveScopes = scopes == null || scopes.isEmpty() ? Set.of(Scope.READ) : Set.copyOf(scopes);
-        Instant expiresAt = expiresAtEpochMillis == null ? null : Instant.ofEpochMilli(expiresAtEpochMillis);
-        if (expiresAt != null && !expiresAt.isAfter(now)) {
-            throw new PipelineTemplateBindingInvalidException("expiresAt must be in the future");
-        }
+        Instant expiresAt = resolveExpiry(expiresAtEpochMillis, now);
         if (shares.findByPair(tenant.value(), templateId, granteeTenantId).isPresent()) {
             throw new PipelineConflictException("this template is already shared with that tenant", null);
         }
@@ -159,6 +148,26 @@ public final class ManagePipelineTemplateSharesUseCase {
             return null;
         });
         return share;
+    }
+
+    private void validateGrantee(TenantId tenant, UUID granteeTenantId) {
+        if (granteeTenantId == null) {
+            throw new PipelineTemplateBindingInvalidException("granteeTenantId is required");
+        }
+        if (tenant.value().equals(granteeTenantId)) {
+            throw new PipelineTemplateBindingInvalidException("a template share must name another tenant");
+        }
+        if (tenants.displayNameOf(new TenantId(granteeTenantId)).isEmpty()) {
+            throw new PipelineTemplateBindingInvalidException("grantee tenant does not exist");
+        }
+    }
+
+    private static Instant resolveExpiry(Long expiresAtEpochMillis, Instant now) {
+        Instant expiresAt = expiresAtEpochMillis == null ? null : Instant.ofEpochMilli(expiresAtEpochMillis);
+        if (expiresAt != null && !expiresAt.isAfter(now)) {
+            throw new PipelineTemplateBindingInvalidException("expiresAt must be in the future");
+        }
+        return expiresAt;
     }
 
     public PageResult<PipelineTemplateShare> list(

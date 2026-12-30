@@ -39,6 +39,7 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.protocol.AgentUpgradeApplyAck;
+import com.lightningpom.protocol.AgentUpgradeOffer;
 import com.lightningpom.protocol.AgentUpgradeOfferAck;
 import com.lightningpom.protocol.AgentUpgradePhase;
 import com.lightningpom.protocol.AgentUpgradeReport;
@@ -134,6 +135,30 @@ public final class AgentUpgradeStartUseCase {
     private AgentUpgradeRecord drive(TenantId recordTenant, AgentUpgradeRecord record, String upgradeId, Instant now) {
         AgentRecord agent = agents.findById(recordTenant, record.agentId())
                 .orElseThrow(() -> new AgentNotFoundException("no such agent in this tenant"));
+        Package pkg = readPackage(record);
+        String transferId = UUID.randomUUID().toString();
+        var offer = packages.offer(upgradeId, transferId, record.toVersion(), pkg.bytes(), pkg.signature());
+        // Every way this attempt can fail has to leave the ledger saying so. A row that stays PRECHECKED
+        // after a failed drive reads as "nothing happened", which is both a lie and an invitation to
+        // start the same attempt again - the silent retry the design forbids.
+        AgentUpgradeOfferAck offered = offerOrRecord(agent, offer, recordTenant, record, upgradeId, now);
+        if (!offered.accepted()) {
+            fail(recordTenant, record, upgradeId, "the agent refused the offer: " + offered.reason(), now);
+            throw new IllegalStateException("the agent refused the offer: " + offered.reason());
+        }
+        pushOrRecord(agent, offer, pkg, recordTenant, record, upgradeId, now);
+        move(recordTenant, upgradeId, AgentUpgradeStatus.PRECHECKED, AgentUpgradeStatus.STAGED, "", now);
+        AgentUpgradeApplyAck applied = applyOrRecord(record, recordTenant, upgradeId, agent, now);
+        AgentUpgradeStatus next = applied.accepted() ? AgentUpgradeStatus.APPLYING : AgentUpgradeStatus.FAILED;
+        move(recordTenant, upgradeId, AgentUpgradeStatus.STAGED, next, applied.reason(), now);
+        if (!applied.accepted()) {
+            throw new IllegalStateException("the agent refused to apply: " + applied.reason());
+        }
+        return upgrades.find(recordTenant, upgradeId).orElseThrow();
+    }
+
+    /** Reads the configured package once and insists its digest is still the prechecked one. */
+    private Package readPackage(AgentUpgradeRecord record) {
         byte[] bytes;
         byte[] signature;
         try {
@@ -147,37 +172,50 @@ public final class AgentUpgradeStartUseCase {
         } catch (Exception failed) {
             throw new IllegalStateException("cannot read the signed package: " + failed.getMessage());
         }
-        String transferId = UUID.randomUUID().toString();
-        var offer = packages.offer(upgradeId, transferId, record.toVersion(), bytes, signature);
-        // Every way this attempt can fail has to leave the ledger saying so. A row that stays PRECHECKED
-        // after a failed drive reads as "nothing happened", which is both a lie and an invitation to
-        // start the same attempt again - the silent retry the design forbids.
-        AgentUpgradeOfferAck offered;
+        return new Package(bytes, signature);
+    }
+
+    private AgentUpgradeOfferAck offerOrRecord(
+            AgentRecord agent,
+            AgentUpgradeOffer offer,
+            TenantId recordTenant,
+            AgentUpgradeRecord record,
+            String upgradeId,
+            Instant now) {
         try {
-            offered = gateway.offer(agent, offer);
+            return gateway.offer(agent, offer);
         } catch (RuntimeException failed) {
             fail(recordTenant, record, upgradeId, "the agent could not be reached: " + failed.getMessage(), now);
             return Failures.rethrow(failed);
         }
-        if (!offered.accepted()) {
-            fail(recordTenant, record, upgradeId, "the agent refused the offer: " + offered.reason(), now);
-            throw new IllegalStateException("the agent refused the offer: " + offered.reason());
-        }
+    }
+
+    private void pushOrRecord(
+            AgentRecord agent,
+            AgentUpgradeOffer offer,
+            Package pkg,
+            TenantId recordTenant,
+            AgentUpgradeRecord record,
+            String upgradeId,
+            Instant now) {
         AgentUpgradeReport staged;
         try {
-            staged = gateway.push(agent, offer, bytes);
+            staged = gateway.push(agent, offer, pkg.bytes());
         } catch (RuntimeException failed) {
             fail(recordTenant, record, upgradeId, "the package could not be pushed: " + failed.getMessage(), now);
-            return Failures.rethrow(failed);
+            Failures.rethrow(failed);
+            return;
         }
         if (staged.phase() != AgentUpgradePhase.STAGED) {
             fail(recordTenant, record, upgradeId, "the agent did not stage the package: " + staged.reason(), now);
             throw new IllegalStateException("the agent did not stage the package: " + staged.reason());
         }
-        move(recordTenant, upgradeId, AgentUpgradeStatus.PRECHECKED, AgentUpgradeStatus.STAGED, "", now);
-        AgentUpgradeApplyAck applied;
+    }
+
+    private AgentUpgradeApplyAck applyOrRecord(
+            AgentUpgradeRecord record, TenantId recordTenant, String upgradeId, AgentRecord agent, Instant now) {
         try {
-            applied = gateway.apply(agent, upgradeId);
+            return gateway.apply(agent, upgradeId);
         } catch (RuntimeException failed) {
             // The row is already STAGED here. Re-read it before recording the failure: the attempt
             // snapshot is still PRECHECKED, and transitioning from that expected state would miss and
@@ -186,13 +224,9 @@ public final class AgentUpgradeStartUseCase {
             fail(recordTenant, current, upgradeId, "the agent could not be applied: " + failed.getMessage(), now);
             return Failures.rethrow(failed);
         }
-        AgentUpgradeStatus next = applied.accepted() ? AgentUpgradeStatus.APPLYING : AgentUpgradeStatus.FAILED;
-        move(recordTenant, upgradeId, AgentUpgradeStatus.STAGED, next, applied.reason(), now);
-        if (!applied.accepted()) {
-            throw new IllegalStateException("the agent refused to apply: " + applied.reason());
-        }
-        return upgrades.find(recordTenant, upgradeId).orElseThrow();
     }
+
+    private record Package(byte[] bytes, byte[] signature) {}
 
     /**
      * Moves the row and insists it moved. A transition that matched nothing means another writer got

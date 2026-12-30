@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -209,74 +210,101 @@ public final class JdbcMcpServerStore implements McpServerStore {
     @Override
     public SyncCounts replaceDiscoveredTools(
             TenantId tenant, UUID serverId, List<DiscoveredTool> discovered, Instant now) {
-        return transactions.execute(status -> {
-            List<McpServerTool> existing = listTools(tenant, serverId, false);
-            var byName = new java.util.HashMap<String, McpServerTool>();
-            existing.forEach(tool -> byName.put(tool.name(), tool));
-            Set<String> seen = new HashSet<>();
-            int added = 0;
-            int changed = 0;
-            long millis = now.toEpochMilli();
-            for (DiscoveredTool tool : discovered) {
-                if (!seen.add(tool.name())) {
-                    throw new IllegalArgumentException("duplicate remote tool name " + tool.name());
-                }
-                McpServerTool old = byName.get(tool.name());
-                if (old == null) {
-                    UUID id = UUID.randomUUID();
-                    jdbc.update(
-                            INSERT_TOOL,
-                            tenant.toString(),
-                            serverId.toString(),
-                            id.toString(),
-                            tool.name(),
-                            tool.description(),
-                            tool.inputSchemaJson(),
-                            tool.definitionJson(),
-                            tool.definitionSha256(),
-                            tool.annotationsJson(),
-                            millis,
-                            millis,
-                            millis);
-                    added++;
-                } else if (!old.definitionSha256().equals(tool.definitionSha256())) {
-                    jdbc.update(
-                            UPDATE_TOOL_DEFINITION,
-                            tool.description(),
-                            tool.inputSchemaJson(),
-                            tool.definitionJson(),
-                            tool.definitionSha256(),
-                            tool.annotationsJson(),
-                            millis,
-                            millis,
-                            tenant.toString(),
-                            serverId.toString(),
-                            old.id().toString());
-                    changed++;
-                } else {
-                    jdbc.update(
-                            UPDATE_TOOL_SEEN,
-                            millis,
-                            millis,
-                            tenant.toString(),
-                            serverId.toString(),
-                            old.id().toString());
-                }
+        return transactions.execute(status -> synchronizeDiscoveredTools(tenant, serverId, discovered, now));
+    }
+
+    private SyncCounts synchronizeDiscoveredTools(
+            TenantId tenant, UUID serverId, List<DiscoveredTool> discovered, Instant now) {
+        List<McpServerTool> existing = listTools(tenant, serverId, false);
+        Map<String, McpServerTool> byName = indexToolsByName(existing);
+        Set<String> seen = new HashSet<>();
+        int added = 0;
+        int changed = 0;
+        long millis = now.toEpochMilli();
+        for (DiscoveredTool tool : discovered) {
+            if (!seen.add(tool.name())) {
+                throw new IllegalArgumentException("duplicate remote tool name " + tool.name());
             }
-            int missing = 0;
-            for (McpServerTool old : existing) {
-                if (!seen.contains(old.name()) && old.present()) {
-                    jdbc.update(
-                            MARK_TOOL_MISSING,
-                            millis,
-                            tenant.toString(),
-                            serverId.toString(),
-                            old.id().toString());
-                    missing++;
-                }
+            McpServerTool old = byName.get(tool.name());
+            if (old == null) {
+                insertDiscoveredTool(tenant, serverId, tool, millis);
+                added++;
+            } else if (!old.definitionSha256().equals(tool.definitionSha256())) {
+                refreshToolDefinition(tenant, serverId, old, tool, millis);
+                changed++;
+            } else {
+                markToolSeen(tenant, serverId, old, millis);
             }
-            return new SyncCounts(added, changed, missing, discovered.size());
-        });
+        }
+        int missing = markToolsMissing(tenant, serverId, existing, seen, millis);
+        return new SyncCounts(added, changed, missing, discovered.size());
+    }
+
+    private static Map<String, McpServerTool> indexToolsByName(List<McpServerTool> tools) {
+        var byName = new java.util.HashMap<String, McpServerTool>();
+        tools.forEach(tool -> byName.put(tool.name(), tool));
+        return byName;
+    }
+
+    private void insertDiscoveredTool(TenantId tenant, UUID serverId, DiscoveredTool tool, long millis) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                INSERT_TOOL,
+                tenant.toString(),
+                serverId.toString(),
+                id.toString(),
+                tool.name(),
+                tool.description(),
+                tool.inputSchemaJson(),
+                tool.definitionJson(),
+                tool.definitionSha256(),
+                tool.annotationsJson(),
+                millis,
+                millis,
+                millis);
+    }
+
+    private void refreshToolDefinition(
+            TenantId tenant, UUID serverId, McpServerTool old, DiscoveredTool tool, long millis) {
+        jdbc.update(
+                UPDATE_TOOL_DEFINITION,
+                tool.description(),
+                tool.inputSchemaJson(),
+                tool.definitionJson(),
+                tool.definitionSha256(),
+                tool.annotationsJson(),
+                millis,
+                millis,
+                tenant.toString(),
+                serverId.toString(),
+                old.id().toString());
+    }
+
+    private void markToolSeen(TenantId tenant, UUID serverId, McpServerTool old, long millis) {
+        jdbc.update(
+                UPDATE_TOOL_SEEN,
+                millis,
+                millis,
+                tenant.toString(),
+                serverId.toString(),
+                old.id().toString());
+    }
+
+    private int markToolsMissing(
+            TenantId tenant, UUID serverId, List<McpServerTool> existing, Set<String> seen, long millis) {
+        int missing = 0;
+        for (McpServerTool old : existing) {
+            if (!seen.contains(old.name()) && old.present()) {
+                jdbc.update(
+                        MARK_TOOL_MISSING,
+                        millis,
+                        tenant.toString(),
+                        serverId.toString(),
+                        old.id().toString());
+                missing++;
+            }
+        }
+        return missing;
     }
 
     @Override

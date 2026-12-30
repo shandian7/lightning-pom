@@ -33,6 +33,7 @@ import com.lightningpom.platform.controlplane.security.OidcMfaGuard;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.time.Clock;
+import java.time.Instant;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -130,13 +131,27 @@ public class MfaController {
             @RequestBody Code body,
             HttpSession session,
             HttpServletRequest request) {
+        requirePending(session);
+        MfaCodeAttemptGuard.Attempt attempt = attempts.acquire(caller, request);
+        verifyWithAttempt(caller, body, attempt, session, clock.instant());
+    }
+
+    private static void requirePending(HttpSession session) {
         if (session.getAttribute(OidcMfaGuard.PENDING_ATTRIBUTE) == null) {
             throw new MfaNotPendingException();
         }
-        MfaCodeAttemptGuard.Attempt attempt = attempts.acquire(caller, request);
+    }
+
+    /**
+     * Runs the code check under the acquired attempt: a success clears the pending attribute and the throttle,
+     * an INVALID or REPLAYED rejection keeps the counted failure, any other failure releases it. The attempt
+     * bookkeeping lives here so the keep-or-release decision stays next to the outcome that drives it.
+     */
+    private void verifyWithAttempt(
+            Principal caller, Code body, MfaCodeAttemptGuard.Attempt attempt, HttpSession session, Instant now) {
         boolean keepFailure = false;
         try {
-            switch (verifyLogin.verify(caller, body.code(), clock.instant())) {
+            switch (verifyLogin.verify(caller, body.code(), now)) {
                 case OK, NOT_REQUIRED -> {
                     session.removeAttribute(OidcMfaGuard.PENDING_ATTRIBUTE);
                     attempts.clearOnSuccess(attempt);

@@ -162,160 +162,154 @@ final class PipelineStageDispatcher {
         TenantId tenant = TenantId.parse(run.tenantId().toString());
         try {
             switch (definition.kind()) {
-                case BUILD -> {
-                    BuildRun build = identity.run(
-                            run,
-                            () -> startBuild.start(
-                                    identity.principal(run),
-                                    tenant,
-                                    definition.config().buildConfigId(),
-                                    null,
-                                    clock.instant()));
-                    host.link(
-                            run,
-                            stage,
-                            build.id(),
-                            null,
-                            null,
-                            null,
-                            null,
-                            build.runnerId().value(),
-                            null);
-                }
-                case SCRIPT -> {
-                    RunScriptUseCase.AsyncScriptRun script = identity.run(
-                            run,
-                            () -> startScript.startTracked(
-                                    identity.principal(run),
-                                    definition.config().scriptId(),
-                                    new AgentId(definition.config().agentId()),
-                                    definition.config().variables(),
-                                    definition.config().secretRefs(),
-                                    (long) definition.timeoutSeconds() * 1000,
-                                    definition.config().environment(),
-                                    clock.instant(),
-                                    host::drive,
-                                    scriptOutputSink(run, stage)));
-                    host.link(
-                            run,
-                            stage,
-                            null,
-                            null,
-                            script.scriptRunId(),
-                            script.commandRun().id(),
-                            null,
-                            null,
-                            null);
-                }
-                case RELEASE -> {
-                    List<UUID> batchIds = new ArrayList<>();
-                    for (ReleaseSource source : resolved.releaseSources()) {
-                        List<StartBuildReleaseUseCase.Target> targets = definition.config().targets().stream()
-                                .filter(target -> target.upstreamStageKey() == null
-                                        ? resolved.releaseSources().size() == 1
-                                        : source.upstreamStageKey().equals(target.upstreamStageKey()))
-                                .map(target -> new StartBuildReleaseUseCase.Target(
-                                        target.agentId(), target.rootId(), target.path(), target.replaceExisting()))
-                                .toList();
-                        if (targets.isEmpty()) {
-                            throw new StageRefInvalidException("each release upstream needs at least one target");
-                        }
-                        BuildReleaseBatch batch = identity.run(
-                                run,
-                                () -> startRelease.start(
-                                        identity.principal(run),
-                                        tenant,
-                                        source.configId(),
-                                        source.buildRunId(),
-                                        new StartBuildReleaseUseCase.Request(
-                                                targets,
-                                                definition.config().preScriptId(),
-                                                definition.config().postScriptId()),
-                                        clock.instant()));
-                        batchIds.add(batch.id());
-                    }
-                    host.link(
-                            run,
-                            stage,
-                            null,
-                            batchIds.getFirst(),
-                            null,
-                            null,
-                            null,
-                            null,
-                            resolved.upstreamStageRunId());
-                    unitOfWork.run(() -> {
-                        store.setReleaseBatchIds(
-                                run.tenantId(), stage.id(), run.fencingToken(), batchIds, clock.instant());
-                        for (ReleaseSource source : resolved.releaseSources()) {
-                            store.createUpstreamArtifact(
-                                    new PipelineStageUpstreamArtifact(
-                                            UUID.randomUUID(),
-                                            run.tenantId(),
-                                            run.id(),
-                                            stage.id(),
-                                            source.upstreamStageRunId(),
-                                            source.artifacts().getFirst().id(),
-                                            clock.instant()),
-                                    run.fencingToken());
-                        }
-                    });
-                }
-                case NOTIFY -> {
-                    PipelineNotificationDelivery delivery = new PipelineNotificationDelivery(
-                            UUID.randomUUID(),
-                            run.tenantId(),
-                            stage.id(),
-                            definition.config().channelId(),
-                            null,
-                            PipelineNotificationStatus.PENDING,
-                            0,
-                            clock.instant(),
-                            null,
-                            null,
-                            clock.instant(),
-                            clock.instant());
-                    unitOfWork.run(() -> {
-                        store.createNotification(delivery, run.fencingToken());
-                        store.linkStage(
-                                run.tenantId(),
-                                stage.id(),
-                                run.fencingToken(),
-                                null,
-                                null,
-                                null,
-                                null,
-                                delivery.id(),
-                                null,
-                                null,
-                                clock.instant());
-                    });
-                    Instant claimUntil = clock.instant().plus(RETRY_DELAY);
-                    if (store.claimNotification(
-                            run.tenantId(), delivery.id(), delivery.nextAttemptAt(), claimUntil, run.fencingToken())) {
-                        notifications.attemptClaimed(
-                                run,
-                                store.findStage(run.tenantId(), stage.id()).orElseThrow(),
-                                claimUntil,
-                                delivery.attempts());
-                    }
-                }
+                case BUILD -> dispatchBuild(run, definition, stage, tenant);
+                case SCRIPT -> dispatchScript(run, definition, stage);
+                case RELEASE -> dispatchRelease(run, definition, stage, resolved, tenant);
+                case NOTIFY -> dispatchNotify(run, definition, stage);
                 case PIPELINE -> host.startSubPipeline(run, definition, stage);
                 case APPROVAL -> approvalGate.createWait(run, definition, stage);
             }
         } catch (RuntimeException e) {
-            host.finishStage(
-                    run,
-                    definition,
-                    stage,
-                    PipelineStageStatus.FAILED,
-                    "STAGE_SUBMIT_FAILED",
-                    PipelineExecutor.bounded(e.getMessage()),
-                    null);
+            failStageSubmission(run, definition, stage, e);
         }
         if (advance) {
             host.driveRun(run);
         }
+    }
+
+    private void dispatchBuild(
+            PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, TenantId tenant) {
+        BuildRun build = identity.run(
+                run,
+                () -> startBuild.start(
+                        identity.principal(run), tenant, definition.config().buildConfigId(), null, clock.instant()));
+        host.link(
+                run, stage, build.id(), null, null, null, null, build.runnerId().value(), null);
+    }
+
+    private void dispatchScript(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {
+        RunScriptUseCase.AsyncScriptRun script = identity.run(
+                run,
+                () -> startScript.startTracked(
+                        identity.principal(run),
+                        definition.config().scriptId(),
+                        new AgentId(definition.config().agentId()),
+                        definition.config().variables(),
+                        definition.config().secretRefs(),
+                        (long) definition.timeoutSeconds() * 1000,
+                        definition.config().environment(),
+                        clock.instant(),
+                        host::drive,
+                        scriptOutputSink(run, stage)));
+        host.link(
+                run,
+                stage,
+                null,
+                null,
+                script.scriptRunId(),
+                script.commandRun().id(),
+                null,
+                null,
+                null);
+    }
+
+    private void dispatchRelease(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            PipelineStageRun stage,
+            Resolved resolved,
+            TenantId tenant) {
+        List<UUID> batchIds = new ArrayList<>();
+        for (ReleaseSource source : resolved.releaseSources()) {
+            List<StartBuildReleaseUseCase.Target> targets = definition.config().targets().stream()
+                    .filter(target -> target.upstreamStageKey() == null
+                            ? resolved.releaseSources().size() == 1
+                            : source.upstreamStageKey().equals(target.upstreamStageKey()))
+                    .map(target -> new StartBuildReleaseUseCase.Target(
+                            target.agentId(), target.rootId(), target.path(), target.replaceExisting()))
+                    .toList();
+            if (targets.isEmpty()) {
+                throw new StageRefInvalidException("each release upstream needs at least one target");
+            }
+            BuildReleaseBatch batch = identity.run(
+                    run,
+                    () -> startRelease.start(
+                            identity.principal(run),
+                            tenant,
+                            source.configId(),
+                            source.buildRunId(),
+                            new StartBuildReleaseUseCase.Request(
+                                    targets,
+                                    definition.config().preScriptId(),
+                                    definition.config().postScriptId()),
+                            clock.instant()));
+            batchIds.add(batch.id());
+        }
+        host.link(run, stage, null, batchIds.getFirst(), null, null, null, null, resolved.upstreamStageRunId());
+        unitOfWork.run(() -> {
+            store.setReleaseBatchIds(run.tenantId(), stage.id(), run.fencingToken(), batchIds, clock.instant());
+            for (ReleaseSource source : resolved.releaseSources()) {
+                store.createUpstreamArtifact(
+                        new PipelineStageUpstreamArtifact(
+                                UUID.randomUUID(),
+                                run.tenantId(),
+                                run.id(),
+                                stage.id(),
+                                source.upstreamStageRunId(),
+                                source.artifacts().getFirst().id(),
+                                clock.instant()),
+                        run.fencingToken());
+            }
+        });
+    }
+
+    private void dispatchNotify(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {
+        PipelineNotificationDelivery delivery = new PipelineNotificationDelivery(
+                UUID.randomUUID(),
+                run.tenantId(),
+                stage.id(),
+                definition.config().channelId(),
+                null,
+                PipelineNotificationStatus.PENDING,
+                0,
+                clock.instant(),
+                null,
+                null,
+                clock.instant(),
+                clock.instant());
+        unitOfWork.run(() -> {
+            store.createNotification(delivery, run.fencingToken());
+            store.linkStage(
+                    run.tenantId(),
+                    stage.id(),
+                    run.fencingToken(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    delivery.id(),
+                    null,
+                    null,
+                    clock.instant());
+        });
+        Instant claimUntil = clock.instant().plus(RETRY_DELAY);
+        if (store.claimNotification(
+                run.tenantId(), delivery.id(), delivery.nextAttemptAt(), claimUntil, run.fencingToken())) {
+            notifications.attemptClaimed(
+                    run, store.findStage(run.tenantId(), stage.id()).orElseThrow(), claimUntil, delivery.attempts());
+        }
+    }
+
+    private void failStageSubmission(
+            PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, RuntimeException failure) {
+        host.finishStage(
+                run,
+                definition,
+                stage,
+                PipelineStageStatus.FAILED,
+                "STAGE_SUBMIT_FAILED",
+                PipelineExecutor.bounded(failure.getMessage()),
+                null);
     }
 
     void observe(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {

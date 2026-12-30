@@ -118,24 +118,11 @@ public final class CommandBatchService {
             Map<String, String> variables,
             Map<String, String> secretRefs,
             Instant now) {
-        if (scriptId == null) {
-            throw new IllegalArgumentException("scriptId is required");
-        }
-        if (agentIds == null || agentIds.isEmpty() || agentIds.size() > CommandBatch.MAX_TARGETS) {
-            throw new IllegalArgumentException("agentIds must contain 1 to " + CommandBatch.MAX_TARGETS + " machines");
-        }
-        int parallel = concurrency == null ? CommandBatch.DEFAULT_CONCURRENCY : concurrency;
-        if (parallel < 1 || parallel > CommandBatch.MAX_CONCURRENCY) {
-            throw new IllegalArgumentException("concurrency must be between 1 and " + CommandBatch.MAX_CONCURRENCY);
-        }
-        long timeout = timeoutMillis == null ? RunScriptUseCase.DEFAULT_TIMEOUT_MILLIS : timeoutMillis;
-        if (timeout < 1 || timeout > CommandBatch.MAX_TIMEOUT_MILLIS) {
-            throw new IllegalArgumentException(
-                    "timeoutMillis must be between 1 and " + CommandBatch.MAX_TIMEOUT_MILLIS);
-        }
-        CommandBatchVariables.validate(variables, secretRefs);
-        Map<String, String> batchVariables = variables == null ? Map.of() : variables;
-        Map<String, String> batchSecrets = secretRefs == null ? Map.of() : secretRefs;
+        Validated validated = validate(scriptId, agentIds, concurrency, timeoutMillis, variables, secretRefs);
+        int parallel = validated.parallel();
+        long timeout = validated.timeout();
+        Map<String, String> batchVariables = validated.variables();
+        Map<String, String> batchSecrets = validated.secrets();
 
         List<AgentId> targets = agentIds.stream().distinct().map(AgentId::parse).toList();
         RoleBasedAuthorizer.require(caller, Action.DISPATCH_COMMAND, caller.tenant());
@@ -143,15 +130,7 @@ public final class CommandBatchService {
                 .orElseThrow(() -> new ScriptNotFoundException("no script " + scriptId + " for this tenant"));
         RoleBasedAuthorizer.requireRow(
                 caller, Action.DISPATCH_COMMAND, ResourceType.SCRIPT, script.id(), script.createdBy());
-        for (AgentId target : targets) {
-            RoleBasedAuthorizer.requireRow(
-                    caller, Action.DISPATCH_COMMAND, ResourceType.AGENT, caller.tenant(), target.value(), null);
-            AgentRecord agent = agents.findById(caller.tenant(), target)
-                    .orElseThrow(() -> new IllegalArgumentException("no agent " + target.value()));
-            if (agent.isRevoked() || agent.kind() != SubjectKind.AGENT) {
-                throw new IllegalArgumentException("agent " + target.value() + " is not a dispatchable machine");
-            }
-        }
+        requireDispatchableAgents(caller, targets);
 
         UUID batchId = UUID.randomUUID();
         unitOfWork.run(() -> {
@@ -197,6 +176,62 @@ public final class CommandBatchService {
         // The rows are the queue; CommandBatchDispatcher fills the free slots under a DB lease.
         return view(caller, batchId);
     }
+
+    /** Request-level limits and stored variables, validated before any row exists. */
+    private static Validated validate(
+            UUID scriptId,
+            List<String> agentIds,
+            Integer concurrency,
+            Long timeoutMillis,
+            Map<String, String> variables,
+            Map<String, String> secretRefs) {
+        if (scriptId == null) {
+            throw new IllegalArgumentException("scriptId is required");
+        }
+        requireTargets(agentIds);
+        Limits limits = limits(concurrency, timeoutMillis);
+        CommandBatchVariables.validate(variables, secretRefs);
+        return new Validated(
+                limits.parallel(),
+                limits.timeout(),
+                variables == null ? Map.of() : variables,
+                secretRefs == null ? Map.of() : secretRefs);
+    }
+
+    private static void requireTargets(List<String> agentIds) {
+        if (agentIds == null || agentIds.isEmpty() || agentIds.size() > CommandBatch.MAX_TARGETS) {
+            throw new IllegalArgumentException("agentIds must contain 1 to " + CommandBatch.MAX_TARGETS + " machines");
+        }
+    }
+
+    private static Limits limits(Integer concurrency, Long timeoutMillis) {
+        int parallel = concurrency == null ? CommandBatch.DEFAULT_CONCURRENCY : concurrency;
+        if (parallel < 1 || parallel > CommandBatch.MAX_CONCURRENCY) {
+            throw new IllegalArgumentException("concurrency must be between 1 and " + CommandBatch.MAX_CONCURRENCY);
+        }
+        long timeout = timeoutMillis == null ? RunScriptUseCase.DEFAULT_TIMEOUT_MILLIS : timeoutMillis;
+        if (timeout < 1 || timeout > CommandBatch.MAX_TIMEOUT_MILLIS) {
+            throw new IllegalArgumentException(
+                    "timeoutMillis must be between 1 and " + CommandBatch.MAX_TIMEOUT_MILLIS);
+        }
+        return new Limits(parallel, timeout);
+    }
+
+    private void requireDispatchableAgents(Principal caller, List<AgentId> targets) {
+        for (AgentId target : targets) {
+            RoleBasedAuthorizer.requireRow(
+                    caller, Action.DISPATCH_COMMAND, ResourceType.AGENT, caller.tenant(), target.value(), null);
+            AgentRecord agent = agents.findById(caller.tenant(), target)
+                    .orElseThrow(() -> new IllegalArgumentException("no agent " + target.value()));
+            if (agent.isRevoked() || agent.kind() != SubjectKind.AGENT) {
+                throw new IllegalArgumentException("agent " + target.value() + " is not a dispatchable machine");
+            }
+        }
+    }
+
+    private record Validated(int parallel, long timeout, Map<String, String> variables, Map<String, String> secrets) {}
+
+    private record Limits(int parallel, long timeout) {}
 
     public PageResult<CommandBatchView> list(Principal caller, PageRequest request) {
         // A batch is a dispatch of a script, so its row scope is the SCRIPT resource - one of the two scopes

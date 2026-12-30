@@ -91,39 +91,9 @@ public final class McpHttpTransport implements Closeable {
             Duration timeout,
             boolean notification) {
         byte[] payload = McpClientJson.writeBytes(jsonRpcRequest);
-        if (payload.length > properties.maxToolArgumentsBytes() * 4L + 16_384L) {
-            throw new McpTransportException(McpTransportException.Category.REQUEST_REJECTED);
-        }
-        HttpPost request = new HttpPost(endpoint.url());
-        RequestConfig config = RequestConfig.custom()
-                .setResponseTimeout(Timeout.of(timeout))
-                .setConnectionRequestTimeout(Timeout.of(properties.connectTimeout()))
-                .setRedirectsEnabled(false)
-                .setCircularRedirectsAllowed(false)
-                .setMaxRedirects(0)
-                .setAuthenticationEnabled(false)
-                .setContentCompressionEnabled(false)
-                .setHardCancellationEnabled(true)
-                .build();
-        request.setConfig(config);
-        request.setEntity(new ByteArrayEntity(payload, ContentType.APPLICATION_JSON));
-        request.setHeader("Accept", "application/json, text/event-stream");
-        request.setHeader(
-                "MCP-Protocol-Version", protocolVersion == null ? RemoteMcpClient.PREFERRED_PROTOCOL : protocolVersion);
-        request.setHeader("User-Agent", "lightningpom-mcp/" + RemoteMcpClient.CLIENT_VERSION);
-        if (sessionId != null && !sessionId.isBlank()) {
-            request.setHeader("Mcp-Session-Id", sessionId);
-        }
-        for (var header : endpoint.headers().entrySet()) {
-            request.setHeader(header.getKey(), header.getValue());
-        }
-        ActiveCall active = new ActiveCall(requestId, request);
-        if (owner != null && owner.cancelled()) {
-            throw new McpTransportException(McpTransportException.Category.CANCELLED);
-        }
-        if (owner != null) {
-            owner.attach(active);
-        }
+        rejectOversizedPayload(payload);
+        HttpPost request = buildRequest(endpoint, sessionId, protocolVersion, timeout, payload);
+        ActiveCall active = attachActiveCall(requestId, owner, request);
         ScheduledFuture<?> watchdog = scheduleCancellation(active::timeoutAndClose, timeout);
         try {
             /*
@@ -142,6 +112,55 @@ public final class McpHttpTransport implements Closeable {
             active.closeStreamsQuietly();
             throw classify(active, failure);
         }
+    }
+
+    private void rejectOversizedPayload(byte[] payload) {
+        if (payload.length > properties.maxToolArgumentsBytes() * 4L + 16_384L) {
+            throw new McpTransportException(McpTransportException.Category.REQUEST_REJECTED);
+        }
+    }
+
+    private HttpPost buildRequest(
+            RemoteMcpEndpoint endpoint, String sessionId, String protocolVersion, Duration timeout, byte[] payload) {
+        HttpPost request = new HttpPost(endpoint.url());
+        RequestConfig config = RequestConfig.custom()
+                .setResponseTimeout(Timeout.of(timeout))
+                .setConnectionRequestTimeout(Timeout.of(properties.connectTimeout()))
+                .setRedirectsEnabled(false)
+                .setCircularRedirectsAllowed(false)
+                .setMaxRedirects(0)
+                .setAuthenticationEnabled(false)
+                .setContentCompressionEnabled(false)
+                .setHardCancellationEnabled(true)
+                .build();
+        request.setConfig(config);
+        request.setEntity(new ByteArrayEntity(payload, ContentType.APPLICATION_JSON));
+        request.setHeader("Accept", "application/json, text/event-stream");
+        request.setHeader(
+                "MCP-Protocol-Version", protocolVersion == null ? RemoteMcpClient.PREFERRED_PROTOCOL : protocolVersion);
+        request.setHeader("User-Agent", "lightningpom-mcp/" + RemoteMcpClient.CLIENT_VERSION);
+        applySessionHeader(request, sessionId);
+        for (var header : endpoint.headers().entrySet()) {
+            request.setHeader(header.getKey(), header.getValue());
+        }
+        return request;
+    }
+
+    private static void applySessionHeader(HttpPost request, String sessionId) {
+        if (sessionId != null && !sessionId.isBlank()) {
+            request.setHeader("Mcp-Session-Id", sessionId);
+        }
+    }
+
+    private static ActiveCall attachActiveCall(long requestId, RemoteMcpCall owner, HttpPost request) {
+        ActiveCall active = new ActiveCall(requestId, request);
+        if (owner != null && owner.cancelled()) {
+            throw new McpTransportException(McpTransportException.Category.CANCELLED);
+        }
+        if (owner != null) {
+            owner.attach(active);
+        }
+        return active;
     }
 
     private McpTransportException classify(ActiveCall active, Throwable failure) {

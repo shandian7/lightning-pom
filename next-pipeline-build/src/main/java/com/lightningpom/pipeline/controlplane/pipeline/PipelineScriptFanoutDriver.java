@@ -88,19 +88,38 @@ final class PipelineScriptFanoutDriver {
 
     void drive(PipelineRun run, PipelineStageSnapshot definition) {
         List<PipelineStageRun> current = new ArrayList<>(store.stages(run.tenantId(), run.id()));
-        PipelineStageRun parent = current.stream()
-                .filter(stage -> stage.stageKey().equals(definition.stageKey())
-                        && stage.targetKey().isEmpty())
-                .findFirst()
-                .orElse(null);
+        PipelineStageRun parent = findParent(current, definition);
         if (parent == null) {
             createScriptFanout(run, definition);
             return;
         }
-        List<PipelineStageRun> children = current.stream()
+        List<PipelineStageRun> children = fanoutChildren(current, definition);
+        addMissingChildren(run, definition, children);
+        startQueuedChildren(run, definition, children);
+        observeRunningChildren(run, definition, children);
+        if (children.stream().allMatch(PipelineStageRun::isTerminal)) {
+            host.finishStage(run, definition, parent, fanoutStatus(children), fanoutError(children), null, null);
+        }
+    }
+
+    private static PipelineStageRun findParent(List<PipelineStageRun> current, PipelineStageSnapshot definition) {
+        return current.stream()
+                .filter(stage -> stage.stageKey().equals(definition.stageKey())
+                        && stage.targetKey().isEmpty())
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static List<PipelineStageRun> fanoutChildren(
+            List<PipelineStageRun> current, PipelineStageSnapshot definition) {
+        return current.stream()
                 .filter(stage -> stage.stageKey().equals(definition.stageKey())
                         && !stage.targetKey().isEmpty())
                 .toList();
+    }
+
+    private void addMissingChildren(
+            PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> children) {
         for (UUID agentId : definition.config().agentIds()) {
             String targetKey = agentId.toString();
             if (children.stream().anyMatch(child -> child.targetKey().equals(targetKey))) {
@@ -127,6 +146,10 @@ final class PipelineScriptFanoutDriver {
             });
             children.add(child);
         }
+    }
+
+    private void startQueuedChildren(
+            PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> children) {
         for (PipelineStageRun child : children) {
             if (child.status() == PipelineStageStatus.QUEUED) {
                 store.startStage(
@@ -137,13 +160,14 @@ final class PipelineScriptFanoutDriver {
                         clock.instant().plusSeconds(definition.timeoutSeconds()));
             }
         }
+    }
+
+    private void observeRunningChildren(
+            PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> children) {
         for (PipelineStageRun child : children) {
             if (child.status() == PipelineStageStatus.RUNNING) {
                 host.observe(run, scriptFanoutDefinition(definition, child.targetId()), child);
             }
-        }
-        if (children.stream().allMatch(PipelineStageRun::isTerminal)) {
-            host.finishStage(run, definition, parent, fanoutStatus(children), fanoutError(children), null, null);
         }
     }
 

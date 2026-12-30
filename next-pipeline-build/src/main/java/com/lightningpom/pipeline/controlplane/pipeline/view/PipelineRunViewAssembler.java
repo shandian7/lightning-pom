@@ -257,18 +257,19 @@ public class PipelineRunViewAssembler {
                 if (entry.seq() < afterSeq) {
                     continue;
                 }
-                if (entries.size() < limit) {
-                    entries.add(
-                            read.crossTenant()
-                                    ? new PipelineLogEntryView(entry.seq(), entry.stream(), redactLogText(entry.text()))
-                                    : entry);
-                    next = entry.seq() + 1;
-                } else {
+                if (entries.size() >= limit) {
                     hasMore = true;
+                    continue;
                 }
+                entries.add(read.crossTenant() ? redactEntry(entry) : entry);
+                next = entry.seq() + 1;
             }
         }
         return new PipelineLogView(entries, next, read.done() && !hasMore, read.truncated());
+    }
+
+    private static PipelineLogEntryView redactEntry(PipelineLogEntryView entry) {
+        return new PipelineLogEntryView(entry.seq(), entry.stream(), redactLogText(entry.text()));
     }
 
     public List<PipelineArtifactView> artifacts(List<PipelineArtifactIndex> indices, Instant now) {

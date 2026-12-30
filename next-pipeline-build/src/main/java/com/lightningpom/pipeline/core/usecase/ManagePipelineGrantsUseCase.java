@@ -88,54 +88,13 @@ public final class ManagePipelineGrantsUseCase {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         requireCrossTenant();
         GrantRequest body = Objects.requireNonNull(request, "request");
-        PipelineGrant.Direction direction =
-                body.direction() == null ? PipelineGrant.Direction.INBOUND : body.direction();
-        if (body.counterpartyTenantId() == null) {
-            throw new PipelineGrantInvalidException("counterpartyTenantId is required");
-        }
-        TenantId counterparty = new TenantId(body.counterpartyTenantId());
-        if (counterparty.value().equals(tenant.value())) {
-            throw new PipelineGrantInvalidException("a grant cannot stay within one tenant");
-        }
-        if (tenants.displayNameOf(counterparty).isEmpty()) {
-            throw new PipelineGrantInvalidException("counterparty tenant does not exist");
-        }
-        if (body.upstreamDefinitionId() == null || body.downstreamDefinitionId() == null) {
-            throw new PipelineGrantInvalidException("upstream and downstream definitions are required");
-        }
-        if (body.upstreamDefinitionId().equals(body.downstreamDefinitionId())) {
-            throw new PipelineGrantInvalidException("a grant cannot cover one definition on both sides");
-        }
-        Set<PipelineGrant.Scope> scopes = body.scopes() == null || body.scopes().isEmpty()
-                ? Set.of(PipelineGrant.Scope.TRIGGER)
-                : Set.copyOf(body.scopes());
-        if (body.expiresAtEpochMillis() != null && body.expiresAtEpochMillis() <= now.toEpochMilli()) {
-            throw new PipelineGrantInvalidException("expiresAt must be in the future");
-        }
-        // The side this tenant owns is validated locally; the counterparty's definition id is only a
-        // reference here and gets validated when that tenant approves, so an unknown id never leaks
-        // whether it exists.
-        UUID ownDefinitionId = direction == PipelineGrant.Direction.INBOUND
-                ? body.downstreamDefinitionId()
-                : body.upstreamDefinitionId();
-        definitions
-                .findDefinition(tenant.value(), ownDefinitionId)
-                .orElseThrow(() -> new PipelineGrantInvalidException("own-side definition does not exist"));
-        UUID counterpartyDefinitionId = direction == PipelineGrant.Direction.INBOUND
-                ? body.upstreamDefinitionId()
-                : body.downstreamDefinitionId();
-        if (definitions.findDefinition(tenant.value(), counterpartyDefinitionId).isPresent()) {
-            throw new PipelineGrantInvalidException("the counterparty definition id resolves inside this tenant");
-        }
-        if (grants.findByScope(
-                        tenant.value(),
-                        direction,
-                        counterparty.value(),
-                        body.upstreamDefinitionId(),
-                        body.downstreamDefinitionId())
-                .isPresent()) {
-            throw new PipelineGrantInvalidException("a grant for this pair already exists");
-        }
+        PipelineGrant.Direction direction = direction(body);
+        TenantId counterparty = counterparty(tenant, body);
+        requirePairedDefinitions(body);
+        Set<PipelineGrant.Scope> scopes = scopes(body);
+        Long expiresAtEpochMillis = expiry(body, now);
+        requireResolvableDefinitions(tenant, body, direction);
+        requireFreshGrant(tenant, direction, counterparty, body);
         PipelineGrant grant = new PipelineGrant(
                 UUID.randomUUID(),
                 tenant.value(),
@@ -145,7 +104,7 @@ public final class ManagePipelineGrantsUseCase {
                 body.downstreamDefinitionId(),
                 scopes,
                 body.enabled() == null || body.enabled(),
-                body.expiresAtEpochMillis() == null ? null : Instant.ofEpochMilli(body.expiresAtEpochMillis()),
+                expiresAtEpochMillis == null ? null : Instant.ofEpochMilli(expiresAtEpochMillis),
                 caller.id(),
                 null,
                 now,
@@ -157,6 +116,85 @@ public final class ManagePipelineGrantsUseCase {
             return null;
         });
         return grant;
+    }
+
+    private static PipelineGrant.Direction direction(GrantRequest body) {
+        return body.direction() == null ? PipelineGrant.Direction.INBOUND : body.direction();
+    }
+
+    private TenantId counterparty(TenantId tenant, GrantRequest body) {
+        if (body.counterpartyTenantId() == null) {
+            throw new PipelineGrantInvalidException("counterpartyTenantId is required");
+        }
+        TenantId counterparty = new TenantId(body.counterpartyTenantId());
+        if (counterparty.value().equals(tenant.value())) {
+            throw new PipelineGrantInvalidException("a grant cannot stay within one tenant");
+        }
+        if (tenants.displayNameOf(counterparty).isEmpty()) {
+            throw new PipelineGrantInvalidException("counterparty tenant does not exist");
+        }
+        return counterparty;
+    }
+
+    private static void requirePairedDefinitions(GrantRequest body) {
+        if (body.upstreamDefinitionId() == null || body.downstreamDefinitionId() == null) {
+            throw new PipelineGrantInvalidException("upstream and downstream definitions are required");
+        }
+        if (body.upstreamDefinitionId().equals(body.downstreamDefinitionId())) {
+            throw new PipelineGrantInvalidException("a grant cannot cover one definition on both sides");
+        }
+    }
+
+    private static Set<PipelineGrant.Scope> scopes(GrantRequest body) {
+        return body.scopes() == null || body.scopes().isEmpty()
+                ? Set.of(PipelineGrant.Scope.TRIGGER)
+                : Set.copyOf(body.scopes());
+    }
+
+    private static Long expiry(GrantRequest body, Instant now) {
+        if (body.expiresAtEpochMillis() != null && body.expiresAtEpochMillis() <= now.toEpochMilli()) {
+            throw new PipelineGrantInvalidException("expiresAt must be in the future");
+        }
+        return body.expiresAtEpochMillis();
+    }
+
+    private void requireResolvableDefinitions(TenantId tenant, GrantRequest body, PipelineGrant.Direction direction) {
+        // The side this tenant owns is validated locally; the counterparty's definition id is only a
+        // reference here and gets validated when that tenant approves, so an unknown id never leaks
+        // whether it exists.
+        definitions
+                .findDefinition(tenant.value(), ownDefinitionId(body, direction))
+                .orElseThrow(() -> new PipelineGrantInvalidException("own-side definition does not exist"));
+        if (definitions
+                .findDefinition(tenant.value(), counterpartyDefinitionId(body, direction))
+                .isPresent()) {
+            throw new PipelineGrantInvalidException("the counterparty definition id resolves inside this tenant");
+        }
+    }
+
+    private static UUID ownDefinitionId(GrantRequest body, PipelineGrant.Direction direction) {
+        return direction == PipelineGrant.Direction.INBOUND
+                ? body.downstreamDefinitionId()
+                : body.upstreamDefinitionId();
+    }
+
+    private static UUID counterpartyDefinitionId(GrantRequest body, PipelineGrant.Direction direction) {
+        return direction == PipelineGrant.Direction.INBOUND
+                ? body.upstreamDefinitionId()
+                : body.downstreamDefinitionId();
+    }
+
+    private void requireFreshGrant(
+            TenantId tenant, PipelineGrant.Direction direction, TenantId counterparty, GrantRequest body) {
+        if (grants.findByScope(
+                        tenant.value(),
+                        direction,
+                        counterparty.value(),
+                        body.upstreamDefinitionId(),
+                        body.downstreamDefinitionId())
+                .isPresent()) {
+            throw new PipelineGrantInvalidException("a grant for this pair already exists");
+        }
     }
 
     /** The counterparty approves: their side's definitions are validated here, and the mirror is filed. */

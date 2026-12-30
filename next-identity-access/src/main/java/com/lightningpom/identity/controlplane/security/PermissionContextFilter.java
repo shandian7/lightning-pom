@@ -65,37 +65,66 @@ public final class PermissionContextFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        PermissionSnapshot snapshot = null;
-        if (authentication != null && authentication.getPrincipal() instanceof Principal caller) {
-            snapshot = resolver.resolve(caller.tenant(), caller.userId().toString());
-            if (tenants.statusOf(caller.tenant()) == TenantStatus.SUSPENDED) {
-                if (!isRecoveryRoute(request)) {
-                    ErrorContractHandlers.writeTenantSuspended(response);
-                    return;
-                }
-                // The caller may probe the session, list their tenants, switch to an ACTIVE one, refresh CSRF
-                // or sign out. No permission snapshot is bound for these narrowly scoped recovery routes.
-                filterChain.doFilter(request, response);
-                return;
-            }
-            if (snapshot.roles().isEmpty()
-                    && !resolver.isManaged(caller.tenant(), caller.userId().toString())) {
-                if (snapshot.platformAdmin()) {
-                    // Platform administration is an account flag, not a tenant role. Keep it bound together
-                    // with the caller's legacy tenant grants instead of replacing the whole snapshot with null.
-                    snapshot = RolePolicy.legacySnapshot(caller, true);
-                } else {
-                    // No dynamic grant: the migration-window shape. It is still an explicit binding - a
-                    // deliberate legacy grant computed from the caller - never an absent context that the
-                    // authorizer would silently treat as whole-tenant.
-                    snapshot = RolePolicy.legacySnapshot(caller, false);
-                }
-            }
+        if (!(authentication != null && authentication.getPrincipal() instanceof Principal caller)) {
+            filterChain.doFilter(request, response);
+            return;
         }
+        PermissionSnapshot snapshot =
+                resolver.resolve(caller.tenant(), caller.userId().toString());
+        if (tenants.statusOf(caller.tenant()) == TenantStatus.SUSPENDED) {
+            proceedAsSuspendedTenant(request, response, filterChain);
+            return;
+        }
+        snapshot = applyLegacyFallback(caller, snapshot);
         if (snapshot == null) {
             filterChain.doFilter(request, response);
             return;
         }
+        bindSnapshotAndContinue(snapshot, request, response, filterChain);
+    }
+
+    /**
+     * A suspended tenant is refused except on the recovery routes; those continue down the chain with no
+     * snapshot bound. Anything else answers 403 and stops.
+     */
+    private void proceedAsSuspendedTenant(
+            HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+            throws IOException, ServletException {
+        if (!isRecoveryRoute(request)) {
+            ErrorContractHandlers.writeTenantSuspended(response);
+            return;
+        }
+        // The caller may probe the session, list their tenants, switch to an ACTIVE one, refresh CSRF
+        // or sign out. No permission snapshot is bound for these narrowly scoped recovery routes.
+        filterChain.doFilter(request, response);
+    }
+
+    /**
+     * Keeps an empty dynamic snapshot meaningful during the upgrade window: a platform administrator keeps
+     * their legacy grants, anybody else gets the migration-window legacy shape.
+     */
+    private PermissionSnapshot applyLegacyFallback(Principal caller, PermissionSnapshot snapshot) {
+        if (snapshot.roles().isEmpty()
+                && !resolver.isManaged(caller.tenant(), caller.userId().toString())) {
+            if (snapshot.platformAdmin()) {
+                // Platform administration is an account flag, not a tenant role. Keep it bound together
+                // with the caller's legacy tenant grants instead of replacing the whole snapshot with null.
+                return RolePolicy.legacySnapshot(caller, true);
+            }
+            // No dynamic grant: the migration-window shape. It is still an explicit binding - a
+            // deliberate legacy grant computed from the caller - never an absent context that the
+            // authorizer would silently treat as whole-tenant.
+            return RolePolicy.legacySnapshot(caller, false);
+        }
+        return snapshot;
+    }
+
+    private void bindSnapshotAndContinue(
+            PermissionSnapshot snapshot,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain)
+            throws ServletException, IOException {
         // The binding ends when the chain returns or throws; no finally block and nothing to restore.
         // ScopedValue.call declares bare Exception, so rethrow the two the servlet contract allows and let
         // anything else surface as an unchecked failure rather than changing this filter's throws clause.

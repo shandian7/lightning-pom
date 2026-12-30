@@ -127,37 +127,26 @@ public final class ServiceLogStore {
         long remainingBytes = MAX_TAIL_BYTES;
         boolean truncated = false;
         for (int index = 0; index < segments.size(); index++) {
-            Path segment = segments.get(index);
-            long length;
-            try {
-                length = Files.size(segment);
-            } catch (IOException e) {
-                throw new UncheckedIOException("cannot size the service log " + segment, e);
-            }
-            if (length == 0) {
+            SegmentRead read = readSegment(segments.get(index), remainingBytes);
+            if (read == null) {
                 continue;
             }
-            int want = (int) Math.min(length, remainingBytes);
-            long from = length - want;
-            String chunk = ServiceLogFiles.readRange(segment, from, want);
-            remainingBytes -= want;
-            List<String> lines = ServiceLogFiles.splitLines(chunk, from > 0);
-            if (lines.isEmpty()) {
+            remainingBytes -= read.bytes();
+            if (read.lines().isEmpty()) {
                 continue;
             }
-            collected.addAll(0, lines);
-            boolean olderInThisFile = from > 0;
-            boolean olderFile = index < segments.size() - 1;
+            collected.addAll(0, read.lines());
+            boolean older = read.olderInFile() || index < segments.size() - 1;
             if (collected.size() > tailLines) {
                 collected = new ArrayList<>(collected.subList(collected.size() - tailLines, collected.size()));
                 truncated = true;
             }
             if (collected.size() >= tailLines) {
-                truncated |= olderInThisFile || olderFile;
+                truncated |= older;
                 break;
             }
             if (remainingBytes <= 0) {
-                truncated = olderInThisFile || olderFile;
+                truncated = older;
                 break;
             }
         }
@@ -169,6 +158,29 @@ public final class ServiceLogStore {
         int lines = collected.size();
         return new Tail(text, truncated, lines);
     }
+
+    /** One segment's readable tail, or null when it is empty; the byte budget is spent even if no line survives. */
+    private static SegmentRead readSegment(Path segment, long remainingBytes) {
+        long length = sizeOf(segment);
+        if (length == 0) {
+            return null;
+        }
+        int want = (int) Math.min(length, remainingBytes);
+        long from = length - want;
+        String chunk = ServiceLogFiles.readRange(segment, from, want);
+        List<String> lines = ServiceLogFiles.splitLines(chunk, from > 0);
+        return new SegmentRead(lines, want, from > 0);
+    }
+
+    private static long sizeOf(Path segment) {
+        try {
+            return Files.size(segment);
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot size the service log " + segment, e);
+        }
+    }
+
+    private record SegmentRead(List<String> lines, long bytes, boolean olderInFile) {}
 
     /** Deletes every segment of one service and answers how many files were removed. */
     public int clear(String serviceId) {

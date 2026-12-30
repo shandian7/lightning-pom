@@ -112,36 +112,71 @@ final class ServiceLaunchers {
         }
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
-        char quote = 0;
-        boolean started = false;
+        TokenCursor cursor = new TokenCursor();
         for (int index = 0; index < text.length(); index++) {
             char character = text.charAt(index);
-            if (quote != 0) {
-                if (character == quote) {
-                    quote = 0;
-                } else {
-                    current.append(character);
-                }
+            if (cursor.inQuote()) {
+                cursor.accept(character, current);
             } else if (character == '\'' || character == '"') {
-                quote = character;
-                started = true;
+                cursor.open(character);
             } else if (Character.isWhitespace(character)) {
-                if (started) {
-                    tokens.add(current.toString());
-                    current.setLength(0);
-                    started = false;
-                }
+                cursor.flushIfStarted(tokens, current);
             } else {
-                current.append(character);
-                started = true;
+                cursor.append(character, current);
             }
         }
-        if (quote != 0) {
+        if (cursor.unclosed()) {
             throw new IllegalArgumentException("unclosed quote in launch arguments");
         }
-        if (started) {
+        if (cursor.started()) {
             tokens.add(current.toString());
         }
         return List.copyOf(tokens);
+    }
+
+    /** Where the scanner sits: inside a quoted span or not, and whether the token under construction has content. */
+    private static final class TokenCursor {
+
+        private char quote = 0;
+        private boolean started = false;
+
+        boolean inQuote() {
+            return quote != 0;
+        }
+
+        boolean unclosed() {
+            return quote != 0;
+        }
+
+        boolean started() {
+            return started;
+        }
+
+        void accept(char character, StringBuilder current) {
+            if (character == quote) {
+                quote = 0;
+            } else {
+                current.append(character);
+            }
+        }
+
+        void open(char character) {
+            quote = character;
+            started = true;
+        }
+
+        void append(char character, StringBuilder current) {
+            current.append(character);
+            started = true;
+        }
+
+        void flushIfStarted(List<String> tokens, StringBuilder current) {
+            if (!started) {
+                return;
+            }
+            tokens.add(current.toString());
+            current.setLength(0);
+            started = false;
+        }
     }
 }

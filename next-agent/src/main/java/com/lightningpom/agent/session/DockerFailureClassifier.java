@@ -40,40 +40,51 @@ final class DockerFailureClassifier {
     private DockerFailureClassifier() {}
 
     static DockerFailure failure(String requestId, RuntimeException failure) {
-        String reason = "ENGINE_UNAVAILABLE";
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof StdinBudgetExhaustedException) {
-                reason = "STDIN_BUDGET";
-                break;
-            }
-            if (cause instanceof UnauthorizedException) {
-                reason = "UNAUTHORIZED";
-                break;
-            }
-            if (cause instanceof NotFoundException) {
-                reason = "NOT_FOUND";
-                break;
-            }
-            if (cause instanceof ConflictException) {
-                reason = "CONFLICT";
-                break;
-            }
-            if (cause instanceof BadRequestException) {
-                reason = "REJECTED";
-                break;
-            }
-        }
+        String reason = traverse(failure);
         if ("ENGINE_UNAVAILABLE".equals(reason) && failure.getMessage() != null) {
-            String message = failure.getMessage().toLowerCase(Locale.ROOT);
-            if (message.contains("manifest unknown")) {
-                reason = "MANIFEST_UNKNOWN";
-            } else if (message.contains("no such")) {
-                reason = "NOT_FOUND";
-            }
+            reason = messageReason(failure.getMessage());
         }
         LOG.log(
                 System.Logger.Level.WARNING,
                 "docker request " + requestId + " failed: " + failure.getClass().getSimpleName() + " (" + reason + ")");
         return new DockerFailure(requestId, reason);
+    }
+
+    /** The first wrapped exception the vocabulary names, or {@code ENGINE_UNAVAILABLE} when none does. */
+    private static String traverse(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            String reason = reasonOf(cause);
+            if (reason != null) {
+                return reason;
+            }
+        }
+        return "ENGINE_UNAVAILABLE";
+    }
+
+    private static String reasonOf(Throwable cause) {
+        if (cause instanceof StdinBudgetExhaustedException) {
+            return "STDIN_BUDGET";
+        }
+        if (cause instanceof UnauthorizedException) {
+            return "UNAUTHORIZED";
+        }
+        if (cause instanceof NotFoundException) {
+            return "NOT_FOUND";
+        }
+        if (cause instanceof ConflictException) {
+            return "CONFLICT";
+        }
+        if (cause instanceof BadRequestException) {
+            return "REJECTED";
+        }
+        return null;
+    }
+
+    private static String messageReason(String message) {
+        String lower = message.toLowerCase(Locale.ROOT);
+        if (lower.contains("manifest unknown")) {
+            return "MANIFEST_UNKNOWN";
+        }
+        return lower.contains("no such") ? "NOT_FOUND" : "ENGINE_UNAVAILABLE";
     }
 }

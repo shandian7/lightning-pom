@@ -85,34 +85,13 @@ public final class CreateInvitationUseCase {
             Principal caller, String loginName, String displayName, Set<Role> roles, Duration ttl, Instant now) {
         RoleBasedAuthorizer.require(caller, Action.PROVISION_USER, caller.tenant());
 
-        if (!AccountPolicy.validLoginName(loginName)) {
-            throw new IllegalArgumentException("an invitation needs a valid login name: "
-                    + AccountPolicy.loginNameRules() + "; got: " + shorten(loginName));
-        }
-        if (users.findByLogin(loginName).isPresent()) {
-            throw new LoginNameAlreadyTakenException(
-                    loginName,
-                    "an existing account joins a tenant through the membership grant, not through an invitation");
-        }
-        if (roles == null || roles.isEmpty()) {
-            throw new IllegalArgumentException("an invited account with no role could not sign in;"
-                    + " a membership has to be part of the invitation");
-        }
-        ResolvedScope membershipScope = RoleBasedAuthorizer.requireRows(
-                caller, Action.PROVISION_USER, ResourceType.MEMBERSHIP, caller.tenant());
-        if (!membershipScope.tenantWide()) {
-            throw new AuthorizationException("a new membership requires tenant-wide membership scope");
-        }
+        requireValidLoginName(loginName);
+        rejectExistingAccount(loginName);
+        requireMembershipPartOfInvitation(roles);
+        requireTenantWideMembershipScope(caller);
         RolePolicy.requireLegacyRolesSubset(caller, roles);
-        if (ttl == null || ttl.compareTo(MIN_TTL) < 0 || ttl.compareTo(MAX_TTL) > 0) {
-            throw new IllegalArgumentException(
-                    "an invitation lasts between " + MIN_TTL.toHours() + " and " + MAX_TTL.toHours() + " hours");
-        }
-        String shown = displayName == null || displayName.isBlank() ? loginName : displayName.trim();
-        if (shown.length() > AccountPolicy.MAX_DISPLAY_NAME_CHARS) {
-            throw new IllegalArgumentException("a display name is at most " + AccountPolicy.MAX_DISPLAY_NAME_CHARS
-                    + " characters, got " + shown.length());
-        }
+        requireTtl(ttl);
+        String shown = requireDisplayName(loginName, displayName);
 
         InvitationCode code = InvitationCode.issue(ttl, now);
         UUID id = UUID.randomUUID();
@@ -153,6 +132,52 @@ public final class CreateInvitationUseCase {
      * dialog, the invitation can only be revoked or waited for.
      */
     public record Issued(UUID id, String code, Instant expiresAt) {}
+
+    private static void requireValidLoginName(String loginName) {
+        if (!AccountPolicy.validLoginName(loginName)) {
+            throw new IllegalArgumentException("an invitation needs a valid login name: "
+                    + AccountPolicy.loginNameRules() + "; got: " + shorten(loginName));
+        }
+    }
+
+    private void rejectExistingAccount(String loginName) {
+        if (users.findByLogin(loginName).isPresent()) {
+            throw new LoginNameAlreadyTakenException(
+                    loginName,
+                    "an existing account joins a tenant through the membership grant, not through an invitation");
+        }
+    }
+
+    private static void requireMembershipPartOfInvitation(Set<Role> roles) {
+        if (roles == null || roles.isEmpty()) {
+            throw new IllegalArgumentException("an invited account with no role could not sign in;"
+                    + " a membership has to be part of the invitation");
+        }
+    }
+
+    private static void requireTenantWideMembershipScope(Principal caller) {
+        ResolvedScope membershipScope = RoleBasedAuthorizer.requireRows(
+                caller, Action.PROVISION_USER, ResourceType.MEMBERSHIP, caller.tenant());
+        if (!membershipScope.tenantWide()) {
+            throw new AuthorizationException("a new membership requires tenant-wide membership scope");
+        }
+    }
+
+    private static void requireTtl(Duration ttl) {
+        if (ttl == null || ttl.compareTo(MIN_TTL) < 0 || ttl.compareTo(MAX_TTL) > 0) {
+            throw new IllegalArgumentException(
+                    "an invitation lasts between " + MIN_TTL.toHours() + " and " + MAX_TTL.toHours() + " hours");
+        }
+    }
+
+    private static String requireDisplayName(String loginName, String displayName) {
+        String shown = displayName == null || displayName.isBlank() ? loginName : displayName.trim();
+        if (shown.length() > AccountPolicy.MAX_DISPLAY_NAME_CHARS) {
+            throw new IllegalArgumentException("a display name is at most " + AccountPolicy.MAX_DISPLAY_NAME_CHARS
+                    + " characters, got " + shown.length());
+        }
+        return shown;
+    }
 
     private static String shorten(String value) {
         if (value == null) {

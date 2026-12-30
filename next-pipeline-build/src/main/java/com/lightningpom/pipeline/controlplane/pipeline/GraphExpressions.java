@@ -83,6 +83,24 @@ final class GraphExpressions {
             Map<String, Object> params) {
         PipelineDefinitionSnapshot snapshot = PipelinePayloads.definitionSnapshot(run);
         List<PipelineStageRun> rows = inputs.stages().stages(run.tenantId(), run.id());
+        Map<String, Object> instanceValues = readJsonMap(attempt.execution().matrixValuesJson());
+        Object repeatIndex = instanceValues.getOrDefault("repeatIndex", 0);
+        int currentIndex = indexOf(repeatIndex);
+        Map<String, Object> context = new HashMap<>();
+        context.put("params", params);
+        context.put("vars", Map.of("trigger", run.triggerSource().name()));
+        context.put("stages", stageValues(snapshot, rows));
+        context.put("run", runBlock(run));
+        context.put("system", systemBlock(inputs.clock()));
+        context.put("result", result(inputs, run, attempt, status));
+        context.put("matrix", instanceValues.getOrDefault("matrix", Map.of()));
+        context.put(
+                "repeat",
+                repeatBlock(repeatIndex, instanceValues.get("repeatItem"), priorOutputs(rows, attempt, currentIndex)));
+        return context;
+    }
+
+    private static Map<String, Object> stageValues(PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> rows) {
         Map<String, Object> stages = new HashMap<>();
         for (PipelineStageSnapshot definition : snapshot.stages()) {
             PipelineStageRun row = rows.stream()
@@ -99,6 +117,11 @@ final class GraphExpressions {
                     row == null ? Map.of() : readJsonMap(row.execution().outputsJson()));
             stages.put(definition.stageKey(), value);
         }
+        return stages;
+    }
+
+    private static Map<String, Object> result(
+            Inputs inputs, PipelineRun run, PipelineStageRun attempt, PipelineStageStatus status) {
         Map<String, Object> result = new HashMap<>();
         result.put("status", status.name());
         result.put("attempt", attempt.currentAttempt());
@@ -109,58 +132,62 @@ final class GraphExpressions {
                 "commandRunId",
                 attempt.commandRunId() == null ? null : attempt.commandRunId().toString());
         result.put("releaseBatchIds", inputs.artifacts().releaseBatchIds(run.tenantId(), attempt.id()));
-        Map<String, Object> context = new HashMap<>();
-        context.put("params", params);
-        context.put("vars", Map.of("trigger", run.triggerSource().name()));
-        context.put("stages", stages);
-        context.put(
-                "run",
-                Map.of(
-                        "id",
-                        run.id().toString(),
-                        "trigger",
-                        run.triggerSource().name(),
-                        "chainDepth",
-                        run.execution().chainDepth()));
-        context.put(
-                "system",
-                Map.of(
-                        "now",
-                        inputs.clock().instant().toEpochMilli(),
-                        "timezone",
-                        ZoneId.systemDefault().getId()));
-        context.put("result", result);
-        Map<String, Object> instanceValues = readJsonMap(attempt.execution().matrixValuesJson());
+        return result;
+    }
+
+    private static Map<String, Object> runBlock(PipelineRun run) {
+        return Map.of(
+                "id",
+                run.id().toString(),
+                "trigger",
+                run.triggerSource().name(),
+                "chainDepth",
+                run.execution().chainDepth());
+    }
+
+    private static Map<String, Object> systemBlock(Clock clock) {
+        return Map.of(
+                "now",
+                clock.instant().toEpochMilli(),
+                "timezone",
+                ZoneId.systemDefault().getId());
+    }
+
+    private static Map<String, Object> repeatBlock(
+            Object repeatIndex, Object repeatItem, List<Map<String, Object>> priorOutputs) {
         Map<String, Object> repeat = new LinkedHashMap<>();
-        Object repeatIndex = instanceValues.getOrDefault("repeatIndex", 0);
         repeat.put("index", repeatIndex);
-        repeat.put("item", instanceValues.get("repeatItem"));
-        List<Map<String, Object>> priorOutputs = new ArrayList<>();
-        if (attempt.execution().parentStageRunId() != null) {
-            int currentIndex = repeatIndex instanceof Number number ? number.intValue() : 0;
-            rows.stream()
-                    .filter(row -> row.rowRole() == PipelineStageRowRole.AGGREGATE
-                            && attempt.execution()
-                                    .parentStageRunId()
-                                    .equals(row.execution().parentStageRunId())
-                            && row.status() == PipelineStageStatus.SUCCEEDED)
-                    .sorted(Comparator.comparingInt(row ->
-                            readJsonMap(row.execution().matrixValuesJson()).getOrDefault("repeatIndex", 0)
-                                            instanceof Number number
-                                    ? number.intValue()
-                                    : 0))
-                    .filter(row -> {
-                        Object index =
-                                readJsonMap(row.execution().matrixValuesJson()).getOrDefault("repeatIndex", 0);
-                        return index instanceof Number number && number.intValue() < currentIndex;
-                    })
-                    .map(row -> readJsonMap(row.execution().outputsJson()))
-                    .forEach(priorOutputs::add);
-        }
+        repeat.put("item", repeatItem);
         repeat.put("outputs", List.copyOf(priorOutputs));
-        context.put("matrix", instanceValues.getOrDefault("matrix", Map.of()));
-        context.put("repeat", repeat);
-        return context;
+        return repeat;
+    }
+
+    /** The sibling iterations of the same matrix instance that already succeeded, oldest first. */
+    private static List<Map<String, Object>> priorOutputs(
+            List<PipelineStageRun> rows, PipelineStageRun attempt, int currentIndex) {
+        List<Map<String, Object>> priorOutputs = new ArrayList<>();
+        if (attempt.execution().parentStageRunId() == null) {
+            return priorOutputs;
+        }
+        rows.stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && attempt.execution()
+                                .parentStageRunId()
+                                .equals(row.execution().parentStageRunId())
+                        && row.status() == PipelineStageStatus.SUCCEEDED)
+                .sorted(Comparator.comparingInt(GraphExpressions::repeatIndexOf))
+                .filter(row -> repeatIndexOf(row) < currentIndex)
+                .map(row -> readJsonMap(row.execution().outputsJson()))
+                .forEach(priorOutputs::add);
+        return priorOutputs;
+    }
+
+    private static int repeatIndexOf(PipelineStageRun row) {
+        return indexOf(readJsonMap(row.execution().matrixValuesJson()).getOrDefault("repeatIndex", 0));
+    }
+
+    private static int indexOf(Object value) {
+        return value instanceof Number number ? number.intValue() : 0;
     }
 
     private static Map<String, Object> readJsonMap(String json) {

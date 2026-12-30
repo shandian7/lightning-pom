@@ -93,46 +93,40 @@ public final class PipelineTemplatePortability {
     public static List<Slot> slots(List<PipelineStageSnapshot> stages) {
         List<Slot> slots = new ArrayList<>();
         for (PipelineStageSnapshot stage : stages == null ? List.<PipelineStageSnapshot>of() : stages) {
-            PipelineStageConfig config = stage.config();
-            String key = stage.stageKey();
-            switch (stage.kind()) {
-                case BUILD ->
-                    add(slots, config.buildConfigId(), ResourceType.BUILD_CONFIG, resource(key, "buildConfigId"));
-                case SCRIPT -> {
-                    add(slots, config.scriptId(), ResourceType.SCRIPT, resource(key, "scriptId"));
-                    if (config.agentId() != null) {
-                        add(slots, config.agentId(), ResourceType.AGENT, resource(key, "agentId"));
-                    }
-                    for (int index = 0; index < config.agentIds().size(); index++) {
-                        add(
-                                slots,
-                                config.agentIds().get(index),
-                                ResourceType.AGENT,
-                                resource(key, "agentIds." + index));
-                    }
-                }
-                case RELEASE -> {
-                    for (int index = 0; index < config.targets().size(); index++) {
-                        PipelineReleaseTargetConfig target = config.targets().get(index);
-                        add(
-                                slots,
-                                target.agentId(),
-                                ResourceType.AGENT,
-                                resource(key, "targets." + index + ".agentId"));
-                    }
-                    add(slots, config.preScriptId(), ResourceType.SCRIPT, resource(key, "preScriptId"));
-                    add(slots, config.postScriptId(), ResourceType.SCRIPT, resource(key, "postScriptId"));
-                }
-                case NOTIFY -> add(slots, config.channelId(), ResourceType.CHANNEL, resource(key, "channelId"));
-                case APPROVAL, PIPELINE ->
-                    throw new PipelineTemplateBindingInvalidException(
-                            "stage " + key + " cannot be shared across tenants");
-            }
-            for (String name : config.secretRefs().keySet()) {
-                slots.add(new Slot(secret(key, name), ResourceType.SECRET));
-            }
+            addStageSlots(slots, stage);
         }
         return List.copyOf(slots);
+    }
+
+    private static void addStageSlots(List<Slot> slots, PipelineStageSnapshot stage) {
+        PipelineStageConfig config = stage.config();
+        String key = stage.stageKey();
+        switch (stage.kind()) {
+            case BUILD -> add(slots, config.buildConfigId(), ResourceType.BUILD_CONFIG, resource(key, "buildConfigId"));
+            case SCRIPT -> {
+                add(slots, config.scriptId(), ResourceType.SCRIPT, resource(key, "scriptId"));
+                if (config.agentId() != null) {
+                    add(slots, config.agentId(), ResourceType.AGENT, resource(key, "agentId"));
+                }
+                for (int index = 0; index < config.agentIds().size(); index++) {
+                    add(slots, config.agentIds().get(index), ResourceType.AGENT, resource(key, "agentIds." + index));
+                }
+            }
+            case RELEASE -> {
+                for (int index = 0; index < config.targets().size(); index++) {
+                    PipelineReleaseTargetConfig target = config.targets().get(index);
+                    add(slots, target.agentId(), ResourceType.AGENT, resource(key, "targets." + index + ".agentId"));
+                }
+                add(slots, config.preScriptId(), ResourceType.SCRIPT, resource(key, "preScriptId"));
+                add(slots, config.postScriptId(), ResourceType.SCRIPT, resource(key, "postScriptId"));
+            }
+            case NOTIFY -> add(slots, config.channelId(), ResourceType.CHANNEL, resource(key, "channelId"));
+            case APPROVAL, PIPELINE ->
+                throw new PipelineTemplateBindingInvalidException("stage " + key + " cannot be shared across tenants");
+        }
+        for (String name : config.secretRefs().keySet()) {
+            slots.add(new Slot(secret(key, name), ResourceType.SECRET));
+        }
     }
 
     public static PipelineTemplatePortable portable(PipelineTemplate template) {

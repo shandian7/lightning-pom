@@ -160,19 +160,7 @@ public final class PipelineSubPipelineResolver {
         int total = 0;
         for (Map.Entry<String, String> mapping : pipeline.artifactMapping().entrySet()) {
             Object value = evaluate(mapping.getValue(), scope, context, timeout);
-            List<UUID> ids = new ArrayList<>();
-            if (value instanceof String text) {
-                ids.add(UUID.fromString(text));
-            } else if (value instanceof List<?> list) {
-                for (Object item : list) {
-                    if (!(item instanceof String text)) {
-                        throw new PipelineConditionInvalidException("artifact mapping must name artifact ids");
-                    }
-                    ids.add(UUID.fromString(text));
-                }
-            } else {
-                throw new PipelineConditionInvalidException("artifact mapping must name artifact ids");
-            }
+            List<UUID> ids = artifactIds(value);
             if (ids.size() > MAX_ARTIFACTS || total + ids.size() > MAX_ARTIFACTS) {
                 throw new PipelineLimitExceededException("sub-pipeline artifact mapping exceeds the run limit");
             }
@@ -180,6 +168,23 @@ public final class PipelineSubPipelineResolver {
             values.put(mapping.getKey(), List.copyOf(ids));
         }
         return Map.copyOf(values);
+    }
+
+    private static List<UUID> artifactIds(Object value) {
+        List<UUID> ids = new ArrayList<>();
+        if (value instanceof String text) {
+            ids.add(UUID.fromString(text));
+        } else if (value instanceof List<?> list) {
+            for (Object item : list) {
+                if (!(item instanceof String text)) {
+                    throw new PipelineConditionInvalidException("artifact mapping must name artifact ids");
+                }
+                ids.add(UUID.fromString(text));
+            }
+        } else {
+            throw new PipelineConditionInvalidException("artifact mapping must name artifact ids");
+        }
+        return ids;
     }
 
     private static int addValue(Map<String, Object> values, String name, Object value, int total) {

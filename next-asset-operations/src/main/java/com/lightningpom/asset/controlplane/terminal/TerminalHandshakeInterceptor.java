@@ -53,8 +53,7 @@ public final class TerminalHandshakeInterceptor implements HandshakeInterceptor 
             ServerHttpResponse response,
             WebSocketHandler handler,
             Map<String, Object> attributes) {
-        String origin = request.getHeaders().getOrigin();
-        if (origin != null && !sameOrigin(origin, request.getURI())) {
+        if (!originAllowed(request)) {
             response.setStatusCode(HttpStatus.FORBIDDEN);
             return false;
         }
@@ -63,25 +62,48 @@ public final class TerminalHandshakeInterceptor implements HandshakeInterceptor 
             response.setStatusCode(HttpStatus.UNAUTHORIZED);
             return false;
         }
-        String path = request.getURI().getPath();
-        String[] segments = path.split("/");
+        UUID asset = parseAssetId(request);
+        if (asset == null) {
+            response.setStatusCode(HttpStatus.NOT_FOUND);
+            return false;
+        }
+        attributes.put(ASSET_ATTRIBUTE, asset);
+        attributes.put(PRINCIPAL_ATTRIBUTE, caller);
+        captureClientAttributes(request, attributes);
+        return true;
+    }
+
+    /** A missing Origin is allowed; a present one has to match the request's own host and port. */
+    private static boolean originAllowed(ServerHttpRequest request) {
+        String origin = request.getHeaders().getOrigin();
+        return origin == null || sameOrigin(origin, request.getURI());
+    }
+
+    /**
+     * The asset id sits at {@code /api/v1/assets/<id>/terminal}; anything else, or an id that is not a UUID,
+     * is a 404. Both shapes answer the same status, so one null stands for both.
+     */
+    private static UUID parseAssetId(ServerHttpRequest request) {
+        String[] segments = request.getURI().getPath().split("/");
         if (segments.length != 6
                 || !"api".equals(segments[1])
                 || !"v1".equals(segments[2])
                 || !"assets".equals(segments[3])
                 || !"terminal".equals(segments[5])) {
-            response.setStatusCode(HttpStatus.NOT_FOUND);
-            return false;
+            return null;
         }
         try {
-            attributes.put(ASSET_ATTRIBUTE, UUID.fromString(segments[4]));
+            return UUID.fromString(segments[4]);
         } catch (IllegalArgumentException e) {
-            response.setStatusCode(HttpStatus.NOT_FOUND);
-            return false;
+            return null;
         }
-        attributes.put(PRINCIPAL_ATTRIBUTE, caller);
-        // Captured on the handshake, where the peer is still known; the WS handler records them on the
-        // terminal.open audit row. getRemoteAddress is the socket peer, never a client-controlled header.
+    }
+
+    /**
+     * Captured on the handshake, where the peer is still known; the WS handler records them on the
+     * terminal.open audit row. getRemoteAddress is the socket peer, never a client-controlled header.
+     */
+    private static void captureClientAttributes(ServerHttpRequest request, Map<String, Object> attributes) {
         InetSocketAddress peer = request.getRemoteAddress();
         if (peer != null && peer.getAddress() != null) {
             attributes.put(CLIENT_IP_ATTRIBUTE, LogLabels.safe(peer.getAddress().getHostAddress()));
@@ -90,7 +112,6 @@ public final class TerminalHandshakeInterceptor implements HandshakeInterceptor 
         if (userAgent != null && !userAgent.isBlank()) {
             attributes.put(USER_AGENT_ATTRIBUTE, LogLabels.safe(userAgent));
         }
-        return true;
     }
 
     @Override

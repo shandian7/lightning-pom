@@ -71,41 +71,44 @@ final class PipelineTemplateApi {
         }
         List<PipelineStageSnapshot> out = new ArrayList<>(input.size());
         for (int index = 0; index < input.size(); index++) {
-            SavePipelineTemplateStage stage = input.get(index);
-            if (stage.config() == null || stage.kind() == null) {
-                throw new StageRefInvalidException("every template stage needs kind and config");
-            }
-            String configJson = PipelineJson.writeConfig(stage.config());
-            if (configJson.getBytes(StandardCharsets.UTF_8).length > PipelineValidator.MAX_CONFIG_BYTES) {
-                throw new StageRefInvalidException("stage config_json exceeds 16 KiB");
-            }
-            int timeout = stage.timeoutSeconds() == null
-                    ? defaultTimeout(stage.kind(), stage.config())
-                    : stage.timeoutSeconds();
-            out.add(new PipelineStageSnapshot(
-                    stage.stageKey(),
-                    stage.kind(),
-                    stage.positionIndex() == null ? index : stage.positionIndex(),
-                    stage.configVersion() == null ? 1 : stage.configVersion(),
-                    stage.config(),
-                    stage.failurePolicy() == null ? options.defaultFailurePolicy() : stage.failurePolicy(),
-                    stage.runIf() == null ? PipelineRunIf.ON_SUCCESS : stage.runIf(),
-                    timeout,
-                    stage.enabled() == null || stage.enabled(),
-                    stage.parallelGroup(),
-                    stage.dependsOn(),
-                    new PipelineStageOrchestration(
-                            stage.when(),
-                            stage.join(),
-                            stage.retry(),
-                            stage.matrix(),
-                            stage.repeat(),
-                            stage.pipeline(),
-                            stage.outputs(),
-                            stage.concurrencyKey(),
-                            stage.approval())));
+            out.add(stageSnapshot(input.get(index), index, options));
         }
         return List.copyOf(out);
+    }
+
+    private static PipelineStageSnapshot stageSnapshot(
+            SavePipelineTemplateStage stage, int index, PipelineDefinitionOptions options) {
+        if (stage.config() == null || stage.kind() == null) {
+            throw new StageRefInvalidException("every template stage needs kind and config");
+        }
+        String configJson = PipelineJson.writeConfig(stage.config());
+        if (configJson.getBytes(StandardCharsets.UTF_8).length > PipelineValidator.MAX_CONFIG_BYTES) {
+            throw new StageRefInvalidException("stage config_json exceeds 16 KiB");
+        }
+        int timeout =
+                stage.timeoutSeconds() == null ? defaultTimeout(stage.kind(), stage.config()) : stage.timeoutSeconds();
+        return new PipelineStageSnapshot(
+                stage.stageKey(),
+                stage.kind(),
+                stage.positionIndex() == null ? index : stage.positionIndex(),
+                stage.configVersion() == null ? 1 : stage.configVersion(),
+                stage.config(),
+                stage.failurePolicy() == null ? options.defaultFailurePolicy() : stage.failurePolicy(),
+                stage.runIf() == null ? PipelineRunIf.ON_SUCCESS : stage.runIf(),
+                timeout,
+                stage.enabled() == null || stage.enabled(),
+                stage.parallelGroup(),
+                stage.dependsOn(),
+                new PipelineStageOrchestration(
+                        stage.when(),
+                        stage.join(),
+                        stage.retry(),
+                        stage.matrix(),
+                        stage.repeat(),
+                        stage.pipeline(),
+                        stage.outputs(),
+                        stage.concurrencyKey(),
+                        stage.approval()));
     }
 
     static int defaultTimeout(PipelineStageKind kind, PipelineStageConfig config) {

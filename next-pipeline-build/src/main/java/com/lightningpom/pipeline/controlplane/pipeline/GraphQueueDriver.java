@@ -144,7 +144,25 @@ final class GraphQueueDriver {
 
     boolean admitGraphQueue(
             PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> stageRuns, Instant now) {
-        List<PipelineStageRun> queued = stageRuns.stream()
+        List<PipelineStageRun> aggregates = stageRuns.stream()
+                .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && stage.execution().parentStageRunId() == null)
+                .toList();
+        Set<UUID> starting = new HashSet<>();
+        boolean started = false;
+        for (PipelineStageRun aggregate : queuedAggregates(stageRuns)) {
+            if (aggregate.nextRetryAt() != null) {
+                continue;
+            }
+            if (admitOne(run, snapshot, stageRuns, aggregates, starting, aggregate, now)) {
+                started = true;
+            }
+        }
+        return started;
+    }
+
+    private static List<PipelineStageRun> queuedAggregates(List<PipelineStageRun> stageRuns) {
+        return stageRuns.stream()
                 .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
                         && stage.status() == PipelineStageStatus.QUEUED)
                 .sorted(Comparator.comparingInt(
@@ -154,50 +172,52 @@ final class GraphQueueDriver {
                                 : stage.execution().queuedAt())
                         .thenComparing(PipelineStageRun::id))
                 .toList();
-        List<PipelineStageRun> aggregates = stageRuns.stream()
-                .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                        && stage.execution().parentStageRunId() == null)
-                .toList();
-        Set<UUID> starting = new HashSet<>();
-        boolean started = false;
-        for (PipelineStageRun aggregate : queued) {
-            if (aggregate.nextRetryAt() != null) {
-                continue;
-            }
-            PipelineStageRun attempt = stageRuns.stream()
-                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
-                            && aggregate.id().equals(stage.aggregateStageRunId())
-                            && stage.currentAttempt() == aggregate.currentAttempt())
-                    .findFirst()
-                    .orElse(null);
-            PipelineStageSnapshot definition = definitionIn(snapshot, aggregate.stageKey());
-            if (attempt == null || definition == null) {
-                continue;
-            }
-            PipelineStageSnapshot attemptDefinition = graphInstances.instanceDefinition(definition, attempt);
-            if (!planner.stageManuallyAdmitted(attempt)
-                    && !limits.canStartGraphStage(run, snapshot, attemptDefinition, stageRuns, starting, attempt)) {
-                continue;
-            }
-            Resolved resolved;
-            try {
-                resolved = stages.resolveGraph(run, attemptDefinition, aggregates);
-            } catch (PipelineExecutor.ReferenceGoneException failure) {
-                stages.finishStage(
-                        run,
-                        attemptDefinition,
-                        attempt,
-                        PipelineStageStatus.FAILED,
-                        "REFERENCE_GONE",
-                        PipelineExecutor.bounded(failure.getMessage()),
-                        null);
-                started = true;
-                continue;
-            }
-            launcher.startGraphAttempt(run, attemptDefinition, aggregate, attempt, resolved, stageRuns, now, false);
-            starting.add(attempt.id());
-            started = true;
+    }
+
+    /** Admits one queued aggregate, reporting whether it moved (started, or failed on a gone reference). */
+    private boolean admitOne(
+            PipelineRun run,
+            PipelineDefinitionSnapshot snapshot,
+            List<PipelineStageRun> stageRuns,
+            List<PipelineStageRun> aggregates,
+            Set<UUID> starting,
+            PipelineStageRun aggregate,
+            Instant now) {
+        PipelineStageRun attempt = attemptOf(stageRuns, aggregate);
+        PipelineStageSnapshot definition = definitionIn(snapshot, aggregate.stageKey());
+        if (attempt == null || definition == null) {
+            return false;
         }
-        return started;
+        PipelineStageSnapshot attemptDefinition = graphInstances.instanceDefinition(definition, attempt);
+        if (!planner.stageManuallyAdmitted(attempt)
+                && !limits.canStartGraphStage(run, snapshot, attemptDefinition, stageRuns, starting, attempt)) {
+            return false;
+        }
+        Resolved resolved;
+        try {
+            resolved = stages.resolveGraph(run, attemptDefinition, aggregates);
+        } catch (PipelineExecutor.ReferenceGoneException failure) {
+            stages.finishStage(
+                    run,
+                    attemptDefinition,
+                    attempt,
+                    PipelineStageStatus.FAILED,
+                    "REFERENCE_GONE",
+                    PipelineExecutor.bounded(failure.getMessage()),
+                    null);
+            return true;
+        }
+        launcher.startGraphAttempt(run, attemptDefinition, aggregate, attempt, resolved, stageRuns, now, false);
+        starting.add(attempt.id());
+        return true;
+    }
+
+    private static PipelineStageRun attemptOf(List<PipelineStageRun> stageRuns, PipelineStageRun aggregate) {
+        return stageRuns.stream()
+                .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                        && aggregate.id().equals(stage.aggregateStageRunId())
+                        && stage.currentAttempt() == aggregate.currentAttempt())
+                .findFirst()
+                .orElse(null);
     }
 }

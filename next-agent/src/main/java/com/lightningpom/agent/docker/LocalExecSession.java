@@ -226,22 +226,30 @@ final class LocalExecSession implements DockerDaemon.ExecSession {
                 lastFailure = e;
             }
             if (System.nanoTime() >= deadline) {
-                if (fallback != null) {
-                    return fallback;
-                }
-                throw new DockerUnavailableException(
-                        "the local docker engine did not report the exit code of the exec", lastFailure);
+                return unreadable(fallback, lastFailure);
             }
             try {
                 Thread.sleep(EXEC_INSPECT_POLL_MILLIS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                if (fallback != null) {
-                    return fallback;
-                }
-                throw new DockerUnavailableException("the exit code read was interrupted", e);
+                return interrupted(fallback, e);
             }
         }
+    }
+
+    private static int unreadable(Integer fallback, RuntimeException lastFailure) {
+        if (fallback != null) {
+            return fallback;
+        }
+        throw new DockerUnavailableException(
+                "the local docker engine did not report the exit code of the exec", lastFailure);
+    }
+
+    private static int interrupted(Integer fallback, InterruptedException failure) {
+        if (fallback != null) {
+            return fallback;
+        }
+        throw new DockerUnavailableException("the exit code read was interrupted", failure);
     }
 
     private void reportExit(int code) {

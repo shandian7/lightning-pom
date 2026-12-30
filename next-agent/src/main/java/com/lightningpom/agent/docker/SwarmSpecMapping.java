@@ -159,45 +159,75 @@ final class SwarmSpecMapping {
      * (engine default) rather than becoming empty groups with a different meaning.
      */
     static SwarmServiceSpec toWireSpec(ServiceSpec spec) {
-        var task = spec.getTaskTemplate();
-        var container = task == null ? null : task.getContainerSpec();
-        var mounts = container == null ? null : container.getMounts();
-        var resources = task == null ? null : task.getResources();
-        var endpoint = spec.getEndpointSpec();
-        var mode = spec.getMode();
-        var replicated = mode == null ? null : mode.getReplicated();
+        TaskSpec task = task(spec);
+        ContainerSpec container = container(task);
+        EndpointSpec endpoint = spec.getEndpointSpec();
+        ServiceReplicatedModeOptions replicated = replicated(spec.getMode());
+        ResourceRequirements resources = task == null ? null : task.getResources();
         return new SwarmServiceSpec(
                 spec.getName(),
-                replicated == null
-                        ? SwarmServiceSpec.SwarmServiceMode.GLOBAL
-                        : SwarmServiceSpec.SwarmServiceMode.REPLICATED,
-                replicated == null ? 0 : (int) replicated.getReplicas(),
-                container == null || container.getImage() == null ? image(spec) : container.getImage(),
+                wireMode(replicated),
+                wireReplicas(replicated),
+                image(container, spec),
                 container == null ? null : container.getHostname(),
                 strings(container == null ? null : container.getArgs()),
                 strings(container == null ? null : container.getCommand()),
                 strings(container == null ? null : container.getEnv()),
-                mounts == null
-                        ? List.of()
-                        : mounts.stream()
-                                .map(mount -> {
-                                    var mountType = mount.getType();
-                                    return new SwarmServiceSpec.Volume(
-                                            mount.getSource(),
-                                            mount.getTarget(),
-                                            mountType == null
-                                                    ? SwarmServiceSpec.Volume.MountType.BIND
-                                                    : SwarmServiceSpec.Volume.MountType.valueOf(mountType.name()),
-                                            Boolean.TRUE.equals(mount.getReadOnly()));
-                                })
-                                .toList(),
-                resources == null
-                        ? null
-                        : new SwarmServiceSpec.Resources(
-                                resourceSpec(resources.getLimits()), resourceSpec(resources.getReservations())),
+                wireMounts(container == null ? null : container.getMounts()),
+                wireResources(resources),
                 endpoint == null ? null : endpointSpec(endpoint),
                 policy(spec.getUpdateConfig()),
                 policy(spec.getRollbackConfig()));
+    }
+
+    private static TaskSpec task(ServiceSpec spec) {
+        return spec.getTaskTemplate();
+    }
+
+    private static ContainerSpec container(TaskSpec task) {
+        return task == null ? null : task.getContainerSpec();
+    }
+
+    private static ServiceReplicatedModeOptions replicated(ServiceModeConfig mode) {
+        return mode == null ? null : mode.getReplicated();
+    }
+
+    private static SwarmServiceSpec.SwarmServiceMode wireMode(ServiceReplicatedModeOptions replicated) {
+        return replicated == null
+                ? SwarmServiceSpec.SwarmServiceMode.GLOBAL
+                : SwarmServiceSpec.SwarmServiceMode.REPLICATED;
+    }
+
+    private static int wireReplicas(ServiceReplicatedModeOptions replicated) {
+        return replicated == null ? 0 : (int) replicated.getReplicas();
+    }
+
+    private static String image(ContainerSpec container, ServiceSpec spec) {
+        return container == null || container.getImage() == null ? image(spec) : container.getImage();
+    }
+
+    private static List<SwarmServiceSpec.Volume> wireMounts(List<Mount> mounts) {
+        return mounts == null
+                ? List.of()
+                : mounts.stream().map(SwarmSpecMapping::wireMount).toList();
+    }
+
+    private static SwarmServiceSpec.Volume wireMount(Mount mount) {
+        MountType mountType = mount.getType();
+        return new SwarmServiceSpec.Volume(
+                mount.getSource(),
+                mount.getTarget(),
+                mountType == null
+                        ? SwarmServiceSpec.Volume.MountType.BIND
+                        : SwarmServiceSpec.Volume.MountType.valueOf(mountType.name()),
+                Boolean.TRUE.equals(mount.getReadOnly()));
+    }
+
+    private static SwarmServiceSpec.Resources wireResources(ResourceRequirements resources) {
+        return resources == null
+                ? null
+                : new SwarmServiceSpec.Resources(
+                        resourceSpec(resources.getLimits()), resourceSpec(resources.getReservations()));
     }
 
     private static List<String> strings(List<String> values) {

@@ -108,61 +108,106 @@ public final class KbChatTool implements ChatTool {
             Principal caller, String argumentsJson, ChatRunContext run, String callId, int callIndex) {
         long started = System.nanoTime();
         try {
-            JsonNode arguments = JSON.readTree(argumentsJson);
-            if (arguments == null || !arguments.isObject()) {
-                return error("arguments must be a valid JSON object", started);
-            }
-            String query = arguments.path("query").asString(null);
-            if (query == null || query.isBlank() || query.length() > 2000) {
-                return error("query must be 1-2000 characters", started);
-            }
-            int topK = arguments.has("topK") ? arguments.path("topK").asInt() : 5;
-            if (topK < 1 || topK > 20) {
-                return error("topK must be between 1 and 20", started);
-            }
-            KbService.Mode mode = KbService.Mode.HYBRID;
-            if (arguments.has("mode")) {
-                mode = KbService.Mode.valueOf(arguments.path("mode").asString());
-            }
-            List<UUID> datasetIds = new ArrayList<>(scope);
-            if (arguments.has("datasetId") && !arguments.path("datasetId").isNull()) {
-                UUID requested = UUID.fromString(arguments.path("datasetId").asString());
-                if (!scope.isEmpty() && !scope.contains(requested)) {
-                    return error("datasetId is outside the chat's dataset scope", started);
-                }
-                datasetIds = List.of(requested);
-            }
-            KbService.SearchView view = kb.retrieve(caller, query, mode, topK, datasetIds, "tool");
-            List<Map<String, Object>> hits = new ArrayList<>();
-            for (KbService.HitView hit : view.hits()) {
-                if (hits.size() >= MAX_HITS) {
-                    break;
-                }
-                Map<String, Object> row = new LinkedHashMap<>();
-                row.put("rank", hit.rank());
-                row.put("documentId", hit.documentId().toString());
-                row.put(
-                        "datasetId",
-                        hit.datasetId() == null ? null : hit.datasetId().toString());
-                row.put("title", hit.title());
-                row.put("heading", hit.heading());
-                row.put("content", clip(hit.content(), MAX_CONTENT_CHARS));
-                row.put("score", hit.score());
-                row.put("ordinal", hit.ordinal());
-                hits.add(row);
-            }
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("hitCount", hits.size());
-            result.put("hits", hits);
-            String content = McpSensitiveData.maskExcerpt(JSON.writeValueAsString(result), MAX_OUTPUT_CHARS);
-            return new McpToolGateway.McpToolObservation(
-                    content,
-                    McpSensitiveData.maskExcerpt(content, 2_000),
-                    "OK",
-                    false,
-                    (System.nanoTime() - started) / 1_000_000);
+            Arguments arguments = parse(JSON.readTree(argumentsJson));
+            return observation(caller, arguments, started);
+        } catch (ArgumentRefused refused) {
+            return error(refused.getMessage(), started);
         } catch (JacksonException | IllegalArgumentException | IllegalStateException failure) {
             return error("kb_search arguments were refused", started);
+        }
+    }
+
+    /** Validates the tool arguments in the same order the inline checks used to run, each keeping its own message. */
+    private Arguments parse(JsonNode arguments) {
+        if (arguments == null || !arguments.isObject()) {
+            throw new ArgumentRefused("arguments must be a valid JSON object");
+        }
+        String query = arguments.path("query").asString(null);
+        if (query == null || query.isBlank() || query.length() > 2000) {
+            throw new ArgumentRefused("query must be 1-2000 characters");
+        }
+        int topK = arguments.has("topK") ? arguments.path("topK").asInt() : 5;
+        if (topK < 1 || topK > 20) {
+            throw new ArgumentRefused("topK must be between 1 and 20");
+        }
+        return new Arguments(query, topK, mode(arguments), datasetIds(arguments));
+    }
+
+    private McpToolGateway.McpToolObservation observation(Principal caller, Arguments arguments, long started) {
+        KbService.SearchView view = kb.retrieve(
+                caller, arguments.query(), arguments.mode(), arguments.topK(), arguments.datasetIds(), "tool");
+        List<Map<String, Object>> hits = rows(view.hits());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("hitCount", hits.size());
+        result.put("hits", hits);
+        String content = McpSensitiveData.maskExcerpt(JSON.writeValueAsString(result), MAX_OUTPUT_CHARS);
+        return new McpToolGateway.McpToolObservation(
+                content,
+                McpSensitiveData.maskExcerpt(content, 2_000),
+                "OK",
+                false,
+                (System.nanoTime() - started) / 1_000_000);
+    }
+
+    private static List<Map<String, Object>> rows(List<KbService.HitView> hits) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (KbService.HitView hit : hits) {
+            if (rows.size() >= MAX_HITS) {
+                break;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("rank", hit.rank());
+            row.put("documentId", hit.documentId().toString());
+            row.put(
+                    "datasetId",
+                    hit.datasetId() == null ? null : hit.datasetId().toString());
+            row.put("title", hit.title());
+            row.put("heading", hit.heading());
+            row.put("content", clip(hit.content(), MAX_CONTENT_CHARS));
+            row.put("score", hit.score());
+            row.put("ordinal", hit.ordinal());
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    private static KbService.Mode mode(JsonNode arguments) {
+        if (!arguments.has("mode")) {
+            return KbService.Mode.HYBRID;
+        }
+        try {
+            return KbService.Mode.valueOf(arguments.path("mode").asString());
+        } catch (IllegalArgumentException refused) {
+            throw new ArgumentRefused("kb_search arguments were refused");
+        }
+    }
+
+    private List<UUID> datasetIds(JsonNode arguments) {
+        List<UUID> datasetIds = new ArrayList<>(scope);
+        if (arguments.has("datasetId") && !arguments.path("datasetId").isNull()) {
+            final UUID requested;
+            try {
+                requested = UUID.fromString(arguments.path("datasetId").asString());
+            } catch (IllegalArgumentException refused) {
+                throw new ArgumentRefused("kb_search arguments were refused");
+            }
+            if (!scope.isEmpty() && !scope.contains(requested)) {
+                throw new ArgumentRefused("datasetId is outside the chat's dataset scope");
+            }
+            datasetIds = List.of(requested);
+        }
+        return datasetIds;
+    }
+
+    private record Arguments(String query, int topK, KbService.Mode mode, List<UUID> datasetIds) {}
+
+    /** A refusal whose message is the one the caller sees, rather than the generic argument-failure wording. */
+    private static final class ArgumentRefused extends IllegalArgumentException {
+
+        private static final long serialVersionUID = 1L;
+
+        ArgumentRefused(String message) {
+            super(message);
         }
     }
 

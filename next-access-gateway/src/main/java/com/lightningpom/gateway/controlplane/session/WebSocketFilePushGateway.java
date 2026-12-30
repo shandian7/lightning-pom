@@ -319,22 +319,28 @@ public class WebSocketFilePushGateway implements FilePushGateway {
             if (reply == null) {
                 continue;
             }
-            if (reply instanceof AgentSession.SessionGone) {
-                // The session ended. Reporting this as a timeout would tell the operator that a machine
-                // which is not connected is merely slow, and would cost the whole reply deadline to say it.
-                throw new AgentUnreachableException("the session ended during transfer " + transferId);
-            }
-            if (reply instanceof FileCancel cancelled) {
-                // Either the peer gave up on its own half, or this instance cancelled the transfer and woke
-                // its own driver through the queue. Both mean the same thing to whoever is blocked here.
-                throw new FileTransferRejectedException(ErrorCode.CANCELLED, cancelled.reason());
-            }
-            if (reply instanceof FileFinished finished && !finished.succeeded()) {
-                throw new FileTransferRejectedException(finished.code(), finished.detail());
-            }
-            if (expected.isInstance(reply)) {
-                return expected.cast(reply);
+            Optional<T> matched = classify(reply, expected, transferId);
+            if (matched.isPresent()) {
+                return matched.get();
             }
         }
+    }
+
+    /** Raises every terminal frame that must reach the caller, and answers the one reply kind being awaited. */
+    private <T> Optional<T> classify(TransferFrame reply, Class<T> expected, String transferId) {
+        if (reply instanceof AgentSession.SessionGone) {
+            // The session ended. Reporting this as a timeout would tell the operator that a machine
+            // which is not connected is merely slow, and would cost the whole reply deadline to say it.
+            throw new AgentUnreachableException("the session ended during transfer " + transferId);
+        }
+        if (reply instanceof FileCancel cancelled) {
+            // Either the peer gave up on its own half, or this instance cancelled the transfer and woke
+            // its own driver through the queue. Both mean the same thing to whoever is blocked here.
+            throw new FileTransferRejectedException(ErrorCode.CANCELLED, cancelled.reason());
+        }
+        if (reply instanceof FileFinished finished && !finished.succeeded()) {
+            throw new FileTransferRejectedException(finished.code(), finished.detail());
+        }
+        return expected.isInstance(reply) ? Optional.of(expected.cast(reply)) : Optional.empty();
     }
 }

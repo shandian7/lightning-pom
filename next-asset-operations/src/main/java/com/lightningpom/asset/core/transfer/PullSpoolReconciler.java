@@ -73,53 +73,66 @@ public final class PullSpoolReconciler {
         Objects.requireNonNull(now, "now");
         int closed = 0;
         for (SpoolLeftovers.Delivered delivered : leftovers.delivered()) {
-            Optional<Transfer> found = ledger.findById(delivered.transferId());
-            if (found.isEmpty() || found.get().state() != State.IN_FLIGHT) {
-                continue;
-            }
-            String detail = AuditDetails.of(
-                    "outcome", "reconciled", "sizeBytes", delivered.sizeBytes(), "sha256", delivered.sha256());
-            // One leftover that cannot be closed must not stop the others: its row stays IN_FLIGHT and the
-            // next pull retries it, while the remaining leftovers are still evidence nobody else will close.
-            try {
-                if (close(
-                        found.get(),
-                        State.COMPLETED,
-                        delivered.sizeBytes(),
-                        new Verified(delivered.sizeBytes(), delivered.sha256()),
-                        detail,
-                        now)) {
-                    closed++;
-                }
-            } catch (RuntimeException cannotClose) {
-                // swallow: the unit of work rolled the ledger write back with the audit append; nothing changed.
-
-                System.getLogger(PullSpoolReconciler.class.getName())
-                        .log(System.Logger.Level.WARNING, "best-effort operation failed", cannotClose);
-            }
+            closed += closeDelivered(delivered, now);
         }
         for (String abandoned : leftovers.abandoned()) {
-            Optional<Transfer> found = ledger.findById(abandoned);
-            if (found.isEmpty() || found.get().state() != State.IN_FLIGHT) {
-                continue;
-            }
-            String detail = AuditDetails.of(
-                    "outcome",
-                    "failed",
-                    "reason",
-                    "the receiving instance never finished the file; its own deadline passed");
-            try {
-                if (close(found.get(), State.FAILED, found.get().bytesTransferred(), null, detail, now)) {
-                    closed++;
-                }
-            } catch (RuntimeException cannotClose) {
-                // swallow: same rule as the published half: the failure is confined to this leftover.
-
-                System.getLogger(PullSpoolReconciler.class.getName())
-                        .log(System.Logger.Level.WARNING, "best-effort operation failed", cannotClose);
-            }
+            closed += closeAbandoned(abandoned, now);
         }
         return closed;
+    }
+
+    /**
+     * Closes one published download. A leftover that cannot be closed must not stop the others: its row stays
+     * IN_FLIGHT and the next pull retries it, while the remaining leftovers are still evidence nobody else
+     * will close. Returns how many rows (0 or 1) this leftover contributed.
+     */
+    private int closeDelivered(SpoolLeftovers.Delivered delivered, Instant now) {
+        Optional<Transfer> found = ledger.findById(delivered.transferId());
+        if (found.isEmpty() || found.get().state() != State.IN_FLIGHT) {
+            return 0;
+        }
+        String detail = AuditDetails.of(
+                "outcome", "reconciled", "sizeBytes", delivered.sizeBytes(), "sha256", delivered.sha256());
+        try {
+            return close(
+                            found.get(),
+                            State.COMPLETED,
+                            delivered.sizeBytes(),
+                            new Verified(delivered.sizeBytes(), delivered.sha256()),
+                            detail,
+                            now)
+                    ? 1
+                    : 0;
+        } catch (RuntimeException cannotClose) {
+            // swallow: the unit of work rolled the ledger write back with the audit append; nothing changed.
+            logBestEffortFailure(cannotClose);
+            return 0;
+        }
+    }
+
+    /** Closes one half-received transfer whose own deadline passed; same best-effort rule as the published half. */
+    private int closeAbandoned(String abandoned, Instant now) {
+        Optional<Transfer> found = ledger.findById(abandoned);
+        if (found.isEmpty() || found.get().state() != State.IN_FLIGHT) {
+            return 0;
+        }
+        String detail = AuditDetails.of(
+                "outcome",
+                "failed",
+                "reason",
+                "the receiving instance never finished the file; its own deadline passed");
+        try {
+            return close(found.get(), State.FAILED, found.get().bytesTransferred(), null, detail, now) ? 1 : 0;
+        } catch (RuntimeException cannotClose) {
+            // swallow: same rule as the published half: the failure is confined to this leftover.
+            logBestEffortFailure(cannotClose);
+            return 0;
+        }
+    }
+
+    private static void logBestEffortFailure(RuntimeException failure) {
+        System.getLogger(PullSpoolReconciler.class.getName())
+                .log(System.Logger.Level.WARNING, "best-effort operation failed", failure);
     }
 
     private boolean close(

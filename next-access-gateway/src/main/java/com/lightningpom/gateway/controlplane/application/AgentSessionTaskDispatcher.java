@@ -237,10 +237,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
         }
 
         Optional<Route> route = registry.findActive(task.tenant(), task.agent(), clock.instant());
-        if (route.isEmpty()
-                || !instanceId.equals(route.get().ownerInstanceId())
-                || !task.sessionId().equals(route.get().sessionId())
-                || task.generation() != route.get().generation()) {
+        if (routeLost(task, route)) {
             LOG.log(
                     System.Logger.Level.WARNING,
                     "cluster agent-session task " + task.id() + " type=" + task.type() + " agent=" + task.agent()
@@ -258,8 +255,21 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
             return;
         }
 
+        dispatchOrRecordFailure(task, agent.get(), prepared.spec());
+    }
+
+    /** The route must still name this owner, this session and this generation; anything else is unreachable. */
+    private boolean routeLost(Task task, Optional<Route> route) {
+        return route.isEmpty()
+                || !instanceId.equals(route.get().ownerInstanceId())
+                || !task.sessionId().equals(route.get().sessionId())
+                || task.generation() != route.get().generation();
+    }
+
+    /** One local dispatch; every failure kind keeps its own mapping so the origin rebuilds the cause. */
+    private void dispatchOrRecordFailure(Task task, AgentRecord agent, CommandExecutionSpec spec) {
         try {
-            CommandResult result = local.dispatch(agent.get(), prepared.spec());
+            CommandResult result = local.dispatch(agent, spec);
             String plaintext = codec.encodeBody(result);
             tasks.succeed(task.id(), instanceId, cipher.seal(task.metadata(), plaintext), clock.instant());
         } catch (CommandTimedOutException timedOut) {

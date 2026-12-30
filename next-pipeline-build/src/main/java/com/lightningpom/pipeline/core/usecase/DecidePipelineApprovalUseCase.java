@@ -276,12 +276,7 @@ public final class DecidePipelineApprovalUseCase {
         PipelineRun run = pending.run();
         PipelineStageRun stage = pending.stage();
         boolean approved = decision == PipelineApprovalStatus.APPROVED;
-        String reason = switch (decision) {
-            case APPROVED -> null;
-            case REJECTED -> "APPROVAL_REJECTED";
-            case TIMED_OUT -> "APPROVAL_TIMEOUT";
-            case PENDING -> throw new IllegalArgumentException("an approval decision cannot be PENDING");
-        };
+        String reason = decisionReason(decision);
         if (!approvals.decide(
                 run.tenantId(),
                 stage.id(),
@@ -305,33 +300,50 @@ public final class DecidePipelineApprovalUseCase {
                 now)) {
             throw new ApprovalNotPendingException("approval stage left its waiting state");
         }
+        RunAdvancement advancement = advanceRun(run, approved, reason, now);
+        if (!advancement.advanced()) {
+            throw new ApprovalNotPendingException("approval run left its paused state");
+        }
+        if (advancement.terminal() && chainEnqueuer != null) {
+            chainEnqueuer.enqueue(run.tenantId(), run.id(), now);
+        }
+        return true;
+    }
+
+    private static String decisionReason(PipelineApprovalStatus decision) {
+        return switch (decision) {
+            case APPROVED -> null;
+            case REJECTED -> "APPROVAL_REJECTED";
+            case TIMED_OUT -> "APPROVAL_TIMEOUT";
+            case PENDING -> throw new IllegalArgumentException("an approval decision cannot be PENDING");
+        };
+    }
+
+    /**
+     * Resumes or finishes the run behind a decided gate. A v2 run always resumes unless it never paused; a
+     * legacy run only resumes on approval and finishes as failed otherwise, reporting that terminal outcome
+     * so the caller can enqueue the follow-up chain.
+     */
+    private RunAdvancement advanceRun(PipelineRun run, boolean approved, String reason, Instant now) {
         boolean pipelineBarrier = run.status() == PipelineRunStatus.PAUSED;
         boolean advanced;
         boolean terminal = false;
         if (run.execution().definitionFormatVersion() == 2) {
             advanced = !pipelineBarrier
                     || runs.resumeRun(run.tenantId(), run.id(), run.fencingToken(), now.plus(lease), now);
+        } else if (!pipelineBarrier) {
+            advanced = true;
+        } else if (approved) {
+            advanced = runs.resumeRun(run.tenantId(), run.id(), run.fencingToken(), now.plus(lease), now);
         } else {
-            advanced = !pipelineBarrier
-                    || (approved
-                            ? runs.resumeRun(run.tenantId(), run.id(), run.fencingToken(), now.plus(lease), now)
-                            : (terminal = runs.finishRun(
-                                    run.tenantId(),
-                                    run.id(),
-                                    run.fencingToken(),
-                                    PipelineRunStatus.FAILED,
-                                    reason,
-                                    reason,
-                                    now)));
+            terminal = runs.finishRun(
+                    run.tenantId(), run.id(), run.fencingToken(), PipelineRunStatus.FAILED, reason, reason, now);
+            advanced = terminal;
         }
-        if (!advanced) {
-            throw new ApprovalNotPendingException("approval run left its paused state");
-        }
-        if (terminal && chainEnqueuer != null) {
-            chainEnqueuer.enqueue(run.tenantId(), run.id(), now);
-        }
-        return true;
+        return new RunAdvancement(advanced, terminal);
     }
+
+    private record RunAdvancement(boolean advanced, boolean terminal) {}
 
     private static AuditEvent auditEvent(
             PipelineRun run,

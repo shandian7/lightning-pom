@@ -80,10 +80,7 @@ public class PipelineLogSink {
         StringBuilder chunk = new StringBuilder();
         int chunkBytes = 0;
         for (int offset = 0; offset < text.length(); ) {
-            int end = Math.min(text.length(), offset + 16_384);
-            if (end < text.length() && Character.isLowSurrogate(text.charAt(end))) {
-                end--;
-            }
+            int end = partEnd(text, offset);
             String part = text.substring(offset, end);
             offset = end;
             byte[] encoded = line(cursor, stream, part).getBytes(StandardCharsets.UTF_8);
@@ -108,8 +105,7 @@ public class PipelineLogSink {
                 });
                 return;
             }
-            if (!chunk.isEmpty()
-                    && (chunkBytes + encoded.length > MAX_CHUNK_BYTES || entries.size() == MAX_CHUNK_ENTRIES)) {
+            if (chunkFull(chunk, chunkBytes, encoded.length, entries.size())) {
                 flush(run, current, cursor, chunk, chunkBytes);
                 cursor += entries.size();
                 entries = new ArrayList<>();
@@ -124,6 +120,18 @@ public class PipelineLogSink {
         if (!chunk.isEmpty()) {
             flush(run, current, cursor, chunk, chunkBytes);
         }
+    }
+
+    private static int partEnd(String text, int offset) {
+        int end = Math.min(text.length(), offset + 16_384);
+        if (end < text.length() && Character.isLowSurrogate(text.charAt(end))) {
+            end--;
+        }
+        return end;
+    }
+
+    private static boolean chunkFull(StringBuilder chunk, int chunkBytes, int encodedBytes, int entryCount) {
+        return !chunk.isEmpty() && (chunkBytes + encodedBytes > MAX_CHUNK_BYTES || entryCount == MAX_CHUNK_ENTRIES);
     }
 
     private String line(long seq, BuildLogStream stream, String text) {

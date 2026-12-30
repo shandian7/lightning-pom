@@ -117,6 +117,22 @@ public final class StartBuildReleaseUseCase {
     public BuildReleaseBatch start(
             Principal caller, TenantId tenant, UUID configId, UUID runId, Request request, Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        validateRequest(request);
+        BuildConfig config = loadConfig(caller, tenant, configId);
+        loadSucceededRun(tenant, configId, runId);
+        requireScripts(tenant, request);
+
+        UUID batchId = UUID.randomUUID();
+        ReleaseTargets rows = buildTargets(caller, tenant, configId, runId, request, batchId, now);
+        BuildReleaseBatch batch = createRunningBatch(tenant, configId, runId, request, batchId, rows, caller, now);
+        appendStartAudit(
+                caller, tenant, config, runId, rows.agentNames(), rows.targets().size(), batchId, now);
+        driver.dispatch(batch, List.copyOf(rows.targets()), caller);
+        return batch;
+    }
+
+    /** The shape checks that need no store: one target at least, the cap, both before any row exists. */
+    private static void validateRequest(Request request) {
         if (request == null || request.targets() == null || request.targets().isEmpty()) {
             throw new IllegalArgumentException("a release needs at least one target");
         }
@@ -124,12 +140,19 @@ public final class StartBuildReleaseUseCase {
             throw new IllegalArgumentException("a release has at most " + BuildReleaseBatch.MAX_TARGETS
                     + " targets, got " + request.targets().size());
         }
+    }
 
+    private BuildConfig loadConfig(Principal caller, TenantId tenant, UUID configId) {
         BuildConfig config = configs.find(tenant, configId)
                 .orElseThrow(() ->
                         new BuildConfigNotFoundException("no build configuration " + configId + " in this tenant"));
         RoleBasedAuthorizer.requireRow(
                 caller, ACTION, ResourceType.BUILD_CONFIG, tenant, config.id(), config.createdBy());
+        return config;
+    }
+
+    /** The run must belong to this configuration and have succeeded; anything else has nothing to ship. */
+    private BuildRun loadSucceededRun(TenantId tenant, UUID configId, UUID runId) {
         BuildRun run = runs.find(tenant, runId)
                 .filter(found -> found.configId().equals(configId))
                 .orElseThrow(() -> new BuildRunNotFoundException(
@@ -139,6 +162,11 @@ public final class StartBuildReleaseUseCase {
                     BuildReleaseRefusedException.Reason.NOT_SUCCEEDED,
                     "run " + runId + " is " + run.status() + "; only a succeeded run has artifacts to release");
         }
+        return run;
+    }
+
+    /** The scripts are validated here rather than at execution so a typo answers 404 while the form is open. */
+    private void requireScripts(TenantId tenant, Request request) {
         if (request.preScriptId() != null) {
             scripts.find(tenant, request.preScriptId())
                     .orElseThrow(() ->
@@ -149,8 +177,14 @@ public final class StartBuildReleaseUseCase {
                     .orElseThrow(() ->
                             new ScriptNotFoundException("no script " + request.postScriptId() + " for this tenant"));
         }
+    }
 
-        UUID batchId = UUID.randomUUID();
+    /**
+     * Every target becomes a running row, in the order named; the same agent root path may appear once per
+     * release. The row id sequence follows the loop, unchanged.
+     */
+    private ReleaseTargets buildTargets(
+            Principal caller, TenantId tenant, UUID configId, UUID runId, Request request, UUID batchId, Instant now) {
         Set<String> seen = new HashSet<>();
         List<BuildRelease> targets = new ArrayList<>(request.targets().size());
         List<String> agentNames = new ArrayList<>(request.targets().size());
@@ -190,14 +224,26 @@ public final class StartBuildReleaseUseCase {
             targets.add(row);
             agentNames.add(agent.name());
         }
+        return new ReleaseTargets(targets, agentNames);
+    }
 
+    /** The running batch plus its rows in one write; a lost claim refuses with whoever holds the run. */
+    private BuildReleaseBatch createRunningBatch(
+            TenantId tenant,
+            UUID configId,
+            UUID runId,
+            Request request,
+            UUID batchId,
+            ReleaseTargets rows,
+            Principal caller,
+            Instant now) {
         BuildReleaseBatch batch = new BuildReleaseBatch(
                 batchId,
                 tenant,
                 configId,
                 runId,
                 BuildReleaseBatchStatus.RUNNING,
-                targets.size(),
+                rows.targets().size(),
                 0,
                 0,
                 request.preScriptId(),
@@ -209,7 +255,7 @@ public final class StartBuildReleaseUseCase {
                 0,
                 null,
                 null);
-        boolean claimed = releases.createRunning(batch, targets);
+        boolean claimed = releases.createRunning(batch, rows.targets());
         if (!claimed) {
             String holder = releases.findRunningForRun(tenant, runId)
                     .map(other -> other.id().toString())
@@ -218,11 +264,23 @@ public final class StartBuildReleaseUseCase {
                     BuildReleaseRefusedException.Reason.ALREADY_RUNNING,
                     "run " + runId + " already has release " + holder + " running");
         }
+        return batch;
+    }
 
+    /** The start event travels inside the unit of work; a rolled-back append leaves the structured gap tick. */
+    private void appendStartAudit(
+            Principal caller,
+            TenantId tenant,
+            BuildConfig config,
+            UUID runId,
+            List<String> agentNames,
+            int count,
+            UUID batchId,
+            Instant now) {
         String detail = AuditDetails.of(
                 "name", config.name(),
                 "runId", runId.toString(),
-                "count", targets.size(),
+                "count", count,
                 "agent", targetNames(agentNames));
         try {
             unitOfWork.run(() -> audit.append(
@@ -236,9 +294,6 @@ public final class StartBuildReleaseUseCase {
                     "action=" + VERB + " releaseId=" + batchId + " runId=" + runId + " tenant=" + tenant,
                     rolledBack);
         }
-
-        driver.dispatch(batch, List.copyOf(targets), caller);
-        return batch;
     }
 
     /** The agent names in the start event, bounded so one long batch cannot fill the chain with a list. */
@@ -275,4 +330,7 @@ public final class StartBuildReleaseUseCase {
      * @param postScriptId optional script run on every target after its last artifact landed
      */
     public record Request(List<Target> targets, UUID preScriptId, UUID postScriptId) {}
+
+    /** The assembled release rows and their agent names, in target order. */
+    private record ReleaseTargets(List<BuildRelease> targets, List<String> agentNames) {}
 }

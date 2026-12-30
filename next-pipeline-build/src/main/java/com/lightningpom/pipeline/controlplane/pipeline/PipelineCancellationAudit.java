@@ -74,24 +74,13 @@ public class PipelineCancellationAudit {
     }
 
     public void acknowledge(AgentRecord agent, StageExitAck ack) {
-        final UUID runId;
-        final UUID stageRunId;
-        final PipelineCancelResult result;
-        String rawRunId = ack.runId();
-        String rawStageRunId = ack.stageRunId();
-        var rawResult = ack.result();
-        if (rawRunId == null || rawStageRunId == null || rawResult == null) {
-            LOG.warn("ignoring incomplete pipeline stage exit acknowledgement from agent {}", agent.id());
+        ParsedAck parsed = parseAcknowledgement(agent, ack);
+        if (parsed == null) {
             return;
         }
-        try {
-            runId = UUID.fromString(rawRunId);
-            stageRunId = UUID.fromString(rawStageRunId);
-            result = PipelineCancelResult.valueOf(rawResult.name());
-        } catch (IllegalArgumentException invalid) {
-            LOG.warn("ignoring malformed pipeline stage exit acknowledgement from agent {}", agent.id(), invalid);
-            return;
-        }
+        UUID runId = parsed.runId();
+        UUID stageRunId = parsed.stageRunId();
+        PipelineCancelResult result = parsed.result();
         UUID tenantId = agent.tenant().value();
         PipelineStageRun stage = store.findStage(tenantId, stageRunId)
                 .filter(found -> found.runId().equals(runId))
@@ -99,39 +88,10 @@ public class PipelineCancellationAudit {
         PipelineCancelResult confirmed = ack.descendantsExited() ? result : PipelineCancelResult.TIMEOUT;
         PipelineRun run = store.findRun(tenantId, runId).orElse(null);
         unitOfWork.run(() -> {
-            boolean written = store.acknowledgeStageCancel(
-                    tenantId,
-                    runId,
-                    stageRunId,
-                    ack.attempt(),
-                    ack.ackToken(),
-                    confirmed,
-                    ack.descendantsExited(),
-                    false,
-                    clock.instant());
-            boolean late = false;
-            if (!written) {
-                // The run was written off before the machine answered (recovery, or a cancellation deadline
-                // that passed). The verdict stands; the answer is still worth keeping, because "the process is
-                // gone" is the one fact that lets the console stop saying it could not confirm.
-                late = store.recordLateCancelAck(
-                        tenantId, runId, stageRunId, ack.attempt(), ack.ackToken(), confirmed, clock.instant());
-                written = late;
-            }
-            boolean buildWritten = false;
-            if (stage != null && stage.buildRunId() != null) {
-                // StageExitAck.runId is the pipeline run id. The build row must be resolved through the stage,
-                // not by treating that pipeline id as a build run id.
-                buildWritten = builds.acknowledgeCancel(
-                        TenantId.parse(tenantId.toString()),
-                        stage.buildRunId(),
-                        ack.ackToken(),
-                        ack.result(),
-                        ack.descendantsExited(),
-                        clock.instant());
-            }
-            if (written || buildWritten) {
-                if (written && stage != null && stage.cancelRequestedAt() != null) {
+            AckWrite ackWrite = writeAcknowledgement(tenantId, runId, stageRunId, ack, confirmed);
+            boolean buildWritten = acknowledgeBuild(tenantId, stage, ack);
+            if (ackWrite.written() || buildWritten) {
+                if (ackWrite.written() && stage != null && stage.cancelRequestedAt() != null) {
                     metrics.cancelAckConverged(Duration.between(stage.cancelRequestedAt(), clock.instant()));
                 }
                 audit.append(AuditEvent.of(
@@ -145,11 +105,73 @@ public class PipelineCancellationAudit {
                                 "stageRunId", stageRunId.toString(),
                                 "attempt", ack.attempt(),
                                 "outcome", confirmed.name(),
-                                "late", late),
+                                "late", ackWrite.late()),
                         clock.instant()));
             }
             return null;
         });
         CompletableFuture.runAsync(() -> events.publishEvent(new PipelineProgressEvent("CANCEL_ACK:" + stageRunId)));
     }
+
+    private static ParsedAck parseAcknowledgement(AgentRecord agent, StageExitAck ack) {
+        String rawRunId = ack.runId();
+        String rawStageRunId = ack.stageRunId();
+        var rawResult = ack.result();
+        if (rawRunId == null || rawStageRunId == null || rawResult == null) {
+            LOG.warn("ignoring incomplete pipeline stage exit acknowledgement from agent {}", agent.id());
+            return null;
+        }
+        try {
+            return new ParsedAck(
+                    UUID.fromString(rawRunId),
+                    UUID.fromString(rawStageRunId),
+                    PipelineCancelResult.valueOf(rawResult.name()));
+        } catch (IllegalArgumentException invalid) {
+            LOG.warn("ignoring malformed pipeline stage exit acknowledgement from agent {}", agent.id(), invalid);
+            return null;
+        }
+    }
+
+    private AckWrite writeAcknowledgement(
+            UUID tenantId, UUID runId, UUID stageRunId, StageExitAck ack, PipelineCancelResult confirmed) {
+        boolean written = store.acknowledgeStageCancel(
+                tenantId,
+                runId,
+                stageRunId,
+                ack.attempt(),
+                ack.ackToken(),
+                confirmed,
+                ack.descendantsExited(),
+                false,
+                clock.instant());
+        boolean late = false;
+        if (!written) {
+            // The run was written off before the machine answered (recovery, or a cancellation deadline
+            // that passed). The verdict stands; the answer is still worth keeping, because "the process is
+            // gone" is the one fact that lets the console stop saying it could not confirm.
+            late = store.recordLateCancelAck(
+                    tenantId, runId, stageRunId, ack.attempt(), ack.ackToken(), confirmed, clock.instant());
+            written = late;
+        }
+        return new AckWrite(written, late);
+    }
+
+    private boolean acknowledgeBuild(UUID tenantId, PipelineStageRun stage, StageExitAck ack) {
+        if (stage == null || stage.buildRunId() == null) {
+            return false;
+        }
+        // StageExitAck.runId is the pipeline run id. The build row must be resolved through the stage,
+        // not by treating that pipeline id as a build run id.
+        return builds.acknowledgeCancel(
+                TenantId.parse(tenantId.toString()),
+                stage.buildRunId(),
+                ack.ackToken(),
+                ack.result(),
+                ack.descendantsExited(),
+                clock.instant());
+    }
+
+    private record ParsedAck(UUID runId, UUID stageRunId, PipelineCancelResult result) {}
+
+    private record AckWrite(boolean written, boolean late) {}
 }

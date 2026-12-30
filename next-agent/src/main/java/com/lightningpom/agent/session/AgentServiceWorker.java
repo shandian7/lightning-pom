@@ -143,57 +143,87 @@ final class AgentServiceWorker {
         }
         synchronized (services) {
             ManagedService current = services.get(frame.serviceId());
-            Long tombstoned = tombstones.get(frame.serviceId());
-            if (!frame.delete() && tombstoned != null && frame.version() <= tombstoned) {
-                reports.ack(frame, false, "TOMBSTONED");
-                return;
-            }
-            if (!frame.delete() && current != null && current.definition.version() > frame.version()) {
-                reports.ack(frame, false, "STALE_VERSION");
+            if (rejectStaleFrame(frame, current)) {
                 return;
             }
             if (frame.delete()) {
-                if (current != null) {
-                    process.stop(current);
-                    ServiceLogRequests.closeSink(current);
-                    logs.deleteAll(frame.serviceId());
-                    services.remove(frame.serviceId());
-                }
-                // The version the delete was issued with is the floor: an older frame that crosses this one
-                // must not bring the service back after an offline restart.
-                tombstones.merge(frame.serviceId(), frame.version(), Math::max);
-                persist();
-                reports.ack(frame, true, null);
+                applyDelete(frame, current);
                 return;
             }
             ServiceDefinitionPayload definition = frame.definition();
-            if (current != null
-                    && current.definition.version() == definition.version()
-                    && !current.definition.equals(definition)) {
-                reports.ack(frame, false, "VERSION_REUSED");
+            if (rejectRedundantUpdate(frame, definition, current)) {
                 return;
             }
-            if (current != null && current.definition.equals(definition)) {
-                // An identical re-delivery (the control plane's reconcile on reconnect) is a no-op: disturbing
-                // the running process every time the session re-authenticates would restart a healthy service.
-                reports.ack(frame, true, null);
-                return;
-            }
-            if (current != null) {
-                process.stop(current);
-                ServiceLogRequests.closeSink(current);
-            }
-            ManagedService managed = new ManagedService(definition);
-            services.put(frame.serviceId(), managed);
-            tombstones.remove(frame.serviceId());
-            persist();
+            adoptDefinition(frame, definition, current);
+        }
+    }
+
+    /** Tombstoned or older-than-cached frames are acknowledged as stale and never touch the service. */
+    private boolean rejectStaleFrame(ServiceDefinitionFrame frame, ManagedService current) {
+        Long tombstoned = tombstones.get(frame.serviceId());
+        if (!frame.delete() && tombstoned != null && frame.version() <= tombstoned) {
+            reports.ack(frame, false, "TOMBSTONED");
+            return true;
+        }
+        if (!frame.delete() && current != null && current.definition.version() > frame.version()) {
+            reports.ack(frame, false, "STALE_VERSION");
+            return true;
+        }
+        return false;
+    }
+
+    /** A delete stops the running service, drops its logs, and leaves a version floor as its tombstone. */
+    private void applyDelete(ServiceDefinitionFrame frame, ManagedService current) {
+        if (current != null) {
+            process.stop(current);
+            ServiceLogRequests.closeSink(current);
+            logs.deleteAll(frame.serviceId());
+            services.remove(frame.serviceId());
+        }
+        // The version the delete was issued with is the floor: an older frame that crosses this one
+        // must not bring the service back after an offline restart.
+        tombstones.merge(frame.serviceId(), frame.version(), Math::max);
+        persist();
+        reports.ack(frame, true, null);
+    }
+
+    /**
+     * A same-version payload that differs reuses the version; an identical re-delivery (the control plane's
+     * reconcile on reconnect) is a no-op: disturbing the running process every time the session
+     * re-authenticates would restart a healthy service.
+     */
+    private boolean rejectRedundantUpdate(
+            ServiceDefinitionFrame frame, ServiceDefinitionPayload definition, ManagedService current) {
+        if (current != null
+                && current.definition.version() == definition.version()
+                && !current.definition.equals(definition)) {
+            reports.ack(frame, false, "VERSION_REUSED");
+            return true;
+        }
+        if (current != null && current.definition.equals(definition)) {
             reports.ack(frame, true, null);
-            if (definition.autoStart()) {
-                synchronized (managed) {
-                    managed.desired = ServiceDesiredState.RUNNING;
-                }
-                commands.execute(() -> process.start(managed, false));
+            return true;
+        }
+        return false;
+    }
+
+    /** Stops the old instance, caches the new definition, clears its tombstone, persists and maybe auto-starts. */
+    private void adoptDefinition(
+            ServiceDefinitionFrame frame, ServiceDefinitionPayload definition, ManagedService current) {
+        if (current != null) {
+            process.stop(current);
+            ServiceLogRequests.closeSink(current);
+        }
+        ManagedService managed = new ManagedService(definition);
+        services.put(frame.serviceId(), managed);
+        tombstones.remove(frame.serviceId());
+        persist();
+        reports.ack(frame, true, null);
+        if (definition.autoStart()) {
+            synchronized (managed) {
+                managed.desired = ServiceDesiredState.RUNNING;
             }
+            commands.execute(() -> process.start(managed, false));
         }
     }
 

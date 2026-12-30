@@ -71,6 +71,21 @@ public final class RunBuildTriggerUseCase {
     }
 
     public BuildRun run(String token, Instant now) {
+        BuildTrigger trigger = resolveTrigger(token, now);
+        PermissionSnapshot snapshot = requireCreatorRights(trigger);
+        if (!triggers.claim(BuildTriggerTokens.digest(token), now)) {
+            throw new BuildTriggerThrottledException(
+                    "wait " + trigger.minIntervalSeconds() + " seconds between uses of this trigger");
+        }
+
+        // The start's own row-scope check reads the request-scoped snapshot; this door has no request, so it
+        // binds the owner's for exactly that half. ScopedValue ends the binding here, even on an exception,
+        // with no restore step that could leave a stale snapshot on the pooled request thread.
+        return PermissionContext.callWith(
+                snapshot, () -> runs.startFromTrigger(trigger.tenant(), trigger.configId(), trigger.id(), now));
+    }
+
+    private BuildTrigger resolveTrigger(String token, Instant now) {
         if (!BuildTriggerTokens.looksLikeToken(token)) {
             throw new BuildTriggerRejectedException("the token is not valid");
         }
@@ -85,7 +100,10 @@ public final class RunBuildTriggerUseCase {
         if (tenants.statusOf(trigger.tenant()) == TenantStatus.SUSPENDED) {
             throw new BuildTriggerForbiddenException("this tenant is suspended");
         }
+        return trigger;
+    }
 
+    private PermissionSnapshot requireCreatorRights(BuildTrigger trigger) {
         PermissionSnapshot snapshot = permissions.resolve(trigger.tenant(), trigger.createdBy());
         Set<Role> roles;
         try {
@@ -97,16 +115,6 @@ public final class RunBuildTriggerUseCase {
         if (snapshot == null || !snapshot.allows(Action.MANAGE_BUILDS) || roles.isEmpty()) {
             throw new BuildTriggerForbiddenException("the trigger's creator may no longer start builds");
         }
-
-        if (!triggers.claim(BuildTriggerTokens.digest(token), now)) {
-            throw new BuildTriggerThrottledException(
-                    "wait " + trigger.minIntervalSeconds() + " seconds between uses of this trigger");
-        }
-
-        // The start's own row-scope check reads the request-scoped snapshot; this door has no request, so it
-        // binds the owner's for exactly that half. ScopedValue ends the binding here, even on an exception,
-        // with no restore step that could leave a stale snapshot on the pooled request thread.
-        return PermissionContext.callWith(
-                snapshot, () -> runs.startFromTrigger(trigger.tenant(), trigger.configId(), trigger.id(), now));
+        return snapshot;
     }
 }

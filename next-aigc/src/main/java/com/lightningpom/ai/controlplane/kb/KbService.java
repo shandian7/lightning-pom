@@ -241,23 +241,39 @@ public final class KbService {
     }
 
     private static void validateDataset(DatasetBody body) {
-        if (body == null
-                || body.name() == null
-                || body.name().isBlank()
-                || body.name().length() > 200) {
-            throw new IllegalArgumentException("a dataset name is required and at most 200 characters");
-        }
-        if (body.description() != null && body.description().length() > 500) {
-            throw new IllegalArgumentException("a dataset description is at most 500 characters");
-        }
-        int topK = body.topK() == null ? 5 : body.topK();
-        double threshold = body.scoreThreshold() == null ? 0.30 : body.scoreThreshold();
+        requireValidName(body);
+        requireValidDescription(body);
+        int topK = defaultTopK(body.topK());
+        double threshold = defaultThreshold(body.scoreThreshold());
         if (topK < 1 || topK > 50) {
             throw new IllegalArgumentException("topK must be between 1 and 50");
         }
         if (threshold < 0 || threshold > 1) {
             throw new IllegalArgumentException("scoreThreshold must be between 0 and 1");
         }
+    }
+
+    private static void requireValidName(DatasetBody body) {
+        if (body == null
+                || body.name() == null
+                || body.name().isBlank()
+                || body.name().length() > 200) {
+            throw new IllegalArgumentException("a dataset name is required and at most 200 characters");
+        }
+    }
+
+    private static void requireValidDescription(DatasetBody body) {
+        if (body.description() != null && body.description().length() > 500) {
+            throw new IllegalArgumentException("a dataset description is at most 500 characters");
+        }
+    }
+
+    private static int defaultTopK(Integer topK) {
+        return topK == null ? 5 : topK;
+    }
+
+    private static double defaultThreshold(Double scoreThreshold) {
+        return scoreThreshold == null ? 0.30 : scoreThreshold;
     }
 
     // ---------------------------------------------------------------- retrieval

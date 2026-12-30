@@ -28,7 +28,6 @@ import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGrant;
-import com.lightningpom.core.pipeline.PipelineHookRateLimitException;
 import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineTemplateShare;
 import com.lightningpom.core.port.UnitOfWork;
@@ -40,15 +39,8 @@ import com.lightningpom.identity.client.PipelineClient;
 import com.lightningpom.identity.client.PipelineDefinitionSummary;
 import com.lightningpom.identity.client.PipelineShareClient;
 import com.lightningpom.identity.client.PipelineTemplateSummary;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.HexFormat;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -77,22 +69,8 @@ public final class ManageCrossTenantInvitesUseCase {
     /** A code is a bearer credential; one day keeps the window an operator has to notice a leak small. */
     public static final Duration DEFAULT_TTL = Duration.ofHours(24);
 
-    /**
-     * Rate limits are in-memory fixed windows, one per user per tenant, counted on this instance. That is
-     * deliberately weaker than a shared counter: a cluster should front this route with gateway rate
-     * limiting before relying on it, and the contract asks for memory counting rather than a distributed
-     * dependency. Ten a minute leaves room for a paste-and-retry loop while making a guessing client's
-     * throughput negligible next to the 256-bit code space.
-     */
-    private static final int MAX_ATTEMPTS_PER_MINUTE = 10;
     /** The roster is a status list, not an archive: a page far larger than this only serves a scrape. */
     private static final int MAX_ROSTER_ROWS_PER_PAGE = 200;
-
-    private static final long RATE_WINDOW_MILLIS = 60_000;
-
-    private static final SecureRandom RANDOM = new SecureRandom();
-
-    private static final Base64.Encoder BASE64_URL = Base64.getUrlEncoder().withoutPadding();
 
     private final CrossTenantInviteStore invites;
     private final PipelineClient pipelines;
@@ -100,8 +78,8 @@ public final class ManageCrossTenantInvitesUseCase {
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
 
-    private final Map<String, Window> previewTries = new ConcurrentHashMap<>();
-    private final Map<String, Window> redeemTries = new ConcurrentHashMap<>();
+    private final Map<String, CrossTenantInviteSupport.Window> previewTries = new ConcurrentHashMap<>();
+    private final Map<String, CrossTenantInviteSupport.Window> redeemTries = new ConcurrentHashMap<>();
     private final CrossTenantRedemption redemption;
 
     public ManageCrossTenantInvitesUseCase(
@@ -125,6 +103,30 @@ public final class ManageCrossTenantInvitesUseCase {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         CrossTenantRedemption.requireCrossTenant(features);
         CreateRequest body = Objects.requireNonNull(request, "request");
+        int maxUses = requireUsableLimits(body);
+        Instant expiresAt = requireFutureExpiry(body, now);
+        // The offered resource has to be the issuer's own; an invite can only ever carry a resource the
+        // issuer could legitimately name, and the recipient validates its own side at redemption.
+        requireOwnedResource(tenant, body);
+        String token = CrossTenantInviteSupport.newToken(body.inviteType());
+        CrossTenantInvite invite = new CrossTenantInvite(
+                UUID.randomUUID(),
+                CrossTenantInviteSupport.sha256Hex(token),
+                body.inviteType(),
+                tenant.value(),
+                caller.id(),
+                body.resourceId(),
+                body.offeredSide(),
+                maxUses,
+                0,
+                expiresAt,
+                null,
+                now);
+        persistInvite(caller, tenant, body, invite, expiresAt, now);
+        return new CreatedInvite(invite.id(), token, expiresAt);
+    }
+
+    private static int requireUsableLimits(CreateRequest body) {
         if (body.inviteType() == null) {
             throw new IllegalArgumentException("inviteType is required");
         }
@@ -135,14 +137,20 @@ public final class ManageCrossTenantInvitesUseCase {
         if (maxUses < 1) {
             throw new IllegalArgumentException("maxUses must be at least 1");
         }
+        return maxUses;
+    }
+
+    private static Instant requireFutureExpiry(CreateRequest body, Instant now) {
         Instant expiresAt = body.expiresAtEpochMillis() == null
                 ? now.plus(DEFAULT_TTL)
                 : Instant.ofEpochMilli(body.expiresAtEpochMillis());
         if (!expiresAt.isAfter(now)) {
             throw new IllegalArgumentException("expiresAt must be in the future");
         }
-        // The offered resource has to be the issuer's own; an invite can only ever carry a resource the
-        // issuer could legitimately name, and the recipient validates its own side at redemption.
+        return expiresAt;
+    }
+
+    private void requireOwnedResource(TenantId tenant, CreateRequest body) {
         if (body.inviteType() == InviteType.GRANT) {
             if (body.offeredSide() == null) {
                 throw new IllegalArgumentException("offeredSide is required for a grant invite");
@@ -165,20 +173,15 @@ public final class ManageCrossTenantInvitesUseCase {
             pipelines.requirePortableTemplate(tenant.value(), template.id());
             requireWithinSize(tenant, template.id());
         }
-        String token = newToken(body.inviteType());
-        CrossTenantInvite invite = new CrossTenantInvite(
-                UUID.randomUUID(),
-                sha256Hex(token),
-                body.inviteType(),
-                tenant.value(),
-                caller.id(),
-                body.resourceId(),
-                body.offeredSide(),
-                maxUses,
-                0,
-                expiresAt,
-                null,
-                now);
+    }
+
+    private void persistInvite(
+            Principal caller,
+            TenantId tenant,
+            CreateRequest body,
+            CrossTenantInvite invite,
+            Instant expiresAt,
+            Instant now) {
         unitOfWork.run(() -> {
             invites.create(invite);
             audit.append(AuditEvent.of(
@@ -198,7 +201,6 @@ public final class ManageCrossTenantInvitesUseCase {
                     now));
             return null;
         });
-        return new CreatedInvite(invite.id(), token, expiresAt);
     }
 
     /**
@@ -210,7 +212,7 @@ public final class ManageCrossTenantInvitesUseCase {
         // mechanism is off unless the deployment enabled cross-tenant work.
         RoleBasedAuthorizer.require(caller, ACTION, caller.tenant());
         CrossTenantRedemption.requireCrossTenant(features);
-        allow(previewTries, caller, "preview");
+        CrossTenantInviteSupport.allow(previewTries, caller, "preview");
         CrossTenantInvite invite = requireUsable(token, now);
         String remoteName;
         if (invite.inviteType() == InviteType.GRANT) {
@@ -236,7 +238,7 @@ public final class ManageCrossTenantInvitesUseCase {
     public RedeemedInvite redeem(Principal caller, TenantId tenant, String token, UUID localDefinitionId, Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         CrossTenantRedemption.requireCrossTenant(features);
-        allow(redeemTries, caller, "redeem");
+        CrossTenantInviteSupport.allow(redeemTries, caller, "redeem");
         CrossTenantInvite invite = requireUsable(token, now);
         if (invite.issuerTenantId().equals(tenant.value())) {
             // A code is a capability for another tenant; letting the issuer redeem it would create a
@@ -279,7 +281,7 @@ public final class ManageCrossTenantInvitesUseCase {
         if (token == null || token.isBlank()) {
             throw new IllegalArgumentException("an invite code is required");
         }
-        CrossTenantInvite invite = invites.findByTokenHash(sha256Hex(token.trim()))
+        CrossTenantInvite invite = invites.findByTokenHash(CrossTenantInviteSupport.sha256Hex(token.trim()))
                 .orElseThrow(() -> new IllegalArgumentException("this invite code is unknown"));
         if (invite.revokedAt() != null) {
             throw new IllegalArgumentException("this invite code has been revoked");
@@ -302,51 +304,6 @@ public final class ManageCrossTenantInvitesUseCase {
         if (bytes > 4 * 1024 * 1024) {
             throw new PipelineLimitExceededException("portable template exceeds 4 MiB");
         }
-    }
-
-    private static String newToken(InviteType type) {
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
-        String prefix = type == InviteType.GRANT ? "pgi_" : "tsi_";
-        return prefix + BASE64_URL.encodeToString(bytes);
-    }
-
-    private static String sha256Hex(String token) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of()
-                    .formatHex(digest.digest(token.getBytes(StandardCharsets.UTF_8)))
-                    .toLowerCase(Locale.ROOT);
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is unavailable", impossible);
-        }
-    }
-
-    /**
-     * Fixed-window counting, keyed by tenant and user. The window object is mutated only under its own
-     * monitor, so a burst from one account serialises while different accounts never contend.
-     */
-    private void allow(Map<String, Window> attempts, Principal caller, String what) {
-        String key = caller.tenant().value() + ":" + caller.id();
-        Window window = attempts.computeIfAbsent(key, _ -> new Window());
-        long now = System.currentTimeMillis();
-        synchronized (window) {
-            if (now - window.startedAt >= RATE_WINDOW_MILLIS) {
-                window.startedAt = now;
-                window.count = 0;
-            }
-            if (window.count >= MAX_ATTEMPTS_PER_MINUTE) {
-                // The one reused rate-limit refusal: 429 without adding an error code to the contract.
-                throw new PipelineHookRateLimitException(
-                        "too many invite-code " + what + " attempts; try again in a minute");
-            }
-            window.count++;
-        }
-    }
-
-    private static final class Window {
-        private long startedAt = System.currentTimeMillis();
-        private int count;
     }
 
     public record CreateRequest(

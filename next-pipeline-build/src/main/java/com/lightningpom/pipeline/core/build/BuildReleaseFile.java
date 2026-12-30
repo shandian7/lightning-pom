@@ -117,6 +117,14 @@ public record BuildReleaseFile(
      * release's own path is checked before it is stored.
      */
     private static String requireRelativePath(String value) {
+        String trimmed = requirePresentPath(value);
+        String text = trimmed.replace('\\', '/');
+        rejectAbsolutePath(text, value);
+        rejectBadSegments(text, value);
+        return text;
+    }
+
+    private static String requirePresentPath(String value) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException("a captured file names its path");
         }
@@ -125,10 +133,16 @@ public record BuildReleaseFile(
             throw new IllegalArgumentException(
                     "a captured path is at most " + MAX_RELATIVE_PATH_CHARS + " characters, got " + trimmed.length());
         }
-        String text = trimmed.replace('\\', '/');
+        return trimmed;
+    }
+
+    private static void rejectAbsolutePath(String text, String value) {
         if (text.startsWith("/") || text.matches("^[A-Za-z]:.*")) {
             throw new IllegalArgumentException("a captured path is relative to a root, got '" + value + "'");
         }
+    }
+
+    private static void rejectBadSegments(String text, String value) {
         for (String segment : text.split("/")) {
             if (segment.isEmpty() || ".".equals(segment)) {
                 throw new IllegalArgumentException(
@@ -139,6 +153,5 @@ public record BuildReleaseFile(
                         "a captured path may not climb out of its root, got '" + value + "'");
             }
         }
-        return text;
     }
 }

@@ -88,49 +88,20 @@ final class PipelineStageLauncher {
             PipelineDefinitionSnapshot snapshot,
             PipelineStageSnapshot definition,
             List<PipelineStageRun> existing) {
-        if (store.stages(run.tenantId(), run.id()).stream()
-                .anyMatch(stage -> stage.stageKey().equals(definition.stageKey())
-                        && stage.targetKey().isEmpty())) {
+        if (hasStageRow(run, definition)) {
             return;
         }
         Instant now = clock.instant();
         boolean failureLike = PipelineState.failureLike(existing);
-        List<PipelineStageRun> blocking = existing;
-        if (definition.parallelGroup() != null && !definition.parallelGroup().isBlank()) {
-            blocking = existing.stream()
-                    .filter(stage -> snapshot.stages().stream()
-                            .noneMatch(peer -> peer.stageKey().equals(stage.stageKey())
-                                    && definition.parallelGroup().equals(peer.parallelGroup())))
-                    .toList();
-        }
+        List<PipelineStageRun> blocking = blockingStages(snapshot, definition, existing);
         boolean stoppedByFailure = PipelineState.stoppedByFailure(snapshot.stages(), blocking);
         if (!PipelineState.eligible(definition, failureLike, stoppedByFailure, false)) {
-            PipelineStageRun skipped = rows.stage(run, definition, "{}", null, null);
-            unitOfWork.run(() -> {
-                store.createStage(skipped, run.fencingToken());
-                store.finishStage(
-                        run.tenantId(),
-                        run.id(),
-                        skipped.id(),
-                        run.fencingToken(),
-                        PipelineStageStatus.SKIPPED,
-                        null,
-                        null,
-                        failureLike ? "PREVIOUS_FAILED" : "RUN_IF_NOT_MET",
-                        now);
-            });
-            resume.drive(run);
+            skipStage(run, definition, failureLike, now);
             return;
-        }
-        Map<String, PipelineStageSnapshot> prior = new LinkedHashMap<>();
-        for (PipelineStageSnapshot candidate : snapshot.stages()) {
-            if (candidate.positionIndex() < definition.positionIndex()) {
-                prior.put(candidate.stageKey(), candidate);
-            }
         }
         TenantId tenant = TenantId.parse(run.tenantId().toString());
         try {
-            validator.validateRuntimeReferences(tenant, definition, prior);
+            validator.validateRuntimeReferences(tenant, definition, priorStages(snapshot, definition));
         } catch (StageRefInvalidException e) {
             failStageCreation(run, definition, "REFERENCE_GONE", e);
             return;
@@ -139,10 +110,7 @@ final class PipelineStageLauncher {
         try {
             resolved = resolver.resolve(run, definition, existing);
         } catch (PipelineExecutor.UpstreamNotBuiltException | IllegalStateException | StageRefInvalidException e) {
-            String code = e instanceof PipelineExecutor.UpstreamNotBuiltException
-                    ? "UPSTREAM_NOT_BUILT"
-                    : e instanceof StageRefInvalidException ? "STAGE_CONFIG_INVALID" : "REFERENCE_GONE";
-            failStageCreation(run, definition, code, e);
+            failStageCreation(run, definition, resolutionCode(e), e);
             return;
         }
         PipelineStageRun created =
@@ -159,6 +127,60 @@ final class PipelineStageLauncher {
             }
         });
         dispatcher.execute(run, definition, created, resolved);
+    }
+
+    private boolean hasStageRow(PipelineRun run, PipelineStageSnapshot definition) {
+        return store.stages(run.tenantId(), run.id()).stream()
+                .anyMatch(stage -> stage.stageKey().equals(definition.stageKey())
+                        && stage.targetKey().isEmpty());
+    }
+
+    private static List<PipelineStageRun> blockingStages(
+            PipelineDefinitionSnapshot snapshot, PipelineStageSnapshot definition, List<PipelineStageRun> existing) {
+        if (definition.parallelGroup() == null || definition.parallelGroup().isBlank()) {
+            return existing;
+        }
+        return existing.stream()
+                .filter(stage -> snapshot.stages().stream()
+                        .noneMatch(peer -> peer.stageKey().equals(stage.stageKey())
+                                && definition.parallelGroup().equals(peer.parallelGroup())))
+                .toList();
+    }
+
+    private static Map<String, PipelineStageSnapshot> priorStages(
+            PipelineDefinitionSnapshot snapshot, PipelineStageSnapshot definition) {
+        Map<String, PipelineStageSnapshot> prior = new LinkedHashMap<>();
+        for (PipelineStageSnapshot candidate : snapshot.stages()) {
+            if (candidate.positionIndex() < definition.positionIndex()) {
+                prior.put(candidate.stageKey(), candidate);
+            }
+        }
+        return prior;
+    }
+
+    private void skipStage(PipelineRun run, PipelineStageSnapshot definition, boolean failureLike, Instant now) {
+        PipelineStageRun skipped = rows.stage(run, definition, "{}", null, null);
+        unitOfWork.run(() -> {
+            store.createStage(skipped, run.fencingToken());
+            store.finishStage(
+                    run.tenantId(),
+                    run.id(),
+                    skipped.id(),
+                    run.fencingToken(),
+                    PipelineStageStatus.SKIPPED,
+                    null,
+                    null,
+                    failureLike ? "PREVIOUS_FAILED" : "RUN_IF_NOT_MET",
+                    now);
+        });
+        resume.drive(run);
+    }
+
+    private static String resolutionCode(RuntimeException failure) {
+        if (failure instanceof PipelineExecutor.UpstreamNotBuiltException) {
+            return "UPSTREAM_NOT_BUILT";
+        }
+        return failure instanceof StageRefInvalidException ? "STAGE_CONFIG_INVALID" : "REFERENCE_GONE";
     }
 
     private void failStageCreation(

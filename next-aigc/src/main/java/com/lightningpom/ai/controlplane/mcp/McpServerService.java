@@ -290,30 +290,54 @@ public final class McpServerService {
         if (draft == null) {
             throw new IllegalArgumentException("a server body is required");
         }
+        String name = name(draft);
+        String description = description(draft);
+        String url = network.validateUrl(draft.url()).toString();
+        int timeout = timeout(draft);
+        HeaderPatch headers = headers(draft);
+        return new ValidatedDraft(
+                name,
+                description,
+                url,
+                headers.json(),
+                headers.replace(),
+                draft.enabled() == null || draft.enabled(),
+                timeout);
+    }
+
+    private static String name(ServerDraft draft) {
         String name = draft.name() == null ? "" : draft.name().strip();
         if (name.isEmpty() || name.length() > 128) {
             throw new IllegalArgumentException("name is required and at most 128 characters");
         }
+        return name;
+    }
+
+    private static String description(ServerDraft draft) {
         String description =
                 draft.description() == null ? null : draft.description().strip();
         if (description != null && description.length() > 500) {
             throw new IllegalArgumentException("description is at most 500 characters");
         }
-        String url = network.validateUrl(draft.url()).toString();
+        return description;
+    }
+
+    private static int timeout(ServerDraft draft) {
         int timeout = draft.requestTimeoutMillis() == null ? 30_000 : draft.requestTimeoutMillis();
         if (timeout < 5_000 || timeout > 120_000) {
             throw new IllegalArgumentException("requestTimeoutMillis must be between 5000 and 120000");
         }
-        boolean replace = draft.headers() != null;
-        String headerJson = null;
-        if (replace) {
-            Map<String, String> headers = McpHeaderPolicy.validate(draft.headers());
-            // An empty object clears the headers: there is nothing to seal, and a sealed empty envelope
-            // would still read as "this server has headers" in the management view.
-            headerJson = headers.isEmpty() ? null : JSON.writeValueAsString(headers);
+        return timeout;
+    }
+
+    private static HeaderPatch headers(ServerDraft draft) {
+        if (draft.headers() == null) {
+            return new HeaderPatch(null, false);
         }
-        return new ValidatedDraft(
-                name, description, url, headerJson, replace, draft.enabled() == null || draft.enabled(), timeout);
+        Map<String, String> headers = McpHeaderPolicy.validate(draft.headers());
+        // An empty object clears the headers: there is nothing to seal, and a sealed empty envelope
+        // would still read as "this server has headers" in the management view.
+        return new HeaderPatch(headers.isEmpty() ? null : JSON.writeValueAsString(headers), true);
     }
 
     public record ServerDraft(
@@ -334,4 +358,6 @@ public final class McpServerService {
             boolean replaceHeaders,
             boolean enabled,
             int timeout) {}
+
+    private record HeaderPatch(String json, boolean replace) {}
 }

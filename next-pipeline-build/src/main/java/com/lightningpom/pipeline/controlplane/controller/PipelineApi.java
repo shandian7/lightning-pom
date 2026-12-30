@@ -170,7 +170,17 @@ final class PipelineApiSupport {
             throw new StageRefInvalidException("pipeline stages are required");
         }
         int formatVersion = body.formatVersion() == null ? 1 : body.formatVersion();
-        PipelineDefinitionOptions options = new PipelineDefinitionOptions(
+        PipelineDefinitionOptions options = options(body, formatVersion);
+        return new PipelineDraft(
+                body.name(),
+                body.description(),
+                body.enabled() == null || body.enabled(),
+                stages(body.stages(), options),
+                options);
+    }
+
+    private static PipelineDefinitionOptions options(SavePipeline body, int formatVersion) {
+        return new PipelineDefinitionOptions(
                 formatVersion,
                 body.maxParallelStages() == null ? 8 : body.maxParallelStages(),
                 body.maxParallelInstances() == null ? 100 : body.maxParallelInstances(),
@@ -180,45 +190,47 @@ final class PipelineApiSupport {
                 body.runTimeoutSeconds() == null ? 86400 : body.runTimeoutSeconds(),
                 parameters(body.parameters()),
                 body.concurrency());
+    }
+
+    private static List<PipelineDraft.Stage> stages(List<SaveStage> declared, PipelineDefinitionOptions options) {
         List<PipelineDraft.Stage> stages = new ArrayList<>();
-        List<SaveStage> declared = body.stages();
         for (int index = 0; index < declared.size(); index++) {
-            SaveStage stage = declared.get(index);
-            if (stage.config() == null || stage.kind() == null) {
-                throw new StageRefInvalidException("every stage needs kind and config");
-            }
-            PipelineFailurePolicy failurePolicy =
-                    stage.failurePolicy() == null ? options.defaultFailurePolicy() : stage.failurePolicy();
-            stages.add(new PipelineDraft.Stage(
-                    stage.stageKey(),
-                    stage.kind(),
-                    stage.positionIndex() == null ? index : stage.positionIndex(),
-                    stage.configVersion() == null ? 1 : stage.configVersion(),
-                    stage.config(),
-                    PipelineJson.writeConfig(stage.config()),
-                    failurePolicy,
-                    stage.runIf() == null
-                            ? (stage.kind() == PipelineStageKind.NOTIFY
-                                    ? PipelineRunIf.ALWAYS
-                                    : PipelineRunIf.ON_SUCCESS)
-                            : stage.runIf(),
-                    timeout(stage.kind(), stage.timeoutSeconds()),
-                    stage.enabled() == null || stage.enabled(),
-                    stage.parallelGroup(),
-                    stage.dependsOn(),
-                    new PipelineStageOrchestration(
-                            stage.when(),
-                            stage.join(),
-                            stage.retry(),
-                            stage.matrix(),
-                            stage.repeat(),
-                            stage.pipeline(),
-                            stage.outputs(),
-                            stage.concurrencyKey(),
-                            stage.approval())));
+            stages.add(stage(index, declared.get(index), options));
         }
-        return new PipelineDraft(
-                body.name(), body.description(), body.enabled() == null || body.enabled(), stages, options);
+        return stages;
+    }
+
+    private static PipelineDraft.Stage stage(int index, SaveStage stage, PipelineDefinitionOptions options) {
+        if (stage.config() == null || stage.kind() == null) {
+            throw new StageRefInvalidException("every stage needs kind and config");
+        }
+        PipelineFailurePolicy failurePolicy =
+                stage.failurePolicy() == null ? options.defaultFailurePolicy() : stage.failurePolicy();
+        return new PipelineDraft.Stage(
+                stage.stageKey(),
+                stage.kind(),
+                stage.positionIndex() == null ? index : stage.positionIndex(),
+                stage.configVersion() == null ? 1 : stage.configVersion(),
+                stage.config(),
+                PipelineJson.writeConfig(stage.config()),
+                failurePolicy,
+                stage.runIf() == null
+                        ? (stage.kind() == PipelineStageKind.NOTIFY ? PipelineRunIf.ALWAYS : PipelineRunIf.ON_SUCCESS)
+                        : stage.runIf(),
+                timeout(stage.kind(), stage.timeoutSeconds()),
+                stage.enabled() == null || stage.enabled(),
+                stage.parallelGroup(),
+                stage.dependsOn(),
+                new PipelineStageOrchestration(
+                        stage.when(),
+                        stage.join(),
+                        stage.retry(),
+                        stage.matrix(),
+                        stage.repeat(),
+                        stage.pipeline(),
+                        stage.outputs(),
+                        stage.concurrencyKey(),
+                        stage.approval()));
     }
 
     static List<PipelineParameter> parameters(List<PipelineParameterPayload> parameters) {

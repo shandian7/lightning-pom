@@ -24,7 +24,6 @@ import com.lightningpom.core.ai.AiCatalogStore.Model;
 import com.lightningpom.core.ai.AiCatalogStore.Preference;
 import com.lightningpom.core.ai.AiCatalogStore.Provider;
 import com.lightningpom.core.security.Principal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -116,18 +115,9 @@ final class AiCatalogViews {
     }
 
     List<ModelView> models(Principal caller, UUID providerId, String type, boolean platformAdmin, boolean manager) {
-        Map<UUID, Preference> preferences = new HashMap<>();
-        for (Preference preference : store.listPreferences(caller.tenant())) {
-            preferences.put(preference.modelId(), preference);
-        }
-        Map<UUID, Boolean> credentials = new HashMap<>();
-        for (Credential credential : store.listCredentials(caller.tenant())) {
-            credentials.put(credential.providerId(), true);
-        }
-        Map<UUID, Provider> providers = new HashMap<>();
-        for (Provider provider : store.listProviders()) {
-            providers.put(provider.id(), provider);
-        }
+        Map<UUID, Preference> preferences = indexPreferences(caller);
+        Map<UUID, Boolean> credentials = indexCredentials(caller);
+        Map<UUID, Provider> providers = indexProviders();
         List<ModelView> out = new ArrayList<>();
         for (Model model : store.listModels(providerId, AiCatalogValidation.normalizeType(type))) {
             Provider provider = providers.get(model.providerId());
@@ -138,32 +128,56 @@ final class AiCatalogViews {
             boolean hasKey = credentials.containsKey(provider.id());
             boolean tenantEnabled = preference != null && preference.enabled();
             boolean usable = isUsable(model, provider, preference, hasKey);
-            if (!platformAdmin && (!provider.enabled() || !model.enabled())) {
-                continue;
-            }
-            if (!manager && (!usable || !"CHAT".equals(model.modelType()))) {
+            if (!selectable(model, provider, usable, platformAdmin, manager)) {
                 continue;
             }
             out.add(modelView(model, provider, preference, hasKey, tenantEnabled, usable));
         }
-        out.sort(Comparator.comparingInt((ModelView view) -> providers
-                        .getOrDefault(
-                                view.providerId(),
-                                new Provider(
-                                        null,
-                                        "",
-                                        "",
-                                        null,
-                                        "",
-                                        List.of(),
-                                        Integer.MAX_VALUE,
-                                        false,
-                                        Instant.EPOCH,
-                                        Instant.EPOCH))
-                        .sortOrder())
-                .thenComparingInt(ModelView::sortOrder)
-                .thenComparing(ModelView::modelName));
+        out.sort(orderedBy(providers));
         return List.copyOf(out);
+    }
+
+    private Map<UUID, Preference> indexPreferences(Principal caller) {
+        Map<UUID, Preference> preferences = new HashMap<>();
+        for (Preference preference : store.listPreferences(caller.tenant())) {
+            preferences.put(preference.modelId(), preference);
+        }
+        return preferences;
+    }
+
+    private Map<UUID, Boolean> indexCredentials(Principal caller) {
+        Map<UUID, Boolean> credentials = new HashMap<>();
+        for (Credential credential : store.listCredentials(caller.tenant())) {
+            credentials.put(credential.providerId(), true);
+        }
+        return credentials;
+    }
+
+    private Map<UUID, Provider> indexProviders() {
+        Map<UUID, Provider> providers = new HashMap<>();
+        for (Provider provider : store.listProviders()) {
+            providers.put(provider.id(), provider);
+        }
+        return providers;
+    }
+
+    private static boolean selectable(
+            Model model, Provider provider, boolean usable, boolean platformAdmin, boolean manager) {
+        if (!platformAdmin && (!provider.enabled() || !model.enabled())) {
+            return false;
+        }
+        return manager || usable && "CHAT".equals(model.modelType());
+    }
+
+    private static Comparator<ModelView> orderedBy(Map<UUID, Provider> providers) {
+        return Comparator.comparingInt((ModelView view) -> providerSortOrder(providers, view.providerId()))
+                .thenComparingInt(ModelView::sortOrder)
+                .thenComparing(ModelView::modelName);
+    }
+
+    private static int providerSortOrder(Map<UUID, Provider> providers, UUID providerId) {
+        Provider provider = providers.get(providerId);
+        return provider == null ? Integer.MAX_VALUE : provider.sortOrder();
     }
 
     ModelView modelView(Principal caller, Model model) {

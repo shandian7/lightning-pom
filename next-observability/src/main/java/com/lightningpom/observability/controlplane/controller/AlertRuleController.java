@@ -25,7 +25,6 @@ import com.lightningpom.observability.core.alert.AlertRule;
 import com.lightningpom.observability.core.alert.AlertRuleOwners;
 import com.lightningpom.observability.core.alert.AlertRuleParams;
 import com.lightningpom.observability.core.alert.AlertRulePreview;
-import com.lightningpom.observability.core.alert.AlertRuleType;
 import com.lightningpom.observability.core.alert.AlertSeverity;
 import com.lightningpom.observability.core.usecase.CreateAlertRuleUseCase;
 import com.lightningpom.observability.core.usecase.DeleteAlertRuleUseCase;
@@ -148,55 +147,13 @@ public class AlertRuleController {
     }
 
     private static AlertRuleOwners.Values input(RuleBody body) {
-        AlertRuleParams params = params(body.type(), body.params());
+        AlertRuleParams params = AlertRuleParamsFactory.create(body.type(), body.params());
         return new AlertRuleOwners.Values(
                 params,
                 body.repeatMinutes() == null ? 60 : body.repeatMinutes(),
                 body.resolveAfterClean() == null ? 2 : body.resolveAfterClean(),
                 uuids(body.ownerUserIds(), Uuids::user),
                 uuids(body.channelIds(), Uuids::alertChannel));
-    }
-
-    private static AlertRuleParams params(String typeText, ParamsBody params) {
-        if (typeText == null || typeText.isBlank()) {
-            throw new IllegalArgumentException("a rule type is required");
-        }
-        AlertRuleType type;
-        try {
-            type = AlertRuleType.valueOf(typeText.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException _) {
-            throw new IllegalArgumentException("a rule type is not one this build knows");
-        }
-        if (params == null) {
-            throw new IllegalArgumentException("a rule needs its parameters");
-        }
-        return switch (type) {
-            case AGENT_STALE -> new AlertRuleParams.AgentStale(required(params.staleMinutes(), "staleMinutes"));
-            case TRANSFER_STALLED ->
-                new AlertRuleParams.TransferStalled(required(params.stalledMinutes(), "stalledMinutes"));
-            case TRANSFER_FAILED ->
-                new AlertRuleParams.TransferFailed(required(params.windowMinutes(), "windowMinutes"));
-            case BUILD_FAILED ->
-                new AlertRuleParams.BuildFailed(
-                        required(params.windowMinutes(), "windowMinutes"), required(params.failures(), "failures"));
-            case RELEASE_FAILED_OR_PARTIAL ->
-                new AlertRuleParams.ReleaseFailed(required(params.windowMinutes(), "windowMinutes"));
-            case AGENT_RESOURCE ->
-                new AlertRuleParams.AgentResource(
-                        required(params.cpuPercent(), "cpuPercent"),
-                        required(params.memoryPercent(), "memoryPercent"),
-                        required(params.diskPercent(), "diskPercent"),
-                        required(params.load1(), "load1"));
-            case SERVICE_FAILED -> new AlertRuleParams.ServiceFailed();
-            case SERVICE_UNHEALTHY -> new AlertRuleParams.ServiceUnhealthy();
-        };
-    }
-
-    private static int required(Integer value, String field) {
-        if (value == null) {
-            throw new IllegalArgumentException(field + " is required for this rule type");
-        }
-        return value;
     }
 
     private static AlertSeverity severity(String text) {

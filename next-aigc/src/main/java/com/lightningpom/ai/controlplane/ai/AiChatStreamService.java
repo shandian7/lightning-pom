@@ -103,41 +103,48 @@ public class AiChatStreamService {
     private ChatPreparation prepareChat(Principal caller, ChatRequest request) {
         String modelId = request.modelId();
         boolean structured = request.structured();
-        List<UUID> mcpServerIds = request.mcpServerIds() == null
-                ? List.of()
-                : request.mcpServerIds().stream()
-                        .filter(Objects::nonNull)
-                        .distinct()
-                        .toList();
-        List<UUID> datasetIds = request.datasetIds() == null
-                ? List.of()
-                : request.datasetIds().stream()
-                        .filter(Objects::nonNull)
-                        .distinct()
-                        .toList();
+        List<UUID> mcpServerIds = normalizedIds(request.mcpServerIds());
+        List<UUID> datasetIds = normalizedIds(request.datasetIds());
         boolean kbSearch = request.kbSearch();
         if (!datasetIds.isEmpty() || kbSearch) {
             RoleBasedAuthorizer.require(caller, Action.USE_KB_SEARCH, caller.tenant());
         }
         List<AiChatMessage> chatMessages = request.messages();
-        KbRagService.Injection injection = null;
-        if (!datasetIds.isEmpty()) {
-            if (kbRag == null || kbService == null) {
-                throw new IllegalArgumentException("knowledge-base RAG is not configured");
-            }
-            injection = kbRag.inject(caller, datasetIds, request.messages());
+        KbRagService.Injection injection = knowledgeInjection(caller, request, datasetIds);
+        if (injection != null) {
             chatMessages = injection.messages();
         }
         List<ChatTool> builtins =
                 kbSearch && kbService != null ? List.of(new KbChatTool(kbService, datasetIds)) : List.of();
-        AiToolChatService.Prepared prepared = null;
-        if (!mcpServerIds.isEmpty() || !builtins.isEmpty()) {
-            if (toolChat == null) {
-                throw new IllegalArgumentException("MCP tools are not configured on this deployment");
-            }
-            prepared = toolChat.prepare(caller, modelId, mcpServerIds, builtins, structured);
-        }
+        AiToolChatService.Prepared prepared = preparedTools(caller, modelId, mcpServerIds, builtins, structured);
         return new ChatPreparation(modelId, structured, chatMessages, injection, prepared);
+    }
+
+    private static List<UUID> normalizedIds(List<UUID> ids) {
+        return ids == null
+                ? List.of()
+                : ids.stream().filter(Objects::nonNull).distinct().toList();
+    }
+
+    private KbRagService.Injection knowledgeInjection(Principal caller, ChatRequest request, List<UUID> datasetIds) {
+        if (datasetIds.isEmpty()) {
+            return null;
+        }
+        if (kbRag == null || kbService == null) {
+            throw new IllegalArgumentException("knowledge-base RAG is not configured");
+        }
+        return kbRag.inject(caller, datasetIds, request.messages());
+    }
+
+    private AiToolChatService.Prepared preparedTools(
+            Principal caller, String modelId, List<UUID> mcpServerIds, List<ChatTool> builtins, boolean structured) {
+        if (mcpServerIds.isEmpty() && builtins.isEmpty()) {
+            return null;
+        }
+        if (toolChat == null) {
+            throw new IllegalArgumentException("MCP tools are not configured on this deployment");
+        }
+        return toolChat.prepare(caller, modelId, mcpServerIds, builtins, structured);
     }
 
     private static void wireEmitter(SseEmitter emitter, ChatRunContext toolRun) {
@@ -179,37 +186,14 @@ public class AiChatStreamService {
     private void executeChat(Principal caller, ChatPreparation plan, ChatRunContext toolRun, SseEmitter emitter) {
         try {
             String doneData = "OK";
-            KbRagService.Injection selectedInjection = plan.injection();
-            if (selectedInjection != null) {
-                send(emitter, "kb_trace", McpJson.write(selectedInjection.trace()));
-                if (!selectedInjection.sources().isEmpty()) {
-                    send(emitter, "kb_sources", McpJson.write(selectedInjection.sources()));
-                }
-            }
+            announceKnowledge(emitter, plan.injection());
             AiToolChatService.Prepared selected = plan.prepared();
             if (selected != null) {
-                send(emitter, "run_started", McpJson.write(Map.of("runId", toolRun.runId())));
-                AiToolLoop.Result result = toolChat.execute(
-                        caller,
-                        selected,
-                        plan.messages(),
-                        fragment -> send(emitter, "delta", fragment),
-                        event -> send(
-                                emitter,
-                                "RUNNING".equals(event.status()) ? "tool_start" : "tool_result",
-                                McpJson.write(event)),
-                        toolRun);
-                if (result.cancelled()) {
-                    emitter.complete();
+                if (runToolLoop(caller, plan, toolRun, emitter, selected)) {
                     return;
                 }
             } else {
-                StringBuilder answer = new StringBuilder();
-                service.chat(caller, plan.messages(), plan.modelId(), plan.structured(), fragment -> {
-                    answer.append(fragment);
-                    send(emitter, "delta", fragment);
-                });
-                doneData = plan.structured() ? answer.toString() : "OK";
+                doneData = directAnswer(caller, plan, emitter);
             }
             send(emitter, "done", doneData);
             if (toolRun != null) {
@@ -219,10 +203,7 @@ public class AiChatStreamService {
         } catch (StreamDisconnected | AiStreamCancelledException _) {
             // The browser stopped reading or the run was cancelled. There is nobody left to receive an error
             // event, and the run context closes the model/MCP handles through the emitter callbacks.
-            if (toolRun != null) {
-                toolRun.cancel();
-            }
-            emitter.complete();
+            cancelAndComplete(toolRun, emitter);
         } catch (AiToolChatException refusal) {
             sendTerminal(emitter, "error", refusal.code());
             if (toolRun != null) {
@@ -239,6 +220,60 @@ public class AiChatStreamService {
             sendTerminal(emitter, "error", "UPSTREAM");
             emitter.complete();
         }
+    }
+
+    /** Emits the knowledge preamble; nothing is sent when the turn injected no knowledge. */
+    private static void announceKnowledge(SseEmitter emitter, KbRagService.Injection injection) {
+        if (injection == null) {
+            return;
+        }
+        send(emitter, "kb_trace", McpJson.write(injection.trace()));
+        if (!injection.sources().isEmpty()) {
+            send(emitter, "kb_sources", McpJson.write(injection.sources()));
+        }
+    }
+
+    /**
+     * Runs the prepared tool loop, returning {@code true} when the run was cancelled mid-flight. A cancelled
+     * run already completed the emitter and must not emit the terminal {@code done} event.
+     */
+    private boolean runToolLoop(
+            Principal caller,
+            ChatPreparation plan,
+            ChatRunContext toolRun,
+            SseEmitter emitter,
+            AiToolChatService.Prepared selected) {
+        send(emitter, "run_started", McpJson.write(Map.of("runId", toolRun.runId())));
+        AiToolLoop.Result result = toolChat.execute(
+                caller,
+                selected,
+                plan.messages(),
+                fragment -> send(emitter, "delta", fragment),
+                event -> send(
+                        emitter, "RUNNING".equals(event.status()) ? "tool_start" : "tool_result", McpJson.write(event)),
+                toolRun);
+        if (result.cancelled()) {
+            emitter.complete();
+            return true;
+        }
+        return false;
+    }
+
+    /** Streams a plain model answer, returning the payload the {@code done} event carries. */
+    private String directAnswer(Principal caller, ChatPreparation plan, SseEmitter emitter) {
+        StringBuilder answer = new StringBuilder();
+        service.chat(caller, plan.messages(), plan.modelId(), plan.structured(), fragment -> {
+            answer.append(fragment);
+            send(emitter, "delta", fragment);
+        });
+        return plan.structured() ? answer.toString() : "OK";
+    }
+
+    private static void cancelAndComplete(ChatRunContext toolRun, SseEmitter emitter) {
+        if (toolRun != null) {
+            toolRun.cancel();
+        }
+        emitter.complete();
     }
 
     private static String category(RuntimeException failure) {

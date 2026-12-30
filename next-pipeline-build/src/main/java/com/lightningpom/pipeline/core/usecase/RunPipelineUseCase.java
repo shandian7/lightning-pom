@@ -76,6 +76,7 @@ public final class RunPipelineUseCase extends RunPipelineStarter.Host {
     private final RunPipelineStarter starter;
     private final RunPipelineCancellations cancellations;
     private final RunPipelineLifecycle lifecycle;
+    private final RunPipelineConflictReplay conflictReplay;
 
     public RunPipelineUseCase(RunPipelineDeps deps) {
         PipelineDefinitionQueries definitions = deps.definitions();
@@ -99,6 +100,7 @@ public final class RunPipelineUseCase extends RunPipelineStarter.Host {
         this.cancellations = new RunPipelineCancellations(runs, stages, childRuns, deps.cancelAckTimeout());
         this.lifecycle = new RunPipelineLifecycle(
                 runs, stages, unitOfWork, cancellations, deps.queueLease(), deps.cancelAckTimeout(), this::recordAudit);
+        this.conflictReplay = new RunPipelineConflictReplay(crossTenantSupport, runs);
     }
 
     public PipelineStartResult start(
@@ -308,66 +310,69 @@ public final class RunPipelineUseCase extends RunPipelineStarter.Host {
         }
         PipelineRun requested = executions.newRequested(
                 actor, tenant, definition, snapshot, snapshotJson, source, idempotencyKey, rerunOf, execution, now);
-        PipelineStartResult result;
         try {
-            result = unitOfWork.run(() -> {
-                if (crossTenantParent != null) {
-                    PipelineCrossTenantRunLink concurrent = crossTenantRuns
-                            .find(
-                                    crossTenantParent.parentTenantId(),
-                                    crossTenantParent.parentRunId(),
-                                    crossTenantParent.parentStageRunId())
-                            .orElse(null);
-                    if (concurrent != null) {
-                        PipelineRun child =
-                                crossTenantSupport.requireMatchingCrossTenantChild(tenant, definition.id(), concurrent);
-                        return new PipelineStartResult(
-                                crossTenantSupport.ensureCrossTenantLink(child, crossTenantParent, now), true);
-                    }
-                    crossTenantSupport.authorizeCrossTenantCall(tenant, definition.id(), crossTenantParent, now);
-                }
-                PipelineRunCreation creation = runs.createRun(definition, requested);
-                if (creation.replayed()) {
-                    PipelineRun child = crossTenantParent == null
-                            ? creation.run()
-                            : crossTenantSupport.ensureCrossTenantLink(creation.run(), crossTenantParent, now);
-                    return new PipelineStartResult(child, true);
-                }
-                PipelineRun created = creation.run();
-                if (crossTenantParent != null) {
-                    crossTenantSupport.ensureCrossTenantLink(created, crossTenantParent, now);
-                }
-                if (executions.admission() != null && created.execution().definitionFormatVersion() == 2) {
-                    executions.admission().lockAdmission(created.tenantId());
-                    if (executions.admission().countWaitingQueueItems(created.tenantId())
-                            >= executions.maxQueueDepth()) {
-                        throw new PipelineQueueFullException("tenant pipeline queue is full");
-                    }
-                    executions.admission().createQueueItem(executions.newQueueItem(created, now));
-                }
-                audit.append(AuditEvent.of(
-                        tenant,
-                        actor,
-                        source == PipelineTriggerSource.RERUN ? RERUN : RUN,
-                        AuditTargets.PIPELINE_RUN + created.id(),
-                        AuditDetails.of(
-                                "definitionId", definition.id().toString(),
-                                "runId", created.id().toString(),
-                                "runNo", created.runNo(),
-                                "source", source.name()),
-                        now));
-                return new PipelineStartResult(created, false);
-            });
+            return unitOfWork.run(
+                    () -> createRun(actor, tenant, definition, requested, source, crossTenantParent, now));
         } catch (PipelineConflictException conflict) {
-            Optional<PipelineStartResult> replayed = crossTenantSupport.replayAfterConflict(
-                    tenant, definition, execution, idempotencyKey, now, crossTenantParent, this);
-            if (replayed.isPresent()) {
-                return replayed.get();
-            }
-            PipelineRun active = runs.activeRun(tenant.value(), definition.id()).orElse(null);
-            throw new PipelineConflictException(conflict.getMessage(), active == null ? null : active.id());
+            return conflictReplay.replayAfterConflictOrThrow(
+                    tenant, definition, execution, idempotencyKey, now, crossTenantParent, this, conflict);
         }
-        return result;
+    }
+
+    /** The transactional half of a start: cross-tenant link, run creation, admission, audit - one commit. */
+    private PipelineStartResult createRun(
+            String actor,
+            TenantId tenant,
+            PipelineDefinition definition,
+            PipelineRun requested,
+            PipelineTriggerSource source,
+            CrossTenantParent crossTenantParent,
+            Instant now) {
+        if (crossTenantParent != null) {
+            PipelineCrossTenantRunLink concurrent = crossTenantRuns
+                    .find(
+                            crossTenantParent.parentTenantId(),
+                            crossTenantParent.parentRunId(),
+                            crossTenantParent.parentStageRunId())
+                    .orElse(null);
+            if (concurrent != null) {
+                PipelineRun child =
+                        crossTenantSupport.requireMatchingCrossTenantChild(tenant, definition.id(), concurrent);
+                return new PipelineStartResult(
+                        crossTenantSupport.ensureCrossTenantLink(child, crossTenantParent, now), true);
+            }
+            crossTenantSupport.authorizeCrossTenantCall(tenant, definition.id(), crossTenantParent, now);
+        }
+        PipelineRunCreation creation = runs.createRun(definition, requested);
+        if (creation.replayed()) {
+            PipelineRun child = crossTenantParent == null
+                    ? creation.run()
+                    : crossTenantSupport.ensureCrossTenantLink(creation.run(), crossTenantParent, now);
+            return new PipelineStartResult(child, true);
+        }
+        PipelineRun created = creation.run();
+        if (crossTenantParent != null) {
+            crossTenantSupport.ensureCrossTenantLink(created, crossTenantParent, now);
+        }
+        if (executions.admission() != null && created.execution().definitionFormatVersion() == 2) {
+            executions.admission().lockAdmission(created.tenantId());
+            if (executions.admission().countWaitingQueueItems(created.tenantId()) >= executions.maxQueueDepth()) {
+                throw new PipelineQueueFullException("tenant pipeline queue is full");
+            }
+            executions.admission().createQueueItem(executions.newQueueItem(created, now));
+        }
+        audit.append(AuditEvent.of(
+                tenant,
+                actor,
+                source == PipelineTriggerSource.RERUN ? RERUN : RUN,
+                AuditTargets.PIPELINE_RUN + created.id(),
+                AuditDetails.of(
+                        "definitionId", definition.id().toString(),
+                        "runId", created.id().toString(),
+                        "runNo", created.runNo(),
+                        "source", source.name()),
+                now));
+        return new PipelineStartResult(created, false);
     }
 
     @Override

@@ -141,6 +141,28 @@ public final class RunScriptTriggerUseCase {
 
     public TriggeredRun run(String token, Instant now) {
         String digest = digestOf(token);
+        ScriptTrigger trigger = requireUsableTrigger(digest, now);
+        AuthorizedOwner owner = authorizeOwner(trigger);
+        requireClaimed(digest, trigger, now);
+        // The synchronous half of a run - the row-scope check on the script and the command row - reads the
+        // request-scoped snapshot. This door has no request, so it binds the owner's for exactly that half;
+        // the scoped binding cannot leak onto the pooled request thread.
+        CommandRun run = PermissionContext.callWith(
+                owner.snapshot(),
+                () -> runs.start(
+                        owner.owner(),
+                        trigger.scriptId(),
+                        trigger.agentId(),
+                        trigger.variables(),
+                        Map.of(),
+                        null,
+                        now));
+        record(trigger, run, now);
+        return new TriggeredRun(trigger.scriptId(), trigger.agentId(), run.id());
+    }
+
+    /** State checks in order (unknown, revoked, expired, tenant suspended, script gone) before any claim. */
+    private ScriptTrigger requireUsableTrigger(String digest, Instant now) {
         ScriptTrigger trigger = triggers.findByTokenHash(digest).orElse(null);
         if (trigger == null) {
             LOG.log(System.Logger.Level.WARNING, "SCRIPT_TRIGGER_REJECTED reason=unknown");
@@ -167,7 +189,14 @@ public final class RunScriptTriggerUseCase {
                     "SCRIPT_TRIGGER_REJECTED reason=script-gone triggerId=" + trigger.id());
             throw rejected();
         }
+        return trigger;
+    }
 
+    /**
+     * Reloads the creator's live permissions and roles; a token cannot outlive its creator's right to
+     * dispatch. Carries the resolved snapshot for the run's synchronous half.
+     */
+    private AuthorizedOwner authorizeOwner(ScriptTrigger trigger) {
         PermissionSnapshot snapshot = permissions.resolve(trigger.tenant(), trigger.createdBy());
         Set<Role> roles;
         try {
@@ -181,7 +210,11 @@ public final class RunScriptTriggerUseCase {
                     "SCRIPT_TRIGGER_REJECTED reason=owner-cannot-dispatch triggerId=" + trigger.id());
             throw new ScriptTriggerForbiddenException();
         }
+        return new AuthorizedOwner(snapshot, new Principal(trigger.createdBy(), trigger.tenant(), roles));
+    }
 
+    /** The claim is the rate limit and the last liveness check; a refusal still costs one interval. */
+    private void requireClaimed(String digest, ScriptTrigger trigger, Instant now) {
         if (!triggers.claim(digest, now)) {
             LOG.log(
                     System.Logger.Level.WARNING,
@@ -189,17 +222,6 @@ public final class RunScriptTriggerUseCase {
                             + trigger.minIntervalSeconds());
             throw new ScriptTriggerThrottledException(trigger.minIntervalSeconds());
         }
-
-        Principal owner = new Principal(trigger.createdBy(), trigger.tenant(), roles);
-        // The synchronous half of a run - the row-scope check on the script and the command row - reads the
-        // request-scoped snapshot. This door has no request, so it binds the owner's for exactly that half;
-        // the scoped binding cannot leak onto the pooled request thread.
-        CommandRun run = PermissionContext.callWith(
-                snapshot,
-                () -> runs.start(
-                        owner, trigger.scriptId(), trigger.agentId(), trigger.variables(), Map.of(), null, now));
-        record(trigger, run, now);
-        return new TriggeredRun(trigger.scriptId(), trigger.agentId(), run.id());
     }
 
     private void record(ScriptTrigger trigger, CommandRun run, Instant at) {
@@ -253,4 +275,7 @@ public final class RunScriptTriggerUseCase {
 
     /** What the public route answers with: the script, the machine, and the run to poll. */
     public record TriggeredRun(UUID scriptId, AgentId agentId, UUID runId) {}
+
+    /** The reloaded permissions bound for one run plus the owner they authorize. */
+    private record AuthorizedOwner(PermissionSnapshot snapshot, Principal owner) {}
 }

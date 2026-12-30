@@ -334,6 +334,23 @@ public record BuildRelease(
      * what creates it.
      */
     private static String requireTargetPath(String value) {
+        String trimmed = requireTrimmedTargetPath(value);
+        String text = trimmed.replace('\\', '/');
+        if (isAbsolutePath(text)) {
+            throw new IllegalArgumentException("a target path is relative to a root, got '" + value + "'");
+        }
+        if (text.endsWith("/")) {
+            throw new IllegalArgumentException(
+                    "a target path names a directory without a trailing slash, got '" + value + "'");
+        }
+        checkSegments(text, value);
+        if (!text.matches(PATH_SEGMENT + "(/" + PATH_SEGMENT + ")*")) {
+            throw new IllegalArgumentException("a target path is made of non-empty segments, got '" + value + "'");
+        }
+        return text;
+    }
+
+    private static String requireTrimmedTargetPath(String value) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException("a release needs a target path");
         }
@@ -345,14 +362,14 @@ public record BuildRelease(
         if (hasControl(trimmed)) {
             throw new IllegalArgumentException("a target path may not contain control characters");
         }
-        String text = trimmed.replace('\\', '/');
-        if (text.startsWith("/") || text.matches("^[A-Za-z]:.*")) {
-            throw new IllegalArgumentException("a target path is relative to a root, got '" + value + "'");
-        }
-        if (text.endsWith("/")) {
-            throw new IllegalArgumentException(
-                    "a target path names a directory without a trailing slash, got '" + value + "'");
-        }
+        return trimmed;
+    }
+
+    private static boolean isAbsolutePath(String text) {
+        return text.startsWith("/") || text.matches("^[A-Za-z]:.*");
+    }
+
+    private static void checkSegments(String text, String value) {
         for (String segment : text.split("/")) {
             if (segment.isEmpty() || ".".equals(segment)) {
                 // "." segments are dropped by the agent's own reading; refusing them here keeps the stored row
@@ -364,10 +381,6 @@ public record BuildRelease(
                 throw new IllegalArgumentException("a target path may not climb out of its root, got '" + value + "'");
             }
         }
-        if (!text.matches(PATH_SEGMENT + "(/" + PATH_SEGMENT + ")*")) {
-            throw new IllegalArgumentException("a target path is made of non-empty segments, got '" + value + "'");
-        }
-        return text;
     }
 
     private static String requireRequestedBy(String value) {

@@ -331,23 +331,25 @@ final class PipelineDefinitionSupport {
             return false;
         }
         for (int index = 0; index < left.size(); index++) {
-            PipelineStageDefinition a = left.get(index);
-            PipelineStageDefinition b = right.get(index);
-            if (!a.stageKey().equals(b.stageKey())
-                    || a.kind() != b.kind()
-                    || a.positionIndex() != b.positionIndex()
-                    || a.configVersion() != b.configVersion()
-                    || !a.config().equals(b.config())
-                    || a.failurePolicy() != b.failurePolicy()
-                    || a.runIf() != b.runIf()
-                    || a.timeoutSeconds() != b.timeoutSeconds()
-                    || a.enabled() != b.enabled()
-                    || !Objects.equals(a.parallelGroup(), b.parallelGroup())
-                    || !a.dependsOn().equals(b.dependsOn())
-                    || !a.orchestration().equals(b.orchestration())) {
+            if (!sameStage(left.get(index), right.get(index))) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static boolean sameStage(PipelineStageDefinition a, PipelineStageDefinition b) {
+        return a.stageKey().equals(b.stageKey())
+                && a.kind() == b.kind()
+                && a.positionIndex() == b.positionIndex()
+                && a.configVersion() == b.configVersion()
+                && a.config().equals(b.config())
+                && a.failurePolicy() == b.failurePolicy()
+                && a.runIf() == b.runIf()
+                && a.timeoutSeconds() == b.timeoutSeconds()
+                && a.enabled() == b.enabled()
+                && Objects.equals(a.parallelGroup(), b.parallelGroup())
+                && a.dependsOn().equals(b.dependsOn())
+                && a.orchestration().equals(b.orchestration());
     }
 }

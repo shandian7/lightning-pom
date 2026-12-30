@@ -124,32 +124,8 @@ public final class CronSchedule {
             if (piece.isEmpty()) {
                 throw new IllegalArgumentException("an empty " + name + " list item");
             }
-            String range = piece;
-            int step = 1;
-            int slash = piece.indexOf('/');
-            if (slash >= 0) {
-                range = piece.substring(0, slash);
-                step = number(piece.substring(slash + 1), 1, max, name + " step");
-            }
-            int from;
-            int to;
-            if (range.equals("*")) {
-                from = min;
-                to = max;
-            } else {
-                int dash = range.indexOf('-');
-                if (dash < 0) {
-                    from = number(range, min, max, name);
-                    to = from;
-                } else {
-                    from = number(range.substring(0, dash), min, max, name);
-                    to = number(range.substring(dash + 1), min, max, name);
-                    if (from > to) {
-                        throw new IllegalArgumentException("a " + name + " range starts after it ends: " + range);
-                    }
-                }
-            }
-            for (int value = from; value <= to; value += step) {
+            Span span = span(piece, min, max, name);
+            for (int value = span.from(); value <= span.to(); value += span.step()) {
                 bits.set(value);
             }
         }
@@ -157,6 +133,33 @@ public final class CronSchedule {
             throw new IllegalArgumentException("a " + name + " field matches nothing");
         }
         return bits;
+    }
+
+    /** One comma-separated list item resolved to the inclusive value span its step walks. */
+    private record Span(int from, int to, int step) {}
+
+    private static Span span(String piece, int min, int max, String name) {
+        String range = piece;
+        int step = 1;
+        int slash = piece.indexOf('/');
+        if (slash >= 0) {
+            range = piece.substring(0, slash);
+            step = number(piece.substring(slash + 1), 1, max, name + " step");
+        }
+        if (range.equals("*")) {
+            return new Span(min, max, step);
+        }
+        int dash = range.indexOf('-');
+        if (dash < 0) {
+            int from = number(range, min, max, name);
+            return new Span(from, from, step);
+        }
+        int from = number(range.substring(0, dash), min, max, name);
+        int to = number(range.substring(dash + 1), min, max, name);
+        if (from > to) {
+            throw new IllegalArgumentException("a " + name + " range starts after it ends: " + range);
+        }
+        return new Span(from, to, step);
     }
 
     private static int number(String text, int min, int max, String name) {

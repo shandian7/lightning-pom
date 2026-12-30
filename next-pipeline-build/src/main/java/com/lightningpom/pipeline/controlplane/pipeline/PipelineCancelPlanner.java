@@ -50,6 +50,14 @@ final class PipelineCancelPlanner {
 
     /** The bucketed moves for one cancel pass; {@code reason} is already resolved for the run. */
     CancelPlan plan(PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> rows, String reason) {
+        List<PipelineStageRun> createRows = createRows(run, snapshot, rows, reason);
+        AttemptMoves moves = attemptMoves(rows);
+        return new CancelPlan(
+                createRows, moves.aggregateUpdates(), moves.finishQueuedAttempts(), moves.cancelRunningAttempts());
+    }
+
+    private List<PipelineStageRun> createRows(
+            PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> rows, String reason) {
         List<PipelineStageRun> createRows = new ArrayList<>();
         for (PipelineStageSnapshot definition : snapshot.stages()) {
             if (rows.stream()
@@ -59,7 +67,10 @@ final class PipelineCancelPlanner {
                         run, definition, PipelineStageStatus.CANCELLED, null, null, reason, clock.instant()));
             }
         }
+        return createRows;
+    }
 
+    private static AttemptMoves attemptMoves(List<PipelineStageRun> rows) {
         List<PipelineStageRun> aggregateUpdates = new ArrayList<>();
         List<PipelineStageRun> finishQueuedAttempts = new ArrayList<>();
         List<PipelineStageRun> cancelRunningAttempts = new ArrayList<>();
@@ -67,33 +78,53 @@ final class PipelineCancelPlanner {
             if (aggregate.rowRole() != PipelineStageRowRole.AGGREGATE || aggregate.isTerminal()) {
                 continue;
             }
-            boolean hasInstances = rows.stream()
-                    .anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                            && aggregate.id().equals(stage.execution().parentStageRunId()));
-            if (hasInstances) {
+            if (hasInstance(rows, aggregate)) {
                 continue;
             }
-            PipelineStageRun attempt = rows.stream()
-                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
-                            && aggregate.id().equals(stage.aggregateStageRunId())
-                            && stage.currentAttempt() == aggregate.currentAttempt())
-                    .findFirst()
-                    .orElse(null);
+            PipelineStageRun attempt = attemptOf(rows, aggregate);
             if (attempt == null) {
                 aggregateUpdates.add(aggregate);
-            } else if (attempt.status() == PipelineStageStatus.QUEUED
-                    || attempt.status() == PipelineStageStatus.WAITING_APPROVAL) {
+            } else if (queued(attempt)) {
                 finishQueuedAttempts.add(attempt);
-            } else if (attempt.status() == PipelineStageStatus.RUNNING && attempt.cancelRequestedAt() == null) {
+            } else if (runningWithoutCancel(attempt)) {
                 cancelRunningAttempts.add(attempt);
             }
         }
-        return new CancelPlan(createRows, aggregateUpdates, finishQueuedAttempts, cancelRunningAttempts);
+        return new AttemptMoves(aggregateUpdates, finishQueuedAttempts, cancelRunningAttempts);
+    }
+
+    private static boolean hasInstance(List<PipelineStageRun> rows, PipelineStageRun aggregate) {
+        return rows.stream()
+                .anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && aggregate.id().equals(stage.execution().parentStageRunId()));
+    }
+
+    private static PipelineStageRun attemptOf(List<PipelineStageRun> rows, PipelineStageRun aggregate) {
+        return rows.stream()
+                .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                        && aggregate.id().equals(stage.aggregateStageRunId())
+                        && stage.currentAttempt() == aggregate.currentAttempt())
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static boolean queued(PipelineStageRun attempt) {
+        return attempt.status() == PipelineStageStatus.QUEUED
+                || attempt.status() == PipelineStageStatus.WAITING_APPROVAL;
+    }
+
+    private static boolean runningWithoutCancel(PipelineStageRun attempt) {
+        return attempt.status() == PipelineStageStatus.RUNNING && attempt.cancelRequestedAt() == null;
     }
 
     /** Buckets of work: rows to create, aggregate rows to move, attempts to finish, attempts to stop. */
     record CancelPlan(
             List<PipelineStageRun> createRows,
+            List<PipelineStageRun> aggregateUpdates,
+            List<PipelineStageRun> finishQueuedAttempts,
+            List<PipelineStageRun> cancelRunningAttempts) {}
+
+    private record AttemptMoves(
             List<PipelineStageRun> aggregateUpdates,
             List<PipelineStageRun> finishQueuedAttempts,
             List<PipelineStageRun> cancelRunningAttempts) {}

@@ -83,6 +83,18 @@ final class PipelineStageObserver {
         if (stage.buildRunId() == null) {
             return;
         }
+        stage = pumpBuildLogs(run, stage);
+        BuildRun build = buildRuns
+                .find(TenantId.parse(run.tenantId().toString()), stage.buildRunId())
+                .orElse(null);
+        if (build == null || !build.isTerminal()) {
+            return;
+        }
+        finishForBuild(run, definition, stage, build);
+    }
+
+    /** Copies new engine log chunks and returns the stage carrying the advanced cursor. */
+    private PipelineStageRun pumpBuildLogs(PipelineRun run, PipelineStageRun stage) {
         for (BuildLogChunk chunk : buildGateway.chunks(stage.buildRunId().toString(), stage.buildLogCursor(), 200)) {
             if (chunk.sequence() <= stage.buildLogCursor()) {
                 continue;
@@ -92,12 +104,11 @@ final class PipelineStageObserver {
                     run.tenantId(), stage.id(), run.fencingToken(), chunk.sequence(), clock.instant());
             stage = withBuildCursor(stage, chunk.sequence());
         }
-        BuildRun build = buildRuns
-                .find(TenantId.parse(run.tenantId().toString()), stage.buildRunId())
-                .orElse(null);
-        if (build == null || !build.isTerminal()) {
-            return;
-        }
+        return stage;
+    }
+
+    private void finishForBuild(
+            PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, BuildRun build) {
         if (build.status() == BuildRunStatus.UP_TO_DATE) {
             host.finishStage(run, definition, stage, PipelineStageStatus.SKIPPED, null, null, "UP_TO_DATE");
         } else if (build.status() == BuildRunStatus.CANCELLED) {
@@ -108,19 +119,24 @@ final class PipelineStageObserver {
         } else if (build.status() == BuildRunStatus.FAILED) {
             host.finishStage(run, definition, stage, PipelineStageStatus.FAILED, build.failureReason(), null, null);
         } else {
-            try {
-                artifactCollector.index(run, stage, build);
-                host.finishStage(run, definition, stage, PipelineStageStatus.SUCCEEDED, null, null, null);
-            } catch (RuntimeException | IOException e) {
-                host.finishStage(
-                        run,
-                        definition,
-                        stage,
-                        PipelineStageStatus.FAILED,
-                        "ARTIFACT_UNAVAILABLE",
-                        PipelineExecutor.bounded(e.getMessage()),
-                        null);
-            }
+            succeedWithArtifacts(run, definition, stage, build);
+        }
+    }
+
+    private void succeedWithArtifacts(
+            PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, BuildRun build) {
+        try {
+            artifactCollector.index(run, stage, build);
+            host.finishStage(run, definition, stage, PipelineStageStatus.SUCCEEDED, null, null, null);
+        } catch (RuntimeException | IOException e) {
+            host.finishStage(
+                    run,
+                    definition,
+                    stage,
+                    PipelineStageStatus.FAILED,
+                    "ARTIFACT_UNAVAILABLE",
+                    PipelineExecutor.bounded(e.getMessage()),
+                    null);
         }
     }
 

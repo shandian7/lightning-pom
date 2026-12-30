@@ -50,44 +50,64 @@ final class PipelineRunVerdictService {
 
     Verdict summarize(PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> stages) {
         PipelineRunStatus status = PipelineState.summarize(stages, false);
-        String errorCode = null;
-        String errorMessage = null;
-        if (snapshot.deliveryFailureAffectsRun()
-                && (status == PipelineRunStatus.SUCCEEDED || status == PipelineRunStatus.PARTIAL)) {
-            for (PipelineStageRun stage : stages) {
-                PipelineStageSnapshot definition = snapshot.stages().stream()
-                        .filter(item -> item.stageKey().equals(stage.stageKey()))
-                        .findFirst()
-                        .orElse(null);
-                PipelineStageRun executionStage = stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                        ? stageQueries.stages(run.tenantId(), run.id()).stream()
-                                .filter(item -> item.rowRole() == PipelineStageRowRole.ATTEMPT
-                                        && stage.id().equals(item.aggregateStageRunId())
-                                        && item.currentAttempt() == stage.currentAttempt())
-                                .findFirst()
-                                .orElse(stage)
-                        : stage;
-                if (definition == null
-                        || definition.kind() != PipelineStageKind.NOTIFY
-                        || executionStage.notificationDeliveryId() == null) {
-                    continue;
-                }
-                PipelineNotificationDelivery delivery = notifications
-                        .notification(run.tenantId(), executionStage.notificationDeliveryId())
-                        .orElse(null);
-                if (delivery != null && delivery.status() == PipelineNotificationStatus.DEAD) {
-                    status = PipelineRunStatus.FAILED;
-                    errorCode = "NOTIFY_DELIVERY_TIMEOUT".equals(delivery.lastError())
-                            ? "NOTIFY_DELIVERY_TIMEOUT"
-                            : "NOTIFY_DELIVERY_DEAD";
-                    errorMessage = delivery.lastError();
-                    break;
-                }
+        DeadDelivery dead = deadDelivery(run, snapshot, stages, status);
+        if (dead == null) {
+            return new Verdict(status, null, null);
+        }
+        String errorCode =
+                "NOTIFY_DELIVERY_TIMEOUT".equals(dead.lastError()) ? "NOTIFY_DELIVERY_TIMEOUT" : "NOTIFY_DELIVERY_DEAD";
+        return new Verdict(PipelineRunStatus.FAILED, errorCode, dead.lastError());
+    }
+
+    /** The first notify delivery that died on a run otherwise green enough to be judged by it. */
+    private DeadDelivery deadDelivery(
+            PipelineRun run,
+            PipelineDefinitionSnapshot snapshot,
+            List<PipelineStageRun> stages,
+            PipelineRunStatus status) {
+        if (!snapshot.deliveryFailureAffectsRun()
+                || (status != PipelineRunStatus.SUCCEEDED && status != PipelineRunStatus.PARTIAL)) {
+            return null;
+        }
+        for (PipelineStageRun stage : stages) {
+            PipelineStageSnapshot definition = definitionOf(snapshot, stage);
+            PipelineStageRun executionStage = attemptOf(run, stage);
+            if (definition == null
+                    || definition.kind() != PipelineStageKind.NOTIFY
+                    || executionStage.notificationDeliveryId() == null) {
+                continue;
+            }
+            PipelineNotificationDelivery delivery = notifications
+                    .notification(run.tenantId(), executionStage.notificationDeliveryId())
+                    .orElse(null);
+            if (delivery != null && delivery.status() == PipelineNotificationStatus.DEAD) {
+                return new DeadDelivery(delivery.lastError());
             }
         }
-        return new Verdict(status, errorCode, errorMessage);
+        return null;
+    }
+
+    private static PipelineStageSnapshot definitionOf(PipelineDefinitionSnapshot snapshot, PipelineStageRun stage) {
+        return snapshot.stages().stream()
+                .filter(item -> item.stageKey().equals(stage.stageKey()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private PipelineStageRun attemptOf(PipelineRun run, PipelineStageRun stage) {
+        if (stage.rowRole() != PipelineStageRowRole.AGGREGATE) {
+            return stage;
+        }
+        return stageQueries.stages(run.tenantId(), run.id()).stream()
+                .filter(item -> item.rowRole() == PipelineStageRowRole.ATTEMPT
+                        && stage.id().equals(item.aggregateStageRunId())
+                        && item.currentAttempt() == stage.currentAttempt())
+                .findFirst()
+                .orElse(stage);
     }
 
     /** What the run ends as, with the code/message that explain a failure. */
     record Verdict(PipelineRunStatus status, String errorCode, String errorMessage) {}
+
+    private record DeadDelivery(String lastError) {}
 }

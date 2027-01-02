@@ -201,7 +201,7 @@ table alert_channel
   index uq_alert_channel_name unique=true btree (tenant_id,name)
   check ck_alert_channel_key_version (key_version >= 1)
   check ck_alert_channel_kind (kind in ('email','webhook'))
-  check ck_alert_channel_provider ((provider is null) or (provider in ('generic','dingtalk','wecom')))
+  check ck_alert_channel_provider ((provider is null) or (provider in ('generic','dingtalk','wecom','feishu')))
   check ck_alert_channel_shape (((kind = 'webhook') and (provider is not null)) or ((kind = 'email') and (provider is null)))
 table alert_delivery
   column attempts int not-null
@@ -817,6 +817,19 @@ table git_repository
   check ck_git_repository_shape (((kind = 'git') and (url is not null) and (username is not null) and (secret_ciphertext is not null) and (key_version is not null) and (svn_url is null) and (svn_username is null) and (svn_secret_ciphertext is null) and (svn_key_version is null) and (svn_trust_anchor is null)) or ((kind = 'svn') and (svn_url is not null) and (svn_username is not null) and (svn_secret_ciphertext is not null) and (svn_key_version is not null) and (url is null) and (username is null) and (secret_ciphertext is null) and (key_version is null)))
   check ck_git_repository_svn_depth (svn_depth in ('empty','files','immediates','infinity'))
   check ck_git_repository_svn_key_version ((svn_key_version is null) or (svn_key_version >= 1))
+table ip_geo_dataset
+  column content mediumtext not-null collation=binary
+  column file_name varchar(255) null collation=binary
+  column id varchar(32) not-null collation=binary
+  column revision varchar(64) not-null collation=binary
+  column row_count int not-null
+  column size_bytes int not-null
+  column source varchar(16) not-null collation=binary
+  column updated_at_epoch_millis bigint not-null
+  column updated_by varchar(64) not-null collation=binary
+  primary-key (id)
+  check ck_ip_geo_dataset_rows ((row_count > 0) and (size_bytes > 0))
+  check ck_ip_geo_dataset_source (source in ('manual','remote'))
 table kb_chunk
   column content longtext not-null
   column created_at_epoch_millis bigint not-null
@@ -964,6 +977,74 @@ table menu_item
   primary-key (code)
   index idx_menu_item_order unique=false btree (order_no)
   check ck_menu_kind (kind in ('page','button'))
+table monitor_check
+  column checked_at_epoch_millis bigint not-null
+  column duration_millis int not-null
+  column id varchar(36) not-null collation=binary
+  column item_id varchar(36) not-null collation=binary
+  column message varchar(500) null collation=binary
+  column status varchar(16) not-null collation=binary
+  column tenant_id varchar(36) not-null collation=binary
+  column value double null
+  primary-key (tenant_id,id)
+  index idx_monitor_check_item_time unique=false btree (tenant_id,item_id,checked_at_epoch_millis)
+  index idx_monitor_check_prune unique=false btree (checked_at_epoch_millis)
+  foreign-key fk_monitor_check_item (tenant_id,item_id) -> monitor_item(tenant_id,id) on-delete=cascade on-update=no action
+  check ck_monitor_check_status (status in ('up','down'))
+table monitor_item
+  column created_at_epoch_millis bigint not-null
+  column created_by varchar(64) not-null collation=binary
+  column enabled boolean not-null
+  column id varchar(36) not-null collation=binary
+  column interval_minutes int not-null
+  column kind varchar(24) not-null collation=binary
+  column last_checked_at_epoch_millis bigint null
+  column last_detail varchar(500) null collation=binary
+  column last_notified_at_epoch_millis bigint null
+  column metric varchar(16) null collation=binary
+  column name varchar(128) not-null collation=binary
+  column next_check_at_epoch_millis bigint not-null
+  column repeat_minutes int not-null
+  column status varchar(16) not-null collation=binary
+  column target varchar(512) not-null collation=binary
+  column tenant_id varchar(36) not-null collation=binary
+  column threshold int null
+  column updated_at_epoch_millis bigint not-null
+  column updated_by varchar(64) not-null collation=binary
+  primary-key (tenant_id,id)
+  index idx_monitor_item_due unique=false btree (enabled,next_check_at_epoch_millis)
+  index uq_monitor_item_name unique=true btree (tenant_id,name)
+  check ck_monitor_item_interval ((interval_minutes >= 1) and (interval_minutes <= 1440))
+  check ck_monitor_item_kind (kind in ('http','ssl','port','node_threshold','service_status'))
+  check ck_monitor_item_repeat ((repeat_minutes >= 5) and (repeat_minutes <= 1440))
+  check ck_monitor_item_status (status in ('unknown','up','down'))
+table monitor_item_channel
+  column channel_id varchar(36) not-null collation=binary
+  column item_id varchar(36) not-null collation=binary
+  column tenant_id varchar(36) not-null collation=binary
+  primary-key (item_id,channel_id)
+  index fk_monitor_item_channel_item unique=false btree (tenant_id,item_id)
+  index idx_monitor_item_channel_channel unique=false btree (tenant_id,channel_id)
+  foreign-key fk_monitor_item_channel_channel (tenant_id,channel_id) -> alert_channel(tenant_id,id) on-delete=no action on-update=no action
+  foreign-key fk_monitor_item_channel_item (tenant_id,item_id) -> monitor_item(tenant_id,id) on-delete=cascade on-update=no action
+table monitor_notification
+  column attempts int not-null
+  column channel_id varchar(36) not-null collation=binary
+  column created_at_epoch_millis bigint not-null
+  column id varchar(36) not-null collation=binary
+  column item_id varchar(36) not-null collation=binary
+  column kind varchar(16) not-null collation=binary
+  column last_error varchar(400) null collation=binary
+  column sent_at_epoch_millis bigint null
+  column status varchar(16) not-null collation=binary
+  column tenant_id varchar(36) not-null collation=binary
+  primary-key (tenant_id,id)
+  index idx_monitor_notification_due unique=false btree (status,created_at_epoch_millis)
+  index idx_monitor_notification_item unique=false btree (tenant_id,item_id)
+  foreign-key fk_monitor_notification_item (tenant_id,item_id) -> monitor_item(tenant_id,id) on-delete=cascade on-update=no action
+  check ck_monitor_notification_attempts (attempts >= 0)
+  check ck_monitor_notification_kind (kind in ('down','recovery'))
+  check ck_monitor_notification_status (status in ('pending','sent','dead'))
 table operator_session
   column created_at_epoch_millis bigint not-null
   column id varchar(36) not-null collation=binary

@@ -65,6 +65,10 @@ public final class WebhookAlertSender {
             WebhookHttpClient.Response response =
                     http.post(uri, address, headers, payload.getBytes(StandardCharsets.UTF_8), config.timeoutMillis());
             if (response.status() >= 200 && response.status() < 300) {
+                if (config.provider() == AlertChannelProvider.FEISHU && !feishuAccepted(response.body())) {
+                    // Feishu answers HTTP 200 for a refused message and carries the refusal in the body's code.
+                    return new AlertChannelSender.Delivery(false, "feishu rejected the message", false);
+                }
                 return new AlertChannelSender.Delivery(true, "HTTP " + response.status(), false);
             }
             boolean retryable = response.status() == 429 || response.status() >= 500;
@@ -81,6 +85,21 @@ public final class WebhookAlertSender {
             AlertChannelConfig.Webhook config, String subject, String body, Instant now, Map<String, String> headers) {
         if (config.provider() == AlertChannelProvider.DINGTALK || config.provider() == AlertChannelProvider.WECOM) {
             return "{\"msgtype\":\"text\",\"text\":{\"content\":\"" + escape(subject + "\n" + body) + "\"}}";
+        }
+        if (config.provider() == AlertChannelProvider.FEISHU) {
+            StringBuilder out = new StringBuilder("{\"msg_type\":\"text\",\"content\":{\"text\":\"")
+                    .append(escape(subject + "\n" + body))
+                    .append("\"}");
+            String secret = config.signingSecret();
+            if (secret != null && !secret.isEmpty()) {
+                long timestamp = now.getEpochSecond();
+                out.append(",\"timestamp\":\"")
+                        .append(timestamp)
+                        .append("\",\"sign\":\"")
+                        .append(feishuSign(secret, timestamp))
+                        .append("\"");
+            }
+            return out.append("}").toString();
         }
         String payload = "{\"version\":1,\"test\":true,\"subject\":\"" + escape(subject) + "\",\"body\":\""
                 + escape(body) + "\",\"sentAt\":\"" + now + "\"}";
@@ -114,6 +133,29 @@ public final class WebhookAlertSender {
 
     private static String hex(byte[] bytes) {
         return HexFormat.of().formatHex(bytes);
+    }
+
+    /**
+     * Feishu custom-bot signature: HMAC-SHA256 over an empty string, keyed with {@code timestamp + "\n" + secret},
+     * Base64-encoded. The timestamp and sign travel inside the JSON body rather than in headers.
+     */
+    private static String feishuSign(String secret, long timestamp) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec((timestamp + "\n" + secret).getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return Base64.getEncoder().encodeToString(mac.doFinal());
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("HmacSHA256 is not available", e);
+        }
+    }
+
+    /** Feishu's body-level verdict: code 0 accepts, any other code refuses the message. */
+    private static boolean feishuAccepted(String responseBody) {
+        if (responseBody == null) {
+            return false;
+        }
+        String compact = responseBody.replace(" ", "");
+        return compact.contains("\"code\":0") || compact.contains("\"StatusCode\":0");
     }
 
     private static String escape(String value) {

@@ -71,6 +71,9 @@ class ConstraintIndexInventoryTest {
     private static Map<String, String> uniqueObjects() {
         Map<String, String> out = new LinkedHashMap<>();
         out.put(
+                "uq_monitor_item_name",
+                "next-observability/src/test/java/com/lightningpom/observability/infra/jdbc/monitor/JdbcMonitorStoreTest.java#oneNamePerTenantOnly");
+        out.put(
                 "uq_agent_name",
                 "next-platform-starter/src/test/java/com/lightningpom/platform/infra/jdbc/agent/JdbcAgentStoreTest.java#oneNamePerTenantOnly");
         out.put(
@@ -317,7 +320,7 @@ class ConstraintIndexInventoryTest {
                         + " the files, which is not the same finding as a missing index");
         assertEquals(mysql.size(), sqlite.size(), "the two dialects name a different number of index objects");
         assertEquals(
-                37,
+                38,
                 uniqueNames.size(),
                 "the number of unique objects moved, and UNIQUE_OBJECTS has to be"
                         + " re-read with it - each one needs a witness that drives a real collision through it");

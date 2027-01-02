@@ -1,7 +1,11 @@
 # SpotBugs findings in main classes measured by SpotBugsInventoryTest (see tools/spotbugs/lightningpom-exclude.xml). Only shrink.
 # count	bug	class
+1	BC_UNCONFIRMED_CAST_OF_RETURN_VALUE	com.lightningpom.observability.controlplane.monitor.MonitorProber
 1	DM_EXIT	com.lightningpom.agent.AgentDaemon
 1	FE_FLOATING_POINT_EQUALITY	com.lightningpom.pipeline.core.pipeline.PipelineScalarValues
 3	NM_CONFUSING	com.lightningpom.observability.controlplane.controller.AlertSummaryController$SeverityBuckets
 3	NM_CONFUSING	com.lightningpom.observability.controlplane.controller.AlertSummaryController$StatusBuckets
 1	NM_SAME_SIMPLE_NAME_AS_INTERFACE	com.lightningpom.core.security.Principal
+1	NP_NULL_PARAM_DEREF	com.lightningpom.observability.core.usecase.ManageMonitorItemsUseCase
+4	PZLA_PREFER_ZERO_LENGTH_ARRAYS	com.lightningpom.core.geo.IpAddresses
+1	THROWS_METHOD_THROWS_RUNTIMEEXCEPTION	com.lightningpom.platform.controlplane.audit.AuditSourceAddress

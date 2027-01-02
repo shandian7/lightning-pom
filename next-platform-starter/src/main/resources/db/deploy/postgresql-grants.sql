@@ -136,6 +136,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON pipeline_approval_vote TO lightningpom_a
 GRANT SELECT, INSERT, UPDATE, DELETE ON pipeline_definition_revision TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON pipeline_simulation TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON pipeline_stage_retry_request TO lightningpom_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ip_geo_dataset TO lightningpom_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON monitor_item TO lightningpom_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON monitor_item_channel TO lightningpom_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON monitor_check TO lightningpom_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON monitor_notification TO lightningpom_app;
 
 -- Schema ownership should belong to a separate, human-operated account:
 --   CREATE ROLE lightningpom_migrate LOGIN PASSWORD 'REPLACE_ME';

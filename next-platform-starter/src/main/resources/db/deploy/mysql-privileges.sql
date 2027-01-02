@@ -405,6 +405,19 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.pipeline_stage_retry_request TO 'lightningpom_app'@'%';
 
+-- V166's IP geo dataset: the single-row store an administrator replaces in place; ordinary row DML.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.ip_geo_dataset TO 'lightningpom_app'@'%';
+-- V168's monitor items, their channel routing, check history and notification queue: ordinary row DML.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.monitor_item TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.monitor_item_channel TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.monitor_check TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.monitor_notification TO 'lightningpom_app'@'%';
+
 FLUSH PRIVILEGES;
 
 -- Schema ownership should belong to a separate, human-operated account:

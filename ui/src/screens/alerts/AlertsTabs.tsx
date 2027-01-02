@@ -18,12 +18,13 @@ import { t } from '../../i18n/i18n';
 import { AlertSeverityChart } from '../../components/charts/HomeCharts';
 import { DeliveriesPane } from './DeliveriesPane';
 import { EventsPane } from './EventsPane';
+import { MonitorsPane } from './MonitorsPane';
 
 export { AlertsExtra } from './AlertsExtra';
 
 type PageSetter = (current: number, size: number) => void;
 
-export type AlertTabKey = 'rules' | 'events' | 'channels' | 'deliveries';
+export type AlertTabKey = 'rules' | 'events' | 'channels' | 'deliveries' | 'monitors';
 
 /**
  * The four alert tabs. Each pane is the same shape - a table over one server page plus its pager - and
@@ -134,6 +135,11 @@ export function AlertsTabs(props: {
               />
             </>
           ),
+        },
+        {
+          key: 'monitors',
+          label: t('alerts.tab.monitors'),
+          children: <MonitorsPane />,
         },
         {
           key: 'deliveries',

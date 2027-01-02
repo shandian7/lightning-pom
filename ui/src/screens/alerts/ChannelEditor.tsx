@@ -136,7 +136,10 @@ export function ChannelEditor(props: {
           <>
             <Form.Item name="provider" label={t('alerts.column.provider')}>
               <Select
-                options={['GENERIC', 'DINGTALK', 'WECOM'].map((value) => ({ value, label: value }))}
+                options={['GENERIC', 'DINGTALK', 'WECOM', 'FEISHU'].map((value) => ({
+                  value,
+                  label: value,
+                }))}
               />
             </Form.Item>
             <Form.Item

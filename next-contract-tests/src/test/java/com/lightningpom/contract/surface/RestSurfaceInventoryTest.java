@@ -406,7 +406,17 @@ class RestSurfaceInventoryTest {
             "PUT /api/v1/pipeline-admin/limits",
             "GET /api/v1/pipeline-admin/queue",
             "POST /api/v1/pipeline-admin/queue/{queueItemId}/admit",
-            "POST /api/v1/pipeline-admin/queue/{queueItemId}/expire");
+            "POST /api/v1/pipeline-admin/queue/{queueItemId}/expire",
+            "GET /api/v1/ip-geo",
+            "POST /api/v1/ip-geo/import",
+            "POST /api/v1/ip-geo/update",
+            "GET /api/v1/monitor-items",
+            "POST /api/v1/monitor-items",
+            "GET /api/v1/monitor-items/{itemId}",
+            "PUT /api/v1/monitor-items/{itemId}",
+            "DELETE /api/v1/monitor-items/{itemId}",
+            "GET /api/v1/monitor-items/{itemId}/checks",
+            "GET /api/v1/monitor-items/{itemId}/notifications");
 
     @Test
     void theHttpSurfaceIsExactlyTheWalkedThroughList() {
@@ -494,7 +504,9 @@ class RestSurfaceInventoryTest {
                 "PipelineTemplateShareController",
                 "DockerExecController",
                 "SwarmClusterController",
-                "PipelineQuotaController");
+                "PipelineQuotaController",
+                "IpGeoController",
+                "MonitorController");
 
         assertEquals(
                 expected,

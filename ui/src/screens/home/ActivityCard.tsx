@@ -7,6 +7,7 @@ import { ReadableTable, tableColumnOptions } from '../../components/ReadableTabl
 import { TableSettingsButton } from '../../components/TableToolbar';
 import { useTablePreferences } from '../../hooks/useTablePreferences';
 import { t } from '../../i18n/i18n';
+import { IpSourceCell } from '../audit/IpSource';
 import { when } from '../../utils/time';
 import { ActorName, actionLabel } from './activityLabel';
 import { Pending } from './Pending';
@@ -40,7 +41,13 @@ export function ActivityCard(props: { loading: boolean; entries: AuditEntry[] | 
       render: (action: string) => <Tag className="lp-chain-action">{actionLabel(action)}</Tag>,
     },
     { title: t('chain.target'), dataIndex: 'target', key: 'target', ellipsis: true },
-  ] as const;
+    {
+      title: t('chain.source'),
+      key: 'source',
+      width: 220,
+      render: (_: unknown, row: object) => <IpSourceCell entry={row as AuditEntry} />,
+    },
+  ];
 
   return (
     <Card

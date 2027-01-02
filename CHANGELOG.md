@@ -6,6 +6,13 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ## [Unreleased]
 
+### Added
+
+- Source-IP geolocation for the audit log: every audit entry now carries the recorded source address together with its derived scope (local, private, public) and place label, computed at read time from the offline dataset (`ip_geo_dataset`) so historical rows are relabelled without touching the hash chain. Platform administrators maintain the dataset under System settings (CSV upload or refresh from a configured URL, with an optional scheduled refresh), and operation audit events record the request peer address automatically.
+- Feishu (Lark) bot webhook as a notification channel provider, signed inside the message body.
+- Monitor items covering HTTP services, SSL certificates, TCP ports, node thresholds and service status: each has a check interval, alert repeat window, channel routing, check history with a trend view, and a notification log; the console lists them in a new Monitors tab of the alerts screen.
+
+
 ## [2.0.0] - 2026-12-23
 
 ### Changed

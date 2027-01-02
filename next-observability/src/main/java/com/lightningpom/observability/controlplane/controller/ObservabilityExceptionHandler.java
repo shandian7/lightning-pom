@@ -22,6 +22,8 @@ import com.lightningpom.core.alert.AlertChannelTakenException;
 import com.lightningpom.core.alert.AlertDeliveryNotFoundException;
 import com.lightningpom.core.alert.AlertRuleNotFoundException;
 import com.lightningpom.core.alert.AlertRuleTakenException;
+import com.lightningpom.observability.core.monitor.MonitorItemNotFoundException;
+import com.lightningpom.observability.core.monitor.MonitorNameTakenException;
 import com.lightningpom.platform.controlplane.error.ErrorView;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -45,13 +47,15 @@ public class ObservabilityExceptionHandler {
         AgentNotFoundException.class,
         AlertChannelNotFoundException.class,
         AlertRuleNotFoundException.class,
-        AlertDeliveryNotFoundException.class
+        AlertDeliveryNotFoundException.class,
+        MonitorItemNotFoundException.class
     })
     public ResponseEntity<ErrorView> noSuchRow(RuntimeException refused) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorView(refused.getMessage(), "NOT_FOUND"));
     }
 
-    @ExceptionHandler({AlertChannelTakenException.class, AlertRuleTakenException.class})
+    @ExceptionHandler({AlertChannelTakenException.class, AlertRuleTakenException.class, MonitorNameTakenException.class
+    })
     public ResponseEntity<ErrorView> nameTaken(RuntimeException refused) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(refused.getMessage(), "NAME_TAKEN"));
     }

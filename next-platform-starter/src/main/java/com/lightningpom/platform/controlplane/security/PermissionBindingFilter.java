@@ -23,6 +23,7 @@ import com.lightningpom.core.security.PermissionResolver;
 import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RolePolicy;
+import com.lightningpom.platform.controlplane.audit.AuditSourceAddress;
 import com.lightningpom.platform.controlplane.config.ErrorContractHandlers;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -52,6 +53,23 @@ public final class PermissionBindingFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+            throws ServletException, IOException {
+        // The peer address is bound before authentication is looked at: a sign-in has no Principal yet and
+        // still needs its address recorded, and every operation event written under this request inherits it.
+        String source = AuditSourceAddress.sanitize(request.getRemoteAddr());
+        try {
+            AuditSourceAddress.callChecked(source, () -> {
+                chain(request, response, filterChain);
+                return null;
+            });
+        } catch (ServletException | IOException | RuntimeException documented) {
+            throw documented;
+        } catch (Exception unexpected) {
+            throw new IllegalStateException("the filter chain failed unexpectedly", unexpected);
+        }
+    }
+
+    private void chain(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !(authentication.getPrincipal() instanceof Principal caller)) {

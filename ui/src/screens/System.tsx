@@ -11,6 +11,7 @@ import { scrollToTop } from '../utils/scroll';
 import { CertificateDrawer } from './system/CertificateDrawer';
 import { SystemBackupsPane } from './system/SystemBackupsPane';
 import { SystemCertificatesPane } from './system/SystemCertificatesPane';
+import { GeoDataCard } from './system/GeoDataCard';
 import { SystemSettingsPane } from './system/SystemSettingsPane';
 import { systemSectionOf } from './system/systemModel';
 import { useSystemScreen } from './system/useSystemScreen';
@@ -94,16 +95,21 @@ export function SystemScreen() {
               // forceRender the pane only mounts when first opened and the instance reads as unconnected.
               forceRender: true,
               children: (
-                <SystemSettingsPane
-                  info={system.info}
-                  config={system.config}
-                  form={system.configForm}
-                  failure={loadFailures.info ?? loadFailures.config}
-                  busy={system.busy}
-                  onDismissFailure={() => dismissLoadFailure(loadFailures.info ? 'info' : 'config')}
-                  onRetry={() => void load()}
-                  onSave={() => void system.saveConfig()}
-                />
+                <>
+                  <SystemSettingsPane
+                    info={system.info}
+                    config={system.config}
+                    form={system.configForm}
+                    failure={loadFailures.info ?? loadFailures.config}
+                    busy={system.busy}
+                    onDismissFailure={() =>
+                      dismissLoadFailure(loadFailures.info ? 'info' : 'config')
+                    }
+                    onRetry={() => void load()}
+                    onSave={() => void system.saveConfig()}
+                  />
+                  <GeoDataCard />
+                </>
               ),
             },
           ]}

@@ -19,6 +19,9 @@ const ENTRY: AuditEntry = {
   detail: '',
   hash: 'a'.repeat(64),
   prevHash: 'b'.repeat(64),
+  sourceIp: null,
+  ipScope: 'NONE',
+  ipLocation: null,
 };
 
 beforeEach(() => {

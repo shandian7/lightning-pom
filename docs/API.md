@@ -1,7 +1,7 @@
 # 操作员 API 契约（前端进场用的那一份）
 > English rendering: `docs/API.en.md`. 两份写的是同一份契约；路由与错误码以代码为准，任何一边落后都以控制面的路由走查与 `UiContractFreshnessTest` 为准。
 
-**这份文件是什么**：把控制面对操作员暴露的每一个 HTTP 入口的形状一次写全，让前端不必读 Java 就能开工，也不必靠对话猜。**每一条都是当场从代码里读出来的**（拆分为 8 个服务后，控制器分散在各自的 `*.controlplane.controller` 包下：接入网关 8 个、身份与访问 20 个、资产运维 22 个、流水线构建 37 个、AI 知识 5 个、可观测 6 个、系统配置 8 个、审计服务 1 个，共 107 个 `@RestController` 与 15 个 `@RestControllerAdvice`（如 `ApiExceptionHandler`）。机器那几条门的路由也列在下面，再加上 Spring Security 注册的那条登出），不是设计意图的复述。**它没有新的守手**：路由集合由 `next-archtests` 的契约基线管着（当前 348 条）（改一条路由不改那份名单，构建会红），这份文件本身是给人读的，所以它会漂——漂的第一信号是那条走查红没红。
+**这份文件是什么**：把控制面对操作员暴露的每一个 HTTP 入口的形状一次写全，让前端不必读 Java 就能开工，也不必靠对话猜。**每一条都是当场从代码里读出来的**（拆分为 8 个服务后，控制器分散在各自的 `*.controlplane.controller` 包下：接入网关 8 个、身份与访问 20 个、资产运维 22 个、流水线构建 37 个、AI 知识 5 个、可观测 6 个、系统配置 8 个、审计服务 1 个，共 107 个 `@RestController` 与 15 个 `@RestControllerAdvice`（如 `ApiExceptionHandler`）。机器那几条门的路由也列在下面，再加上 Spring Security 注册的那条登出），不是设计意图的复述。**它没有新的守手**：路由集合由 `next-archtests` 的契约基线管着（当前 358 条）（改一条路由不改那份名单，构建会红），这份文件本身是给人读的，所以它会漂——漂的第一信号是那条走查红没红。
 
 **它不管什么**：Agent 的 WebSocket 机器协议、内部实现细节和监控采集链路；这些由协议测试、架构门禁和代码负责。
 
@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 348 条是控制器上的全部入口，加上面那条登出。
+以下 358 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -248,7 +248,7 @@
 | `DELETE` | `/api/v1/alert-channels/{channelId}` | — | 204 | 忘记一条通道；未知 id 404。**只给 OWNER**。 |
 | `POST` | `/api/v1/alert-channels/{channelId}/test` | — | 200 + `{sent,detail}` | 用存储的 config 发一条固定测试消息；`detail` 最多 400 字符且不含 secret。**只给 OWNER**，写 `alert.channel.test` 审计。 |
 
-出站 webhook 默认只允许 `https`，并拒绝 loopback/私网/链路本地/组播/云元数据地址；部署可用 `lightningpom.alerts.outbound.allow-http`、`allow-private`、`allowed-hosts` 显式放开。`GENERIC` webhook 必须配签名 secret，请求带 `X-LightningPom-Timestamp` 与 `X-LightningPom-Signature: sha256=hex(HMAC-SHA256(secret, timestamp + "." + body))`；钉钉按平台约定加 `timestamp`/`sign`，企业微信不签名。
+出站 webhook 默认只允许 `https`，并拒绝 loopback/私网/链路本地/组播/云元数据地址；部署可用 `lightningpom.alerts.outbound.allow-http`、`allow-private`、`allowed-hosts` 显式放开。`GENERIC` webhook 必须配签名 secret，请求带 `X-LightningPom-Timestamp` 与 `X-LightningPom-Signature: sha256=hex(HMAC-SHA256(secret, timestamp + "." + body))`；钉钉按平台约定加 `timestamp`/`sign`，企业微信不签名；飞书机器人（`FEISHU`）在消息体内加 `timestamp`/`sign`（HMAC-SHA256 后 Base64），HTTP 200 但响应体 `code` 非 0 视为发送失败。
 
 ### 告警规则
 
@@ -281,6 +281,20 @@
 | 方法 | 路径 | 请求 | 响应 | 语义 |
 |---|---|---|---|---|
 | `GET` | `/api/v1/alerts/summary` | — | `{rules:{total,enabled,bySeverity:{CRITICAL,WARNING,INFO}}, deliveries:{total,byStatus:{PENDING,SENT,DEAD}}}` | 本租户告警计数：规则总数/启用数按严重度分桶，投递总数按状态分桶；每个桶即使为零也出现，空租户与没读到不会长得一样。两条聚合 SQL 都在租户过滤内计数，不读行；授到 `READ_ALERTS`（三角色），租户取当前会话，读不入链。 |
+
+### 多类型监控（monitor-items）
+
+| 方法 | 路径 | 请求 | 响应 | 语义 |
+|---|---|---|---|---|
+| `GET` | `/api/v1/monitor-items` | — | `{records:[MonitorItemView]}` | 本租户全部监控项（名称、类型、目标、状态、周期、最近检测与通知时间）；授到 `READ_ALERTS`。 |
+| `POST` | `/api/v1/monitor-items` | `{name,kind,target,metric?,threshold?,intervalMinutes,repeatMinutes?,enabled?,channelIds?}` | 201 + `MonitorItemView` | 新建监控项。`kind` 为 `HTTP`/`SSL`/`PORT`/`NODE_THRESHOLD`/`SERVICE_STATUS`；目标按类型校验（非法目标 400 并给出中文原因）；`channelIds` 最多 10 个且须属于本租户；需 `MANAGE_ALERTS`，写 `alert.monitor.create` 审计；创建后 `nextCheckAtEpochMillis=now`，下一次调度立即检查。 |
+| `GET` | `/api/v1/monitor-items/{itemId}` | — | `MonitorItemView` | 单个监控项；未知 id 404；授到 `READ_ALERTS`。 |
+| `PUT` | `/api/v1/monitor-items/{itemId}` | 同 create | 200 + `MonitorItemView` | 整行替换配置、启停与渠道（`kind` 不可改）；保留最近状态列；`nextCheckAtEpochMillis=now`；需 `MANAGE_ALERTS`，写 `alert.monitor.update` 审计。 |
+| `DELETE` | `/api/v1/monitor-items/{itemId}` | — | 204 | 删除监控项及其检测历史、待发通知；需 `MANAGE_ALERTS`，写 `alert.monitor.delete` 审计。 |
+| `GET` | `/api/v1/monitor-items/{itemId}/checks` | `?fromEpochMillis=&toEpochMillis=&limit=200`（limit 1–500） | `{records:[MonitorCheckView]}` | 检测历史（新到旧）：时刻、`UP`/`DOWN`、数值读数（响应毫秒/剩余天数/使用率百分比，可为空）、结果说明；授到 `READ_ALERTS`。 |
+| `GET` | `/api/v1/monitor-items/{itemId}/notifications` | `?limit=50`（1–200） | `{records:[MonitorNotificationView]}` | 通知记录（新到旧）：`DOWN`/`RECOVERY`、渠道、`PENDING`/`SENT`/`DEAD`、尝试次数与失败原因；授到 `READ_ALERTS`。 |
+
+调度器（`lightningpom.monitor.scan-millis`，默认 15000）按 `nextCheckAtEpochMillis` 扫描到期且启用的监控项，逐条以实现/禁用开关和 `next_check_at` 比较交换认领（多实例不会重复探测）；检测状态变化 `UP→DOWN` 通知、`DOWN→UP` 发恢复通知、持续 `DOWN` 仅当超过 `repeatMinutes` 才重复通知。探测出站受 `lightningpom.monitor.probe.allow-private` 控制（默认 `true` 以支持内网监控，`false` 时拒绝本机/私网/链路本地/ULA 目标；云元数据地址始终拒绝）。检测历史默认保留 30 天（`lightningpom.monitor.history-retention-days`）。审计读侧的 `AuditEntry` 另带读时派生的 `sourceIp`/`ipScope`/`ipLocation`（不落库、不入哈希）。
 
 ### 证书管理
 
@@ -635,6 +649,16 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 | `GET /api/v1/ops/summary` | `?staleMinutes=15&stalledMax=&cancelRequestedMax=` | `OpsView = {staleMinutes, members, activeOwners, cannotSignIn, owingPasswordChange, agents, revokedAgents, staleAgents, neverSeenAgents, heartbeatStaleAgents, inFlightTransfers, cancelRequestedTransfers, stalledInFlightTransfers, expiredAbortInstructions, auditGaps, complete, judged, flags[]}` | 三个"窗口"型数字：`complete=false` 说明它们是**下界**不是准确值；`judged` 说的是"有没有人问过那两条阈值"，`flags` 是判定结果文本。`expiredAbortInstructions` 数的是**本实例最近一次清理**丢掉的中止指令条数，不是全集群总数（清理搭在下一次中止请求上），负载均衡后面要逐实例读。**`auditGaps` 是本实例自启动以来丢了审计行的次数**：命令已在机器上执行、记账事务却回滚，事件与链头一起消失，`seq` 仍连续、链校验四条不变式照旧全 0，因此这个数是唯一可见的证据；逐实例读、重启清零，事件级证据是服务日志里的 `AUDIT_GAP` WARN。`staleAgents` 保持原义：所有 `lastSeenAt` 早于窗口的机器，**包含已撤销与从未心跳**；新增的 `neverSeenAgents` 只数未撤销且 `lastSeenAt == enrolledAt` 的机器，`heartbeatStaleAgents` 只数未撤销、已见过心跳且早于窗口的机器。活跃数 = `agents - revokedAgents - neverSeenAgents - heartbeatStaleAgents` |
 | `GET /api/v1/ops/watch` | 同上 | `WatchView = {staleMinutes, agents, revokedAgents, staleAgents, inFlightTransfers, cancelRequestedTransfers, stalledInFlightTransfers, expiredAbortInstructions, auditGaps, complete, judged, flags[]}` | **去掉账号那四个数**（成员/可用 OWNER/不能登录/欠改口令）的机器面，本来给监控进程轮询用；界面直接用它也行，但它是**轮询面，不是推送**。判定参数同规则 |
 
+### IP 归属地（ip-geo）
+
+| 方法 | 路径 | 请求 | 响应 | 语义 |
+|---|---|---|---|---|
+| `GET` | `/api/v1/ip-geo` | — | `IpGeoStatusView = {source,fileName,rowCount,sizeBytes,revision,updatedBy,updatedAtEpochMillis,autoUpdateConfigured,autoUpdateUrl}` | 当前归属地数据集状态（平台级，仅平台管理员）。 |
+| `POST` | `/api/v1/ip-geo/import` | `{fileName,content}` | `IpGeoStatusView` | 手动导入 CSV 文本（`start_ip,end_ip,country,province,city` 或 `cidr,country,province,city`，`#` 注释、可带表头）；解析失败返回 400 并指明行号；整表原子替换，旧数据保留至新数据校验通过；写 `system.ip_geo.import` 审计。 |
+| `POST` | `/api/v1/ip-geo/update` | — | `IpGeoStatusView` | 从部署配置的更新地址（`lightningpom.ip-geo.auto-update.enabled` 与 `.url`）拉取并替换；未配置 400；写 `system.ip_geo.refresh` 审计。调度器默认关闭，按 `interval-minutes`（默认 1440）周期刷新。 |
+
+归属地为读时派生：`AuditEntry.sourceIp` 由 detail 的 `source=`/`clientIp=` 解析，`ipScope` 为 `LOCAL`（回环）/`PRIVATE`（RFC1918、CGNAT、链路本地、ULA）/`PUBLIC`/`NONE`，`ipLocation` 为 `PUBLIC` 且命中数据集时的地名标签；日志列表中“本地/内网/未知”文案由前端渲染。写操作请求的审计事件由过滤器绑定的对端地址自动补 `source=<ip>`（detail 已有来源者不覆盖），因此新产生的操作日志同样带来源 IP。
+
 ---
 
 ## 三条"会旧"的读法（前端最容易踩的地方）
@@ -724,3 +748,4 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-12-22 · 审计读侧 outbox/读模型（**迁移 163 → 164（PG V13 → V14）、表 115 → 117**；路由/帧/动作/菜单/审计动词不变）· `sha256:6cb1fb00d4aaa5c0bc35f9722a5017fea65e76e4fba5235736fe669119639221` · 各服务在业务事务内把审计事件同时写入本地链与 `audit_outbox`；`audit-service` 通过幂等 relay 物化 `audit_read_event` 读模型，查询/核验/锚定改读读模型，不再直读写入方的链表。
 - 2026-12-22 · 跨服务 saga 台账（**迁移 164 → 165（PG V14 → V15）、表 117 → 118**；路由/帧/动作/菜单/审计动词不变）· `sha256:fe36adfb58fad052604680011067053557de1a2128bbf70eefe13efe3744b1e9` · `V165`（三方言）新增 `saga_step`：跨服务写流程的步骤台账，按 (saga_id, step) 主键幂等追加；`SagaCoordinator` 顺序执行前向步骤，步骤失败时逆序补偿已提交步骤并记录 COMPENSATED/COMPENSATION_FAILED，补偿失败以 suppressed 附在原异常上、原异常照常抛出。另修正 MySQL `V74` 中保留字 `last_value` 的反引号转义，该迁移在 MySQL 上此前无法执行。
 - 2026-12-25 · 契约基线表头清理（仅注释，七面表面不变）· `sha256:ed8fdf413d3626ff6eb5e600a3721479affd05b69e6817345715eaf9bafdb75f` · 移除 `contract-baseline.tsv` 首行的内部任务编号；内容行与各面计数未变。
+- 2027-01-02 · 登录与操作日志来源 IP 归属地识别及多类型监控（**路由 348 → 358、迁移 165 → 168（PG V15 → V18）、表 118 → 123、审计动词 204 → 209**；帧/动作/菜单不变）· `sha256:b540b1caba0a22de3292054a275e7a88660e85e6a4f15edf0975d4b7b3cc2258` · `V166` 新增 `ip_geo_dataset`（平台级单行离线归属地数据集）与 `/api/v1/ip-geo` 三条路由（状态/手动导入/立即刷新，平台管理员专用，写 `system.ip_geo.import`/`system.ip_geo.refresh`）；审计读侧 `AuditEntry` 新增读时派生字段 `sourceIp`/`ipScope`/`ipLocation`（不落库、不入哈希），写操作请求的审计事件由请求过滤器绑定的对端地址自动补 `source=<ip>`。`V167` 放宽 `alert_channel` 的 provider CHECK 以加入 `FEISHU`（飞书机器人，消息体内 `timestamp`/`sign` 签名）。`V168` 新增 `monitor_item`、`monitor_item_channel`、`monitor_check`、`monitor_notification` 四表与 `/api/v1/monitor-items` 七条路由（`READ_ALERTS` 读、`MANAGE_ALERTS` 写，写 `alert.monitor.create`/`alert.monitor.update`/`alert.monitor.delete`），覆盖 HTTP、SSL 证书、端口、节点阈值、服务状态五类探测与检测历史、通知记录。

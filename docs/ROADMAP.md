@@ -4,7 +4,7 @@ LightningPom is a self-hosted operations platform: a Java control plane, a node 
 
 ## Current capabilities
 
-The HTTP surface has 348 controller entries, plus the logout route handled by Spring Security. The Chinese and English contracts are in [API.md](API.md) and [API.en.md](API.en.md).
+The HTTP surface has 358 controller entries, plus the logout route handled by Spring Security. The Chinese and English contracts are in [API.md](API.md) and [API.en.md](API.en.md).
 
 | Area | Current state |
 |---|---|
@@ -16,7 +16,7 @@ The HTTP surface has 348 controller entries, plus the logout route handled by Sp
 | Release and distribution | Delivered: multi-target batches, per-target steps, cancellation, history and file-level rollback |
 | Pipelines | Delivered through phase-three 3E.3: persistent orchestration, triggers, approvals, fan-out, multi-upstream release, tenant-local and shared portable templates, DAG execution, sub-pipelines, same/cross-tenant chains, ANY/QUORUM short-circuiting, matrices/dynamic fan-out, controlled loops, BRANCH quorum votes, manual stage/instance retry, visual graph editing, revision diff/restore, JSON/YAML exchange, live run graphs, unified admission queues, resource locks, tenant/global quotas and platform queue administration. |
 | AI, MCP and knowledge base | Delivered in 0.3.0: a platform AI provider catalogue with per-tenant credentials and model selection, OpenAI-compatible streaming chat and embeddings, an outbound model allowlist and audit accounting; an MCP server with read/write/destructive tools, client registration and revocation, a stdio bridge and tenant+client-bound sessions; a pgvector-backed knowledge base with vector, full-text and hybrid retrieval. |
-| Services and monitoring | Delivered: supervised services, health probes, metrics history, alerts, notification channels and audit-chain integrity |
+| Services and monitoring | Delivered: supervised services, health probes, metrics history, alerts, notification channels (including Feishu bots), multi-type monitor items with check history, IP geo resolution for audit source addresses and audit-chain integrity |
 | System operations | Delivered: backup/restore, certificates, system settings, signed self-upgrade and rollback |
 
 The data layer supports SQLite in standalone mode and MySQL or PostgreSQL (with pgvector) in cluster mode, with vendor-branched Flyway migrations and dialect gates.

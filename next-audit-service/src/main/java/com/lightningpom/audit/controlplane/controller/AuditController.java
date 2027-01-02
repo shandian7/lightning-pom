@@ -16,9 +16,12 @@
  */
 package com.lightningpom.audit.controlplane.controller;
 
+import com.lightningpom.audit.core.geo.IpGeoService;
+import com.lightningpom.audit.core.geo.IpGeoView;
 import com.lightningpom.audit.core.usecase.ReadTenantTrailUseCase;
 import com.lightningpom.audit.core.usecase.VerifyAuditChainUseCase;
 import com.lightningpom.core.audit.AuditChainEntry;
+import com.lightningpom.core.audit.AuditSourceIp;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.ReadAuditAnchorHealthUseCase;
 import com.lightningpom.core.usecase.ReadAuditChainUseCase;
@@ -44,16 +47,29 @@ public class AuditController {
     private final ReadTenantTrailUseCase readTrail;
     private final VerifyAuditChainUseCase verifyChain;
     private final ReadAuditAnchorHealthUseCase anchorHealth;
+    private final IpGeoService geo;
 
     public AuditController(
             ReadAuditChainUseCase readChain,
             ReadTenantTrailUseCase readTrail,
             VerifyAuditChainUseCase verifyChain,
-            ReadAuditAnchorHealthUseCase anchorHealth) {
+            ReadAuditAnchorHealthUseCase anchorHealth,
+            IpGeoService geo) {
         this.readChain = readChain;
         this.readTrail = readTrail;
         this.verifyChain = verifyChain;
         this.anchorHealth = anchorHealth;
+        this.geo = geo;
+    }
+
+    /**
+     * One row's view: the recorded fields plus the source address read out of the detail and the place
+     * class derived from it at read time. Nothing here is stored or hashed, so a newer dataset re-labels
+     * every earlier row without touching the chain.
+     */
+    private AuditEntry entryView(AuditChainEntry entry) {
+        String sourceIp = AuditSourceIp.fromDetail(entry.event().detail()).orElse(null);
+        return AuditEntry.of(entry, sourceIp, geo.resolve(sourceIp));
     }
 
     @GetMapping
@@ -64,7 +80,7 @@ public class AuditController {
         ReadAuditChainUseCase.AuditReading reading = readChain.read(caller, caller.tenant(), afterSeq, limit);
 
         return new AuditPage(
-                reading.entries().stream().map(AuditEntry::of).toList(),
+                reading.entries().stream().map(this::entryView).toList(),
                 reading.intact(),
                 reading.brokenAtSeq(),
                 reading.possiblyMore());
@@ -81,7 +97,8 @@ public class AuditController {
     public AuditTrailPage trail(
             @AuthenticationPrincipal Principal caller, @RequestParam(defaultValue = "100") int limit) {
         ReadTenantTrailUseCase.TrailReading reading = readTrail.read(caller, caller.tenant(), limit);
-        return new AuditTrailPage(reading.entries().stream().map(AuditEntry::of).toList());
+        return new AuditTrailPage(
+                reading.entries().stream().map(this::entryView).toList());
     }
 
     /**
@@ -136,7 +153,7 @@ public class AuditController {
         ReadAuditChainUseCase.AuditTail reading = readChain.tail(caller, caller.tenant(), beforeSeq, limit);
 
         return new AuditTailPage(
-                reading.entries().stream().map(AuditEntry::of).toList(),
+                reading.entries().stream().map(this::entryView).toList(),
                 reading.intact(),
                 reading.brokenAtSeq(),
                 reading.hasOlder());
@@ -177,9 +194,12 @@ public class AuditController {
             String target,
             String detail,
             String hash,
-            String prevHash) {
+            String prevHash,
+            String sourceIp,
+            String ipScope,
+            String ipLocation) {
 
-        static AuditEntry of(AuditChainEntry entry) {
+        static AuditEntry of(AuditChainEntry entry, String sourceIp, IpGeoView geo) {
             return new AuditEntry(
                     entry.seq(),
                     entry.service(),
@@ -190,7 +210,10 @@ public class AuditController {
                     entry.event().target(),
                     entry.event().detail(),
                     entry.hash(),
-                    entry.prevHash());
+                    entry.prevHash(),
+                    sourceIp,
+                    geo.scope().name(),
+                    geo.location());
         }
     }
 }

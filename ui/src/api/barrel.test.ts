@@ -9,6 +9,8 @@ import * as assets from './assets';
 import * as audit from './audit';
 import * as builds from './builds';
 import * as docker from './docker';
+import * as ipGeo from './ipGeo';
+import * as monitoring from './monitoring';
 import * as kb from './kb';
 import * as mcp from './mcp';
 import * as me from './me';
@@ -34,7 +36,9 @@ const DOMAINS = {
   audit,
   builds,
   docker,
+  ipGeo,
   kb,
+  monitoring,
   mcp,
   me,
   ops,

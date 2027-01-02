@@ -26,6 +26,12 @@ export interface AuditEntry {
   detail: string;
   hash: string;
   prevHash: string;
+  /** The source address read out of detail at read time (`source=`/`clientIp=`), or null when none was recorded. */
+  sourceIp: string | null;
+  /** LOCAL (loopback), PRIVATE (RFC1918/CGNAT/link-local/ULA), PUBLIC, NONE (no or unparseable address). */
+  ipScope: 'LOCAL' | 'PRIVATE' | 'PUBLIC' | 'NONE' | string;
+  /** The place label from the loaded geo dataset; null for non-public scopes or unmatched public addresses. */
+  ipLocation: string | null;
 }
 
 export interface AuditTailPage {

@@ -56,7 +56,10 @@ import org.springframework.test.web.servlet.MvcResult;
 @SpringBootTest(
         properties = {
             "lightningpom.security.bootstrap-admin-login=actuator_admin",
-            "lightningpom.security.bootstrap-admin-password=actuator-secret-long"
+            "lightningpom.security.bootstrap-admin-password=actuator-secret-long",
+            // The delivery may import a Nacos document that narrows the exposure; this test asserts the shipped
+            // posture (health/metrics/prometheus exposed, env not), so it pins that surface itself.
+            "management.endpoints.web.exposure.include=health,metrics,prometheus"
         })
 class ActuatorEndpointTest {
 

@@ -14,7 +14,7 @@ import { RuleEditor } from './alerts/RuleEditor';
 import { SilenceDialog } from './alerts/SilenceDialog';
 import { useAlertsScreen } from './alerts/useAlertsScreen';
 
-const ALERT_SECTIONS = ['rules', 'events', 'channels', 'deliveries'] as const;
+const ALERT_SECTIONS = ['rules', 'events', 'channels', 'deliveries', 'monitors'] as const;
 type AlertSection = (typeof ALERT_SECTIONS)[number];
 
 function alertSectionOf(value: string | undefined): AlertSection {

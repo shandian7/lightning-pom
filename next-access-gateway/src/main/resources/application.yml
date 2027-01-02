@@ -433,6 +433,10 @@ lightningpom:
         service: observability
       - pattern: /api/v1/alert-*/**
         service: observability
+      - pattern: /api/v1/ip-geo/**
+        service: audit-service
+      - pattern: /api/v1/monitor-items/**
+        service: observability
       - pattern: /api/v1/agents
         service: observability
       - pattern: /api/v1/agents/{agentId}

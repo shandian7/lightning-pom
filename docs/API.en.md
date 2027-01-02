@@ -2,12 +2,10 @@
 
 > This is the English rendering of `docs/API.md`. Both describe one contract. The Chinese file is the one the console was first written against; when the two disagree, the generated route/code module in `ui/src/api/api-contract.generated.ts` and the control plane's route walk are the authority. This file states the current public contract; implementation details and historical delivery notes are intentionally omitted.
 
-**What this is**: every HTTP entry the control plane exposes to an operator, written out so the frontend can start without reading Java. After the split into eight services the controllers sit in each service's own `*.controlplane.controller` package: 8 in the access gateway, 20 in identity and access, 22 in asset operations, 37 in pipeline build, 5 in AI knowledge, 6 in observability, 8 in system configuration and 1 in the audit service - 107 `@RestController` classes and 15 `@RestControllerAdvice` classes (for example `ApiExceptionHandler`) in all. The machine gates' routes are listed below too, plus the logout route registered by Spring Security. This document has no guard of its own: the route set is watched by the contract baseline in `next-archtests` (348 routes today), so changing a route without that list turns the build red. As prose, this file can drift; the first signal is that walk going red.
+**What this is**: every HTTP entry the control plane exposes to an operator, written out so the frontend can start without reading Java. After the split into eight services the controllers sit in each service's own `*.controlplane.controller` package: 8 in the access gateway, 20 in identity and access, 22 in asset operations, 37 in pipeline build, 5 in AI knowledge, 6 in observability, 8 in system configuration and 1 in the audit service - 107 `@RestController` classes and 15 `@RestControllerAdvice` classes (for example `ApiExceptionHandler`) in all. The machine gates' routes are listed below too, plus the logout route registered by Spring Security. This document has no guard of its own: the route set is watched by the contract baseline in `next-archtests` (358 routes today), so changing a route without that list turns the build red. As prose, this file can drift; the first signal is that walk going red.
 
 **What it does not cover**: the agent's WebSocket machine protocol, internal implementation details and monitoring collection. Those are governed by protocol tests, architecture inventories and code.
 
-
----
 
 ## Session, CSRF and origins
 
@@ -60,7 +58,7 @@ Refusals from `AgentSessionHandler` (protocol code `UNAUTHORIZED` and friends) a
 
 ## Route directory
 
-The 348 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
+The 358 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
 
 ### Session and accounts
 | Method Path | Session body / params | Response | Notes |
@@ -252,7 +250,7 @@ Both pull outcomes enter the chain (`docker.image.pull`) with the image, outcome
 | `DELETE` | `/api/v1/alert-channels/{channelId}` | — | 204 | Forgets one channel; unknown id is 404. **OWNER only**. |
 | `POST` | `/api/v1/alert-channels/{channelId}/test` | — | 200 + `{sent,detail}` | Sends one fixed test message through the stored config; `detail` is at most 400 characters and carries no secret. **OWNER only**, audited as `alert.channel.test`. |
 
-Outbound webhooks are HTTPS-only by default and refuse loopback, private, link-local, multicast and cloud-metadata addresses; a deployment may widen that with `lightningpom.alerts.outbound.allow-http`, `allow-private` and `allowed-hosts`. A `GENERIC` webhook requires a signing secret and sends `X-LightningPom-Timestamp` plus `X-LightningPom-Signature: sha256=hex(HMAC-SHA256(secret, timestamp + "." + body))`; DingTalk adds its `timestamp`/`sign`, WeCom is unsigned.
+Outbound webhooks are HTTPS-only by default and refuse loopback, private, link-local, multicast and cloud-metadata addresses; a deployment may widen that with `lightningpom.alerts.outbound.allow-http`, `allow-private` and `allowed-hosts`. A `GENERIC` webhook requires a signing secret and sends `X-LightningPom-Timestamp` plus `X-LightningPom-Signature: sha256=hex(HMAC-SHA256(secret, timestamp + "." + body))`; DingTalk adds its `timestamp`/`sign`, WeCom is unsigned, and Feishu (`FEISHU`) bots carry `timestamp`/`sign` in the JSON body (HMAC-SHA256, Base64); an HTTP 200 whose body reports a non-zero `code` counts as a failed send.
 
 ### Alert rules
 
@@ -285,6 +283,20 @@ The rule view carries `params`, owner ids, channel ids and `silentUntilEpochMill
 | Method | Path | Request | Response | Semantics |
 |---|---|---|---|---|
 | `GET` | `/api/v1/alerts/summary` | — | `{rules:{total,enabled,bySeverity:{CRITICAL,WARNING,INFO}}, deliveries:{total,byStatus:{PENDING,SENT,DEAD}}}` | This tenant's alert counts: rules by severity plus enabled, deliveries by status. Every bucket appears even when zero, so an empty tenant and an unread one cannot look the same. Two aggregate SQL statements count inside the tenant filter and read no rows; requires `READ_ALERTS` (all three roles), the tenant comes from the session, and the read writes no audit row. |
+
+### Multi-type monitors (monitor-items)
+
+| Method | Path | Request | Response | Semantics |
+|---|---|---|---|---|
+| `GET` | `/api/v1/monitor-items` | — | `{records:[MonitorItemView]}` | All monitor items of the tenant (name, kind, target, status, interval, last check and notification times); needs `READ_ALERTS`. |
+| `POST` | `/api/v1/monitor-items` | `{name,kind,target,metric?,threshold?,intervalMinutes,repeatMinutes?,enabled?,channelIds?}` | 201 + `MonitorItemView` | Creates an item. `kind` is `HTTP`, `SSL`, `PORT`, `NODE_THRESHOLD` or `SERVICE_STATUS`; the target is validated per kind (400 with the reason when invalid); at most 10 channels, all in this tenant; needs `MANAGE_ALERTS`, audits `alert.monitor.create`; `nextCheckAtEpochMillis=now`, so the next scheduler pass checks it. |
+| `GET` | `/api/v1/monitor-items/{itemId}` | — | `MonitorItemView` | One item; unknown id 404; needs `READ_ALERTS`. |
+| `PUT` | `/api/v1/monitor-items/{itemId}` | same as create | 200 + `MonitorItemView` | Replaces configuration, enabled flag and channels (`kind` cannot change); keeps the state columns; `nextCheckAtEpochMillis=now`; needs `MANAGE_ALERTS`, audits `alert.monitor.update`. |
+| `DELETE` | `/api/v1/monitor-items/{itemId}` | — | 204 | Deletes the item with its check history and pending notifications; needs `MANAGE_ALERTS`, audits `alert.monitor.delete`. |
+| `GET` | `/api/v1/monitor-items/{itemId}/checks` | `?fromEpochMillis=&toEpochMillis=&limit=200` (limit 1–500) | `{records:[MonitorCheckView]}` | Check history, newest first: time, `UP`/`DOWN`, numeric reading (response ms, days left, percent; nullable), result sentence; needs `READ_ALERTS`. |
+| `GET` | `/api/v1/monitor-items/{itemId}/notifications` | `?limit=50` (1–200) | `{records:[MonitorNotificationView]}` | Notification records, newest first: `DOWN`/`RECOVERY`, channel, `PENDING`/`SENT`/`DEAD`, attempts and error; needs `READ_ALERTS`. |
+
+The scheduler (`lightningpom.monitor.scan-millis`, default 15000) scans enabled items whose `nextCheckAtEpochMillis` is due and claims each run with a compare-and-set on `next_check_at`, so concurrent instances never probe the same run twice. `UP → DOWN` notifies, `DOWN → UP` sends a recovery notice, and an ongoing `DOWN` repeats only after `repeatMinutes`. Probe egress is governed by `lightningpom.monitor.probe.allow-private` (default `true` for internal monitoring; when `false` loopback, private, link-local and ULA targets are refused; cloud metadata addresses are always refused). Check history is kept for 30 days by default (`lightningpom.monitor.history-retention-days`). Audit entries additionally expose read-time derived `sourceIp`, `ipScope` and `ipLocation` (not stored, not hashed).
 
 ### Certificates
 
@@ -641,6 +653,20 @@ The platform maintains the global `ai_provider` / `ai_model` allowlist; a tenant
 
 ---
 
+### IP geolocation (ip-geo)
+
+| Method | Path | Request | Response | Semantics |
+|---|---|---|---|---|
+| `GET` | `/api/v1/ip-geo` | — | `IpGeoStatusView = {source,fileName,rowCount,sizeBytes,revision,updatedBy,updatedAtEpochMillis,autoUpdateConfigured,autoUpdateUrl}` | Current dataset status (platform-wide, platform administrators only). |
+| `POST` | `/api/v1/ip-geo/import` | `{fileName,content}` | `IpGeoStatusView` | Imports a CSV text by hand (`start_ip,end_ip,country,province,city` or `cidr,country,province,city`; `#` comments and an optional header); a malformed text returns 400 naming the line; the replace is atomic and the previous dataset stays until the new one validates; audits `system.ip_geo.import`. |
+| `POST` | `/api/v1/ip-geo/update` | — | `IpGeoStatusView` | Fetches and replaces the dataset from the configured update URL (`lightningpom.ip-geo.auto-update.enabled` and `.url`); 400 when not configured; audits `system.ip_geo.refresh`. The scheduler is off by default and refreshes on `interval-minutes` (default 1440). |
+
+Geolocation is derived at read time: `AuditEntry.sourceIp` comes from the detail's `source=`/`clientIp=`, `ipScope` is `LOCAL` (loopback), `PRIVATE` (RFC1918, CGNAT, link-local, ULA), `PUBLIC` or `NONE`, and `ipLocation` is the place label when a `PUBLIC` address matches the dataset; the console words "local/private/unknown" itself. Operation audit events get `source=<ip>` added automatically from the peer address bound by the request filter when the detail does not already name a source, so new operation logs carry a source address too.
+
+---
+
+---
+
 ## Three readings that can be stale
 
 1. **The running-command table is at most one heartbeat old.** Reading immediately after dispatch often returns an empty table. The response now carries `observedAtEpochMillis` and `heartbeatIntervalMillis`, so a caller can bound the age of an empty list without guessing the 15-second default.
@@ -725,3 +751,4 @@ The platform maintains the global `ai_provider` / `ai_model` allowlist; a tenant
 - 2026-12-22 · Audit read-side outbox and read model (**migrations 163 -> 164 (PG V13 -> V14), tables 115 -> 117**; routes/frames/actions/menus/audit verbs unchanged) · `sha256:6cb1fb00d4aaa5c0bc35f9722a5017fea65e76e4fba5235736fe669119639221` · Each service appends its audit event to its local chain and to `audit_outbox` in the same transaction; `audit-service` drains the outbox through an idempotent relay into `audit_read_event`, and queries, verification and anchoring now read that model instead of the writers' chain table.
 - 2026-12-22 · Cross-service saga ledger (**migrations 164 -> 165 (PG V14 -> V15), tables 117 -> 118**; routes/frames/actions/menus/audit verbs unchanged) · `sha256:fe36adfb58fad052604680011067053557de1a2128bbf70eefe13efe3744b1e9` · `V165` (all three dialects) adds `saga_step`, the step ledger for cross-service writes keyed by (saga_id, step) with idempotent appends; `SagaCoordinator` runs forward steps in order and, when one fails, compensates the committed steps in reverse and records COMPENSATED/COMPENSATION_FAILED, suppressing a compensation failure on the original error and rethrowing it. Also fixes the MySQL `V74` reserved-word `last_value` quoting, which previously made that migration unexecutable on MySQL.
 - 2026-12-25 · Contract baseline header cleanup (comment only; seven-face surface unchanged) · `sha256:ed8fdf413d3626ff6eb5e600a3721479affd05b69e6817345715eaf9bafdb75f` · Drops the internal task number from `contract-baseline.tsv`'s first line; no content row or per-face count changed.
+- 2027-01-02 · Source-IP geolocation for sign-in and operation logs, and multi-type monitoring (**routes 348 → 358, migrations 165 → 168 (PG V15 → V18), tables 118 → 123, audit verbs 204 → 209**; frames/actions/menus unchanged) · `sha256:b540b1caba0a22de3292054a275e7a88660e85e6a4f15edf0975d4b7b3cc2258` · `V166` adds `ip_geo_dataset` (a single-row platform-wide offline geo dataset) and the three `/api/v1/ip-geo` routes (status, manual import, refresh now; platform administrators only; audits `system.ip_geo.import` and `system.ip_geo.refresh`); the audit read's `AuditEntry` gains read-time derived `sourceIp`, `ipScope` and `ipLocation` (not stored, not hashed), and audit events of write requests get `source=<ip>` added from the peer address bound by the request filter. `V167` widens the `alert_channel` provider CHECK for `FEISHU` (Feishu bot, signed inside the JSON body). `V168` adds `monitor_item`, `monitor_item_channel`, `monitor_check` and `monitor_notification` plus the seven `/api/v1/monitor-items` routes (`READ_ALERTS` reads, `MANAGE_ALERTS` writes; audits `alert.monitor.create`, `alert.monitor.update` and `alert.monitor.delete`) for HTTP, SSL certificate, port, node-threshold and service-status checks with history and notification records.

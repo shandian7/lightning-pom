@@ -342,6 +342,10 @@ class ArchitectureTest {
             // The alert evaluator runs from a scheduled scan under a per-tenant database lease. It reads facts
             // and advances state, writes no audit chain, and there is no operator session to name.
             "EvaluateAlertsUseCase.evaluateDue",
+            // The monitor check runner is the same scheduled shape: the scheduler binds the legacy context and
+            // calls it once per pass; it records state and notifications under the item's tenant, writes no
+            // audit chain of its own, and there is no operator session behind a periodic probe.
+            "RunMonitorChecksUseCase.runDue",
             // The upgrade expiry scan is the same shape: a scheduled pass over rows whose start already
             // recorded the actor. It marks an attempt the agent never answered as failed and touches no
             // machine, so inventing a Principal would claim a session that never existed.

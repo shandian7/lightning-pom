@@ -22,9 +22,12 @@ import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditChainQuery;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.audit.AuditSourceIp;
+import com.lightningpom.platform.controlplane.audit.AuditSourceAddress;
 import com.lightningpom.platform.infra.jdbc.DatabaseVendor;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -137,7 +140,8 @@ public final class JdbcAuditRecorder implements AuditRecorder, AuditChainQuery {
     }
 
     @Override
-    public void append(AuditEvent event) {
+    public void append(AuditEvent submitted) {
+        AuditEvent event = withSource(submitted);
         String tenant = event.tenant().toString();
         jdbc.update(allocateHead, service, tenant, AuditChain.GENESIS);
         Head head = head(event.tenant());
@@ -159,6 +163,31 @@ public final class JdbcAuditRecorder implements AuditRecorder, AuditChainQuery {
         jdbc.update(INSERT, row);
         jdbc.update(INSERT_OUTBOX, row);
         jdbc.update(RECORD_HEAD, hash, service, tenant);
+    }
+
+    /**
+     * Adds the request's peer address to an event whose own detail names no source yet.
+     *
+     * <p>The pair is placed first so that the detail's existing ceiling can never cut the address off the
+     * tail, and the event is replaced before hashing: the hash covers what is stored, so the chain verifies
+     * against the enriched row exactly as against any other. A detail that already carries {@code source=} or
+     * {@code clientIp=} is left alone - the sign-in and terminal paths record their own.
+     */
+    private static AuditEvent withSource(AuditEvent event) {
+        Optional<String> bound = AuditSourceAddress.current();
+        if (bound.isEmpty() || AuditSourceIp.fromDetail(event.detail()).isPresent()) {
+            return event;
+        }
+        String source = AuditSourceAddress.sanitize(bound.get());
+        if (source.isEmpty()) {
+            return event;
+        }
+        String detail = event.detail().isBlank() ? "source=" + source : "source=" + source + " " + event.detail();
+        if (detail.length() > AuditEvent.MAX_DETAIL_CHARS) {
+            detail = detail.substring(0, AuditEvent.MAX_DETAIL_CHARS);
+        }
+        return new AuditEvent(
+                event.id(), event.tenant(), event.actor(), event.action(), event.target(), detail, event.occurredAt());
     }
 
     @Override

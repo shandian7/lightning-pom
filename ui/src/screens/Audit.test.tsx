@@ -68,6 +68,9 @@ function entry(seq: number, action: string) {
     detail: '',
     hash: `hash-${seq}`,
     prevHash: `hash-${seq - 1}`,
+    sourceIp: null,
+    ipScope: 'NONE',
+    ipLocation: null,
   };
 }
 

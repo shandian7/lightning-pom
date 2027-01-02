@@ -625,6 +625,18 @@ class AuditActionVocabularyInventoryTest {
                 "SilenceAlertRuleUseCase - a rule's silence was set or cleared, with the result but no recipient"
                         + " or channel data");
         VOCABULARY.put(
+                "alert.monitor.create",
+                "ManageMonitorItemsUseCase - one monitor item was created; the detail names the item name, kind"
+                        + " and created outcome");
+        VOCABULARY.put(
+                "alert.monitor.update",
+                "ManageMonitorItemsUseCase - one monitor item was edited or enabled/disabled; the detail names"
+                        + " the item name, kind, enabled flag and updated outcome");
+        VOCABULARY.put(
+                "alert.monitor.delete",
+                "ManageMonitorItemsUseCase - one monitor item was deleted; the detail names the item name, kind"
+                        + " and deleted outcome");
+        VOCABULARY.put(
                 "alert.delivery.resend",
                 "ResendAlertDeliveryUseCase - one dead or failed delivery was put back in the pending queue; the"
                         + " detail names the result, never the channel secret");
@@ -646,6 +658,14 @@ class AuditActionVocabularyInventoryTest {
                 "system.certificate.create",
                 "SystemCertificateService - one X.509 certificate and its private key were sealed into the platform"
                         + " inventory; the detail names the fingerprint prefix, never the key");
+        VOCABULARY.put(
+                "system.ip_geo.import",
+                "IpGeoService - an administrator replaced the platform IP geo dataset by uploading a CSV text;"
+                        + " the detail names the row count, byte size and file name, never the contents");
+        VOCABULARY.put(
+                "system.ip_geo.refresh",
+                "IpGeoService - the platform IP geo dataset was replaced from the configured update URL (by an"
+                        + " administrator or the scheduler); the detail names the row count and byte size");
         VOCABULARY.put("system.certificate.delete", "SystemCertificateService - one certificate row was removed");
         VOCABULARY.put(
                 "system.config.update",

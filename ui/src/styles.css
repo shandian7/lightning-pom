@@ -3290,3 +3290,12 @@ input[type="search"]::-webkit-search-cancel-button {
   background: var(--lp-accent-soft-strong) !important;
   transition: background 400ms ease;
 }
+
+/* Monitor check trend dots: normal and abnormal readings. */
+.lp-trend-up {
+  fill: #52c41a;
+}
+
+.lp-trend-down {
+  fill: #ff4d4f;
+}

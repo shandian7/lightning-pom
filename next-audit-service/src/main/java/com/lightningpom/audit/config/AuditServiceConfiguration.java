@@ -17,21 +17,28 @@
 package com.lightningpom.audit.config;
 
 import com.lightningpom.audit.controlplane.application.AuditAnchorScheduler;
+import com.lightningpom.audit.controlplane.application.IpGeoAutoUpdateScheduler;
 import com.lightningpom.audit.controlplane.audit.DisabledAuditAnchorSink;
 import com.lightningpom.audit.controlplane.audit.FileAuditAnchorLog;
+import com.lightningpom.audit.core.geo.IpGeoService;
 import com.lightningpom.audit.core.usecase.ReadTenantTrailUseCase;
 import com.lightningpom.audit.core.usecase.VerifyAuditChainUseCase;
+import com.lightningpom.audit.infra.http.IpGeoRemoteFetcher;
 import com.lightningpom.audit.infra.jdbc.audit.AuditOutboxRelay;
 import com.lightningpom.audit.infra.jdbc.audit.JdbcAuditReadModelStore;
+import com.lightningpom.audit.infra.jdbc.geo.JdbcIpGeoStore;
 import com.lightningpom.core.audit.AuditAnchorKeeper;
 import com.lightningpom.core.audit.AuditAnchorSink;
 import com.lightningpom.core.audit.AuditChainQuery;
+import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.observation.AuditAnchorVerdictStore;
+import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.platform.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.platform.infra.jdbc.DatabaseVendor;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -88,6 +95,35 @@ public class AuditServiceConfiguration {
             return new DisabledAuditAnchorSink();
         }
         return new FileAuditAnchorLog(Path.of(directory));
+    }
+
+    @Bean
+    JdbcIpGeoStore ipGeoStore(JdbcTemplate jdbc) {
+        return new JdbcIpGeoStore(jdbc);
+    }
+
+    @Bean
+    IpGeoRemoteFetcher ipGeoRemoteFetcher() {
+        return new IpGeoRemoteFetcher();
+    }
+
+    @Bean
+    IpGeoService ipGeoService(
+            JdbcIpGeoStore store,
+            AuditRecorder audit,
+            PlatformAdminStore platformAdmins,
+            @Value("${lightningpom.ip-geo.auto-update.url:}") String remoteUrl,
+            @Value("${lightningpom.ip-geo.auto-update.enabled:false}") boolean remoteEnabled) {
+        return new IpGeoService(store, audit, platformAdmins, remoteUrl, remoteEnabled);
+    }
+
+    @Bean
+    IpGeoAutoUpdateScheduler ipGeoAutoUpdateScheduler(
+            IpGeoService geo,
+            IpGeoRemoteFetcher fetcher,
+            Clock clock,
+            @Value("${lightningpom.ip-geo.auto-update.interval-minutes:1440}") long intervalMinutes) {
+        return new IpGeoAutoUpdateScheduler(geo, fetcher, clock, Duration.ofMinutes(Math.max(1, intervalMinutes)));
     }
 
     @Bean

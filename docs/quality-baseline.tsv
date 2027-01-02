@@ -1,23 +1,23 @@
 # LightningPom quality baseline. Machine-readable snapshot of docs/QUALITY-BASELINE.md.
 # Dated rows are external readings; tree-derived rows are re-measured by the owning inventory test.
 category	key	value	unit	measured_on	detail
-contract	routes	348	count	2026-12-20	Controller /api/v1 and machine routes in contract-baseline.tsv
+contract	routes	358	count	2027-01-02	Controller /api/v1 and machine routes in contract-baseline.tsv
 contract	frames	88	count	2026-12-20	MsgType wire frames
 contract	actions.tenant	62	count	2026-12-20	Action.tenantOnly()
 contract	actions.platform	5	count	2026-12-20	Action.platformOnly()
 contract	menu.rows	49	count	2026-12-20	MenuCatalog.all()
 contract	menu.buttons	36	count	2026-12-20	Menu items of kind BUTTON
-contract	migrations	165	count	2026-12-20	Flyway versions in MySQL migrations
-contract	tables	118	count	2026-12-20	Live tables after MySQL migrations
-contract	audit_verbs	204	count	2026-12-20	Audit vocabulary source
-console	test_files	131	files	2026-12-24	Counted under ui/src
+contract	migrations	168	count	2027-01-02	Flyway versions in MySQL migrations
+contract	tables	123	count	2027-01-02	Live tables after MySQL migrations
+contract	audit_verbs	209	count	2027-01-02	Audit vocabulary source
+console	test_files	137	files	2027-01-02	Counted under ui/src
 console	test_cases	764	cases	2026-12-17	Vitest run reading
 console	coverage.lines	74.81	percent	2026-12-24	pnpm test:coverage
 console	coverage.functions	70.62	percent	2026-12-24	pnpm test:coverage
 console	coverage.branches	65.58	percent	2026-12-24	pnpm test:coverage
 console	coverage.statements	74.06	percent	2026-12-24	pnpm test:coverage
 console	coverage.floor	65	percent	2026-12-24	Threshold for all four metrics in ui/vitest.config.ts
-bundle	js_total	3381826	bytes	2026-12-29	Committed static slot
+bundle	js_total	3406597	bytes	2027-01-02	Committed static slot
 bundle	js_chunks	62	chunks	2026-12-29	Committed static slot
 bundle	js_largest_chunk	412369	bytes	2026-12-29	Committed static slot
 bundle	js_ceiling	3410000	bytes	2026-12-24	BundleSizeInventoryTest
@@ -28,8 +28,8 @@ release	sbom_components	119	components	2026-12-02	CycloneDX 1.6 reactor SBOM
 release	sbom_with_hashes	105	components	2026-12-02	CycloneDX 1.6 reactor SBOM
 code_health	pmd_findings	185	findings	2026-12-30	next-archtests/pmd-baseline.tsv
 code_health	pmd_keys	129	keys	2026-12-30	next-archtests/pmd-baseline.tsv
-code_health	spotbugs_findings	9	findings	2026-12-29	next-archtests/spotbugs-baseline.tsv
-code_health	spotbugs_keys	5	keys	2026-12-29	next-archtests/spotbugs-baseline.tsv
+code_health	spotbugs_findings	16	findings	2027-01-02	next-archtests/spotbugs-baseline.tsv
+code_health	spotbugs_keys	9	keys	2027-01-02	next-archtests/spotbugs-baseline.tsv
 code_health	clone_duplications	278	duplications	2026-12-29	next-archtests/clone-baseline.tsv
 code_health	clone_keys	212	keys	2026-12-29	next-archtests/clone-baseline.tsv
 code_health	source_size_files	0	files	2026-12-29	next-archtests/source-size-baseline.tsv

@@ -1756,6 +1756,10 @@ class BoundedColumnInventoryTest {
         uuids.put("pipeline_stage_retry_request", List.of("tenant_id", "id", "run_id", "stage_run_id"));
         uuids.put("pipeline_definition_revision", List.of("tenant_id", "definition_id"));
         uuids.put("pipeline_simulation", List.of("tenant_id", "id", "definition_id"));
+        uuids.put("monitor_item", List.of("tenant_id", "id"));
+        uuids.put("monitor_item_channel", List.of("tenant_id", "item_id", "channel_id"));
+        uuids.put("monitor_check", List.of("tenant_id", "id", "item_id"));
+        uuids.put("monitor_notification", List.of("tenant_id", "id", "item_id", "channel_id"));
         uuids.forEach((table, columns) -> columns.forEach(column ->
                 out.put(table + "." + column, "uuid|the tenant-scoped identity or reference carried by " + table)));
 
@@ -1766,6 +1770,7 @@ class BoundedColumnInventoryTest {
         texts.put("pipeline_subrun_event", List.of("payload_json"));
         texts.put("pipeline_definition_revision", List.of("definition_json"));
         texts.put("pipeline_simulation", List.of("request_json", "result_json"));
+        texts.put("ip_geo_dataset", List.of("content"));
         texts.forEach((table, columns) -> columns.forEach(column ->
                 out.put(table + "." + column, "text|the bounded JSON or expression document stored by " + table)));
 
@@ -1786,6 +1791,10 @@ class BoundedColumnInventoryTest {
                 "pipeline_stage_retry_request",
                 List.of("instance_key", "target_key", "idempotency_key", "request_sha256"));
         bounded.put("pipeline_definition_revision", List.of("change_summary", "created_by"));
+        bounded.put("ip_geo_dataset", List.of("id", "file_name", "updated_by"));
+        bounded.put("monitor_item", List.of("name", "target", "metric", "last_detail", "created_by", "updated_by"));
+        bounded.put("monitor_check", List.of("message"));
+        bounded.put("monitor_notification", List.of("last_error"));
         bounded.forEach((table, columns) -> columns.forEach(column ->
                 out.put(table + "." + column, "bound|the platform-owned bounded vocabulary, token or operator text")));
 
@@ -1817,6 +1826,32 @@ class BoundedColumnInventoryTest {
                 "cross_tenant_invite.resource_id",
                 "uuid|a definition or template key the code carries, canonical 36 characters");
         out.put("cross_tenant_invite.token_hash", "length|sha256 hex, fixed at 64 characters and never longer");
+        out.put(
+                "ip_geo_dataset.id",
+                "bound|the single fixed dataset row id 'default'; one row per platform by construction");
+        out.put(
+                "ip_geo_dataset.revision",
+                "digest|sha-256 hex of the dataset text through Digests.sha256Hex, 64 characters");
+        out.put(
+                "ip_geo_dataset.source",
+                "enum|MANUAL or REMOTE, checked against the column and its CHECK: who replaced the dataset");
+        out.put(
+                "monitor_item.kind",
+                "enum|MonitorKind names checked against the column and its CHECK: the five probe kinds");
+        out.put(
+                "monitor_item.status",
+                "enum|MonitorStatus names checked against the column and its CHECK: the last judged state");
+        out.put("monitor_item.metric", "bound|CPU/MEMORY/DISK normalised by MonitorTargets before the row is written");
+        out.put(
+                "monitor_check.status",
+                "enum|UP or DOWN, checked against the column and its CHECK: the reading was healthy or not");
+        out.put("monitor_notification.kind", "enum|DOWN or RECOVERY, checked against the column and its CHECK");
+        out.put(
+                "monitor_notification.status",
+                "enum|PENDING/SENT/DEAD, checked against the column and its CHECK: the delivery outcome");
+        out.put(
+                "alert_channel.provider",
+                "enum|GENERIC/DINGTALK/WECOM/FEISHU, checked against the column and its CHECK");
         out.put(
                 "mcp_confirmation.jti",
                 "uuid|the confirmation token's own random id from UUID.randomUUID().toString(), the primary key"
@@ -1961,7 +1996,13 @@ class BoundedColumnInventoryTest {
                         "ERROR",
                         "REFUSED",
                         "POLICY_UNSUPPORTED"));
-        enums.put("alert_channel.provider", Set.of("GENERIC", "DINGTALK", "WECOM"));
+        enums.put("alert_channel.provider", Set.of("GENERIC", "DINGTALK", "WECOM", "FEISHU"));
+        enums.put("ip_geo_dataset.source", Set.of("MANUAL", "REMOTE"));
+        enums.put("monitor_item.kind", Set.of("HTTP", "SSL", "PORT", "NODE_THRESHOLD", "SERVICE_STATUS"));
+        enums.put("monitor_item.status", Set.of("UNKNOWN", "UP", "DOWN"));
+        enums.put("monitor_check.status", Set.of("UP", "DOWN"));
+        enums.put("monitor_notification.kind", Set.of("DOWN", "RECOVERY"));
+        enums.put("monitor_notification.status", Set.of("PENDING", "SENT", "DEAD"));
         enums.put("mcp_server_tool.review_status", names(McpServerTool.ReviewStatus.values()));
         enums.put("mcp_server_tool.risk_class", names(McpServerTool.RiskClass.values()));
         enums.put("kb_document.source_type", names(KbSourceType.values()));
@@ -2099,7 +2140,13 @@ class BoundedColumnInventoryTest {
                         "ERROR",
                         "REFUSED",
                         "POLICY_UNSUPPORTED"));
-        expected.put("alert_channel.provider", Set.of("GENERIC", "DINGTALK", "WECOM"));
+        expected.put("alert_channel.provider", Set.of("GENERIC", "DINGTALK", "WECOM", "FEISHU"));
+        expected.put("ip_geo_dataset.source", Set.of("MANUAL", "REMOTE"));
+        expected.put("monitor_item.kind", Set.of("HTTP", "SSL", "PORT", "NODE_THRESHOLD", "SERVICE_STATUS"));
+        expected.put("monitor_item.status", Set.of("UNKNOWN", "UP", "DOWN"));
+        expected.put("monitor_check.status", Set.of("UP", "DOWN"));
+        expected.put("monitor_notification.kind", Set.of("DOWN", "RECOVERY"));
+        expected.put("monitor_notification.status", Set.of("PENDING", "SENT", "DEAD"));
         expected.put("mcp_server_tool.review_status", names(McpServerTool.ReviewStatus.values()));
         expected.put("mcp_server_tool.risk_class", names(McpServerTool.RiskClass.values()));
         expected.put("kb_document.source_type", names(KbSourceType.values()));

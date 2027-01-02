@@ -280,6 +280,9 @@ migration	V162	kb_dataset
 migration	V163	audit_service_chain
 migration	V164	audit_outbox_read_model
 migration	V165	saga_step
+migration	V166	ip_geo_dataset
+migration	V167	alert_channel_feishu
+migration	V168	monitor_item
 migration	V17	agent_running_commands
 migration	V18	command_abort_state
 migration	V19	script
@@ -394,6 +397,7 @@ route	DELETE /api/v1/kb/datasets/{id}
 route	DELETE /api/v1/kb/documents/{id}	
 route	DELETE /api/v1/mcp-clients/{id}	
 route	DELETE /api/v1/mcp-servers/{id}	
+route	DELETE /api/v1/monitor-items/{itemId}	
 route	DELETE /api/v1/pipeline-chains/{chainId}	
 route	DELETE /api/v1/pipeline-templates/{templateId}	
 route	DELETE /api/v1/pipeline-triggers/{triggerId}	
@@ -469,6 +473,7 @@ route	GET /api/v1/csrf
 route	GET /api/v1/docker-registries	
 route	GET /api/v1/git-repositories	
 route	GET /api/v1/invitations	
+route	GET /api/v1/ip-geo	
 route	GET /api/v1/kb/datasets	
 route	GET /api/v1/kb/documents	
 route	GET /api/v1/kb/documents/{id}/chunks	
@@ -482,6 +487,10 @@ route	GET /api/v1/me/events
 route	GET /api/v1/me/permissions	
 route	GET /api/v1/members/{userId}/roles	
 route	GET /api/v1/menus	
+route	GET /api/v1/monitor-items	
+route	GET /api/v1/monitor-items/{itemId}	
+route	GET /api/v1/monitor-items/{itemId}/checks	
+route	GET /api/v1/monitor-items/{itemId}/notifications	
 route	GET /api/v1/oidc/authorize	
 route	GET /api/v1/oidc/callback	
 route	GET /api/v1/oidc/status	
@@ -612,6 +621,8 @@ route	POST /api/v1/enrollment-codes
 route	POST /api/v1/git-repositories	
 route	POST /api/v1/invitations	
 route	POST /api/v1/invitations/accept	
+route	POST /api/v1/ip-geo/import	
+route	POST /api/v1/ip-geo/update	
 route	POST /api/v1/kb/datasets	
 route	POST /api/v1/kb/documents	
 route	POST /api/v1/kb/search	
@@ -624,6 +635,7 @@ route	POST /api/v1/mcp-servers/{id}/test
 route	POST /api/v1/mcp-servers/{id}/tools/sync	
 route	POST /api/v1/mcp-servers/{id}/tools/{toolId}/review	
 route	POST /api/v1/me/oidc-bind	
+route	POST /api/v1/monitor-items	
 route	POST /api/v1/pipeline-admin/queue/{queueItemId}/admit	
 route	POST /api/v1/pipeline-admin/queue/{queueItemId}/expire	
 route	POST /api/v1/pipeline-grants	
@@ -708,6 +720,7 @@ route	PUT /api/v1/build-configs/{id}
 route	PUT /api/v1/kb/datasets/{id}	
 route	PUT /api/v1/mcp-servers/{id}	
 route	PUT /api/v1/members/{userId}/roles	
+route	PUT /api/v1/monitor-items/{itemId}	
 route	PUT /api/v1/pipeline-admin/limits	
 route	PUT /api/v1/pipeline-templates/{templateId}	
 route	PUT /api/v1/pipelines/{id}	
@@ -774,6 +787,7 @@ table	docker_registry
 table	enrollment_code	
 table	file_transfer	
 table	git_repository	
+table	ip_geo_dataset	
 table	kb_chunk	
 table	kb_dataset	
 table	kb_document	
@@ -785,6 +799,10 @@ table	mcp_server
 table	mcp_server_tool	
 table	member_role	
 table	menu_item	
+table	monitor_check	
+table	monitor_item	
+table	monitor_item_channel	
+table	monitor_notification	
 table	operator_session	
 table	pipeline_approval	
 table	pipeline_approval_vote	
@@ -862,6 +880,9 @@ verb	alert.channel.delete
 verb	alert.channel.test	
 verb	alert.channel.update	
 verb	alert.delivery.resend	
+verb	alert.monitor.create	
+verb	alert.monitor.delete	
+verb	alert.monitor.update	
 verb	alert.rule.create	
 verb	alert.rule.delete	
 verb	alert.rule.silence	
@@ -1039,5 +1060,7 @@ verb	system.backup.restore
 verb	system.certificate.create	
 verb	system.certificate.delete	
 verb	system.config.update	
+verb	system.ip_geo.import	
+verb	system.ip_geo.refresh	
 verb	terminal.close	
 verb	terminal.open	

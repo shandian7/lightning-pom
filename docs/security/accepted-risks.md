@@ -19,7 +19,9 @@
 | scheduler.buildCancelReconciler.reconcile | BuildCancelReconciler |
 | scheduler.buildCronScheduler.scan | BuildCronScheduler |
 | scheduler.commandBatchDispatcher.scan | CommandBatchDispatcher |
+| scheduler.ipGeoAutoUpdateScheduler.scan | IpGeoAutoUpdateScheduler |
 | scheduler.metricHistoryCleanupScheduler.scan | MetricHistoryCleanupScheduler |
+| scheduler.monitorCheckScheduler.scan | MonitorCheckScheduler |
 | scheduler.pipelineChainOutbox.scheduledScan | PipelineChainOutbox |
 | scheduler.pipelineChainReconciler.scan | PipelineChainReconciler |
 | scheduler.pipelineChainReconciler.cleanup | PipelineChainReconciler |

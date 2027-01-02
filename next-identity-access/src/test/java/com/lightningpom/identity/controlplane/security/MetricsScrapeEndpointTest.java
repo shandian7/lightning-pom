@@ -42,7 +42,11 @@ import org.springframework.test.web.servlet.MockMvc;
         properties = {
             "lightningpom.metrics.token=scrape-secret",
             "lightningpom.security.bootstrap-admin-login=metrics_admin",
-            "lightningpom.security.bootstrap-admin-password=metrics-secret-long-1"
+            "lightningpom.security.bootstrap-admin-password=metrics-secret-long-1",
+            // A cluster delivery may import a Nacos document that narrows the exposure; this test is about the
+            // scrape door itself, so it pins the endpoint it exercises instead of inheriting whatever the
+            // environment last wrote.
+            "management.endpoints.web.exposure.include=health,metrics,prometheus"
         })
 class MetricsScrapeEndpointTest {
 

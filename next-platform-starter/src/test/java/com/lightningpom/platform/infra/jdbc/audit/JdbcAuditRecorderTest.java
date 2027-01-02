@@ -24,6 +24,7 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditChain;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.platform.controlplane.audit.AuditSourceAddress;
 import com.lightningpom.platform.infra.jdbc.ChainHeadBackfillScenario;
 import com.lightningpom.platform.infra.jdbc.DatabaseVendor;
 import com.lightningpom.platform.infra.jdbc.SqliteFixture;
@@ -166,6 +167,42 @@ class JdbcAuditRecorderTest {
             assertTrue(broken.isPresent());
             assertEquals(2L, broken.getAsLong());
             assertFalse(AuditChain.firstViolation(original).isPresent());
+        }
+    }
+
+    @Test
+    void appendAddsTheBoundRequestAddressOnlyWhenDetailNamesNoSource(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("source-ip.db"))) {
+            JdbcAuditRecorder recorder = new JdbcAuditRecorder(fixture.jdbc(), DatabaseVendor.SQLITE);
+            AuditSourceAddress.call("203.0.113.9", () -> {
+                recorder.append(event("identity.password.change", 0));
+                return null;
+            });
+            AuditSourceAddress.call("198.51.100.7", () -> {
+                recorder.append(new AuditEvent(
+                        UUID.randomUUID(),
+                        TenantId.STANDALONE,
+                        "user-1",
+                        "identity.login",
+                        "session/x",
+                        "source=203.0.113.9 roles=[OWNER]",
+                        Instant.parse("2026-11-01T00:00:02Z")));
+                return null;
+            });
+            recorder.append(AuditEvent.of(
+                    TenantId.STANDALONE,
+                    "system",
+                    "identity.login",
+                    "session/y",
+                    "detail scheduled",
+                    Instant.parse("2026-11-01T00:00:03Z")));
+
+            List<AuditChainEntry> chain = recorder.chainAfter(TenantId.STANDALONE, 0, 10);
+            assertEquals("source=203.0.113.9 detail 0", chain.get(0).event().detail());
+            assertEquals(
+                    "source=203.0.113.9 roles=[OWNER]", chain.get(1).event().detail());
+            assertEquals("detail scheduled", chain.get(2).event().detail());
+            assertFalse(AuditChain.firstViolation(chain).isPresent());
         }
     }
 

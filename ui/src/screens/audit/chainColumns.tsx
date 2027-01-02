@@ -9,6 +9,7 @@ import { ActorName } from '../../components/ActorName';
 import { actionLabel } from '../../components/auditLabels';
 import { IdentifierText } from '../../components/IdentifierText';
 import { t } from '../../i18n/i18n';
+import { IpSourceCell } from './IpSource';
 
 export function chainColumns(): TableProps<AuditEntry>['columns'] {
   return [
@@ -67,6 +68,12 @@ export function chainColumns(): TableProps<AuditEntry>['columns'] {
       width: 300,
       render: (value: string) =>
         value.length > 0 ? <Typography.Text ellipsis>{value}</Typography.Text> : '—',
+    },
+    {
+      title: t('chain.source'),
+      key: 'source',
+      width: 220,
+      render: (_: unknown, row: object) => <IpSourceCell entry={row as AuditEntry} />,
     },
     {
       title: t('chain.hash'),

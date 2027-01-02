@@ -66,3 +66,7 @@ AiCatalogStore	listPreferences	CONFIG	tenant_id is bound in the statement; model
 AiCatalogStore	listProviders	PLATFORM	installation-wide catalog behind requirePlatformAdmin for writes; non-admins see only enabled rows, so there is no tenant row scope to carry
 McpServerStore	pageServers	CONFIG	the tenant-wide outbound MCP server list is OWNER configuration; no per-row owner scope by design
 McpServerStore	listSelectable	CONFIG	the chat selector reads the tenant's enabled servers with an approved tool; row scope is the tenant boundary by design
+MonitorStore	list	CONFIG	tenant-level monitor configuration; READ_ALERTS is ACTION_LEVEL by design and the console lists the tenant's monitor items
+MonitorStore	due	SYSTEM	scheduler path: due items for one tenant, already scoped by tenant in the query
+MonitorStore	pending	SYSTEM	scheduler path: queued monitor notifications across tenants, each row carries its tenant
+MonitorStore	tenantsWithDue	SYSTEM	scheduler path: tenants with due monitor items, fleet-wide by design

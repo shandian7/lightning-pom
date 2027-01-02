@@ -1,0 +1,22 @@
+{
+  "flow": "read-ip-geo",
+  "domain": "audit",
+  "steps": [
+    {
+      "method": "GET",
+      "path": "/api/v1/ip-geo",
+      "status": 200,
+      "shape": [
+        "$.autoUpdateConfigured:boolean",
+        "$.autoUpdateUrl:string",
+        "$.fileName:null",
+        "$.revision:null",
+        "$.rowCount:number",
+        "$.sizeBytes:number",
+        "$.source:null",
+        "$.updatedAtEpochMillis:null",
+        "$.updatedBy:null"
+      ]
+    }
+  ]
+}

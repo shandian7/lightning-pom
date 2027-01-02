@@ -425,6 +425,14 @@ class TenantScopeInventoryTest {
                         + " unexpired and ACTIVE - claiming it cannot retarget any other tenant's row because the id,"
                         + " the digest and the claim all have to agree");
         out.put(
+                "JdbcIpGeoStore.UPDATE",
+                "the geo dataset is a platform-wide single row keyed by the fixed id 'default'; it has no tenant"
+                        + " column and this update can only replace that one dataset row");
+        out.put(
+                "JdbcMonitorStore.PRUNE_CHECKS",
+                "retention is a deployment-wide age: the statement deletes only monitor_check rows older than the"
+                        + " caller's cutoff, so no tenant's live history is reachable regardless of tenant");
+        out.put(
                 "JdbcMetricHistoryStore.CLAIM_CLEANUP",
                 "the metric cleanup lease is a single installation-wide row (V90): it names no tenant because"
                         + " the work it gates - deleting expired samples for every tenant - is deployment-wide, and the"
@@ -826,6 +834,24 @@ class TenantScopeInventoryTest {
                     "the keyring read surface is platform-wide: it reports how many rows of every tenant still"
                             + " name each key version, so the operator can decide when an old key may leave the ring");
         }
+        out.put(
+                "JdbcIpGeoStore.SELECT_META",
+                "the geo dataset is a platform-wide single row with no tenant column, read for every instance's"
+                        + " lookup-table cache and gated to platform administrators on the maintenance routes");
+        out.put(
+                "JdbcIpGeoStore.SELECT_CONTENT",
+                "the same platform-wide dataset row by its revision: one dataset serves every tenant's audit"
+                        + " view, and the content has no tenant dimension by design");
+        out.put(
+                "JdbcMonitorStore.SELECT_TENANTS_DUE",
+                "the monitor scheduler's fairness scan is fleet-wide by design, the same shape as"
+                        + " JdbcAlertLeaseStore.DUE: it picks which tenants have due items, then claims one item at a"
+                        + " time with next_check_at compare-and-set before reading its tenant");
+        out.put(
+                "JdbcMonitorStore.SELECT_PENDING",
+                "the monitor notification worker scans queued notifications across tenants, like"
+                        + " JdbcNotificationSql.SELECT_DUE_NOTIFICATIONS; each row carries its own tenant and the"
+                        + " settle statement is scoped by that tenant");
         out.put(
                 "JdbcPipelineTriggerStore.SELECT_DUE_CRON",
                 "the cron fairness scan is fleet-wide by design: it finds due triggers across tenants, then the"

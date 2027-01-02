@@ -241,6 +241,27 @@ export type {
 export { readAuditHealth, readAuditPage, readAuditTail } from './audit';
 export type { AuditEntry, AuditHealth, AuditPage, AuditTailPage } from './audit';
 
+export { importIpGeo, readIpGeo, refreshIpGeo } from './ipGeo';
+export type { IpGeoStatusView } from './ipGeo';
+
+export {
+  createMonitorItem,
+  deleteMonitorItem,
+  listMonitorChecks,
+  listMonitorItems,
+  listMonitorNotifications,
+  updateMonitorItem,
+} from './monitoring';
+export type {
+  MonitorCheckView,
+  MonitorItemSpecView,
+  MonitorItemView,
+  MonitorKind,
+  MonitorNotificationView,
+  MonitorStateView,
+  MonitorStatusValue,
+} from './monitoring';
+
 export {
   clearServiceLogs,
   createService,

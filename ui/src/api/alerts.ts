@@ -51,7 +51,7 @@ export interface AlertChannelView {
   id: string;
   name: string;
   kind: 'EMAIL' | 'WEBHOOK';
-  provider: 'GENERIC' | 'DINGTALK' | 'WECOM' | null;
+  provider: 'GENERIC' | 'DINGTALK' | 'WECOM' | 'FEISHU' | null;
   endpointHint: string;
   enabled: boolean;
   createdBy: string;

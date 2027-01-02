@@ -201,7 +201,7 @@ table alert_channel
   index uq_alert_channel_name unique=true create unique index uq_alert_channel_name on alert_channel using btree (tenant_id, name)
   check ck_alert_channel_key_version check ((key_version >= 1))
   check ck_alert_channel_kind check (((kind)::text = any ((array['email'::character varying, 'webhook'::character varying])::text[])))
-  check ck_alert_channel_provider check (((provider is null) or ((provider)::text = any ((array['generic'::character varying, 'dingtalk'::character varying, 'wecom'::character varying])::text[]))))
+  check ck_alert_channel_provider check (((provider is null) or ((provider)::text = any ((array['generic'::character varying, 'dingtalk'::character varying, 'wecom'::character varying, 'feishu'::character varying])::text[]))))
   check ck_alert_channel_shape check (((((kind)::text = 'webhook'::text) and (provider is not null)) or (((kind)::text = 'email'::text) and (provider is null))))
 table alert_delivery
   column attempts int not-null
@@ -817,6 +817,19 @@ table git_repository
   check ck_git_repository_shape check (((((kind)::text = 'git'::text) and (url is not null) and (username is not null) and (secret_ciphertext is not null) and (key_version is not null) and (svn_url is null) and (svn_username is null) and (svn_secret_ciphertext is null) and (svn_key_version is null) and (svn_trust_anchor is null)) or (((kind)::text = 'svn'::text) and (svn_url is not null) and (svn_username is not null) and (svn_secret_ciphertext is not null) and (svn_key_version is not null) and (url is null) and (username is null) and (secret_ciphertext is null) and (key_version is null))))
   check ck_git_repository_svn_depth check (((svn_depth)::text = any ((array['empty'::character varying, 'files'::character varying, 'immediates'::character varying, 'infinity'::character varying])::text[])))
   check ck_git_repository_svn_key_version check (((svn_key_version is null) or (svn_key_version >= 1)))
+table ip_geo_dataset
+  column content text not-null
+  column file_name varchar(255) null
+  column id varchar(32) not-null
+  column revision varchar(64) not-null
+  column row_count int not-null
+  column size_bytes int not-null
+  column source varchar(16) not-null
+  column updated_at_epoch_millis bigint not-null
+  column updated_by varchar(64) not-null
+  primary-key (id)
+  check ck_ip_geo_dataset_rows check (((row_count > 0) and (size_bytes > 0)))
+  check ck_ip_geo_dataset_source check (((source)::text = any ((array['manual'::character varying, 'remote'::character varying])::text[])))
 table kb_chunk
   column content text not-null
   column created_at_epoch_millis bigint not-null
@@ -966,6 +979,73 @@ table menu_item
   primary-key (code)
   index idx_menu_item_order unique=false create index idx_menu_item_order on menu_item using btree (order_no)
   check ck_menu_kind check (((kind)::text = any ((array['page'::character varying, 'button'::character varying])::text[])))
+table monitor_check
+  column checked_at_epoch_millis bigint not-null
+  column duration_millis int not-null
+  column id varchar(36) not-null
+  column item_id varchar(36) not-null
+  column message varchar(500) null
+  column status varchar(16) not-null
+  column tenant_id varchar(36) not-null
+  column value double null
+  primary-key (tenant_id,id)
+  index idx_monitor_check_item_time unique=false create index idx_monitor_check_item_time on monitor_check using btree (tenant_id, item_id, checked_at_epoch_millis)
+  index idx_monitor_check_prune unique=false create index idx_monitor_check_prune on monitor_check using btree (checked_at_epoch_millis)
+  foreign-key fk_monitor_check_item (tenant_id,item_id) -> monitor_item(tenant_id,id) on-delete=cascade on-update=no action
+  check ck_monitor_check_status check (((status)::text = any ((array['up'::character varying, 'down'::character varying])::text[])))
+table monitor_item
+  column created_at_epoch_millis bigint not-null
+  column created_by varchar(64) not-null
+  column enabled boolean not-null
+  column id varchar(36) not-null
+  column interval_minutes int not-null
+  column kind varchar(24) not-null
+  column last_checked_at_epoch_millis bigint null
+  column last_detail varchar(500) null
+  column last_notified_at_epoch_millis bigint null
+  column metric varchar(16) null
+  column name varchar(128) not-null
+  column next_check_at_epoch_millis bigint not-null
+  column repeat_minutes int not-null
+  column status varchar(16) not-null
+  column target varchar(512) not-null
+  column tenant_id varchar(36) not-null
+  column threshold int null
+  column updated_at_epoch_millis bigint not-null
+  column updated_by varchar(64) not-null
+  primary-key (tenant_id,id)
+  index idx_monitor_item_due unique=false create index idx_monitor_item_due on monitor_item using btree (enabled, next_check_at_epoch_millis)
+  index uq_monitor_item_name unique=true create unique index uq_monitor_item_name on monitor_item using btree (tenant_id, name)
+  check ck_monitor_item_interval check (((interval_minutes >= 1) and (interval_minutes <= 1440)))
+  check ck_monitor_item_kind check (((kind)::text = any ((array['http'::character varying, 'ssl'::character varying, 'port'::character varying, 'node_threshold'::character varying, 'service_status'::character varying])::text[])))
+  check ck_monitor_item_repeat check (((repeat_minutes >= 5) and (repeat_minutes <= 1440)))
+  check ck_monitor_item_status check (((status)::text = any ((array['unknown'::character varying, 'up'::character varying, 'down'::character varying])::text[])))
+table monitor_item_channel
+  column channel_id varchar(36) not-null
+  column item_id varchar(36) not-null
+  column tenant_id varchar(36) not-null
+  primary-key (item_id,channel_id)
+  index idx_monitor_item_channel_channel unique=false create index idx_monitor_item_channel_channel on monitor_item_channel using btree (tenant_id, channel_id)
+  foreign-key fk_monitor_item_channel_channel (tenant_id,channel_id) -> alert_channel(tenant_id,id) on-delete=no action on-update=no action
+  foreign-key fk_monitor_item_channel_item (tenant_id,item_id) -> monitor_item(tenant_id,id) on-delete=cascade on-update=no action
+table monitor_notification
+  column attempts int not-null
+  column channel_id varchar(36) not-null
+  column created_at_epoch_millis bigint not-null
+  column id varchar(36) not-null
+  column item_id varchar(36) not-null
+  column kind varchar(16) not-null
+  column last_error varchar(400) null
+  column sent_at_epoch_millis bigint null
+  column status varchar(16) not-null
+  column tenant_id varchar(36) not-null
+  primary-key (tenant_id,id)
+  index idx_monitor_notification_due unique=false create index idx_monitor_notification_due on monitor_notification using btree (status, created_at_epoch_millis)
+  index idx_monitor_notification_item unique=false create index idx_monitor_notification_item on monitor_notification using btree (tenant_id, item_id)
+  foreign-key fk_monitor_notification_item (tenant_id,item_id) -> monitor_item(tenant_id,id) on-delete=cascade on-update=no action
+  check ck_monitor_notification_attempts check ((attempts >= 0))
+  check ck_monitor_notification_kind check (((kind)::text = any ((array['down'::character varying, 'recovery'::character varying])::text[])))
+  check ck_monitor_notification_status check (((status)::text = any ((array['pending'::character varying, 'sent'::character varying, 'dead'::character varying])::text[])))
 table operator_session
   column created_at_epoch_millis bigint not-null
   column id varchar(36) not-null

@@ -6,7 +6,7 @@ import type { AlertChannelView } from '../../api/api';
 export type ChannelValues = {
   name: string;
   kind: 'EMAIL' | 'WEBHOOK';
-  provider: 'GENERIC' | 'DINGTALK' | 'WECOM';
+  provider: 'GENERIC' | 'DINGTALK' | 'WECOM' | 'FEISHU';
   enabled: boolean;
   emailHost: string;
   emailPort: number;
